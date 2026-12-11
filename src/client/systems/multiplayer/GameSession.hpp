@@ -2,6 +2,7 @@
 #include <tuple>
 #include "util/ServerAddress.hpp"
 #include "network/JavaConnection.hpp"
+#include "network/Java1201.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaMovement.hpp"
 #include "network/JavaEntityMetadata.hpp"
@@ -142,15 +143,15 @@ namespace perlin {
         int GrantedRadius() const { return grantedRadius.load(); }
 
         bool Connect(const std::string& host, uint16_t port);
-        void SelectJava189() { javaMode = true; }
+        void SelectJava(bool modern);
+        void SetJavaBiomeName(uint8_t id, const std::string& name);
+        void SetJavaProfileId(std::string uuid);
         bool IsJava() const { return javaMode; }
         void SetJavaAuthorization(java::Connection::Authorize authorize) {
             javaAuthorize = std::move(authorize);
         }
         void SetJavaProfileTextures(java::Textures textures) { javaOwnTextures = std::move(textures); }
-        bool SendJava(uint32_t id, const java::Writer& packet) {
-            return javaConnection && javaConnection->Send(id, packet.bytes);
-        }
+        bool SendJava(uint32_t id, const java::Writer& packet);
         std::array<double, 3> JavaPosition() const { return javaPosition; }
         bool SendJavaMove(const movement::MoveInput& input);
         bool SendJavaAbilities(bool flying);
@@ -1477,6 +1478,22 @@ namespace perlin {
 
         std::unique_ptr<Transport> net;
         bool javaMode = false;
+        bool javaModern = false;
+        std::string javaProfileId;
+        java::v763::Dimensions javaDimensions;
+        std::unordered_map<std::string, uint8_t> javaLocalBiomes;
+        std::vector<uint8_t> javaBiomeIds;
+        java::v763::Dimension javaDimension;
+        std::string javaWorldKey;
+        std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> javaModernBlocks;
+        uint32_t javaSequence = 0;
+        uint32_t javaMenuState = 0, javaPlayerState = 0;
+        bool javaLastGround = false;
+        bool DecodeJava1201(uint32_t id, java::Reader& in);
+        bool Java1201World(java::Reader& in, bool respawn);
+        bool Java1201Column(java::Reader& in, bool full);
+        std::pair<uint16_t, uint16_t> Java1201Block(uint32_t state);
+        bool SendJava1201(uint32_t id, const java::Writer& packet);
         bool javaLocalAppearance = false;
         java::Connection::Authorize javaAuthorize;
         std::unique_ptr<java::Connection> javaConnection;
@@ -1598,6 +1615,8 @@ namespace perlin {
         std::chrono::steady_clock::time_point javaTeamWarningAt{};
         std::array<std::string, 19> javaDisplayObjectives{};
         bool HandleJavaPacket(uint32_t id, java::Reader& packet);
+        bool JoinJavaWorld(uint32_t eid, uint8_t mode, int dim, int difficulty, bool flat);
+        bool RespawnJavaWorld(uint8_t mode, int dim, int difficulty, bool flat, bool dimensionChanged);
         bool DecodeJavaPacket(uint32_t id, java::Reader& packet);
         bool JavaColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full);
         uint16_t JavaBlock(uint16_t state);

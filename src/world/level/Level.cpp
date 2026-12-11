@@ -673,10 +673,22 @@ namespace perlin {
         SetBlockLocked(x, y, z, id, std::nullopt);
     }
 
+    uint16_t JavaChunkStates::Get(int x, int y, int z) const {
+        if ((y >> 4) < bottom || (y >> 4) >= bottom + 24)
+            return 0;
+        const auto& section = sections[(y >> 4) - bottom];
+        return section ? (*section)[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] : 0;
+    }
+
     void Level::SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw) {
-        if (y < 0 || y >= 256)
+        if (y < Chunk::MIN_Y || y >= Chunk::MIN_Y + Chunk::HEIGHT)
             return;
         std::lock_guard lock(mutex);
+        if (y < 0 || y >= 256) {
+            auto it = chunks.find({x >> 4, z >> 4});
+            if (it == chunks.end() || !it->second.javaStates || it->second.javaStates->bottom != -4)
+                return;
+        }
         SetBlockLocked(x, y, z, id, raw);
     }
 
@@ -713,13 +725,16 @@ namespace perlin {
     }
 
     std::optional<int> Level::GetJavaLight(int x, int y, int z) const {
-        if (y < 0 || y > 255)
+        if (y < -64 || y > 319)
             return std::nullopt;
         std::lock_guard lock(mutex);
         const auto it = chunks.find({x >> 4, z >> 4});
         if (it == chunks.end() || !it->second.javaLight)
             return std::nullopt;
-        const auto& section = it->second.javaLight->sections[static_cast<size_t>(y >> 4)];
+        auto index = (y >> 4) - it->second.javaLight->bottom;
+        if (index < 0 || index >= 24 || (!it->second.javaLight->authoritative && y > 255))
+            return std::nullopt;
+        const auto& section = it->second.javaLight->sections[index];
         if (!section)
             return it->second.javaLight->sky ? 15 : 0;
         const uint8_t v = (*section)[static_cast<size_t>(((y & 15) * 16 + (z & 15)) * 16 + (x & 15))];
@@ -748,7 +763,7 @@ namespace perlin {
             LogBefore(it->first);
             auto states = it->second.javaStates ? std::make_shared<JavaChunkStates>(*it->second.javaStates)
                                                 : std::make_shared<JavaChunkStates>();
-            auto& old = states->sections[y >> 4];
+            auto& old = states->sections[(y >> 4) - states->bottom];
             auto section = old ? std::make_shared<JavaChunkStates::Section>(*old)
                                : std::make_shared<JavaChunkStates::Section>();
             (*section)[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = *raw;
@@ -761,7 +776,7 @@ namespace perlin {
         LogBefore(it->first);
         changeCounter++;
         it->second.Set(x & 15, y, z & 15, id);
-        if (it->second.javaLight) {
+        if (it->second.javaLight && !it->second.javaLight->authoritative) {
             // Block changes do not include light arrays in protocol 47. Recompute locally until refreshed.
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++) {
@@ -994,6 +1009,12 @@ namespace perlin {
         chunk.borderVersion++;
         Touch(found->first, chunk);
         return true;
+    }
+
+    JavaChunkLight Level::JavaLightSnapshot(int cx, int cz) const {
+        std::lock_guard lock(mutex);
+        auto it = chunks.find({cx, cz});
+        return it != chunks.end() && it->second.javaLight ? *it->second.javaLight : JavaChunkLight{};
     }
 
     void Level::SetJavaLighting(int cx, int cz, JavaChunkLight light, bool full) {

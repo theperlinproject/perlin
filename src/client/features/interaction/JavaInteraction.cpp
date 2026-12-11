@@ -28,7 +28,8 @@ namespace perlin::interaction {
                    static_cast<double>(z + 1) > b.minZ && static_cast<double>(z) < b.maxZ;
         }
         uint16_t RawAt(GameSession& live, int x, int y, int z) {
-            if (y < 0 || y > 255)
+            if (y < (live.ServerProtocol() == 763 ? -64 : 0) ||
+                y > (live.ServerProtocol() == 763 ? 319 : 255))
                 return 0;
             return live.NetLevel().GetJavaBlock(x, y, z).value_or(0);
         }
@@ -293,7 +294,7 @@ namespace perlin::interaction {
 
     // World.canBlockBePlaced(block, pos, false, side, null, stack).
     bool Player::JavaCanBlockBePlaced(GameSession& live, int block, int x, int y, int z, int face) {
-        if (y < 0 || y > 255)
+        if (y < (live.ServerProtocol() == 763 ? -64 : 0) || y > (live.ServerProtocol() == 763 ? 319 : 255))
             return false;
         if (const auto box = DefaultCollision(block)) {
             const double x0 = x + box->minX, y0 = y + box->minY, z0 = z + box->minZ;

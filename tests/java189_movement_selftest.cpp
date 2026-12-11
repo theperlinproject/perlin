@@ -49,6 +49,20 @@ static State Player(double x = .5, double y = 1, double z = .5) {
 }
 int main() {
     {
+        Terrain world;
+        auto modern = Player();
+        modern.vx = 0.004;
+        auto legacy = modern;
+        Controls controls;
+        Tick(legacy, controls, world);
+
+        controls.velocityThreshold = 0.003;
+        Tick(modern, controls, world);
+
+        Check(legacy.x == 0.5 && modern.x > 0.5, "version-specific horizontal velocity cutoff");
+    }
+
+    {
         State motion = Player();
         motion.jumpDelay = 4;
         ApplyVelocity(motion, {-0.25, 0.5, 0.125}, false);

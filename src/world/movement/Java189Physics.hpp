@@ -30,6 +30,7 @@ namespace perlin::physics::java189 {
         float forward = 0, strafe = 0; // strafe positive to the right, as in Perlin's input system
         float speed = 0.1f, flySpeed = 0.05f;
         int jumpBoost = 0, depthStrider = 0;
+        double velocityThreshold = 0.005;
         bool jump = false, sneak = false, sprint = false, flying = false, noClip = false, usingItem = false;
     };
     inline float InputForward(float forward, bool sneak, bool usingItem) {
@@ -114,7 +115,7 @@ namespace perlin::physics::java189 {
         // One tick queries the same cells many times (sneak probes, two step paths); each
         // lookup locks the level, so keep the shapes for the lifetime of this tick's world.
         BlockShape Cached(int x, int y, int z) const {
-            if (y < 0 || y >= 256)
+            if (y < -64 || y >= 320)
                 return {};
             const uint64_t key = (uint64_t(uint32_t(x) & 0x3ffffffu) << 38) |
                                  (uint64_t(uint32_t(z) & 0x3ffffffu) << 12) | uint64_t(y & 4095);
@@ -179,7 +180,7 @@ namespace perlin::physics::java189 {
             for (int z = Floor(region.z0); z <= Floor(region.z1); ++z) {
                 if (!w.CollisionColumnPresent(x, z))
                     continue;
-                for (int y = std::max(0, Floor(region.y0) - 1); y <= std::min(255, Floor(region.y1)); ++y) {
+                for (int y = std::max(-64, Floor(region.y0) - 1); y <= std::min(319, Floor(region.y1)); ++y) {
                     const auto& shape = w.CollisionQuery(x, y, z);
                     if (shape.Empty())
                         continue;
@@ -609,11 +610,11 @@ namespace perlin::physics::java189 {
         const float airSpeed = s.javaAirSpeed;
         // EntityPlayer updates jumpMovementFactor only after EntityLivingBase travels.
         s.javaAirSpeed = static_cast<float>(double(.02f) + (c.sprint ? double(.02f) * .3 : 0.0));
-        if (std::abs(s.vx) < 0.005)
+        if (std::abs(s.vx) < c.velocityThreshold)
             s.vx = 0;
-        if (std::abs(s.vy) < 0.005)
+        if (std::abs(s.vy) < c.velocityThreshold)
             s.vy = 0;
-        if (std::abs(s.vz) < 0.005)
+        if (std::abs(s.vz) < c.velocityThreshold)
             s.vz = 0;
         if (s.jumpDelay > 0)
             --s.jumpDelay;

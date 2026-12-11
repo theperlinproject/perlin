@@ -145,7 +145,8 @@ namespace perlin {
                 (e.type == "minecraft:slime" || e.type == "minecraft:magma_cube"))
                 entities.SetScale(eid, static_cast<float>(std::clamp(m.integer, 1, 127)));
             if (m.index == 10 && m.type == 5 && e.type == "minecraft:item" && m.item.id >= 0) {
-                const auto name = java::ItemName(m.item.id, m.item.damage);
+                const auto name =
+                    javaModern ? JavaItemView(m.item).name : java::ItemName(m.item.id, m.item.damage);
                 uint32_t block = 0;
                 if (m.item.id <= 197)
                     block = static_cast<uint32_t>(blockPalette.RuntimeId(

@@ -40,7 +40,7 @@ int main() {
                 auto a = ServerProtocolLayout(width, height, page == TitlePage::Edit);
                 Check(a.x >= 0 && a.x + a.width <= width && a.picker + 20 < a.action &&
                       a.cancel + 20 <= height);
-                Check(a.popup >= 0 && a.popup + 38 <= height);
+                Check(a.popup >= 0 && a.popup + 56 <= height);
                 SelectProtocol(m, false);
                 auto closed = Build(m, a);
                 Check(SceneHasId(closed, kProtocolDropdown) && SceneHasText(closed, "Bedrock") &&
@@ -60,7 +60,9 @@ int main() {
                 Check(!m.protocolOpen && m.javaProtocol && SceneHasText(selected, "Java 1.8.9 (47)") &&
                       !SceneHasId(selected, kProtocolJava189));
                 OpenProtocolPicker(m);
-                Check(m.protocolHighlight);
+                Check(m.protocolHighlight && SceneHasId(Build(m, a), kProtocolJava1201));
+                SelectProtocol(m, 2);
+                Check(m.javaProtocol == 2 && SceneHasText(Build(m, a), "Java 1.20.1 (763)"));
                 SelectProtocol(m, false);
             }
     }

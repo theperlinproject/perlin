@@ -9,6 +9,7 @@
 #include "client/services/update/Updater.hpp"
 #include "network/Http.hpp"
 #include "network/JavaTarget.hpp"
+#include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/services/account/JavaLogin.hpp"
 #include "util/Log.hpp"
 #include "util/Platform.hpp"
@@ -283,8 +284,20 @@ namespace perlin {
     void Perlin::ConfigureSession(SignalingRoute signaling) {
         const std::shared_ptr<friendworld::Lease>& friendLease = serverBrowser.FriendLease();
         session = std::make_unique<GameSession>();
-        if (!pendingSingleplayer && !friendLease && java::IsTarget(options.server))
-            session->SelectJava189();
+        if (!pendingSingleplayer && !friendLease && java::IsTarget(options.server)) {
+            const bool modern = java::ProtocolIndex(options.server) == 2;
+            session->SelectJava(modern);
+
+            if (modern && levelRenderer && levelRenderer->Tints().Ready()) {
+                const auto& tints = levelRenderer->Tints();
+                for (int id = 0; id <= UINT8_MAX; ++id) {
+                    const auto name = tints.NameForId(id);
+                    if (tints.IdForName(name) == id)
+                        session->SetJavaBiomeName(id, name);
+                }
+            }
+        }
+
         if (pendingSingleplayer)
             session->SetInjectedTransport(std::move(pendingSingleplayer));
         else if (!friendLease && versionOverride.protocol > 0 && versionOverride.server == options.server)
@@ -420,6 +433,7 @@ namespace perlin {
                         }
                         auto profile = javaLogin->Profile();
                         s->SetPlayerName(profile.name);
+                        s->SetJavaProfileId(profile.uuid);
                         s->SetJavaProfileTextures(profile.textures);
                         s->SetJavaAuthorization(
                             [profile = std::move(profile)](const std::string& hash, std::string& error) {

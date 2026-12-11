@@ -81,12 +81,24 @@ namespace perlin {
             return true; // isCurrentViewEntity() is false while spectating another entity.
         java::Writer p;
         auto encoder = javaMovement;
-        const uint32_t id = encoder.Encode(next, input.onGround, p);
-        if (!SendJava(id, p))
-            return false;
+        bool sent = true;
+        if (javaModern) {
+            auto id = java::v763::Movement(encoder, next, input.onGround, javaLastGround, p);
+            if (id && !javaConnection->Send(*id, p.bytes))
+                return false;
+
+            javaLastGround = input.onGround;
+            sent = id.has_value();
+        } else {
+            const auto id = encoder.Encode(next, input.onGround, p);
+            if (!SendJava(id, p))
+                return false;
+        }
+
         javaMovement = encoder;
         ++authTick;
-        ++movePacketsSent;
+        if (sent)
+            ++movePacketsSent;
         if (input.hasBlockAction)
             SendJavaDig(input.blockAction.action, input.blockAction.x, input.blockAction.y,
                         input.blockAction.z, input.blockAction.face);
@@ -136,11 +148,17 @@ namespace perlin {
     void GameSession::JavaSendClientSettings() {
         const int distance = std::clamp(chunkRadius, 2, 16);
         java::Writer settings;
-        settings.String("en_US");
+        settings.String(javaModern ? "en_us" : "en_US");
         settings.U8(static_cast<uint8_t>(distance));
         settings.U8(0);
         settings.U8(1);
         settings.U8(0x7f);
+        if (javaModern) {
+            settings.Var(1);
+            settings.U8(0);
+            settings.U8(1);
+        }
+
         if (SendJava(0x15, settings))
             javaSentViewDistance = distance;
     }
@@ -173,6 +191,18 @@ namespace perlin {
                                              float hitZ) {
         JavaSyncHeldItem();
         java::Writer p;
+        if (javaModern) {
+            p.Var(0);
+            p.U64(java::v763::Position(x, y, z));
+            p.Var(face);
+            p.F32(hitX);
+            p.F32(hitY);
+            p.F32(hitZ);
+            p.U8(0);
+            p.Var(++javaSequence);
+            return javaConnection->Send(0x31, p.bytes);
+        }
+
         p.Position(x, y, z);
         p.U8(static_cast<uint8_t>(face));
         {
@@ -187,6 +217,12 @@ namespace perlin {
     bool GameSession::SendJavaUseItem() {
         JavaSyncHeldItem();
         java::Writer p;
+        if (javaModern) {
+            p.Var(0);
+            p.Var(++javaSequence);
+            return javaConnection->Send(0x32, p.bytes);
+        }
+
         p.Position(-1, -1, -1);
         p.U8(255);
         {

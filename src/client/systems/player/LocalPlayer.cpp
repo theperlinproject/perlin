@@ -828,6 +828,9 @@ namespace perlin {
         sneaking = sneak && !asleep;
         swimming = crawling = gliding = false;
         physics::java189::Controls controls;
+        if (session.ServerProtocol() == 763)
+            controls.velocityThreshold = 0.003;
+
         controls.forward = forward;
         controls.strafe = strafe;
         controls.jump = jump;
@@ -893,8 +896,8 @@ namespace perlin {
         packet.onGround = state.onGround;
         packet.moveX = -strafe;
         packet.moveZ = forward;
-        packet.eyeHeight =
-            static_cast<float>(sneaking ? physics::java189::kSneakEyeHeight : physics::java189::kEyeHeight);
+        const float sneakEye = session.ServerProtocol() == 763 ? 1.27f : physics::java189::kSneakEyeHeight;
+        packet.eyeHeight = sneaking ? sneakEye : physics::java189::kEyeHeight;
         packet.delta[0] = static_cast<float>(state.vx);
         packet.delta[1] = static_cast<float>(state.vy);
         packet.delta[2] = static_cast<float>(state.vz);
@@ -1995,12 +1998,14 @@ namespace perlin {
             const float standEye =
                 static_cast<float>(session.IsJava() ? physics::java189::kEyeHeight : physics::kStandEye);
 
+            const float javaSneakEye =
+                session.ServerProtocol() == 763 ? 1.27f : physics::java189::kSneakEyeHeight;
+
             const float targetEye =
                 rideLock ? (rideSeatKnown ? standEye : 1.2f)
                 : (crawling || gliding || swimming || state.spinAttack)
                     ? static_cast<float>(physics::kCrawlEye)
-                : sneaking           ? static_cast<float>(session.IsJava() ? physics::java189::kSneakEyeHeight
-                                                                           : physics::kSneakEye)
+                : sneaking ? static_cast<float>(session.IsJava() ? javaSneakEye : physics::kSneakEye)
                 : session.Sleeping() ? static_cast<float>(physics::kSleepEye)
                                      : standEye;
             eyeDropPrevious = eyeDrop;

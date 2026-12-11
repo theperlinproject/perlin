@@ -295,7 +295,11 @@ namespace perlin {
         ItemStackInfo view;
         if (java::Empty(item))
             return view;
-        view.name = java::ItemName(item.id, item.damage);
+        if (javaModern && item.id >= 4096)
+            view.name = java::v763::ItemName(item.id - 4096);
+        else
+            view.name = java::ItemName(item.id, item.damage);
+
         view.count = item.count;
         view.aux = item.damage;
         view.damage = item.damage;
@@ -409,7 +413,7 @@ namespace perlin {
             if (javaInventory.window || inventoryOpen)
                 return true;
         }
-        if (!JavaRidingHorse()) {
+        if (!javaModern && !JavaRidingHorse()) {
             java::Writer p;
             p.Var(2);
             SendJava(0x16, p);
@@ -456,6 +460,41 @@ namespace perlin {
         while (!javaClicks.empty() && javaPendingClicks.size() < 32) {
             const auto click = javaClicks.front();
             javaClicks.pop_front();
+            if (javaModern) {
+                auto predicted = javaInventory;
+                predicted.Click(click.slot, click.button, click.mode, instabuild);
+
+                java::Writer packet;
+                packet.U8(javaInventory.window);
+                packet.Var(javaInventory.window ? javaMenuState : javaPlayerState);
+                packet.U16(click.slot);
+                packet.U8(click.button);
+                packet.Var(click.mode);
+
+                std::vector<int> changes;
+                for (int i = 0; i < predicted.Size(); ++i) {
+                    if (*predicted.At(i) != *javaInventory.At(i))
+                        changes.push_back(i);
+                }
+
+                packet.Var(changes.size());
+                for (int index : changes) {
+                    packet.U16(index);
+                    if (!java::v763::WriteItem(packet, *predicted.At(index)))
+                        return;
+                }
+
+                if (!java::v763::WriteItem(packet, predicted.cursor))
+                    return;
+
+                if (!javaConnection->Send(0x0b, packet.bytes))
+                    return;
+
+                javaInventory = std::move(predicted);
+                changed = true;
+                continue;
+            }
+
             auto clicked = javaInventory.Click(click.slot, click.button, click.mode, instabuild);
             const uint16_t action = static_cast<uint16_t>(javaInventory.action + 1);
             auto p = javaInventory.ClickPacket(click.slot, click.button, click.mode, clicked, action);
@@ -531,13 +570,19 @@ namespace perlin {
         }
         if (id == 0x2f) { // S2F: the window id is a signed byte.
             const int window = static_cast<int8_t>(in.U8());
+            const auto revision = javaModern ? in.Var() : 0;
             const int slot = static_cast<int16_t>(in.U16());
             java::Slot item;
-            if (!java::ReadSlot(in, item))
+            if (!(javaModern ? java::v763::ReadItem(in, item) : java::ReadSlot(in, item)))
                 return false;
             std::lock_guard lock(statusMutex);
+            if (javaModern && window == javaInventory.window)
+                (window ? javaMenuState : javaPlayerState) = revision;
+
             bool changed = false;
-            if (window == -1) {
+            if (javaModern && window == -2) {
+                changed = javaInventory.Set(window, slot, std::move(item));
+            } else if (window == -1) {
                 javaInventory.cursor = std::move(item);
                 javaAwaitCursorSync = false;
                 changed = true;
@@ -560,14 +605,24 @@ namespace perlin {
         }
         if (id == 0x30) { // S30: putStacksInSlots for the player container or the open window.
             uint8_t window = in.U8();
-            uint16_t count = in.U16();
-            if (count > in.Remaining() / 2)
+            const auto revision = javaModern ? in.Var() : 0;
+            const auto count = javaModern ? in.Var() : in.U16();
+            if (count > 1024 || count > in.Remaining() / (javaModern ? 1 : 2))
                 return false;
             std::vector<java::Slot> slots(count);
             for (auto& item : slots)
-                if (!java::ReadSlot(in, item))
+                if (!(javaModern ? java::v763::ReadItem(in, item) : java::ReadSlot(in, item)))
                     return false;
+            java::Slot cursor;
+            if (javaModern && !java::v763::ReadItem(in, cursor))
+                return false;
+
             std::lock_guard lock(statusMutex);
+            if (javaModern && window == javaInventory.window) {
+                (window ? javaMenuState : javaPlayerState) = revision;
+                javaInventory.cursor = std::move(cursor);
+            }
+
             if (window == 0) {
                 const size_t n = std::min<size_t>(slots.size(), 45);
                 for (size_t i = 0; i < n; ++i)

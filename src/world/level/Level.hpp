@@ -55,18 +55,16 @@ namespace perlin {
     // Java 1.8 supplies authoritative packed block/sky light for each transmitted section.
     struct JavaChunkStates {
         using Section = std::array<uint16_t, 4096>;
-        std::array<std::shared_ptr<const Section>, 16> sections{};
-        uint16_t Get(int x, int y, int z) const {
-            if (y < 0 || y >= 256)
-                return 0;
-            const auto& section = sections[y >> 4];
-            return section ? (*section)[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] : 0;
-        }
+        int bottom = 0;
+        std::array<std::shared_ptr<const Section>, 24> sections{};
+        uint16_t Get(int x, int y, int z) const;
     };
 
     struct JavaChunkLight {
         bool sky = true;
-        std::array<std::shared_ptr<const std::array<uint8_t, 4096>>, 16> sections{};
+        int bottom = 0;
+        bool authoritative = false;
+        std::array<std::shared_ptr<const std::array<uint8_t, 4096>>, 24> sections{};
     };
 
     class Chunk {
@@ -245,6 +243,7 @@ namespace perlin {
         // Unlike the renderer's clearCounter, this also invalidates work that was
         // prepared before a rewind or a world transfer.
         uint64_t IngestGeneration() const { return ingestGeneration.load(std::memory_order_acquire); }
+        JavaChunkLight JavaLightSnapshot(int cx, int cz) const;
         void SetJavaLighting(int cx, int cz, JavaChunkLight light, bool full);
         void SetBiomeSubChunk(int cx, int cz, int absSubY, const uint8_t* cells);
         void Clear();
