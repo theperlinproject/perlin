@@ -157,8 +157,8 @@ namespace perlin {
         bool SendJavaAbilities(bool flying);
         bool SendJavaDig(uint32_t action, int x, int y, int z, int face);
         bool SendJavaPlace(int x, int y, int z, int face, const float click[3]);
-        void PredictJavaBreak(int x, int y, int z) { SetJavaWorldBlock(x, y, z, 0); }
-        void PredictJavaPlace(int x, int y, int z, uint16_t state) { SetJavaWorldBlock(x, y, z, state); }
+        void PredictJavaBreak(int x, int y, int z);
+        void PredictJavaPlace(int x, int y, int z, uint16_t state);
         // ItemStack.stackSize changes made by the client before the server's slot update.
         void JavaAdjustHeld(int delta);
         void SetJavaLocalAppearance(bool enabled) { javaLocalAppearance = enabled; }
@@ -172,6 +172,7 @@ namespace perlin {
         bool SendJavaInteract(uint64_t target);
         bool SendJavaBlockPlacement(int x, int y, int z, int face, float hitX, float hitY, float hitZ);
         bool SendJavaUseItem();
+        double JavaAttackSpeed() const;
         bool SendJavaReleaseItem();
         bool SendJavaHorseJump(int power);
         bool SendJavaCreativeSlot(int slot, const java::Slot& item);
@@ -1332,6 +1333,8 @@ namespace perlin {
         std::set<uint32_t> openDdui;
         std::atomic<bool> formClosed{false};
         std::vector<BossBar> bossBars;
+        std::unordered_map<std::string, int64_t> javaBossIds;
+        int64_t javaNextBossId = 0;
         struct Objective {
             std::string name, display;
             int sortOrder = 0;
@@ -1486,7 +1489,10 @@ namespace perlin {
         java::v763::Dimension javaDimension;
         std::string javaWorldKey;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> javaModernBlocks;
+        java::v763::BlockPredictions javaPredictions;
+        java::v763::ChatHistory javaChatHistory;
         uint32_t javaSequence = 0;
+        double javaAttackSpeed = 4.0;
         uint32_t javaMenuState = 0, javaPlayerState = 0;
         bool javaLastGround = false;
         bool DecodeJava1201(uint32_t id, java::Reader& in);
@@ -1576,6 +1582,7 @@ namespace perlin {
         std::map<std::string, int32_t> javaStatistics;
         std::atomic<uint64_t> javaCameraEntity{0};
         std::map<uint64_t, std::chrono::steady_clock::time_point> javaLightning;
+        uint32_t javaCompletionId = 0;
         std::optional<std::string> javaCompletionPending;
         std::optional<std::pair<std::string, std::vector<std::string>>> javaCompletion;
         void ResetJavaPlayExtras(bool newConnection);

@@ -34,9 +34,7 @@ namespace perlin {
 
             // Unsigned message or empty command argument signatures, then last-seen update.
             out.U8(0);
-            out.Var(0);
-            out.U8(0);
-            out.U16(0);
+            javaChatHistory.WriteUpdate(out);
             return javaConnection->Send(command ? 0x04 : 0x05, out.bytes);
         }
 
@@ -48,7 +46,7 @@ namespace perlin {
 
             out.Raw(packet.bytes);
             if (action != 1)
-                out.Var(0);
+                out.Var(useOffhand ? 1 : 0);
             out.U8(javaSentSneak);
             return javaConnection->Send(0x10, out.bytes);
         }
@@ -62,15 +60,13 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            out.Var(action);
-            out.U64(java::v763::Position(x, y, z));
-            out.U8(face);
-            out.Var(action <= 2 ? ++javaSequence : 0);
+            const auto sequence = action <= 2 ? ++javaSequence : 0;
+            java::v763::WriteAction(out, action, x, y, z, face, sequence);
             return javaConnection->Send(0x1d, out.bytes);
         }
 
         case 0x0a:
-            out.Var(0);
+            out.Var(useOffhand ? 1 : 0);
             return javaConnection->Send(0x2f, out.bytes);
 
         case 0x10: {
@@ -92,11 +88,35 @@ namespace perlin {
 
             return javaConnection->Send(0x07, packet.bytes);
 
-        case 0x17:
-            if (!in.String().contains(':') || !in.ok)
+        case 0x17: {
+            const auto channel = in.String();
+            if (!in.ok)
                 return false;
 
-            return javaConnection->Send(0x0d, packet.bytes);
+            if (channel == "MC|ItemName")
+                return javaConnection->Send(0x23, in.Raw(in.Remaining()));
+
+            if (channel == "MC|TrSel") {
+                out.Var(in.U32());
+                return in.ok && !in.Remaining() && javaConnection->Send(0x26, out.bytes);
+            }
+
+            if (channel == "MC|Beacon") {
+                for (int i = 0; i < 2; ++i) {
+                    const auto effect = int32_t(in.U32());
+                    out.U8(effect > 0);
+                    if (effect > 0)
+                        out.Var(effect);
+                }
+
+                return in.ok && !in.Remaining() && javaConnection->Send(0x27, out.bytes);
+            }
+
+            return channel.contains(':') && javaConnection->Send(0x0d, packet.bytes);
+        }
+
+        case 0x11:
+            return javaConnection->Send(0x0a, packet.bytes);
 
         case 0x05:
             return javaConnection->Send(0x16, packet.bytes);

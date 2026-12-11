@@ -47,7 +47,7 @@ namespace perlin::interaction {
         uint16_t javaBlock = 0;
     };
 
-    // PlayerControllerMP and Minecraft click state for Java 1.8.9 sessions.
+    // Click state shared by Java sessions.
     struct JavaController {
         bool hitting = false;              // isHittingBlock
         int x = 0, y = -1, z = 0;          // currentBlock
@@ -59,6 +59,8 @@ namespace perlin::interaction {
         java::Slot item;                   // currentItemHittingBlock
         int attackPresses = 0, usePresses = 0, pickPresses = 0, dropPresses = 0;
         bool dropAll = false;
+        int lastAttackItem = -1;
+        uint64_t attackStart = 0;
     };
 
     struct RecentBreak {
@@ -149,6 +151,7 @@ namespace perlin::interaction {
         bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz);
         bool JavaUseHeld(GameSession& live, const java::Slot& held);
         void JavaRightClickMouse(GameSession& live);
+        bool JavaTryHand(GameSession& live, const java::Slot& held);
         JavaController javaCtl;
         bool TrackCreativeHold(GameSession& live, const ui::HudItem& held);
         bool BreakCreativeTarget(GameSession& live, helddestroy::Target target);

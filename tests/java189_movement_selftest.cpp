@@ -1,5 +1,6 @@
 #include "world/movement/Java189Collision.hpp"
 #include "world/movement/Java189Physics.hpp"
+#include "world/movement/Java1201Physics.hpp"
 #include "network/JavaMovement.hpp"
 #include <array>
 #include <cmath>
@@ -47,7 +48,66 @@ static State Player(double x = .5, double y = 1, double z = .5) {
     s.vy = -.0784000015258789;
     return s;
 }
+static void TestModernTravel() {
+    Check(java1201::AttackStrength(4, 4.0) == 0.9f, "sprint attack threshold");
+    Check(java1201::AttackStrength(5, 4.0) == 1.0f, "full attack strength");
+    Check(java1201::AttackStrength(5, 0.0) == 0.0f, "zero attack speed");
+
+    Terrain world;
+    world.ground = false;
+    auto state = Player(0.5, 80, 0.5);
+    state.onGround = false;
+    state.vy = 0;
+
+    Controls controls;
+    controls.velocityThreshold = 0.003;
+    java1201::TravelInput travel;
+    travel.glide = true;
+    java1201::Tick(state, controls, travel, world);
+
+    Check(state.gliding && state.collisionHeight == 0.6f, "gliding pose");
+    Check(std::abs(state.vy + 0.018 * double(0.98f)) < 1e-10, "level glide descent");
+    Check(std::abs(state.vz - 0.0018 * double(0.99f)) < 1e-10, "glide lift into forward motion");
+
+    travel.glide = false;
+    travel.slowFalling = true;
+    state.vy = 0;
+    java1201::Tick(state, controls, travel, world);
+    Check(!state.gliding && std::abs(state.vy + 0.01 * double(0.98f)) < 1e-10, "slow falling");
+
+    travel.slowFalling = false;
+    travel.levitation = 1;
+    state.vy = 0;
+    java1201::Tick(state, controls, travel, world);
+    Check(std::abs(state.vy - 0.01 * double(0.98f)) < 1e-10, "levitation");
+
+    travel.levitation = 0;
+    controls.sneak = true;
+    java1201::Tick(state, controls, travel, world);
+    Check(state.collisionHeight == 1.5f, "modern crouch box");
+
+    Terrain water;
+    water.ground = false;
+    water.blocks[{0, 3, 0}] = 9 << 4;
+    water.blocks[{0, 4, 0}] = 9 << 4;
+    state = Player(0.5, 3, 0.5);
+    controls.sneak = false;
+    controls.sprint = true;
+    controls.forward = 1;
+    java1201::Tick(state, controls, travel, water);
+    Check(state.swimming && state.vz > 0 && state.collisionHeight == 0.6f, "sprint swimming");
+
+    state.y = 3.7;
+    state.hasBox = false;
+    state.vy = 0;
+    java1201::Tick(state, controls, travel, water);
+    java1201::Tick(state, controls, travel, water);
+    Check(state.swimming && state.inWater, "short swimming box across two water blocks");
+}
+
 int main() {
+    TestModernTravel();
+
     {
         Terrain world;
         auto modern = Player();

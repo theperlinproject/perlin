@@ -22,12 +22,17 @@ namespace perlin {
         static const auto legacy = LegacyStates();
         std::string name(java::v763::BlockName(state));
         auto it = legacy.find(name);
-        uint16_t raw = it == legacy.end() ? 16 : it->second;
+        const uint16_t base = it == legacy.end() ? 16 : it->second;
+        const auto raw = java::v763::CollisionState(state, base);
         uint16_t local = 0;
-        if (raw) {
-            auto hash = blockPalette.FindHash(name, "", "");
+
+        if (raw && (it != legacy.end() || name == "minecraft:snow")) {
+            local = JavaBlock(raw);
+        } else if (raw) {
+            const auto hash = blockPalette.FindHashMatching(name, java::LegacyProperties(raw));
             local = hash ? blockPalette.Intern(hash) : JavaBlock(raw);
         }
+
         return javaModernBlocks.emplace(state, std::pair{local, raw}).first->second;
     }
 
@@ -110,6 +115,7 @@ namespace perlin {
             return false;
         }
 
+        javaPredictions = {};
         javaWorldKey = std::move(key);
         javaDimension = dim;
         javaSkyLight = dim.sky;
@@ -124,13 +130,15 @@ namespace perlin {
             return false;
 
         std::vector<java::v763::Section> sections;
-        if (full && !java::v763::Sections(in, javaDimension.sections, sections))
+        std::vector<java::v763::BlockEntityUpdate> updates;
+        if (full && !java::v763::Sections(in, javaDimension.sections, sections, updates))
             return false;
         java::v763::Light update;
         if (!update.Read(in, javaDimension.sections))
             return false;
 
         if (full) {
+            javaPredictions.Forget(x, z);
             netLevel.EnsureChunk(x, z, true);
             JavaChunkStates states;
             states.bottom = Chunk::MIN_Y / 16;
@@ -160,6 +168,10 @@ namespace perlin {
                 netLevel.SetSubChunk(x, z, y, mapped.data());
             }
             netLevel.SetJavaStates(x, z, std::move(states), 0, true);
+            blockEntities.RemoveChunk(x, z);
+            for (const auto& update : updates)
+                blockEntities.Set(x * 16 + update.x, update.y, z * 16 + update.z, update.data);
+
             netLevel.MarkComplete(x, z);
             ++chunksReceived;
         }

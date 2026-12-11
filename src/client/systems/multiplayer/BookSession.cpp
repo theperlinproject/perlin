@@ -147,7 +147,24 @@ namespace perlin {
             book.modified = pages != book.pages || sign;
             book.pages = std::move(pages);
             book.title = document.title;
-            if (const auto payload = java::BookPayload(book, sign, playerName)) {
+            if (javaModern) {
+                if (book.modified && state.world == WorldSerial() && javaConnection) {
+                    java::Writer packet;
+                    packet.Var(state.slot);
+                    packet.Var(book.pages.size());
+
+                    for (const auto& page : book.pages)
+                        packet.String(page);
+
+                    packet.U8(sign);
+                    if (sign)
+                        packet.String(book.title);
+
+                    ok = javaConnection->Send(0x0e, packet.bytes);
+                } else {
+                    ok = !book.modified;
+                }
+            } else if (const auto payload = java::BookPayload(book, sign, playerName)) {
                 java::Writer p;
                 p.String(payload->first);
                 p.Raw(payload->second);

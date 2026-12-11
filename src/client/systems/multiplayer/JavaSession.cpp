@@ -213,6 +213,7 @@ namespace perlin {
         javaDimensions.clear();
         javaModernBlocks.clear();
         javaWorldKey.clear();
+        javaChatHistory = {};
         javaSequence = javaPlayerState = javaMenuState = 0;
         javaLastGround = false;
         grantedRadius = chunkRadius;
@@ -236,6 +237,7 @@ namespace perlin {
         {
             std::lock_guard lock(attrMutex);
             javaMovementAttribute = {};
+            javaAttackSpeed = 4.0;
         }
         javaSprintState = -1;
         javaBlocksKnown.fill(false);
@@ -258,6 +260,9 @@ namespace perlin {
         {
             std::lock_guard lock(serverUiMutex);
             javaTeams.Clear();
+            bossBars.clear();
+            javaBossIds.clear();
+            javaNextBossId = 0;
             javaDisplayObjectives = {};
             objectives.clear();
             scoreValues.clear();
@@ -267,6 +272,9 @@ namespace perlin {
         {
             std::lock_guard lock(statusMutex);
             javaInventory = {};
+            if (javaModern)
+                javaInventory.offhand.emplace();
+
             javaSlotViewCache = {};
             ResetJavaWindowLocked();
             javaServerClosed = false;
@@ -365,6 +373,19 @@ namespace perlin {
             javaCompletionPending = text;
             javaCompletion.reset();
         }
+        if (javaModern) {
+            java::Writer request;
+            request.Var(++javaCompletionId);
+            request.String(text);
+
+            if (javaConnection && javaConnection->Send(0x09, request.bytes))
+                return true;
+
+            std::lock_guard lock(worldExtraMutex);
+            javaCompletionPending.reset();
+            return false;
+        }
+
         std::optional<std::array<int, 3>> block;
         {
             std::lock_guard lock(worldExtraMutex);
@@ -494,6 +515,7 @@ namespace perlin {
             std::lock_guard lock(attrMutex);
             ownAttributes["minecraft:movement"] = 0.1f;
             javaMovementAttribute = {};
+            javaAttackSpeed = 4.0;
         }
         javaSprintState = -1;
         ridingUid = 0;
@@ -1036,11 +1058,18 @@ namespace perlin {
         }
         case 0x20: {
             auto eid = in.Var();
-            auto count = in.U32();
+            auto count = javaModern ? in.Var() : in.U32();
             if (!in.ok || count > in.Remaining() / 10)
                 return false;
             for (uint32_t i = 0; i < count; i++) {
-                auto name = in.String(64 * 4);
+                auto name = in.String(javaModern ? 32767 * 4 : 64 * 4);
+                if (javaModern) {
+                    if (name == "minecraft:generic.movement_speed")
+                        name = "generic.movementSpeed";
+                    else if (name == "minecraft:generic.max_health")
+                        name = "generic.maxHealth";
+                }
+
                 double base = in.F64();
                 auto n = in.Var();
                 if (!in.ok || n > in.Remaining() / 25)
@@ -1073,6 +1102,9 @@ namespace perlin {
                         ownAttributes["minecraft:movement"] =
                             static_cast<float>(std::clamp(value, 0.0, 1024.0));
                     }
+                } else if (javaModern && eid == runtimeId && name == "minecraft:generic.attack_speed") {
+                    std::lock_guard lock(attrMutex);
+                    javaAttackSpeed = std::clamp(value, 0.0, 1024.0);
                 } else if (eid == runtimeId && name == "generic.maxHealth") {
                     std::lock_guard lock(statusMutex);
                     vitals.maxHealth = static_cast<float>(std::clamp(value, 1.0, 1024.0));
@@ -1179,7 +1211,9 @@ namespace perlin {
             std::lock_guard lock(crackMutex);
             std::erase_if(crackStates,
                           [&](const CrackState& c) { return c.javaBreaker == animation.entity; });
-            if (!animation.Clear() && animation.y >= 0 && animation.y < 256 && crackStates.size() < 1024) {
+            const int bottom = javaModern ? javaDimension.bottom * 16 : 0;
+            const int top = javaModern ? bottom + javaDimension.sections * 16 : 256;
+            if (!animation.Clear() && animation.y >= bottom && animation.y < top && crackStates.size() < 1024) {
                 CrackState c{};
                 c.x = animation.x;
                 c.y = animation.y;
@@ -1216,14 +1250,19 @@ namespace perlin {
             return in.ok && in.Remaining() == 0;
         }
         case 0x27: { // S27: Explosion.doExplosionB(true) clears the listed cells, then the motion is added.
-            float x = in.F32(), y = in.F32(), z = in.F32(), radius = in.F32();
-            auto n = in.U32();
+            const double x = javaModern ? in.F64() : in.F32();
+            const double y = javaModern ? in.F64() : in.F32();
+            const double z = javaModern ? in.F64() : in.F32();
+            const float radius = in.F32();
+            const auto n = javaModern ? in.Var() : in.U32();
             if (!in.ok || in.Remaining() < 12 || n > (in.Remaining() - 12) / 3)
                 return false;
             const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) &&
                                 std::abs(x) < 3.0e7f && std::abs(y) < 3.0e7f && std::abs(z) < 3.0e7f;
-            const int bx = finite ? static_cast<int>(x) : 0, by = finite ? static_cast<int>(y) : 0,
-                      bz = finite ? static_cast<int>(z) : 0;
+            const int bx = finite ? static_cast<int>(javaModern ? std::floor(x) : x) : 0;
+            const int by = finite ? static_cast<int>(javaModern ? std::floor(y) : y) : 0;
+            const int bz = finite ? static_cast<int>(javaModern ? std::floor(z) : z) : 0;
+
             for (uint32_t i = 0; i < n; i++) {
                 int dx = static_cast<int8_t>(in.U8()), dy = static_cast<int8_t>(in.U8()),
                     dz = static_cast<int8_t>(in.U8());
@@ -1254,7 +1293,7 @@ namespace perlin {
                 PushSound(std::move(boom));
                 java::ParticleBurst burst;
                 burst.id = (radius >= 2 && std::isfinite(radius)) ? 2 : 1;
-                burst.position = {x, y, z};
+                burst.position = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
                 burst.count = 1;
                 ParticleEvent event;
                 event.javaBurst = burst;
@@ -1510,7 +1549,10 @@ namespace perlin {
         }
         case 0x34: {
             java::MapPatch patch;
-            if (!java::ReadMapPatch(in, patch)) {
+            bool iconsChanged = true;
+            const bool decoded = javaModern ? java::v763::ReadMap(in, patch, iconsChanged)
+                                            : java::ReadMapPatch(in, patch);
+            if (!decoded) {
                 if (!in.ok)
                     return false;
                 in.Raw(in.Remaining());
@@ -1521,7 +1563,9 @@ namespace perlin {
                 maps.erase(maps.begin());
             auto& m = maps[patch.id];
             m.javaScale = patch.scale;
-            m.javaIcons = std::move(patch.icons);
+            if (iconsChanged)
+                m.javaIcons = std::move(patch.icons);
+
             if (patch.width) {
                 if (m.pixels.empty())
                     m.pixels.resize(16384);
@@ -1687,12 +1731,17 @@ namespace perlin {
             return true;
         }
         case 0x3b: {
-            auto name = in.String(16 * 4);
+            auto name = in.String(javaModern ? 32767 * 4 : 16 * 4);
             auto mode = in.U8();
             std::string display;
             if (mode == 0 || mode == 2) {
-                display = in.String(32 * 4);
-                in.String(16 * 4);
+                if (javaModern) {
+                    display = java::ChatText(in.String());
+                    in.Var();
+                } else {
+                    display = in.String(32 * 4);
+                    in.String(16 * 4);
+                }
             }
             if (!in.ok)
                 return false;
@@ -1716,7 +1765,7 @@ namespace perlin {
         case 0x3c: {
             auto name = in.String();
             auto action = in.Var();
-            auto objective = in.String(64);
+            auto objective = in.String(javaModern ? 32767 * 4 : 64);
             int32_t score = 0;
             if (action == 0)
                 score = static_cast<int32_t>(in.Var());
@@ -1738,7 +1787,7 @@ namespace perlin {
         }
         case 0x3d: {
             auto slot = in.U8();
-            auto name = in.String(16 * 4);
+            auto name = in.String(javaModern ? 32767 * 4 : 16 * 4);
             if (!in.ok)
                 return false;
             if (slot >= javaDisplayObjectives.size())

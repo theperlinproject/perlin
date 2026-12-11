@@ -923,8 +923,13 @@ namespace perlin {
     }
 
     void GameSession::InvSwapOffhand(int addr) {
-        if (javaMode)
+        if (javaMode) {
+            if (javaModern && addr != kInvOffhand)
+                JavaClick(addr, 40, 2);
+
             return;
+        }
+
         if (addr < 0 || addr >= kInvTotal || addr == kInvOffhand || addr == kInvCursor || addr == kInvOutput)
             return;
         InvEnqueue([this, addr](ItemStackRequest& r) {
@@ -953,8 +958,13 @@ namespace perlin {
     }
 
     void GameSession::SwapOffhand() {
-        if (javaMode)
+        if (javaMode) {
+            if (javaModern && !Spectator())
+                SendJavaDigging(6, 0, 0, 0, 0);
+
             return;
+        }
+
         int slot = 0;
         {
             std::lock_guard lock(statusMutex);

@@ -23,7 +23,9 @@ namespace perlin {
     }
     void GameSession::JavaAdjustHeld(int delta) {
         std::lock_guard lock(statusMutex);
-        auto& slot = javaInventory.player[36 + std::clamp(inventory.selected, 0, 8)];
+        const int index = 36 + std::clamp(inventory.selected, 0, 8);
+        auto& slot = useOffhand && javaInventory.offhand ? *javaInventory.offhand : javaInventory.player[index];
+
         if (java::Empty(slot))
             return;
         java::Count(slot, slot.count + delta);
@@ -35,6 +37,9 @@ namespace perlin {
     }
     java::Slot GameSession::JavaInventoryStack(int playerSlot) const {
         std::lock_guard lock(statusMutex);
+        if (playerSlot == 45 && javaInventory.offhand)
+            return *javaInventory.offhand;
+
         return playerSlot >= 0 && playerSlot < 45 ? javaInventory.player[playerSlot] : java::Slot{};
     }
     namespace {
@@ -304,6 +309,13 @@ namespace perlin {
         view.aux = item.damage;
         view.damage = item.damage;
         view.networkId = item.id;
+        if (javaModern && item.id == 358) {
+            if (auto tag = java::SlotNbt(item)) {
+                if (const auto* map = tag->Find("map"))
+                    view.aux = static_cast<int>(map->i);
+            }
+        }
+
         if (item.id == 355)
             view.aux = 14; // Java 1.8 beds are red; preserve wire slot metadata separately.
         if (item.id > 0 && item.id <= 197)
@@ -339,7 +351,7 @@ namespace perlin {
             sync(inventory.armor[i], javaInventory.player[5 + i]);
             sync(inventory.craft[i], javaInventory.player[1 + i]);
         }
-        inventory.offhand = {};
+        inventory.offhand = javaInventory.offhand ? JavaItemView(*javaInventory.offhand) : ItemStackInfo{};
         sync(inventory.cursor, javaInventory.cursor);
         sync(inventory.output, workbenchOpen && !javaInventory.container.empty() ? javaInventory.container[0]
                                                                                  : javaInventory.player[0]);
@@ -359,6 +371,8 @@ namespace perlin {
             return javaInventory.PlayerWire(addr);
         if (addr >= kInvArmor0 && addr < kInvArmor0 + 4)
             return javaInventory.PlayerWire(5 + addr - kInvArmor0);
+        if (addr == kInvOffhand)
+            return javaInventory.PlayerWire(45);
         if (addr >= kInvCraft0 && addr < kInvOutput)
             return javaInventory.PlayerWire(1 + addr - kInvCraft0);
         if (addr == kInvOutput)
@@ -462,7 +476,12 @@ namespace perlin {
             javaClicks.pop_front();
             if (javaModern) {
                 auto predicted = javaInventory;
-                predicted.Click(click.slot, click.button, click.mode, instabuild);
+                if (click.mode == 2 && click.button == 40) {
+                    if (!predicted.SwapOffhand(click.slot))
+                        continue;
+                } else {
+                    predicted.Click(click.slot, click.button, click.mode, instabuild);
+                }
 
                 java::Writer packet;
                 packet.U8(javaInventory.window);
@@ -580,7 +599,7 @@ namespace perlin {
                 (window ? javaMenuState : javaPlayerState) = revision;
 
             bool changed = false;
-            if (javaModern && window == -2) {
+            if (javaModern && (window == -2 || window == 0)) {
                 changed = javaInventory.Set(window, slot, std::move(item));
             } else if (window == -1) {
                 javaInventory.cursor = std::move(item);
@@ -624,9 +643,15 @@ namespace perlin {
             }
 
             if (window == 0) {
-                const size_t n = std::min<size_t>(slots.size(), 45);
-                for (size_t i = 0; i < n; ++i)
-                    javaInventory.player[i] = std::move(slots[i]);
+                if (javaModern) {
+                    if (!javaInventory.SetAll(0, std::move(slots)))
+                        return false;
+                } else {
+                    const size_t n = std::min<size_t>(slots.size(), 45);
+                    for (size_t i = 0; i < n; ++i)
+                        javaInventory.player[i] = std::move(slots[i]);
+                }
+
                 if (javaInventory.window == 0)
                     javaAwaitWindowSync = false;
                 SyncJavaInventoryLocked();

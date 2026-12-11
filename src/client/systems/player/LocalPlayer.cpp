@@ -3,6 +3,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PerlinPowderSnow.hpp"
 #include "world/movement/Java189Physics.hpp"
+#include "world/movement/Java1201Physics.hpp"
 #include "world/movement/PerlinScaffolding.hpp"
 #include "world/movement/PerlinSineTable.hpp"
 #include "world/movement/PerlinStatusEffect.hpp"
@@ -772,9 +773,20 @@ namespace perlin {
                     strafe = input.Axis(Action::Right, Action::Left);
         const auto vitals = session.GetVitals();
         tooHungryToSprint = vitals.known && vitals.hunger <= 6 && !session.MayFly();
+        const bool modern = session.ServerProtocol() == 763;
+        physics::java1201::TravelInput travel;
+        travel.pitch = javaPitch;
+
         bool blind = false;
         int jumpBoost = 0;
         for (const auto& effect : session.GetEffects()) {
+            if (effect.id == 25)
+                travel.levitation = effect.amplifier + 1;
+            if (effect.id == 28)
+                travel.slowFalling = true;
+            if (effect.id == 30)
+                travel.dolphinsGrace = true;
+
             if (effect.id == 15)
                 blind = true;
             if (effect.id == 8)
@@ -827,9 +839,24 @@ namespace perlin {
         const bool asleep = session.Sleeping();
         sneaking = sneak && !asleep;
         swimming = crawling = gliding = false;
+
         physics::java189::Controls controls;
-        if (session.ServerProtocol() == 763)
+        if (modern) {
             controls.velocityThreshold = 0.003;
+
+            if (!flying && !riding && !state.onGround && !state.inWater && !travel.levitation &&
+                session.GetArmorItem(1).name == "minecraft:elytra") {
+                travel.glide = state.gliding;
+
+                if (!travel.glide && jump && !jumpHeld) {
+                    java::Writer command;
+                    command.Var(session.GetRuntimeId());
+                    command.Var(8);
+                    command.Var(0);
+                    travel.glide = session.SendJava(0x0b, command);
+                }
+            }
+        }
 
         controls.forward = forward;
         controls.strafe = strafe;
@@ -863,7 +890,15 @@ namespace perlin {
             if (!controls.noClip)
                 session.Entities().SnapshotJavaCollisionBoxes(session.RidingUid(), entityBoxes);
             physics::java189::BorderedWorld bounded(world, session.JavaBorder(), state, entityBoxes);
-            physics::java189::Tick(state, controls, bounded);
+            if (modern) {
+                physics::java1201::Tick(state, controls, travel, bounded);
+                gliding = state.gliding;
+                swimming = state.swimming;
+                crawling = state.crawling;
+                sneaking = state.collisionHeight == 1.5f;
+            } else {
+                physics::java189::Tick(state, controls, bounded);
+            }
         }
         if (flying && state.onGround && !session.Spectator()) {
             flying = false;
@@ -896,8 +931,10 @@ namespace perlin {
         packet.onGround = state.onGround;
         packet.moveX = -strafe;
         packet.moveZ = forward;
-        const float sneakEye = session.ServerProtocol() == 763 ? 1.27f : physics::java189::kSneakEyeHeight;
-        packet.eyeHeight = sneaking ? sneakEye : physics::java189::kEyeHeight;
+        const float sneakEye = modern ? 1.27f : physics::java189::kSneakEyeHeight;
+        packet.eyeHeight = gliding || swimming || crawling ? 0.4f
+                           : sneaking                       ? sneakEye
+                                                            : physics::java189::kEyeHeight;
         packet.delta[0] = static_cast<float>(state.vx);
         packet.delta[1] = static_cast<float>(state.vy);
         packet.delta[2] = static_cast<float>(state.vz);

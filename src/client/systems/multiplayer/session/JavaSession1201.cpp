@@ -1,15 +1,17 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/session/JavaSessionInternal.hpp"
 
+#include "network/JavaWire.hpp"
+
 #include <cmath>
 
 namespace perlin {
     namespace {
-        bool ReadPlayerChat(java::Reader& in, java::RichChat& line) {
+        bool ReadPlayerChat(java::Reader& in, java::RichChat& line, std::span<const uint8_t>& signature) {
             in.Raw(16);
             in.Var();
             if (in.U8())
-                in.Raw(256);
+                signature = in.Raw(256);
 
             auto content = in.String(256 * 4);
             in.U64();
@@ -57,6 +59,406 @@ namespace perlin {
         namespace modern = java::v763;
 
         switch (id) {
+        case 0x02: {
+            const auto eid = in.Var();
+            glm::dvec3 position{in.F64(), in.F64(), in.F64()};
+            const auto count = in.U16();
+
+            if (!in.ok || !java::ValidPositionLook({{position.x, position.y, position.z}}))
+                return false;
+
+            entities.AddEntity(eid, eid, "minecraft:xp_orb", position, 0, 0, 0, 0, 1, count, 0, 0);
+            return true;
+        }
+
+        case 0x06: {
+            const auto sequence = in.Var();
+            if (!in.ok || in.Remaining())
+                return false;
+
+            for (const auto& [position, block] : javaPredictions.Acknowledge(sequence)) {
+                const auto [x, y, z] = position;
+                netLevel.SetJavaBlock(x, y, z, block.local, block.raw);
+                if (!block.raw)
+                    blockEntities.Remove(x, y, z);
+            }
+
+            return true;
+        }
+
+        case 0x08: {
+            const auto position = in.U64();
+            modern::BlockEntityUpdate update;
+            if (!modern::ReadBlockEntity(in, update) || in.Remaining())
+                return false;
+
+            const int x = modern::Signed(position >> 38, 26);
+            const int y = modern::Signed(position, 12);
+            const int z = modern::Signed(position >> 12, 26);
+
+            if (update.data.IsNull())
+                blockEntities.Remove(x, y, z);
+            else
+                blockEntities.Set(x, y, z, update.data);
+
+            return true;
+        }
+
+        case 0x07:
+        case 0x50: {
+            java::Writer common;
+            if (id == 0x07)
+                common.Var(in.Var());
+
+            const auto packed = in.U64();
+            common.Position(modern::Signed(packed >> 38, 26), modern::Signed(packed, 12),
+                            modern::Signed(packed >> 12, 26));
+
+            if (id == 0x07)
+                common.U8(in.U8());
+            else
+                in.F32();
+
+            java::Reader body{common.bytes};
+            return in.ok && DecodeJavaPacket(id == 0x07 ? 0x25 : 0x05, body);
+        }
+
+        case 0x0b: {
+            const auto uuid = in.Raw(16);
+            const std::string key(uuid.begin(), uuid.end());
+            const auto action = in.Var();
+            if (!in.ok || action > 5)
+                return false;
+
+            BossBar update;
+            if (action == 0 || action == 3)
+                update.title = java::ChatText(in.String());
+
+            if (action == 0 || action == 2)
+                update.progress = std::clamp(in.F32(), 0.f, 1.f);
+
+            if (action == 0 || action == 4) {
+                update.color = in.Var();
+                update.overlay = in.Var();
+            }
+
+            if (action == 0 || action == 5)
+                in.U8();
+
+            if (!in.ok || in.Remaining() || !std::isfinite(update.progress))
+                return false;
+
+            std::lock_guard lock(serverUiMutex);
+            auto found = javaBossIds.find(key);
+            if (found == javaBossIds.end()) {
+                if (action != 0)
+                    return true;
+
+                update.id = ++javaNextBossId;
+                javaBossIds.emplace(key, update.id);
+                bossBars.push_back(std::move(update));
+                return true;
+            }
+
+            const auto bar = std::ranges::find(bossBars, found->second, &BossBar::id);
+            if (bar == bossBars.end())
+                return true;
+
+            if (action == 1) {
+                bossBars.erase(bar);
+                javaBossIds.erase(found);
+                return true;
+            }
+
+            if (action == 0 || action == 2)
+                bar->progress = update.progress;
+
+            if (action == 0 || action == 3)
+                bar->title = std::move(update.title);
+
+            if (action == 0 || action == 4) {
+                bar->color = update.color;
+                bar->overlay = update.overlay;
+            }
+
+            return true;
+        }
+
+        case 0x0e:
+        case 0x5d:
+        case 0x5f:
+        case 0x60: {
+            java::Writer title;
+            if (id == 0x0e)
+                title.Var(in.U8() ? 4 : 3);
+            else if (id == 0x60)
+                title.Var(2);
+            else
+                title.Var(id == 0x5f ? 0 : 1);
+
+            title.Raw(in.Raw(in.Remaining()));
+            java::Reader body{title.bytes};
+            return in.ok && DecodeJavaPacket(0x45, body) && !body.Remaining();
+        }
+
+        case 0x22:
+        case 0x47:
+        case 0x48:
+        case 0x49:
+        case 0x4a:
+        case 0x4b: {
+            // Modern packets split the six actions in the original border codec.
+            constexpr uint8_t actions[] = {2, 1, 0, 4, 5};
+            java::Writer border;
+            border.Var(id == 0x22 ? 3 : actions[id - 0x47]);
+            border.Raw(in.Raw(in.Remaining()));
+
+            java::Reader body{border.bytes};
+            return DecodeJavaPacket(0x44, body);
+        }
+
+        case 0x3f:
+        case 0x6c: {
+            const auto eid = in.Var();
+            const auto effect = in.Var();
+            if (!in.ok || effect > INT32_MAX)
+                return false;
+
+            int amplifier = 0;
+            int duration = 0;
+            uint8_t flags = 0;
+
+            if (id == 0x6c) {
+                amplifier = in.U8();
+                duration = int32_t(in.Var());
+                flags = in.U8();
+
+                if (in.U8() && !java::ReadNbtRoot(in))
+                    return false;
+            }
+
+            if (!in.ok || in.Remaining())
+                return false;
+
+            if (eid == runtimeId) {
+                std::lock_guard lock(statusMutex);
+                std::erase_if(activeEffects, [&](const auto& entry) { return entry.id == int(effect); });
+
+                if (id == 0x6c) {
+                    activeEffects.push_back({int(effect), amplifier, duration,
+                                             static_cast<uint64_t>(authTick), bool(flags & 1),
+                                             bool(flags & 2)});
+                }
+            }
+
+            return true;
+        }
+
+        case 0x59: {
+            const auto vehicle = in.Var();
+            const auto count = in.Var();
+            if (!in.ok || count > in.Remaining())
+                return false;
+
+            std::vector<uint32_t> riders;
+            for (uint32_t i = 0; i < count; ++i)
+                riders.push_back(in.Var());
+
+            if (!in.ok)
+                return false;
+
+            if (ridingUid.load() == vehicle && std::ranges::find(riders, runtimeId) == riders.end())
+                ridingUid = 0;
+
+            for (const auto rider : riders) {
+                if (rider == runtimeId)
+                    ridingUid = vehicle;
+
+                entities.SetVehicle(rider, vehicle);
+            }
+
+            return true;
+        }
+
+        case 0x61:
+        case 0x62: {
+            SoundRequest sound;
+            const auto index = in.Var();
+            if (index == 0) {
+                sound.name = in.String();
+                if (in.U8())
+                    in.F32();
+            } else {
+                sound.name = modern::SoundName(index - 1);
+            }
+
+            in.Var();
+            if (id == 0x61) {
+                const auto eid = in.Var();
+                entity::Entity source;
+                if (eid == runtimeId) {
+                    sound.x = pose.x;
+                    sound.y = pose.y;
+                    sound.z = pose.z;
+                } else if (entities.Find(eid, source)) {
+                    sound.x = source.pos.x;
+                    sound.y = source.pos.y;
+                    sound.z = source.pos.z;
+                } else {
+                    sound.name.clear();
+                }
+            } else {
+                sound.x = int32_t(in.U32()) / 8.f;
+                sound.y = int32_t(in.U32()) / 8.f;
+                sound.z = int32_t(in.U32()) / 8.f;
+            }
+
+            sound.volume = in.F32();
+            sound.pitch = in.F32();
+            in.U64();
+            if (!in.ok)
+                return false;
+
+            if (sound.name.starts_with("minecraft:"))
+                sound.name.erase(0, 10);
+
+            if (!sound.name.empty() && std::isfinite(sound.volume) && std::isfinite(sound.pitch)) {
+                sound.serverInitiated = true;
+                PushSound(std::move(sound));
+            }
+
+            return true;
+        }
+
+        case 0x67: {
+            const auto item = in.Var();
+            const auto collector = in.Var();
+            in.Var();
+
+            if (in.ok)
+                entities.Pickup(item, collector);
+
+            return in.ok;
+        }
+
+        case 0x0f: {
+            const auto request = in.Var();
+            std::lock_guard lock(worldExtraMutex);
+            if (request != javaCompletionId || !javaCompletionPending) {
+                in.Raw(in.Remaining());
+                return in.ok;
+            }
+
+            std::vector<std::string> values;
+            if (!modern::ReadSuggestions(in, *javaCompletionPending, values))
+                return false;
+
+            javaCompletion = std::pair{std::move(*javaCompletionPending), std::move(values)};
+            javaCompletionPending.reset();
+            return true;
+        }
+
+        case 0x25: {
+            const auto event = in.U32();
+            const auto packed = in.U64();
+            auto data = in.U32();
+
+            if (event == 2001) {
+                const auto raw = Java1201Block(data).second;
+                data = (raw >> 4) | ((raw & 15) << 12);
+            }
+
+            java::Writer effect;
+            effect.U32(event);
+            effect.Position(modern::Signed(packed >> 38, 26), modern::Signed(packed, 12),
+                            modern::Signed(packed >> 12, 26));
+            effect.U32(data);
+            effect.U8(in.U8());
+
+            java::Reader common{effect.bytes};
+            return in.ok && DecodeJavaPacket(0x28, common);
+        }
+
+        case 0x4f:
+            grantedRadius = std::min(in.Var(), 32u);
+            return in.ok;
+
+        case 0x29:
+            return DecodeJavaPacket(0x34, in);
+
+        case 0x1b: {
+            auto line = java::ReadRichChat(in.String());
+            in.Var();
+            in.String();
+
+            if (in.U8())
+                in.String();
+
+            if (!in.ok)
+                return false;
+
+            PushJavaChat(std::move(line));
+            return true;
+        }
+
+        case 0x21: {
+            const auto entity = in.Var();
+            in.F32();
+
+            if (!in.ok)
+                return false;
+
+            if (entity == runtimeId)
+                NoteHurt();
+            else
+                entities.Hurt(entity);
+
+            return true;
+        }
+
+        case 0x1d:
+            return DecodeJavaPacket(0x27, in);
+
+        case 0x38: {
+            const auto id = in.Var();
+            const auto cause = java::ChatText(in.String());
+            if (!in.ok)
+                return false;
+
+            if (id == runtimeId) {
+                std::lock_guard lock(deathMutex);
+                deathCause = cause;
+                deathPending = true;
+            }
+
+            return true;
+        }
+
+        case 0x51:
+            return DecodeJavaPacket(0x3d, in);
+
+        case 0x58:
+            return DecodeJavaPacket(0x3b, in);
+
+        case 0x5a: {
+            java::TeamUpdate team;
+            if (!modern::ReadTeamUpdate(in, team))
+                return false;
+
+            std::lock_guard lock(serverUiMutex);
+            javaTeams.Apply(team);
+            scoreboardCache.Invalidate();
+            return true;
+        }
+
+        case 0x5b:
+            return DecodeJavaPacket(0x3c, in);
+
+        case 0x1c:
+            return DecodeJavaPacket(0x1a, in);
+        case 0x6a:
+            return DecodeJavaPacket(0x20, in);
+
         case 0x28:
             return Java1201World(in, false);
 
@@ -73,6 +475,7 @@ namespace perlin {
             if (!in.ok || !java_session_detail::SaneColumn(x, z))
                 return false;
 
+            javaPredictions.Forget(x, z);
             netLevel.RemoveChunk(x, z);
             blockEntities.RemoveChunk(x, z);
             return true;
@@ -117,6 +520,12 @@ namespace perlin {
                                       : modern::Signed(position >> 12, 26);
 
                 const auto [local, raw] = Java1201Block(stateId);
+                if (javaPredictions.Update({x, y, z}, {local, raw}))
+                    continue;
+
+                if (!raw)
+                    blockEntities.Remove(x, y, z);
+
                 netLevel.SetJavaBlock(x, y, z, local, raw);
             }
 
@@ -170,8 +579,16 @@ namespace perlin {
 
         case 0x35: {
             java::RichChat line;
-            if (!ReadPlayerChat(in, line))
+            std::span<const uint8_t> signature;
+            if (!ReadPlayerChat(in, line, signature))
                 return false;
+
+            if (javaChatHistory.Track(signature, !line.text.empty())) {
+                java::Writer ack;
+                javaChatHistory.WriteOffset(ack);
+                if (!javaConnection->Send(0x03, ack.bytes))
+                    return false;
+            }
 
             if (!line.text.empty())
                 PushJavaChat(std::move(line));
@@ -196,6 +613,57 @@ namespace perlin {
             return true;
         }
 
+        case 0x20: {
+            java::Writer horse;
+            horse.U8(in.U8());
+            const auto slots = in.Var();
+            if (slots > 255)
+                return false;
+
+            horse.String("EntityHorse");
+            horse.String(R"({"translate":"entity.minecraft.horse"})");
+            horse.U8(slots);
+            horse.U32(in.U32());
+
+            java::Reader common{horse.bytes};
+            return in.ok && JavaWindowPacket(0x2d, common);
+        }
+
+        case 0x2a: {
+            const auto window = in.Var();
+            std::vector<java::Trade> trades;
+            if (!modern::ReadOffers(in, trades))
+                return false;
+
+            std::lock_guard lock(statusMutex);
+            if (javaInventory.kind == java::WindowKind::Villager && window == javaInventory.window)
+                javaTrades = std::move(trades);
+
+            return true;
+        }
+
+        case 0x2f: {
+            const auto hand = in.Var();
+            if (!in.ok)
+                return false;
+
+            if (hand == 0 && JavaHeldStack().id == 387)
+                OpenHeldBook();
+
+            return true;
+        }
+
+        case 0x31: {
+            const auto position = in.U64();
+            const bool front = in.U8() != 0;
+            if (!in.ok)
+                return false;
+
+            QueueSignEditor(modern::Signed(position >> 38, 26), modern::Signed(position, 12),
+                            modern::Signed(position >> 12, 26), front);
+            return true;
+        }
+
         case 0x30: {
             const auto window = in.Var();
             const auto menu = in.Var();
@@ -203,21 +671,18 @@ namespace perlin {
             if (!in.ok || window > 255)
                 return false;
 
-            java::Writer open;
-            open.U8(window);
-            if (menu <= 5) {
-                open.String("minecraft:chest");
-                open.String(title);
-                open.U8((menu + 1) * 9);
-            } else if (modern::MenuName(menu) == "minecraft:crafting") {
-                open.String("minecraft:crafting_table");
-                open.String(title);
-                open.U8(0);
-            } else {
+            const auto layout = modern::MenuLayout(menu);
+            if (!layout) {
                 java::Writer close;
                 close.U8(window);
                 return javaConnection->Send(0x0c, close.bytes);
             }
+
+            java::Writer open;
+            open.U8(window);
+            open.String(layout->type);
+            open.String(title);
+            open.U8(layout->slots);
 
             java::Reader common{open.bytes};
             return JavaWindowPacket(0x2d, common);
@@ -340,6 +805,8 @@ namespace perlin {
                 auto view = JavaItemView(item);
                 if (slot == 0)
                     entities.SetHeld(eid, view.name, view.damage);
+                else if (slot == 1)
+                    entities.SetOffHand(eid, view.name, view.damage);
                 else if (slot >= 2 && slot <= 5)
                     entities.SetArmor(eid, 5 - slot, view.name, view.color, view.enchanted);
             } while (more);

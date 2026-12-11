@@ -2,18 +2,79 @@
 #include "network/JavaEntityMetadata.hpp"
 #include "network/JavaChunks.hpp"
 #include "network/JavaMovement.hpp"
+#include "network/JavaTeams.hpp"
+#include "util/JsonValue.hpp"
 
+#include <map>
 #include <optional>
 #include <unordered_map>
+
+namespace perlin::java {
+    struct Trade;
+    struct MapPatch;
+}
 
 namespace perlin::java::v763 {
     std::optional<uint32_t> Movement(MovementEncoder& encoder, const PositionLook& pose, bool ground,
                                      bool previousGround, Writer& out);
 
+    struct VerifiedBlock {
+        uint16_t local = 0;
+        uint16_t raw = 0;
+    };
+
+    using BlockLocation = std::array<int, 3>;
+    using VerifiedBlocks = std::vector<std::pair<BlockLocation, VerifiedBlock>>;
+
+    class BlockPredictions {
+    public:
+        void Predict(const BlockLocation& position, uint32_t sequence, VerifiedBlock original);
+        bool Update(const BlockLocation& position, VerifiedBlock block);
+        VerifiedBlocks Acknowledge(uint32_t sequence);
+        void Forget(int chunkX, int chunkZ);
+
+    private:
+        struct Pending {
+            uint32_t sequence;
+            VerifiedBlock block;
+        };
+
+        std::map<BlockLocation, Pending> pending;
+    };
+
+    class ChatHistory {
+    public:
+        bool Track(std::span<const uint8_t> signature, bool visible);
+        void WriteOffset(Writer& out);
+        void WriteUpdate(Writer& out);
+
+    private:
+        Bytes previous;
+        uint32_t offset = 0;
+        uint32_t acknowledged = 0;
+    };
+
+    void WriteUseItem(Writer& out, bool offhand, uint32_t sequence);
+    void WriteAction(Writer& out, uint8_t action, int x, int y, int z, uint8_t face, uint32_t sequence);
+
     std::string_view BlockName(uint32_t state);
+    uint16_t CollisionState(uint32_t state, uint16_t base);
     std::string_view EntityName(uint32_t id);
-    std::string_view MenuName(uint32_t id);
+    std::string_view SoundName(uint32_t id);
+
+    struct Menu {
+        std::string_view type;
+        uint8_t slots;
+    };
+
+    std::optional<Menu> MenuLayout(uint32_t id);
+
     std::string_view ItemName(int id);
+    bool ReadMap(Reader& in, MapPatch& patch, bool& iconsChanged);
+    bool ReadSuggestions(Reader& in, std::string_view request, std::vector<std::string>& values);
+    bool ReadOffers(Reader& in, std::vector<Trade>& offers);
+    bool WriteSign(Writer& out, int x, int y, int z, bool front, std::string_view text);
+    bool ReadTeamUpdate(Reader& in, TeamUpdate& update);
     bool MetadataFields(Reader& in, std::vector<Metadata>& fields);
     bool ReadItem(Reader& in, Slot& item);
     bool WriteItem(Writer& out, const Slot& item);
@@ -34,7 +95,15 @@ namespace perlin::java::v763 {
         std::array<uint16_t, 4096> cells;
         std::array<uint16_t, 64> biomes;
     };
-    bool Sections(Reader& in, int count, std::vector<Section>& result);
+
+    struct BlockEntityUpdate {
+        int x = 0, y = 0, z = 0;
+        json::Value data;
+    };
+
+    bool ReadBlockEntity(Reader& in, BlockEntityUpdate& update);
+    bool Sections(Reader& in, int count, std::vector<Section>& result,
+                  std::vector<BlockEntityUpdate>& updates);
 
     struct Light {
         uint64_t mask[4]{};

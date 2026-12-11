@@ -124,6 +124,14 @@ namespace perlin {
     }
 
     bool GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
+        if (IsJava() && javaModern) {
+            java::Writer packet;
+            if (!java::v763::WriteSign(packet, x, y, z, front, text))
+                return false;
+
+            return javaConnection && javaConnection->Send(0x2e, packet.bytes);
+        }
+
         if (IsJava()) {
             auto packet = java::SignEditPacket(x, y, z, text);
             return front && packet && SendJava(0x12, *packet);

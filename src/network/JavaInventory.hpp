@@ -313,6 +313,7 @@ namespace perlin::java {
     // Other windows append the same 27 main and 9 hotbar slots after their own slots.
     struct Inventory {
         std::array<Slot, 45> player{};
+        std::optional<Slot> offhand;
         std::vector<Slot> container;
         Slot cursor;
         WindowKind kind = WindowKind::Player;
@@ -354,70 +355,16 @@ namespace perlin::java {
             dragSlots.clear();
         }
         // A new player entity (respawn) has an empty inventory and a new player container.
-        void ResetPlayer() {
-            Close();
-            player = {};
-            action = playerAction = 0;
-        }
-        int Size() const { return window ? static_cast<int>(container.size()) + 36 : 45; }
-        int Own() const { return window ? static_cast<int>(container.size()) : 9; }
-        int PlayerWire(int slot) const {
-            if (slot < 0 || slot >= 45)
-                return -1;
-            if (!window)
-                return slot;
-            return slot >= 9 ? static_cast<int>(container.size()) + slot - 9 : -1;
-        }
-        Slot* At(int slot) {
-            if (slot < 0 || slot >= Size())
-                return nullptr;
-            if (!window)
-                return &player[slot];
-            if (slot < static_cast<int>(container.size()))
-                return &container[slot];
-            return &player[slot - static_cast<int>(container.size()) + 9];
-        }
-        const Slot* At(int slot) const { return const_cast<Inventory*>(this)->At(slot); }
-        // Direct player-inventory indices: hotbar 0..8, main 9..35, armor 36..39 boots first.
-        bool Set(int id, int slot, Slot value) {
-            if (id == -1 && slot == -1) {
-                cursor = std::move(value);
-                return true;
-            }
-            if (id == -2) {
-                if (slot >= 0 && slot < 9)
-                    slot += 36;
-                else if (slot >= 36 && slot < 40)
-                    slot = 44 - slot;
-                else if (slot < 9 || slot >= 36)
-                    return false;
-                id = 0;
-            }
-            if (id == 0 && slot >= 0 && slot < 45) {
-                player[slot] = std::move(value);
-                return true;
-            }
-            if (id != window || !window)
-                return false;
-            if (auto* s = At(slot)) {
-                *s = std::move(value);
-                return true;
-            }
-            return false;
-        }
-        bool SetAll(int id, std::vector<Slot> slots) {
-            if (id == 0) {
-                if (slots.size() != player.size())
-                    return false;
-                std::move(slots.begin(), slots.end(), player.begin());
-                return true;
-            }
-            if (id != window || !window || slots.size() != static_cast<size_t>(Size()))
-                return false;
-            for (size_t i = 0; i < slots.size(); ++i)
-                *At(static_cast<int>(i)) = std::move(slots[i]);
-            return true;
-        }
+        void ResetPlayer();
+        int Size() const;
+        int Own() const;
+        int PlayerWire(int slot) const;
+        Slot* At(int slot);
+        const Slot* At(int slot) const;
+        bool Set(int id, int slot, Slot value);
+        bool SetAll(int id, std::vector<Slot> slots);
+        bool SwapOffhand(int slot);
+
         // Container.putStacksInSlots: assigns as many slots as both sides have.
         void PutStacks(std::vector<Slot>& slots) {
             const int n = std::min(Size(), static_cast<int>(slots.size()));

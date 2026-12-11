@@ -1038,7 +1038,8 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_include_directories(java189_world_selftest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_compile_features(java189_world_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_world_selftest COMMAND java189_world_selftest)
-    add_executable(java189_movement_selftest tests/java189_movement_selftest.cpp src/world/movement/PlayerPhysics.cpp)
+    add_executable(java189_movement_selftest tests/java189_movement_selftest.cpp
+        src/world/movement/Java1201Physics.cpp src/world/movement/PlayerPhysics.cpp)
     target_include_directories(java189_movement_selftest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
     target_compile_features(java189_movement_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_movement_selftest COMMAND java189_movement_selftest)
@@ -1062,16 +1063,19 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(java189_oauth_selftest PRIVATE cxx_std_23)
     target_link_libraries(java189_oauth_selftest PRIVATE Threads::Threads)
     add_test(NAME java189_oauth_selftest COMMAND java189_oauth_selftest)
-    add_executable(java189_inventory_selftest tests/java189_inventory_selftest.cpp src/network/JavaTarget.cpp src/util/JsonValue.cpp)
+    add_executable(java189_inventory_selftest tests/java189_inventory_selftest.cpp
+        src/network/JavaInventory.cpp src/network/JavaTarget.cpp src/util/JsonValue.cpp)
     target_include_directories(java189_inventory_selftest PRIVATE src)
     target_compile_features(java189_inventory_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_inventory_selftest COMMAND java189_inventory_selftest)
     add_test(NAME java_session_sources_selftest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/java_session_sources_selftest.py)
-    add_executable(java189_controller_selftest tests/java189_controller_selftest.cpp src/util/JsonValue.cpp)
+    add_executable(java189_controller_selftest tests/java189_controller_selftest.cpp
+        src/network/JavaInventory.cpp src/util/JsonValue.cpp)
     target_include_directories(java189_controller_selftest PRIVATE src)
     target_compile_features(java189_controller_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_controller_selftest COMMAND java189_controller_selftest)
-    add_executable(java189_screens_selftest tests/java189_screens_selftest.cpp)
+    add_executable(java189_screens_selftest tests/java189_screens_selftest.cpp
+        src/network/JavaInventory.cpp)
     target_include_directories(java189_screens_selftest PRIVATE src)
     target_compile_features(java189_screens_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_screens_selftest COMMAND java189_screens_selftest)
@@ -1091,7 +1095,8 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_include_directories(java189_gui_backdrop_selftest PRIVATE src)
     target_compile_features(java189_gui_backdrop_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_gui_backdrop_selftest COMMAND java189_gui_backdrop_selftest)
-    add_executable(java1201_selftest tests/java1201_selftest.cpp src/util/JsonValue.cpp
+    add_executable(java1201_selftest tests/java1201_selftest.cpp
+        src/network/JavaInventory.cpp src/util/JsonValue.cpp
         src/network/Java1201.cpp src/network/JavaTarget.cpp src/network/JavaProtocol.cpp
         src/network/JavaConnection.cpp src/network/JavaWire.cpp src/util/ModSocket.cpp src/util/WebSocket.cpp)
     target_include_directories(java1201_selftest PRIVATE src)

@@ -78,13 +78,38 @@ namespace perlin {
                 }
         }
     }
-    void GameSession::SetJavaWorldBlock(int x, int y, int z, uint16_t state) {
-        if (y < 0 || y >= 256)
+    void GameSession::PredictJavaBreak(int x, int y, int z) {
+        PredictJavaPlace(x, y, z, 0);
+    }
+
+    void GameSession::PredictJavaPlace(int x, int y, int z, uint16_t state) {
+        if (javaModern) {
+            const auto original = netLevel.GetJavaBlock(x, y, z);
+            if (!original || !javaSequence)
+                return;
+
+            javaPredictions.Predict({x, y, z}, javaSequence, {netLevel.GetBlock(x, y, z), *original});
+            netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state);
             return;
+        }
+
+        SetJavaWorldBlock(x, y, z, state);
+    }
+
+    void GameSession::SetJavaWorldBlock(int x, int y, int z, uint16_t state) {
+        const int bottom = javaModern ? javaDimension.bottom * 16 : 0;
+        const int top = javaModern ? bottom + javaDimension.sections * 16 : 256;
+        if (y < bottom || y >= top)
+            return;
+
         auto previous = netLevel.GetJavaBlock(x, y, z);
         if (previous && (*previous >> 4) != (state >> 4))
             blockEntities.Remove(x, y, z);
         netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state);
+
+        if (javaModern)
+            return;
+
         JavaBlockSnapshotReader reader(netLevel);
         for (int dz = -1; dz <= 1; ++dz)
             for (int dx = -1; dx <= 1; ++dx)

@@ -113,7 +113,7 @@ namespace perlin {
         return SendJavaDigging(static_cast<int>(action), x, y, z, face);
     }
     bool GameSession::SendJavaDigging(int action, int x, int y, int z, int face) {
-        if (action < 0 || action > 5 || face < 0 || face > 5)
+        if (action < 0 || action > (javaModern ? 6 : 5) || face < 0 || face > 5)
             return false;
         java::Writer p;
         p.U8(static_cast<uint8_t>(action));
@@ -162,6 +162,11 @@ namespace perlin {
         if (SendJava(0x15, settings))
             javaSentViewDistance = distance;
     }
+    double GameSession::JavaAttackSpeed() const {
+        std::lock_guard lock(attrMutex);
+        return javaAttackSpeed;
+    }
+
     bool GameSession::SendJavaAttack(uint64_t target) {
         JavaSyncHeldItem();
         java::Writer j;
@@ -192,7 +197,7 @@ namespace perlin {
         JavaSyncHeldItem();
         java::Writer p;
         if (javaModern) {
-            p.Var(0);
+            p.Var(useOffhand ? 1 : 0);
             p.U64(java::v763::Position(x, y, z));
             p.Var(face);
             p.F32(hitX);
@@ -218,8 +223,7 @@ namespace perlin {
         JavaSyncHeldItem();
         java::Writer p;
         if (javaModern) {
-            p.Var(0);
-            p.Var(++javaSequence);
+            java::v763::WriteUseItem(p, useOffhand, ++javaSequence);
             return javaConnection->Send(0x32, p.bytes);
         }
 
