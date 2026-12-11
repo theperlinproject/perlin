@@ -42,6 +42,26 @@ int main() {
               packets[1].id == 0x15 && packets[1].body.bytes == Bytes(33), "1.20.1 confirmation and pose");
     packets.clear();
 
+    Writer relative;
+    relative.Raw(Bytes(24));
+    relative.F32(90);
+    relative.F32(-10);
+    relative.U8(24);
+    relative.Var(302);
+    Reader relativeInput{relative.bytes};
+    PositionLook previous;
+    previous.yaw = 350;
+    previous.pitch = 15;
+    Check(latest->ReadCorrection(relativeInput, previous, latestCorrection) &&
+              latestCorrection.pose.yaw == 440 && latestCorrection.pose.pitch == 5,
+          "1.20.1 relative correction retains full turns");
+
+    Check(!latest->EmitMovement(previous, true, fail, emitted) && latest->ReportedYaw() == 0,
+          "1.20.1 failed send preserves the previous pose");
+    Check(latest->EmitMovement(previous, true, emit, emitted) && emitted && packets.back().id == 0x16,
+          "1.20.1 rotation retry");
+    packets.clear();
+
     PositionLook pose{};
     for (int i = 0; i < 20; ++i)
         Check(legacy->EmitMovement(pose, false, emit, emitted) && emitted && packets.back().id == 3, "legacy tick ground packet");

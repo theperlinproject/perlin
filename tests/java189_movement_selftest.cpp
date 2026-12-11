@@ -75,6 +75,121 @@ static void TestJavaBoat() {
     Check(boat.z == 2 - 1.375 / 2 && boat.vz == 0, "boat hull stops at wall without stepping");
 }
 
+static void TestModernInputVectors() {
+    // Exact double components from the 1.20.1 client, before the final drag.
+    struct Example {
+        float forward;
+        float right;
+        float yaw;
+        float speed;
+        double x;
+        double z;
+    };
+
+    constexpr Example examples[] = {
+        {1, 0, 0, 0.1f, 0, 0x1.916873978d500p-4},
+        {1, 1, 39, 0.1f, -0x1.975a687dac78cp-4, 0x1.56bf80bfcdcd4p-7},
+        {1, 1, -127, 0.02f, 0x1.447cfba6075e6p-6, 0x1.6cfe87cd3adc4p-9},
+        {0.0002f, 0, 0, 0.1f, 0, 0},
+        {0.0004f, 0, 0, 0.1f, 0, 0x1.48d55b85688a0p-15},
+        {1, -1, 33, 0.13f, 0x1.baedb07e286acp-6, 0x1.046b662b99294p-3},
+    };
+
+    Terrain world;
+    for (const auto& example : examples) {
+        auto state = Player();
+        state.yaw = example.yaw;
+
+        Controls controls;
+        controls.speed = example.speed;
+        controls.forward = example.forward;
+        controls.strafe = example.right;
+        java1201::Tick(state, controls, {}, world);
+
+        constexpr float drag = 0.6f * 0.91f;
+        Check(state.vx == example.x * drag, "modern input X component after friction");
+        Check(state.vz == example.z * drag, "modern input Z component after friction");
+
+        const bool moved = example.x * example.x + example.z * example.z > 1e-7;
+        Check(state.x == 0.5 + (moved ? example.x : 0), "modern horizontal X displacement");
+        Check(state.z == 0.5 + (moved ? example.z : 0), "modern horizontal Z displacement");
+    }
+}
+
+static void TestModernCorners() {
+    Terrain world;
+    world.blocks[{1, 1, 1}] = 16;
+    world.blocks[{1, 2, 1}] = 16;
+
+    // Sweeps of a 0.6f-wide player against the same two-block corner in the client JAR.
+    constexpr double clipped = 0x1.9999980000000p-3;
+    constexpr double sweeps[][4] = {
+        {0.3, 0.4, clipped, 0.4},
+        {0.4, 0.3, 0.4, clipped},
+        {0.4, 0.4, 0.4, clipped},
+    };
+
+    for (const auto& [x, z, expectedX, expectedZ] : sweeps) {
+        auto state = Player();
+        state.vx = x;
+        state.vz = z;
+        java1201::Tick(state, {}, {}, world);
+
+        Check(state.x == 0.5 + expectedX && state.z == 0.5 + expectedZ, "modern collision axis order");
+        Check(state.horizontalCollisionX == (x != expectedX), "modern corner X contact");
+        Check(state.horizontalCollisionZ == (z != expectedZ), "modern corner Z contact");
+        Check(state.onGround && state.y == 1, "modern corner ground contact");
+    }
+
+    world.blocks.clear();
+    world.blocks[{1, 1, 0}] = 44 << 4;
+    auto state = Player();
+    state.vx = 0.4;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.y == 1.5 && state.x == 0.9 && state.onGround, "modern step onto a lower slab");
+
+    world.blocks[{0, 3, 0}] = 16;
+    state = Player();
+    state.vx = 0.4;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.x == 0.5 + clipped && state.y == 1, "modern step blocked by low ceiling");
+}
+
+static void TestModernSprint() {
+    auto state = Player();
+    bool sprinting = false;
+    int tapTicks = 0;
+    java1201::SprintInput input;
+    input.forward = 1;
+
+    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    Check(!sprinting && tapTicks == 7, "modern sprint first tap");
+    input.forward = 0;
+    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    input.forward = 1;
+    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    Check(sprinting, "modern sprint second tap");
+
+    input.previousForward = true;
+    for (int tick = 0; tick < 650; ++tick)
+        java1201::UpdateSprint(state, input, sprinting, tapTicks);
+
+    Check(sprinting, "modern sprint continues while moving");
+    input.forward = 0.3f;
+    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    Check(sprinting, "reduced forward impulse while already sprinting");
+    state.horizontalCollision = true;
+    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    Check(!sprinting, "blocking wall ends sprint");
+
+    state.horizontalCollision = false;
+    input.forward = 1;
+    input.key = true;
+    input.enoughFood = false;
+    java1201::UpdateSprint(state, input, sprinting, tapTicks);
+    Check(!sprinting, "hunger blocks sprint");
+}
+
 static void TestModernTravel() {
     Check(java1201::AttackStrength(4, 4.0) == 0.9f, "sprint attack threshold");
     Check(java1201::AttackStrength(5, 4.0) == 1.0f, "full attack strength");
@@ -133,6 +248,9 @@ static void TestModernTravel() {
 
 int main() {
     TestJavaBoat();
+    TestModernInputVectors();
+    TestModernCorners();
+    TestModernSprint();
     TestModernTravel();
 
     {

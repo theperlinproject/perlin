@@ -738,8 +738,9 @@ namespace perlin {
                 return false;
             const auto& next = correction.pose;
             const auto [x, y, z] = next.position;
-            // Entity.setPositionAndRotation stores yaw % 360 and pitch % 360 (Java float remainder).
-            const float yaw = std::fmod(next.yaw, 360.0f), pitch = std::fmod(next.pitch, 360.0f);
+            // Protocol 763 applies rotation directly, including accumulated full turns.
+            const float yaw = javaModern ? next.yaw : std::fmod(next.yaw, 360.0f);
+            const float pitch = javaModern ? next.pitch : std::fmod(next.pitch, 360.0f);
             const bool initial = !pose.known;
             javaPosition = next.position;
             pose = {float(x), float(y), float(z), yaw, pitch, yaw, pose.onGround, true};

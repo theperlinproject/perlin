@@ -17,6 +17,265 @@ namespace perlin::physics::java1201 {
             state.hasBox = true;
         }
 
+        void Accelerate(State& state, float forward, float right, float speed) {
+            double x = -right;
+            double z = forward;
+            const double lengthSquared = x * x + z * z;
+            if (lengthSquared < 1e-7)
+                return;
+
+            if (lengthSquared > 1) {
+                const double length = std::sqrt(lengthSquared);
+                x /= length;
+                z /= length;
+            }
+
+            x *= speed;
+            z *= speed;
+
+            const float radians = state.yaw * 0.017453292f;
+            const double sine = java189::JavaSin(radians);
+            const double cosine = java189::JavaCos(radians);
+            state.vx += x * cosine - z * sine;
+            state.vz += z * cosine + x * sine;
+        }
+
+        double ClipAxis(const std::vector<Box>& obstacles, const Box& body, double distance, int axis) {
+            for (const auto& obstacle : obstacles) {
+                if (std::abs(distance) < 1e-7)
+                    return 0;
+
+                distance = java189::Clip(obstacle, body, distance, axis);
+            }
+
+            return distance;
+        }
+
+        java189::Travel Slide(const World& world, Box body, double x, double y, double z) {
+            const auto obstacles = java189::Collision(world, java189::Expand(body, x, y, z));
+            y = ClipAxis(obstacles, body, y, 1);
+            body = java189::Offset(body, 0, y, 0);
+
+            // The dominant horizontal component moves first. Ties resolve along X.
+            if (std::abs(x) < std::abs(z)) {
+                z = ClipAxis(obstacles, body, z, 2);
+                body = java189::Offset(body, 0, 0, z);
+                x = ClipAxis(obstacles, body, x, 0);
+                body = java189::Offset(body, x, 0, 0);
+            } else {
+                x = ClipAxis(obstacles, body, x, 0);
+                body = java189::Offset(body, x, 0, 0);
+                z = ClipAxis(obstacles, body, z, 2);
+                body = java189::Offset(body, 0, 0, z);
+            }
+
+            return {body, x, y, z};
+        }
+
+        java189::Travel Step(const World& world, const Box& body, double x, double y, double z,
+                             const java189::Travel& flat) {
+            auto step = Slide(world, body, x, java189::kStep, z);
+            const auto swept = java189::Expand(body, x, 0, z);
+            const double rise = Slide(world, swept, 0, java189::kStep, 0).y;
+
+            if (rise < java189::kStep) {
+                auto partial = Slide(world, java189::Offset(body, 0, rise, 0), x, 0, z);
+                partial.y = rise;
+                if (java189::HorizontalSq(partial) > java189::HorizontalSq(step))
+                    step = partial;
+            }
+
+            if (java189::HorizontalSq(step) <= java189::HorizontalSq(flat))
+                return flat;
+
+            const auto descent = Slide(world, step.box, 0, y - step.y, 0);
+            step.y += descent.y;
+            step.box = descent.box;
+            return step;
+        }
+
+        void StayOnLedge(const World& world, const Box& body, double& x, double& z) {
+            while (x != 0 && !java189::Supported(world, body, x, 0, java189::kStep))
+                x = java189::TowardsZero(x, 0.05);
+
+            while (z != 0 && !java189::Supported(world, body, 0, z, java189::kStep))
+                z = java189::TowardsZero(z, 0.05);
+
+            while (x != 0 && z != 0 && !java189::Supported(world, body, x, z, java189::kStep)) {
+                x = java189::TowardsZero(x, 0.05);
+                z = java189::TowardsZero(z, 0.05);
+            }
+        }
+
+        BlockShape Support(const State& state, const World& world) {
+            return world.Query(java189::Floor(state.x), java189::Floor(state.y - 0.500001f),
+                               java189::Floor(state.z));
+        }
+
+        void SurfaceEffects(State& state, const World& world, bool sneak) {
+            const auto support = Support(state, world);
+            if (state.verticalCollision) {
+                if (support.surface == 1 && !sneak && state.vy < 0)
+                    state.vy = -state.vy;
+                else
+                    state.vy = 0;
+            }
+
+            if (state.onGround && support.surface == 1 && !sneak && std::abs(state.vy) < 0.1) {
+                const double factor = 0.4 + std::abs(state.vy) * 0.2;
+                state.vx *= factor;
+                state.vz *= factor;
+            }
+
+            const auto body = java189::Body(state);
+            for (int x = java189::Floor(body.x0 + 0.001); x <= java189::Floor(body.x1 - 0.001); ++x) {
+                for (int z = java189::Floor(body.z0 + 0.001); z <= java189::Floor(body.z1 - 0.001); ++z) {
+                    for (int y = java189::Floor(body.y0 + 0.001); y <= java189::Floor(body.y1 - 0.001); ++y) {
+                        if (world.Query(x, y, z).web) {
+                            state.javaWebPending = true;
+                            state.fallDistance = 0;
+                        }
+                    }
+                }
+            }
+
+            const auto feet =
+                world.Query(java189::Floor(state.x), java189::Floor(state.y), java189::Floor(state.z));
+            const float factor =
+                feet.speedFactor != 1 || feet.fluid == 1 ? feet.speedFactor : support.speedFactor;
+            state.vx *= factor;
+            state.vz *= factor;
+        }
+
+        void Move(State& state, const World& world, bool sneak) {
+            const auto body = java189::Body(state);
+            double x = state.vx;
+            double y = state.vy;
+            double z = state.vz;
+
+            if (state.javaWebPending) {
+                state.javaWebPending = false;
+                x *= 0.25;
+                y *= 0.05f;
+                z *= 0.25;
+                state.vx = state.vy = state.vz = 0;
+            }
+
+            if (sneak && y <= 0 && state.onGround)
+                StayOnLedge(world, body, x, z);
+
+            auto travel = Slide(world, body, x, y, z);
+            const bool canStep = state.onGround || (y < 0 && y != travel.y);
+            if (canStep && (travel.x != x || travel.z != z))
+                travel = Step(world, body, x, y, z, travel);
+
+            if (java189::HorizontalSq(travel) + travel.y * travel.y > 1e-7) {
+                state.x += travel.x;
+                state.y += travel.y;
+                state.z += travel.z;
+                state.hasBox = false;
+                state.box = java189::Body(state);
+                state.hasBox = true;
+            }
+
+            state.horizontalCollisionX = std::abs(x - travel.x) >= 1e-5f;
+            state.horizontalCollisionZ = std::abs(z - travel.z) >= 1e-5f;
+            state.horizontalCollision = state.horizontalCollisionX || state.horizontalCollisionZ;
+            state.verticalCollision = y != travel.y;
+            state.collision = state.horizontalCollision || state.verticalCollision;
+            state.onGround = state.verticalCollision && y < 0;
+
+            if (state.onGround)
+                state.fallDistance = 0;
+            else if (travel.y < 0)
+                state.fallDistance = static_cast<float>(state.fallDistance - travel.y);
+
+            if (state.horizontalCollisionX)
+                state.vx = 0;
+            if (state.horizontalCollisionZ)
+                state.vz = 0;
+
+            SurfaceEffects(state, world, sneak);
+        }
+
+        void Jump(State& state, const java189::Controls& controls, const BlockShape& support) {
+            if (state.jumpDelay > 0)
+                --state.jumpDelay;
+
+            if (!controls.jump) {
+                state.jumpDelay = 0;
+                return;
+            }
+
+            if (!state.onGround || state.jumpDelay > 0)
+                return;
+
+            const float factor = support.honey ? 0.5f : 1.0f;
+            state.vy = 0.42f * factor + 0.1f * controls.jumpBoost;
+            state.jumpDelay = 10;
+
+            if (controls.sprint) {
+                const float yaw = state.yaw * 0.017453292f;
+                state.vx -= java189::JavaSin(yaw) * 0.2f;
+                state.vz += java189::JavaCos(yaw) * 0.2f;
+            }
+        }
+
+        void Travel(State& state, const java189::Controls& controls, const TravelInput& input,
+                    const World& world, double gravity) {
+            java189::PushOutOfBlocks(state, world);
+            const auto support = Support(state, world);
+            Jump(state, controls, support);
+
+            const float friction = support.friction;
+            const float drag = state.onGround ? friction * 0.91f : 0.91f;
+            float acceleration = controls.sprint ? 0.025999999f : 0.02f;
+            if (state.onGround)
+                acceleration = controls.speed * (0.21600002f / (friction * friction * friction));
+
+            float forward = controls.forward;
+            float right = controls.strafe;
+
+            if (state.collisionHeight <= 1.5f) {
+                forward *= 0.3f;
+                right *= 0.3f;
+            }
+
+            if (controls.usingItem) {
+                forward *= 0.2f;
+                right *= 0.2f;
+            }
+
+            Accelerate(state, forward * 0.98f, right * 0.98f, acceleration);
+
+            if (state.onClimbable) {
+                state.vx = std::clamp(state.vx, -double(0.15f), double(0.15f));
+                state.vz = std::clamp(state.vz, -double(0.15f), double(0.15f));
+                state.vy = std::max(state.vy, controls.sneak ? 0.0 : -double(0.15f));
+                state.fallDistance = 0;
+            }
+
+            Move(state, world, controls.sneak);
+
+            if ((state.horizontalCollision || controls.jump) &&
+                world.Query(java189::Floor(state.x), java189::Floor(state.y), java189::Floor(state.z))
+                    .climbable)
+                state.vy = 0.2;
+
+            if (input.levitation > 0) {
+                state.vy += (0.05 * input.levitation - state.vy) * 0.2;
+                state.fallDistance = 0;
+            } else if (world.CollisionColumnPresent(java189::Floor(state.x), java189::Floor(state.z))) {
+                state.vy -= gravity;
+            } else {
+                state.vy = state.y > -64 ? -0.1 : 0;
+            }
+
+            state.vx *= drag;
+            state.vy *= 0.98f;
+            state.vz *= drag;
+        }
+
         void Glide(State& state, const World& world, float pitch, double gravity) {
             const float yaw = state.yaw * 0.017453292f;
             const float angle = pitch * 0.017453292f;
@@ -53,7 +312,7 @@ namespace perlin::physics::java1201 {
             state.vy *= 0.98f;
             state.vz *= 0.99f;
 
-            java189::Move(state, world, state.vx, state.vy, state.vz, false, false);
+            Move(state, world, false);
             state.gliding = !state.onGround && !state.inWater;
         }
 
@@ -137,8 +396,8 @@ namespace perlin::physics::java1201 {
                 drag = 0.96f;
 
             const float scale = controls.usingItem ? 0.2f * 0.98f : 0.98f;
-            java189::Accelerate(state, controls.forward * scale, controls.strafe * scale, acceleration);
-            java189::Move(state, world, state.vx, state.vy, state.vz, false, false);
+            Accelerate(state, controls.forward * scale, controls.strafe * scale, acceleration);
+            Move(state, world, false);
 
             state.vx *= drag;
             state.vz *= drag;
@@ -146,6 +405,52 @@ namespace perlin::physics::java1201 {
             if (!controls.sprint)
                 state.vy -= gravity / 16.0;
         }
+    }
+
+    bool Underwater(const State& state, const World& world) {
+        const float eyeHeight = state.swimming || state.gliding || state.crawling ? 0.4f
+                                : state.collisionHeight == 1.5f                   ? 1.27f
+                                                                                  : 1.62f;
+        const double eye = state.y + eyeHeight - 0.1111111119389534;
+        const int x = java189::Floor(state.x);
+        const int y = java189::Floor(eye);
+        const int z = java189::Floor(state.z);
+        const auto fluid = world.Query(x, y, z);
+        return fluid.fluid == 1 && (world.Query(x, y + 1, z).fluid == 1 || eye < y + fluid.fluidLevel);
+    }
+
+    bool UpdateSprint(const State& state, const SprintInput& input, bool& sprinting, int& tapTicks) {
+        const bool previous = sprinting;
+        if (tapTicks > 0)
+            --tapTicks;
+        if (input.previousSneak || input.usingItem)
+            tapTicks = 0;
+
+        const bool forward = input.forward > 1e-5f;
+        const bool impulse = input.underwater ? forward : input.forward >= 0.8;
+        const bool canStart = !sprinting && impulse && input.enoughFood && !input.usingItem && !input.blind &&
+                              !input.riding && !state.gliding;
+        const bool pressed = !input.previousSneak && !input.previousForward;
+
+        if (canStart && (state.onGround || input.underwater) && pressed) {
+            if (tapTicks > 0 || input.key)
+                sprinting = true;
+            else
+                tapTicks = 7;
+        }
+
+        if (canStart && input.key && (!state.inWater || input.underwater))
+            sprinting = true;
+
+        const bool released = !forward || !input.enoughFood;
+        if (state.swimming) {
+            if (!state.inWater || (!state.onGround && released))
+                sprinting = false;
+        } else if (released || state.horizontalCollision || (state.inWater && !input.underwater)) {
+            sprinting = false;
+        }
+
+        return previous != sprinting;
     }
 
     void TickBoat(State& boat, float& turn, const World& world, float forward, float strafe) {
@@ -221,8 +526,7 @@ namespace perlin::physics::java1201 {
         boat.vz += java189::JavaCos(boat.yaw * 0.017453292f) * thrust;
 
         // Boats have no player step-up. Clip the complete hull against the swept volume.
-        const auto obstacles = java189::Collision(world, java189::Expand(hull, boat.vx, boat.vy, boat.vz));
-        const auto travel = java189::Slide(hull, boat.vx, boat.vy, boat.vz, obstacles);
+        const auto travel = Slide(world, hull, boat.vx, boat.vy, boat.vz);
         boat.x += travel.x;
         boat.y += travel.y;
         boat.z += travel.z;
@@ -249,6 +553,17 @@ namespace perlin::physics::java1201 {
         const auto medium = java189::Sense(world, state);
         const bool water = !controls.flying && !controls.noClip && WaterContact(state, world);
         state.inWater = water;
+        state.inLava = medium.lava;
+        state.onClimbable = medium.ladder;
+        state.spinAttack = false;
+
+        if (std::abs(state.vx) < 0.003)
+            state.vx = 0;
+        if (std::abs(state.vy) < 0.003)
+            state.vy = 0;
+        if (std::abs(state.vz) < 0.003)
+            state.vz = 0;
+
         const bool glide = input.glide && !water && !medium.lava && !controls.flying && !state.onGround;
         const bool slow = input.slowFalling && state.vy <= 0;
         const double gravity = slow ? 0.01 : 0.08;
@@ -256,9 +571,7 @@ namespace perlin::physics::java1201 {
         if (slow)
             state.fallDistance = 0;
 
-        const auto eye =
-            world.Query(java189::Floor(state.x), java189::Floor(state.y + 1.62), java189::Floor(state.z));
-        state.swimming = water && controls.sprint && (state.swimming || eye.fluid == 1);
+        state.swimming = water && controls.sprint && (state.swimming || Underwater(state, world));
         state.gliding = glide;
         state.crawling = false;
 
@@ -277,23 +590,15 @@ namespace perlin::physics::java1201 {
             return;
         }
 
-        const auto actualHeight = state.collisionHeight;
-        java189::TravelRules rules;
-        rules.variablePose = true;
-        rules.motionEpsilon = 0.003;
-        java189::Tick(state, controls, world, rules);
-        state.collisionHeight = actualHeight;
-        state.crawling = actualHeight == 0.6f;
-
-        if (controls.flying || medium.lava)
+        state.crawling = state.collisionHeight == 0.6f;
+        if (controls.flying || controls.noClip || medium.lava) {
+            java189::TravelRules rules;
+            rules.variablePose = true;
+            rules.motionEpsilon = 0.003;
+            java189::Tick(state, controls, world, rules);
             return;
-
-        if (input.levitation > 0) {
-            const double velocity = state.vy / 0.98f + 0.08;
-            state.vy = (velocity + (0.05 * input.levitation - velocity) * 0.2) * 0.98f;
-            state.fallDistance = 0;
-        } else if (slow) {
-            state.vy += (0.08 - gravity) * 0.98f;
         }
+
+        Travel(state, controls, input, world, gravity);
     }
 }

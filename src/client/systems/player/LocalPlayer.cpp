@@ -799,10 +799,28 @@ namespace perlin {
                 levitation = effect.amplifier + 1;
         }
         const float sprintForward = physics::java189::InputForward(forward, sneak, usingItem);
-        const auto updateSprint = modern ? physics::java1122::UpdateSprint : physics::java189::UpdateSprint;
-        if (updateSprint(
-                sprinting, javaSprintTicks, sprintTapTicks, prevSneakInput, prevForwardHigh, sprintForward,
-                state.onGround, state.horizontalCollision, sprint, !tooHungryToSprint, usingItem, blind))
+        bool sprintChanged;
+        if (java1201) {
+            physics::java1201::SprintInput intent;
+            intent.forward = sprintForward;
+            intent.previousSneak = prevSneakInput;
+            intent.previousForward = prevForwardHigh;
+            intent.key = sprint;
+            intent.enoughFood = !tooHungryToSprint;
+            intent.usingItem = usingItem;
+            intent.blind = blind;
+            intent.underwater = state.inWater && physics::java1201::Underwater(state, world);
+            intent.riding = riding;
+
+            sprintChanged = physics::java1201::UpdateSprint(state, intent, sprinting, sprintTapTicks);
+        } else {
+            const auto updateSprint = modern ? physics::java1122::UpdateSprint : physics::java189::UpdateSprint;
+            sprintChanged = updateSprint(sprinting, javaSprintTicks, sprintTapTicks, prevSneakInput,
+                                         prevForwardHigh, sprintForward, state.onGround,
+                                         state.horizontalCollision, sprint, !tooHungryToSprint, usingItem, blind);
+        }
+
+        if (sprintChanged)
             session.SetJavaSprintingAttribute(sprinting);
         bool flyChanged = sendStartFlying || sendStopFlying;
         if (session.MayFly() && !session.Spectator() && jump && !jumpHeld) {

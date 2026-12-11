@@ -11,6 +11,21 @@ namespace perlin::physics::java1201 {
         int levitation = 0;
     };
 
+    struct SprintInput {
+        float forward = 0;
+        bool previousSneak = false;
+        bool previousForward = false;
+        bool key = false;
+        bool enoughFood = true;
+        bool usingItem = false;
+        bool blind = false;
+        bool underwater = false;
+        bool riding = false;
+    };
+
+    bool Underwater(const State& state, const World& world);
+    bool UpdateSprint(const State& state, const SprintInput& input, bool& sprinting, int& tapTicks);
+
     void TickBoat(State& boat, float& turn, const World& world, float forward, float strafe);
 
     float AttackStrength(uint64_t ticks, double speed);
