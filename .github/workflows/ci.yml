@@ -33,10 +33,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-linux-x64-tests-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-linux-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-linux-x64-tests-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
-            ffmpeg-linux-x64-tests-
+            ffmpeg-linux-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-linux-x64-
       - name: Reset FFmpeg rebuild marker
         shell: bash
         run: |
@@ -52,13 +52,12 @@ jobs:
       - name: Audit Java 1.8.9 packet registrations
         run: python tools/ci/audit_java189_client.py --manifest-only
 
-      - name: Cache dependencies
-        id: cpm-cache
+      - name: Restore dependency sources from linux-x64
         uses: actions/cache/restore@v4
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-tests-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
-          restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-tests-
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-
 
       - name: Cache CI apt packages
         uses: actions/cache@v4
@@ -79,21 +78,15 @@ jobs:
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          verbose: 1
           key: linux-x64-tests
-          max-size: 1G
-
+          max-size: 500M
 
       - name: Configure
         run: |
           python tools/ci/retry_configure.py -- cmake --preset unix-ninja-fast -B build -DPERLIN_REQUIRE_FFMPEG=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-      - name: Save dependency cache
-        if: steps.cpm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-tests-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
 
       - name: Build
         # Report independent compiler errors in one run instead of stopping at the first.

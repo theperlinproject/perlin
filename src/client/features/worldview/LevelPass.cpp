@@ -1,5 +1,4 @@
 #include "client/features/worldview/LevelPass.hpp"
-#include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/Clock.hpp"
 #include "util/Log.hpp"
@@ -165,37 +164,24 @@ namespace perlin::worldview {
                 handFrame.leftSleeve = options.skinParts.leftSleeve;
                 handFrame.rightSleeve = options.skinParts.rightSleeve;
             }
-            {
-                frame::ProfileScope p(frame::Profiler::Hand);
-                handRenderer.Render(handFrame, modHost.ModHand());
-            }
-            {
-                int sw = 0, sh = 0;
-                renderer->FramebufferSize(sw, sh);
-                handRenderer.RenderScope(sw, sh, partial);
-            }
-            if (!anim::ClassicFirstPerson(handFrame.bedrockAnimations) && modHost.ModHand().bedrockRig &&
-                PERLIN_ENV("PERLIN_BEDROCK_RIG") && (fpSelf || previewEntitiesSpawned || true)) {
-                if (!fpSelf) {
-                    fpSelf.emplace();
-                    fpSelf->runtimeId = 0xFFFFFFFFFFFF0001ull;
-                    fpSelf->type = "minecraft:player";
-                    fpSelf->isPlayer = fpSelf->isSelf = true;
-                    fpSelf->pos = {camera.x, camera.y - static_cast<double>(player.EyeOffset()), camera.z};
-                    fpSelf->yaw = fpSelf->headYaw = camera.yaw - 90.0f;
-                    fpSelf->pitch = -camera.pitch;
-                    fpSelf->moveSerial = 1;
-                }
+            const auto& settings = modHost.ModHand();
+            if (fpSelf && !fpSelf->serverAnimations.empty() &&
+                handRenderer.WantsRig(handFrame.bedrockAnimations, settings)) {
                 const HandRenderer::RigState rs = handRenderer.Rig(partial);
                 fpSelf->mainHand = rs.main;
-                fpSelf->offHand = modHost.ModHand().showOffhand ? rs.off : std::string();
-                if (modHost.ModHand().leftHanded)
-                    std::swap(fpSelf->mainHand, fpSelf->offHand);
+                fpSelf->offHand = settings.showOffhand ? rs.off : std::string();
                 fpSelf->javaEdition = handFrame.javaEdition;
                 entity::EntityRenderer::FrameIn fin;
                 fin.bedrockAnimations = options.bedrockAnimations;
                 fin.time = std::chrono::duration<double>(frameStart - startedAt).count();
-                fin.dt = dt;
+                fin.replay = replayCtl.Playing();
+                if (fin.replay)
+                    fin.time = replayCtl.TimeMs() / 1000.0;
+                fin.dt = fin.replay ? replayStudio.ActorFrameDelta() : dt;
+                fin.partialTick = fin.replay ? static_cast<float>(replayStudio.ActorPartialTick()) : partial;
+                fin.ownSwingDuration = handRenderer.SwingDuration();
+                fin.ownUseOffhand = handRenderer.UseOffhandAnim();
+                fin.ownParts = options.skinParts;
                 fin.camera = {camera.x, camera.y, camera.z};
                 fin.firstPerson = true;
                 fin.cameraYaw = camera.yaw - 90.0f;
@@ -205,13 +191,22 @@ namespace perlin::worldview {
                 fps.attackTime = rs.attackTime;
                 fps.armHeight = rs.armHeight;
                 fps.offArmHeight = rs.offArmHeight;
-                fps.bob = modHost.ModHand().viewBobbing && modHost.ModHand().bobHand;
+                fps.bob = settings.viewBobbing && settings.bobHand;
                 fps.using_ = rs.using_;
                 fps.blocking = rs.blocking;
                 fps.usedTicks = rs.usedTicks;
                 fps.viewEffect = handFrame.viewEffect;
                 fps.light = handFrame.light;
-                entityRenderer.RenderFirstPerson(*fpSelf, fin, fps);
+                handFrame.mainRigRendered = entityRenderer.RenderFirstPerson(*fpSelf, fin, fps);
+            }
+            {
+                frame::ProfileScope p(frame::Profiler::Hand);
+                handRenderer.Render(handFrame, settings);
+            }
+            {
+                int sw = 0, sh = 0;
+                renderer->FramebufferSize(sw, sh);
+                handRenderer.RenderScope(sw, sh, partial);
             }
         }
     }

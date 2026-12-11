@@ -87,7 +87,6 @@ static void TestModernTravel() {
     state.vy = 0;
 
     Controls controls;
-    controls.velocityThreshold = 0.003;
     java1201::TravelInput travel;
     travel.glide = true;
     java1201::Tick(state, controls, travel, world);
@@ -144,8 +143,7 @@ int main() {
         Controls controls;
         Tick(legacy, controls, world);
 
-        controls.velocityThreshold = 0.003;
-        Tick(modern, controls, world);
+        java1201::Tick(modern, controls, {}, world);
 
         Check(legacy.x == 0.5 && modern.x > 0.5, "version-specific horizontal velocity cutoff");
     }

@@ -1,5 +1,4 @@
-#include "protocol/Packets.hpp"
-#include "world/movement/PerlinStatusEffect.hpp"
+#include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 
 #include <array>
@@ -10,7 +9,7 @@
 namespace {
     using Modifier = perlin::proto::PlayerAttributesEntryModifiersEntry;
     using perlin::physics::bds::kEffectSpeedModifiers;
-    using perlin::physics::bds::SyncEffectSpeedModifier;
+    using perlin::MovementSpeedEffect;
 
     int failures = 0;
 
@@ -35,12 +34,12 @@ namespace {
         return m;
     }
 
-    float Speed(const std::vector<Modifier>& modifiers, float current = 0.1f) {
+    float Speed(const std::vector<Modifier>& modifiers, float base = 0.1f) {
         std::vector<perlin::physics::AttributeModifierValue> values;
         for (const auto& m : modifiers)
             values.push_back({m.amount, m.operation, m.operand});
         std::array<float, 2> limits{};
-        return perlin::physics::RecalculateAttribute({0.0f, 3.4028235e38f, 0.1f}, values, current, limits);
+        return perlin::physics::RecalculateAttribute({0.0f, 3.4028235e38f, base}, values, base, limits);
     }
 
     // A server that sends only the final movement value (PocketMine and most custom cores):
@@ -48,8 +47,8 @@ namespace {
     void ServerWithoutModifiers() {
         const auto& speed = kEffectSpeedModifiers[0];
         std::vector<Modifier> modifiers;
-        bool owned = false;
-        Check(SyncEffectSpeedModifier(modifiers, owned, speed, 2) && owned && modifiers.size() == 1,
+        MovementSpeedEffect state;
+        Check(state.Sync(modifiers, speed, 2) && state.owned && modifiers.size() == 1,
               "speed II adds its modifier when the server sent none");
         Check(modifiers[0].operation == 2 && modifiers[0].operand == 2 && Near(modifiers[0].amount, 0.4f),
               "speed II multiplies the total by 1.4");
@@ -57,17 +56,37 @@ namespace {
         modifiers.push_back(Sprint());
         Check(Near(Speed(modifiers), 0.1f * 1.4f * 1.3f), "speed II survives sprinting");
 
-        Check(!SyncEffectSpeedModifier(modifiers, owned, speed, 2), "an unchanged level changes nothing");
-        Check(SyncEffectSpeedModifier(modifiers, owned, speed, 1) && Near(modifiers[0].amount, 0.2f),
+        Check(!state.Sync(modifiers, speed, 2), "an unchanged level changes nothing");
+        Check(state.Sync(modifiers, speed, 1) && Near(modifiers[0].amount, 0.2f),
               "a new level updates the added modifier");
-        Check(SyncEffectSpeedModifier(modifiers, owned, speed, 0) && !owned && modifiers.size() == 1 &&
+        Check(state.Sync(modifiers, speed, 0) && !state.owned && modifiers.size() == 1 &&
                   Near(Speed(modifiers), 0.13f),
               "removing the effect removes only its modifier");
 
         const auto& slowness = kEffectSpeedModifiers[1];
         modifiers.clear();
-        Check(SyncEffectSpeedModifier(modifiers, owned, slowness, 1) && Near(Speed(modifiers), 0.085f),
+        Check(state.Sync(modifiers, slowness, 1) && Near(Speed(modifiers), 0.085f),
               "slowness I takes 15% off");
+    }
+
+    void SnapshotDuringEffect() {
+        for (const auto& effect : kEffectSpeedModifiers) {
+            MovementSpeedEffect state;
+            std::vector<Modifier> modifiers;
+            Check(state.Sync(modifiers, effect, 1), "effect starts before the movement update");
+            const float adjusted = Speed(modifiers);
+            modifiers.clear();
+            state.owned = false;
+            Check(!state.Sync(modifiers, effect, 1) && modifiers.empty(),
+                  "an unchanged effect cannot recreate a modifier removed by the server");
+            modifiers.push_back(Sprint());
+            Check(!state.Sync(modifiers, effect, 1) && Near(Speed(modifiers, adjusted), adjusted * 1.3f),
+                  "sprinting applies only its own multiplier to the adjusted base");
+            Check(!state.Sync(modifiers, effect, 0) && modifiers.size() == 1,
+                  "expiration leaves the replacement snapshot alone");
+            Check(state.Sync(modifiers, effect, 1) && modifiers.size() == 2,
+                  "a new application of the same effect adds its modifier again");
+        }
     }
 
     // BDS sends the effect's modifier itself: it is used as sent and never removed here.
@@ -81,18 +100,19 @@ namespace {
         sent.operand = 2;
         sent.serializable = true;
         std::vector<Modifier> modifiers{sent};
-        bool owned = false;
-        Check(!SyncEffectSpeedModifier(modifiers, owned, speed, 1) && !owned && modifiers.size() == 1,
+        MovementSpeedEffect state;
+        Check(!state.Sync(modifiers, speed, 1) && !state.owned && modifiers.size() == 1,
               "a server-sent modifier is not duplicated, whatever the case of its id");
-        Check(!SyncEffectSpeedModifier(modifiers, owned, speed, 2) && Near(modifiers[0].amount, 0.2f),
+        Check(!state.Sync(modifiers, speed, 2) && Near(modifiers[0].amount, 0.2f),
               "a server-sent modifier keeps the server's amount");
-        Check(!SyncEffectSpeedModifier(modifiers, owned, speed, 0) && modifiers.size() == 1,
+        Check(!state.Sync(modifiers, speed, 0) && modifiers.size() == 1,
               "a server-sent modifier is left for the server to remove");
     }
 }
 
 int main() {
     ServerWithoutModifiers();
+    SnapshotDuringEffect();
     ServerWithModifier();
     if (failures == 0)
         std::puts("movement_speed_effect_selftest: ok");

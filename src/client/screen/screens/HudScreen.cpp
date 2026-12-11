@@ -447,6 +447,7 @@ namespace perlin::screen {
     void HudScreen::FillHudState(ui::HudState& s, GameSession* live, bool preview) {
         s.screenAnimation = -1;
         s.screenAnimationT = 0;
+        s.javaAttackIndicator = -1;
         if (!live)
             screenAnimation = {};
         applyModSlotOverlays(s);
@@ -470,6 +471,13 @@ namespace perlin::screen {
         if (!live)
             return;
         FillHudVitals(s, *live);
+        if (live->IsJava1122() && s.visible && s.mode != ui::GameMode::Spectator &&
+            camera.mode == PerspectiveMode::FirstPerson && !screens.AnyCoveringOpen() &&
+            !replayCtl.Playing() && !inputManager.Raw().TouchInteract()) {
+            const float strength = live->JavaAttackStrength(.5f);
+            if (strength < 1.0f)
+                s.javaAttackIndicator = std::clamp(static_cast<int>(strength * 17.0f), 0, 16);
+        }
         FillHudScreenAnimation(s, *live);
         if (worldCovered())
             s.screenAnimation = -1;

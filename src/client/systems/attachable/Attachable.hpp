@@ -46,7 +46,9 @@ namespace perlin::attachable {
         Attachables& operator=(const Attachables&) = delete;
         void Configure(const std::string& root);
         bool Has(const std::string& identifier);
+        struct Instance;
         Frame Evaluate(const ItemState& state, int slot);
+        Frame Evaluate(const ItemState& state, std::shared_ptr<Instance>& instance);
         bool ArmorInfo(const std::string& identifier, std::string& geometry, std::string& texture);
         void Clear();
 
@@ -64,7 +66,6 @@ namespace perlin::attachable {
             std::vector<std::pair<std::string, std::shared_ptr<molang::Expr>>> animate;
             std::vector<std::string> renderControllers;
         };
-        struct Instance;
 
         Entry* Load(const std::string& identifier);
         void LoadSupport(Entry& entry);
@@ -83,7 +84,8 @@ namespace perlin::attachable {
         GeometryLibrary geometries;
         std::unordered_map<std::string, RenderController> controllers;
         std::unordered_map<std::string, bool> loadedFiles;
-        std::unordered_map<std::string, std::unique_ptr<Instance>> instances;
+        uint64_t generation = 0;
+        std::unordered_map<int, std::shared_ptr<Instance>> instances;
         std::unordered_map<std::string, std::unique_ptr<Texture>> textureCache;
     };
 }

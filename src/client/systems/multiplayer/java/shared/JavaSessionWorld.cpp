@@ -1,11 +1,15 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/session/JavaSessionInternal.hpp"
+#include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "network/JavaChunks.hpp"
+#include "network/Java1122Registry.hpp"
+#include "network/JavaPlayState.hpp"
 #include "network/JavaLegacyBlocks.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdint>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -21,8 +25,8 @@ namespace perlin {
         if (javaBlocksKnown[value])
             return javaBlocks[value];
         auto& palette = blockPalette;
-        const auto name = java::LegacyBlock(value);
-        int32_t hash = palette.FindHashMatching(name, java::LegacyProperties(value));
+        const auto name = IsJava1122() ? java::v1122::BlockName(value) : java::LegacyBlock(value);
+        int32_t hash = palette.FindHashMatching(name, IsJava1122() ? java::v1122::BlockProperties(value) : java::LegacyProperties(value));
         if (!hash && (value >> 4) == 30)
             hash = palette.FindHash("minecraft:cobweb", "", "");
         if (!hash && (value >> 4) == 165)
@@ -117,35 +121,82 @@ namespace perlin {
         RefreshJavaAppearance(x, y - 1, z, reader);
         RefreshJavaAppearance(x, y + 1, z, reader);
     }
-    bool GameSession::JavaColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full) {
-        if (!SaneColumn(x, z) || in.Remaining() < java::ColumnBytes(mask, sky, full))
+    bool GameSession::JavaColumn1122(java::Reader& in) {
+        auto column = java::v1122::ReadColumn(in, javaSkyLight);
+        if (!column || !SaneColumn(column->x, column->z))
+            return false;
+        // Validate NBT before replacing the previous world column.
+        struct Tile {
+            int x, y, z;
+            json::Value nbt;
+        };
+        std::vector<Tile> tiles;
+        for (const auto& bytes : column->blockEntities) {
+            java::Reader tag{bytes};
+            json::Value nbt;
+            if (!java::ReadJavaNbt(tag, nbt) || tag.Remaining() || !nbt.IsObject())
+                return false;
+            const auto coord = [&](const char* name) -> std::optional<int> {
+                const auto* value = nbt.Find(name);
+                if (!value || !value->IsNumber() || !std::isfinite(value->number) ||
+                    value->number < INT32_MIN || value->number > INT32_MAX ||
+                    std::trunc(value->number) != value->number)
+                    return std::nullopt;
+                return static_cast<int>(value->number);
+            };
+            auto x = coord("x"), y = coord("y"), z = coord("z");
+            if (!x || !y || !z || *y < 0 || *y >= 256 || *x < column->x * 16 ||
+                *x >= column->x * 16 + 16 || *z < column->z * 16 || *z >= column->z * 16 + 16)
+                continue;
+            tiles.push_back({*x, *y, *z, std::move(nbt)});
+        }
+        java::Reader empty{};
+        if (!JavaColumn(empty, column->x, column->z, column->mask, javaSkyLight, column->full, &*column))
+            return false;
+        if (column->full)
+            blockEntities.RemoveChunk(column->x, column->z);
+        for (const auto& tile : tiles)
+            blockEntities.Set(tile.x, tile.y, tile.z, tile.nbt);
+        return true;
+    }
+    bool GameSession::JavaColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full,
+                                 const java::v1122::Column* modern) {
+        if (!SaneColumn(x, z) || (!modern && in.Remaining() < java::ColumnBytes(mask, sky, full)))
             return false;
         netLevel.EnsureChunk(x, z, true);
         JavaChunkLight lighting;
         lighting.sky = sky;
         JavaChunkStates states;
         std::vector<std::array<int, 3>> contextual;
-        const bool ok = java::DecodeColumn(
-            in, mask, sky, full,
-            [&](int y, const auto& cells) {
-                if (std::ranges::any_of(cells, [](auto state) { return state != 0; }))
-                    states.sections[y] = std::make_shared<const JavaChunkStates::Section>(cells);
-                std::array<uint16_t, 4096> mapped{};
-                java::ReorderSection(cells, mapped, [&](uint16_t state) { return JavaBlock(state); });
-                netLevel.SetSubChunk(x, z, y, mapped.data());
-                for (int i = 0; i < 4096; ++i)
-                    if (java::ContextualBlock(cells[i]))
-                        contextual.push_back(
-                            {x * 16 + (i & 15), y * 16 + (i >> 8), z * 16 + ((i >> 4) & 15)});
-            },
-            [&](auto b) {
-                auto biome = java::ExpandBiomes(b);
-                for (int y = 0; y < 16; y++)
-                    netLevel.SetBiomeSubChunk(x, z, y, biome.data());
-            },
-            [&](int y, const auto& light) {
-                lighting.sections[y] = std::make_shared<const std::array<uint8_t, 4096>>(light);
-            });
+        const auto section = [&](int y, const auto& cells) {
+            if (std::ranges::any_of(cells, [](auto state) { return state != 0; }))
+                states.sections[y] = std::make_shared<const JavaChunkStates::Section>(cells);
+            std::array<uint16_t, 4096> mapped{};
+            java::ReorderSection(cells, mapped, [&](uint16_t state) { return JavaBlock(state); });
+            netLevel.SetSubChunk(x, z, y, mapped.data());
+            for (int i = 0; i < 4096; ++i)
+                if (java::ContextualBlock(cells[i]))
+                    contextual.push_back({x * 16 + (i & 15), y * 16 + (i >> 8), z * 16 + ((i >> 4) & 15)});
+        };
+        const auto biomes = [&](auto b) {
+            auto biome = java::ExpandBiomes(b);
+            for (int y = 0; y < 16; y++)
+                netLevel.SetBiomeSubChunk(x, z, y, biome.data());
+        };
+        const auto lights = [&](int y, const auto& light) {
+            lighting.sections[y] = std::make_shared<const std::array<uint8_t, 4096>>(light);
+        };
+        bool ok = true;
+        if (modern) {
+            for (const auto& entry : modern->sections) {
+                section(entry.y, entry.states);
+                lights(entry.y, entry.lighting);
+            }
+            if (full)
+                biomes(std::span<const uint8_t>(modern->biomes));
+        } else {
+            ok = java::DecodeColumn(in, mask, sky, full, section, biomes, lights);
+        }
         if (ok) {
             if (full && mask != 0xffff) {
                 std::array<uint16_t, 4096> air{};

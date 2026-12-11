@@ -163,6 +163,8 @@ namespace perlin::entity {
             bool blobShadows = true;
 
             float ownAttackTime = -1.0f;
+            float ownSwingDuration = 0.3f;
+            bool ownUseOffhand = false;
             bool selfShadow = false;
             int capePhysics = 1;
         };
@@ -176,7 +178,7 @@ namespace perlin::entity {
             glm::mat4 viewEffect{1.0f};
             glm::vec3 light{1.0f};
         };
-        void RenderFirstPerson(const Entity& self, const FrameIn& in, const FpState& fp);
+        bool RenderFirstPerson(const Entity& self, const FrameIn& in, const FpState& fp);
         // hudLayer: the HUD paper doll, drawn with the rest of the HUD and under the debug screen,
         // instead of on top of the GUI like the inventory doll.
         void RenderDoll(const Entity& doll, const FrameIn& in, float cx, float feetY, float pxPerBlock,
@@ -238,7 +240,7 @@ namespace perlin::entity {
         bool Build(const Entity& e, View& v, const FrameIn& in, std::vector<Layer>& layers, float& scale,
                    bool paperDoll = false);
         bool RunAnimations(const Entity& e, View& v, const ClientEntityDef& def, attachable::Pose& pose,
-                           const FrameIn& in, const attachable::Geometry* bindGeometry);
+                           const FrameIn& in, const attachable::Geometry* bindGeometry, bool nativePlayer);
         void Draw(const Entity& e, const View& v, std::span<const Layer> layers, float scale,
                   const FrameIn& in, const FrameIn::ModStyle* style = nullptr);
         const FpState* fp = nullptr;

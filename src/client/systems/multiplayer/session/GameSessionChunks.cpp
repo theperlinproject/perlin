@@ -1189,7 +1189,7 @@ namespace perlin {
 
     bool GameSession::ColumnSettled(int cx, int cz) const {
         std::lock_guard<std::mutex> lk(const_cast<std::mutex&>(reqMutex));
-        if (javaMode) return netLevel.ColumnReady(cx,cz);
+        if (IsJava()) return netLevel.ColumnReady(cx,cz);
         if (!seenColumns.contains({cx, cz}))
             return false;
         return colPending.find({cx, cz}) == colPending.end();

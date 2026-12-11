@@ -4,8 +4,6 @@ namespace perlin::java {
     void Inventory::ResetPlayer() {
         Close();
         player = {};
-        if (offhand)
-            offhand.emplace();
 
         action = playerAction = 0;
     }
@@ -14,7 +12,7 @@ namespace perlin::java {
         if (window)
             return static_cast<int>(container.size()) + 36;
 
-        return offhand ? 46 : 45;
+        return PlayerSize();
     }
 
     int Inventory::Own() const {
@@ -39,7 +37,7 @@ namespace perlin::java {
             return nullptr;
 
         if (!window)
-            return slot == 45 ? &*offhand : &player[slot];
+            return &player[slot];
 
         if (slot < Own())
             return &container[slot];
@@ -63,7 +61,7 @@ namespace perlin::java {
                 slot += 36;
             else if (slot >= 36 && slot < 40)
                 slot = 44 - slot;
-            else if (slot == 40 && offhand)
+            else if (slot == 40 && hasOffhand)
                 slot = 45;
             else if (slot < 9 || slot >= 36)
                 return false;
@@ -71,12 +69,7 @@ namespace perlin::java {
             id = 0;
         }
 
-        if (id == 0 && slot == 45 && offhand) {
-            *offhand = std::move(value);
-            return true;
-        }
-
-        if (id == 0 && slot >= 0 && slot < 45) {
+        if (id == 0 && slot >= 0 && slot < PlayerSize()) {
             player[slot] = std::move(value);
             return true;
         }
@@ -94,13 +87,10 @@ namespace perlin::java {
 
     bool Inventory::SetAll(int id, std::vector<Slot> slots) {
         if (id == 0) {
-            if (slots.size() != player.size() + offhand.has_value())
+            if (slots.size() != static_cast<size_t>(PlayerSize()))
                 return false;
 
-            if (offhand)
-                *offhand = std::move(slots.back());
-
-            std::move(slots.begin(), slots.begin() + player.size(), player.begin());
+            std::move(slots.begin(), slots.end(), player.begin());
             return true;
         }
 
@@ -113,13 +103,14 @@ namespace perlin::java {
 
     bool Inventory::SwapOffhand(int slot) {
         auto* target = At(slot);
-        if (!offhand || !target || target == &*offhand || !CanTake(slot))
+        auto& offhand = player[45];
+        if (!hasOffhand || !target || target == &offhand || !CanTake(slot))
             return false;
 
-        if (!Empty(*offhand) && (!Valid(slot, *offhand) || offhand->count > Limit(slot, *offhand)))
+        if (!Empty(offhand) && (!Valid(slot, offhand) || offhand.count > Limit(slot, offhand)))
             return false;
 
-        std::swap(*offhand, *target);
+        std::swap(offhand, *target);
         return true;
     }
 }

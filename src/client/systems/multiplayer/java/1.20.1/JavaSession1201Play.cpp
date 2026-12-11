@@ -48,7 +48,7 @@ namespace perlin {
     void GameSession::JavaFillRecipe(int index) {
         std::lock_guard lock(statusMutex);
         auto& book = javaPlay.book;
-        if (!javaConnection || index < 0 || size_t(index) >= book.recipes.size())
+        if (!JavaTransport() || index < 0 || size_t(index) >= book.recipes.size())
             return;
 
         if (javaInventory.window && javaInventory.kind != java::WindowKind::Workbench)
@@ -61,14 +61,14 @@ namespace perlin {
         if (book.highlighted.erase(recipe.id)) {
             java::Writer seen;
             seen.String(recipe.id);
-            javaConnection->Send(0x22, seen.bytes);
+            JavaTransport()->Send(0x22, seen.bytes);
         }
 
         java::Writer request;
         request.U8(javaInventory.window);
         request.String(recipe.id);
         request.U8(0);
-        javaConnection->Send(0x1b, request.bytes);
+        JavaTransport()->Send(0x1b, request.bytes);
     }
 
     bool GameSession::DecodeJavaPlayState(uint32_t id, java::Reader& in) {

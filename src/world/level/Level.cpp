@@ -552,6 +552,7 @@ namespace perlin {
         ingestGeneration.fetch_add(1, std::memory_order_release);
         other.ingestGeneration.fetch_add(1, std::memory_order_release);
         chunks = std::move(other.chunks);
+        javaProtocol.store(other.javaProtocol.exchange(0), std::memory_order_release);
         javaStateEnabled.store(other.javaStateEnabled.load(std::memory_order_relaxed),
                                std::memory_order_release);
         loadedBounds = other.loadedBounds;

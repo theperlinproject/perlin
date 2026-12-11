@@ -43,6 +43,7 @@ namespace perlin::ui {
         std::array<HudItem, 54> chestItems;
         bool advancedTooltips = false;
         bool javaEdition = false;
+        bool java1122 = false;
         // A Java 1.8.9 container drawn with its own layout (java::WindowKind), or -1.
         int javaKind = -1;
         GameSession::JavaScreenView java;

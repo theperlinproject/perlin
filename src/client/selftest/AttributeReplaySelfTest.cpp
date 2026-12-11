@@ -172,6 +172,31 @@ namespace perlin::selftest {
             }
             {
                 Rig rig(protocol);
+                rig.Seed();
+                rig.Effect(1, 0, 0);
+                const auto live = [&](bool sprinting) {
+                    return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
+                                                              rig.session.GetEffects());
+                };
+                t.Check(std::fabs(live(false) - .12f) < 1e-6f, "Speed I initially modifies the plain base");
+                rig.Update({Attribute("minecraft:movement", .12f, .12f)}, 0);
+                t.Check(std::fabs(live(false) - .12f) < 1e-6f && std::fabs(live(true) - .156f) < 1e-6f &&
+                            std::fabs(live(false) - .12f) < 1e-6f,
+                        "sprint toggles do not duplicate Speed I after a server-adjusted base");
+            }
+            {
+                Rig rig(protocol);
+                rig.Seed();
+                rig.Frames({false, false, true, true, true, true, false, false});
+                rig.Effect(1, 0, 100);
+                rig.Update({Attribute("minecraft:movement", .12f, .12f)}, 103);
+                t.Check(MovementProtocolTestAccess::AttributeEvents(rig.player, 3) == 1 &&
+                            std::fabs(rig.Frame(3).speed - .156f) < 1e-6f &&
+                            std::fabs(rig.Frame(7).speed - .12f) < 1e-6f,
+                        "a replayed correction replaces the old modifier without restarting Speed I");
+            }
+            {
+                Rig rig(protocol);
                 rig.Seed(.3f, .2f);
                 constexpr std::array<bool, 8> sprint{false, true, true, false, false, true, false, false};
                 constexpr std::array<float, 8> freeze{0, .2f, .4f, .6f, .8f, 1, .5f, 0};

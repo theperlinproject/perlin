@@ -249,7 +249,7 @@ namespace perlin {
     }
 
     bool GameSession::Connect(const std::string& host, uint16_t port) {
-        if (javaMode) return ConnectJava(host, port);
+        if (IsJava()) return ConnectJava(host, port);
         const bool direct = !friendLease && !injectedTransport;
         bool connected = ConnectImpl(host, port, false);
         if (!connected && direct && session::ShouldRetryLoginProtocol(serverProtocol.load(), protocolOverride,
@@ -292,7 +292,7 @@ namespace perlin {
     }
 
     bool GameSession::RequestReconnect() {
-        if (javaMode || lastHost.empty() || transferring || (net && net->IsLocalLoopback()))
+        if (IsJava() || lastHost.empty() || transferring || (net && net->IsLocalLoopback()))
             return false;
         transferHost = lastHost;
         transferPort = lastPort;
@@ -592,7 +592,7 @@ namespace perlin {
         if (transferThread.joinable() && std::this_thread::get_id() != transferThreadId)
             transferThread.join();
         state = State::Disconnected;
-        if (javaConnection) javaConnection->Close();
+        if (JavaTransport()) JavaTransport()->Close();
         StopBatchPipeline();
         if (net)
             net->Disconnect();
@@ -606,7 +606,7 @@ namespace perlin {
     }
 
     bool GameSession::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
-        if (javaMode || packetId > wire::PacketHeader::kIdMask)
+        if (IsJava() || packetId > wire::PacketHeader::kIdMask)
             return false;
         // Every caller binds the settings for these bytes. Keep that snapshot
         // through taps and logging even if a reconnect changes the session.
@@ -679,7 +679,7 @@ namespace perlin {
         if (std::this_thread::get_id() != transferThreadId)
             updateLock.lock();
         if (Cancelled()) return;
-        if (javaMode) { UpdateJava(); return; }
+        if (IsJava()) { UpdateJava(); return; }
         if (transferRequested && !transferring && std::this_thread::get_id() != transferThreadId) {
             BeginTransfer();
             return;
@@ -1008,7 +1008,7 @@ namespace perlin {
     }
 
     bool GameSession::SendRequestChunkRadius() {
-        if (javaMode) {
+        if (IsJava()) {
             // JavaTickStart sends C15 when the clamped view distance changes.
             grantedRadius = chunkRadius;
             return true;

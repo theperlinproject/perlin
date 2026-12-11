@@ -72,6 +72,8 @@ namespace perlin::java {
     inline int ArmorType(int id) {
         if (id >= 298 && id <= 317)
             return (id - 298) % 4;
+        if (id == 443) // elytra occupies the chest slot
+            return 1;
         return -1;
     }
     // Player window slot accepting the item: ItemArmor by type, and pumpkins or skulls on the head.
@@ -84,7 +86,8 @@ namespace perlin::java {
     }
     inline int StackLimit(int id) {
         if ((id >= 256 && id <= 259) || (id >= 267 && id <= 279) || (id >= 283 && id <= 286) ||
-            (id >= 290 && id <= 294) || (id >= 298 && id <= 317) || (id >= 2256 && id <= 2267))
+            (id >= 290 && id <= 294) || (id >= 298 && id <= 317) || (id >= 219 && id <= 234) ||
+            (id >= 2256 && id <= 2267))
             return 1;
         switch (id) {
         case 261:
@@ -112,6 +115,18 @@ namespace perlin::java {
         case 418:
         case 419:
         case 422:
+        case 436:
+        case 438:
+        case 441:
+        case 442:
+        case 443:
+        case 444:
+        case 445:
+        case 446:
+        case 447:
+        case 448:
+        case 449:
+        case 453:
             return 1;
         case 323:
         case 325:
@@ -130,7 +145,7 @@ namespace perlin::java {
     inline bool Damageable(int id) {
         return (id >= 256 && id <= 259) || id == 261 || (id >= 267 && id <= 279) ||
                (id >= 283 && id <= 286) || (id >= 290 && id <= 294) || (id >= 298 && id <= 317) ||
-               id == 346 || id == 359 || id == 398;
+               id == 346 || id == 359 || id == 398 || id == 442 || id == 443;
     }
     // ItemStack.isStackable.
     inline bool Stackable(const Slot& s) {
@@ -282,7 +297,7 @@ namespace perlin::java {
     };
     // NetHandlerPlayClient.handleOpenWindow. Any other type with slots is a generic container
     // shown as a chest; a type without slots opens no screen.
-    inline std::optional<WindowSpec> DescribeWindow(std::string_view type, int advertised) {
+    inline std::optional<WindowSpec> DescribeWindow(std::string_view type, int advertised, bool modern = false) {
         if (type == "minecraft:crafting_table")
             return WindowSpec{WindowKind::Workbench, 10};
         if (type == "minecraft:furnace")
@@ -292,7 +307,7 @@ namespace perlin::java {
         if (type == "minecraft:dispenser" || type == "minecraft:dropper")
             return WindowSpec{WindowKind::Dispenser, 9};
         if (type == "minecraft:brewing_stand")
-            return WindowSpec{WindowKind::Brewing, 4};
+            return WindowSpec{WindowKind::Brewing, modern ? 5 : 4};
         if (type == "minecraft:anvil")
             return WindowSpec{WindowKind::Anvil, 3};
         if (type == "minecraft:villager")
@@ -312,8 +327,9 @@ namespace perlin::java {
     // Protocol 47 player window: output, 2x2 craft, armor, main, hotbar.
     // Other windows append the same 27 main and 9 hotbar slots after their own slots.
     struct Inventory {
-        std::array<Slot, 45> player{};
-        std::optional<Slot> offhand;
+        std::array<Slot, 46> player{};
+        bool hasOffhand = false;
+        int PlayerSize() const { return hasOffhand ? 46 : 45; }
         std::vector<Slot> container;
         Slot cursor;
         WindowKind kind = WindowKind::Player;
@@ -401,7 +417,13 @@ namespace perlin::java {
             case WindowKind::Furnace:
                 return slot != 1 || FurnaceFuel(stack.id) || stack.id == 325;
             case WindowKind::Brewing:
-                return slot < 3 ? HoldsPotion(stack.id) : PotionIngredient(stack.id, stack.damage);
+                if (slot < 3)
+                    return HoldsPotion(stack.id) || (hasOffhand && (stack.id == 438 || stack.id == 441));
+                if (slot == 4 && hasOffhand)
+                    return stack.id == 377;
+                // Modern potions use PotionType NBT, including dragon breath.
+                return PotionIngredient(stack.id, stack.damage) ||
+                       (hasOffhand && stack.id == 437);
             case WindowKind::Enchanting:
                 return slot == 0 || (stack.id == 351 && stack.damage == 4);
             case WindowKind::Beacon:
@@ -543,6 +565,9 @@ namespace perlin::java {
                 } else if (const int type = ArmorType(before.id); type >= 0 && Empty(player[5 + type])) {
                     if (!merge(5 + type, 6 + type, false))
                         return {};
+                } else if (hasOffhand && before.id == 442 && index != 45 && Empty(player[45])) {
+                    if (!merge(45, 46, false))
+                        return {};
                 } else if (index >= 9 && index < 36) {
                     if (!merge(36, 45, false))
                         return {};
@@ -588,6 +613,21 @@ namespace perlin::java {
                 return tail(true, true);
             }
             case WindowKind::Brewing: {
+                if (hasOffhand) {
+                    // ContainerBrewingStand: three bottles, ingredient, blaze powder, then 36 player slots.
+                    if (index < 5) {
+                        if (!merge(5, 41, true)) return {};
+                    } else if (before.id == 377) {
+                        if (!merge(4, 5, false) && !merge(3, 4, false)) return {};
+                    } else if (Valid(3, before)) {
+                        if (!merge(3, 4, false)) return {};
+                    } else if (Valid(0, before) && before.count == 1) {
+                        if (!merge(0, 3, false)) return {};
+                    } else if (index < 32) {
+                        if (!merge(32, 41, false)) return {};
+                    } else if (!merge(5, 32, false)) return {};
+                    return tail(true, true);
+                }
                 if ((index < 0 || index > 2) && index != 3) {
                     if (Empty(container[3]) && Valid(3, before)) {
                         if (!merge(3, 4, false))
@@ -891,6 +931,42 @@ namespace perlin::java {
                         Count(cursor, cursor.count + n);
                         const Slot taken = Decr(slot, n);
                         OnPickup(slot, taken);
+                    }
+                }
+                return result;
+            }
+            if (hasOffhand && mode == 2 && button >= 0 && button < 9) {
+                auto* target = At(slot);
+                auto* hot = At(MainWire(button));
+                if (!target || !hot || target == hot || (Empty(*hot) && Empty(*target)))
+                    return result;
+                if (Empty(*hot)) {
+                    if (CanTake(slot)) {
+                        const Slot picked = *target;
+                        *hot = picked;
+                        *target = {};
+                        OnPickup(slot, picked);
+                    }
+                } else if (Empty(*target)) {
+                    if (Valid(slot, *hot)) {
+                        const int n = std::min({hot->count, Limit(slot, *hot), StackLimit(hot->id)});
+                        *target = WithCount(*hot, n);
+                        Count(*hot, hot->count - n);
+                    }
+                } else if (CanTake(slot) && Valid(slot, *hot)) {
+                    Slot picked = *target;
+                    const int n = std::min({hot->count, Limit(slot, *hot), StackLimit(hot->id)});
+                    if (hot->count <= n) {
+                        *target = *hot;
+                        *hot = picked;
+                        OnPickup(slot, picked);
+                    } else {
+                        *target = WithCount(*hot, n);
+                        Count(*hot, hot->count - n);
+                        OnPickup(slot, picked);
+                        // The reference inserts the displaced stack in the player inventory,
+                        // dropping any overflow. Server inventory updates remain authoritative.
+                        AddToPlayer(picked, creative);
                     }
                 }
                 return result;

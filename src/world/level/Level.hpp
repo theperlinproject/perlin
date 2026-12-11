@@ -221,6 +221,8 @@ namespace perlin {
         std::optional<uint16_t> GetJavaBlock(int x, int y, int z) const;
         // Chunk.getLightSubtracted(pos, 0): the larger of the block and sky light.
         std::optional<int> GetJavaLight(int x, int y, int z) const;
+        void SetJavaProtocol(uint32_t value) { javaProtocol.store(value, std::memory_order_release); }
+        uint32_t JavaProtocol() const { return javaProtocol.load(std::memory_order_acquire); }
         bool HasJavaStates() const { return javaStateEnabled.load(std::memory_order_acquire); }
         void SetJavaStates(int cx, int cz, JavaChunkStates states, uint16_t mask, bool full);
         bool EnsureChunk(int cx, int cz, bool streaming = false, bool lodOnly = false);
@@ -293,6 +295,7 @@ namespace perlin {
         mutable std::mutex mutex;
         std::atomic<int> lodOnlyCount{0};
         std::atomic<bool> javaStateEnabled{false};
+        std::atomic<uint32_t> javaProtocol{0};
         std::atomic<uint64_t> changeCounter{0};
         // Starts at a value no other level has used, so a renderer that remembers (level, counter)
         // sees a new level even when it is allocated at the address of the one before it (leaving one

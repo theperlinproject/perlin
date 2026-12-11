@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/session/JavaSessionInternal.hpp"
+#include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 
 #include "network/JavaWire.hpp"
 
@@ -84,7 +84,7 @@ namespace perlin {
         if (javaChatHistory.Track(line.signature, visible)) {
             java::Writer ack;
             javaChatHistory.WriteOffset(ack);
-            if (!javaConnection->Send(0x03, ack.bytes))
+            if (!JavaTransport()->Send(0x03, ack.bytes))
                 return false;
         }
 
@@ -224,7 +224,7 @@ namespace perlin {
                 if (action != 0)
                     return true;
 
-                update.id = ++javaNextBossId;
+                update.id = ++javaBossSerial;
                 javaBossIds.emplace(key, update.id);
                 bossBars.push_back(std::move(update));
                 return true;
@@ -578,19 +578,11 @@ namespace perlin {
         case 0x23:
         case 0x32: {
             auto body = in.Raw(id == 0x23 ? 8 : 4);
-            return in.ok && !in.Remaining() && javaConnection->Send(id == 0x23 ? 0x12 : 0x20, body);
+            return in.ok && !in.Remaining() && JavaTransport()->Send(id == 0x23 ? 0x12 : 0x20, body);
         }
 
-        case 0x3c: {
-            java::Reader correction{in.Raw(33)};
-            java::Writer ack;
-            ack.Var(in.Var());
-
-            if (!in.ok || in.Remaining() || !javaJoined)
-                return false;
-
-            return javaConnection->Send(0x00, ack.bytes) && DecodeJavaPacket(0x08, correction);
-        }
+        case 0x3c:
+            return javaJoined && DecodeJavaPacket(0x08, in);
 
         case 0x0a:
         case 0x43: {
@@ -778,7 +770,7 @@ namespace perlin {
             if (!layout) {
                 java::Writer close;
                 close.U8(window);
-                return javaConnection->Send(0x0c, close.bytes);
+                return JavaTransport()->Send(0x0c, close.bytes);
             }
 
             java::Writer open;
@@ -946,7 +938,7 @@ namespace perlin {
 
             java::Writer decline;
             decline.Var(1);
-            return in.ok && javaConnection->Send(0x24, decline.bytes);
+            return in.ok && JavaTransport()->Send(0x24, decline.bytes);
         }
 
         // These payloads share a session handler with protocol 47.

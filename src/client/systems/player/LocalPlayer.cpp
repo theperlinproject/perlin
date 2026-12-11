@@ -4,6 +4,7 @@
 #include "world/movement/PerlinPowderSnow.hpp"
 #include "world/movement/Java189Physics.hpp"
 #include "world/movement/Java1201Physics.hpp"
+#include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/PerlinScaffolding.hpp"
 #include "world/movement/PerlinSineTable.hpp"
 #include "world/movement/PerlinStatusEffect.hpp"
@@ -743,6 +744,7 @@ namespace perlin {
 
     void LocalPlayer::TickJava(GameSession& session, const InputManager& input, const Camera& camera,
                                const physics::World& world, const BeforeTick& beforeTick) {
+        const bool modern = session.IsJava1122();
         session.TickItemCooldowns();
         // Minecraft.runTick: the controller syncs the held item, received packets are applied
         // (the server's sprint flag), then key bindings, clicks and the held-block controller
@@ -762,6 +764,7 @@ namespace perlin {
         if (!world.CollisionColumnPresent(static_cast<int>(std::floor(state.x)),
                                           static_cast<int>(std::floor(state.z))))
             return;
+        session.JavaTickAttackCooldown();
         const bool oldSprint = sprinting, oldSneak = sneaking;
         const bool jump = input.IsDown(Action::Jump);
         const bool sneak = sneakToggle ? sneakLatch : input.IsDown(Action::Sneak);
@@ -774,12 +777,12 @@ namespace perlin {
                     strafe = input.Axis(Action::Right, Action::Left);
         const auto vitals = session.GetVitals();
         tooHungryToSprint = vitals.known && vitals.hunger <= 6 && !session.MayFly();
-        const bool modern = session.ServerProtocol() == 763;
+        const bool java1201 = session.ServerProtocol() == 763;
         physics::java1201::TravelInput travel;
         travel.pitch = javaPitch;
 
         bool blind = false;
-        int jumpBoost = 0;
+        int jumpBoost = 0, levitation = 0;
         for (const auto& effect : session.GetEffects()) {
             if (effect.id == 25)
                 travel.levitation = effect.amplifier + 1;
@@ -792,9 +795,12 @@ namespace perlin {
                 blind = true;
             if (effect.id == 8)
                 jumpBoost = effect.amplifier + 1;
+            if (modern && effect.id == 25)
+                levitation = effect.amplifier + 1;
         }
         const float sprintForward = physics::java189::InputForward(forward, sneak, usingItem);
-        if (physics::java189::UpdateSprint(
+        const auto updateSprint = modern ? physics::java1122::UpdateSprint : physics::java189::UpdateSprint;
+        if (updateSprint(
                 sprinting, javaSprintTicks, sprintTapTicks, prevSneakInput, prevForwardHigh, sprintForward,
                 state.onGround, state.horizontalCollision, sprint, !tooHungryToSprint, usingItem, blind))
             session.SetJavaSprintingAttribute(sprinting);
@@ -835,15 +841,21 @@ namespace perlin {
             }
         } else
             horseJumpPower = 0.0f;
+        if (modern && !riding && !session.Spectator()) {
+            const auto chest = session.JavaInventoryStack(6);
+            if (physics::java1122::CanStartElytra(jump, javaJumpInput, state.onGround, state.vy,
+                                                  flying, session.ServerGliding(), chest.id == 443 && chest.count > 0,
+                                                  chest.damage))
+                session.SendJavaStartElytra();
+        }
         javaJumpInput = jump;
         // EntityPlayerSP.isSneaking: movementInput.sneak && !sleeping.
         const bool asleep = session.Sleeping();
         sneaking = sneak && !asleep;
-        swimming = crawling = gliding = false;
-
+        swimming = crawling = false;
+        gliding = modern && session.ServerGliding() && !flying && !riding && !asleep;
         physics::java189::Controls controls;
-        if (modern) {
-            controls.velocityThreshold = 0.003;
+        if (java1201) {
 
             if (!flying && !riding && !state.onGround && !state.inWater && !travel.levitation &&
                 session.GetArmorItem(1).name == "minecraft:elytra") {
@@ -878,8 +890,10 @@ namespace perlin {
         if (asleep || session.JavaCameraEntity()) {
             state.vx = state.vy = state.vz = 0;
             sprinting = false;
+            if (modern && asleep)
+                physics::java1122::ResizePose(state, world, false, true, false);
         } else if (rideLock) {
-            if (modern && riding)
+            if (java1201 && riding)
                 session.TickJavaBoat(world, forward, strafe);
 
             state.x = rideX;
@@ -894,15 +908,17 @@ namespace perlin {
             if (!controls.noClip)
                 session.Entities().SnapshotJavaCollisionBoxes(session.RidingUid(), entityBoxes);
             physics::java189::BorderedWorld bounded(world, session.JavaBorder(), state, entityBoxes);
-            if (modern) {
+            if (java1201) {
                 physics::java1201::Tick(state, controls, travel, bounded);
                 gliding = state.gliding;
                 swimming = state.swimming;
                 crawling = state.crawling;
                 sneaking = state.collisionHeight == 1.5f;
-            } else {
+            } else if (modern) {
+                physics::java1122::Tick(state, controls, bounded, javaPitch, gliding, levitation);
+                physics::java1122::BoostAttachedRockets(state, javaPitch, session.JavaAttachedRocketCount());
+            } else
                 physics::java189::Tick(state, controls, bounded);
-            }
         }
         if (flying && state.onGround && !session.Spectator()) {
             flying = false;
@@ -916,7 +932,7 @@ namespace perlin {
         sprintHeld = sprint;
         const double horizontal = std::hypot(state.x - previous.x, state.z - previous.z),
                      vertical = state.y - previous.y;
-        walkBob.Tick(horizontal, state.onGround && !flying, false, vertical);
+        walkBob.Tick(horizontal, state.onGround && !flying, false, vertical, sneaking);
         tickTravelDistance = std::hypot(horizontal, vertical);
         travelDistance += tickTravelDistance;
         ++tickCounter;
@@ -935,10 +951,14 @@ namespace perlin {
         packet.onGround = state.onGround;
         packet.moveX = -strafe;
         packet.moveZ = forward;
-        const float sneakEye = modern ? 1.27f : physics::java189::kSneakEyeHeight;
-        packet.eyeHeight = gliding || swimming || crawling ? 0.4f
-                           : sneaking                       ? sneakEye
-                                                            : physics::java189::kEyeHeight;
+        if (java1201) {
+            const bool lowPose = gliding || swimming || crawling;
+            packet.eyeHeight = lowPose ? 0.4f : sneaking ? 1.27f : physics::java189::kEyeHeight;
+        } else if (modern) {
+            packet.eyeHeight = physics::java1122::EyeHeight(state, sneaking, asleep, gliding);
+        } else {
+            packet.eyeHeight = sneaking ? physics::java189::kSneakEyeHeight : physics::java189::kEyeHeight;
+        }
         packet.delta[0] = static_cast<float>(state.vx);
         packet.delta[1] = static_cast<float>(state.vy);
         packet.delta[2] = static_cast<float>(state.vz);
@@ -1458,7 +1478,8 @@ namespace perlin {
         freezeStrength = physics::bds::FreezeStep(freezeStrength, rec.freezeRising);
         const double horizontalTravel = std::hypot(state.x - before.x, state.z - before.z);
         const double verticalTravel = state.y - before.y;
-        walkBob.Tick(horizontalTravel, state.onGround && !flying, state.inWater && sprinting, verticalTravel);
+        walkBob.Tick(horizontalTravel, state.onGround && !flying, state.inWater && sprinting, verticalTravel,
+                     sneaking);
         // Measure the simulated step, excluding teleports and prediction corrections.
         tickTravelDistance = std::hypot(horizontalTravel, verticalTravel);
         travelDistance += tickTravelDistance;
@@ -2044,6 +2065,7 @@ namespace perlin {
 
             const float targetEye =
                 rideLock ? (rideSeatKnown ? standEye : 1.2f)
+                : session.IsJava1122() ? physics::java1122::EyeHeight(state, sneaking, session.Sleeping(), gliding)
                 : (crawling || gliding || swimming || state.spinAttack)
                     ? static_cast<float>(physics::kCrawlEye)
                 : sneaking ? static_cast<float>(session.IsJava() ? javaSneakEye : physics::kSneakEye)

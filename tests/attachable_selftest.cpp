@@ -29,7 +29,12 @@ static std::string Slurp(const std::string& path) {
 }
 
 struct TestHost : molang::Host {
+    double animTime = 0;
     bool Query(const std::string& name, const molang::Args&, molang::Value& out) override {
+        if (name == "anim_time") {
+            out = molang::Value::Num(animTime);
+            return true;
+        }
         if (name == "life_time") {
             out = molang::Value::Num(2.0);
             return true;
@@ -232,27 +237,91 @@ int main(int argc, char** argv) {
     molang::Scope s;
     s.host = &host;
     {
+        attachable::Animation animation;
+        animation.length = 1;
+        animation.animTimeUpdate = molang::Expr::Parse("q.anim_time + 0.25");
+        attachable::AnimationClock clock{2};
+        CHECK(clock.Update(animation, s, 2, host.animTime) == 0.25);
+        CHECK(clock.Update(animation, s, 2, host.animTime) == 0.25);
+        CHECK(clock.Update(animation, s, 4, host.animTime) == 0.5);
+        CHECK(!clock.Finished(animation, 4));
+        CHECK(clock.Update(animation, s, 5, host.animTime) == 0.75);
+        CHECK(clock.Update(animation, s, 6, host.animTime) == 1);
+        CHECK(clock.Finished(animation, 6));
+        animation.loop = attachable::Animation::Loop::Yes;
+        CHECK(clock.Update(animation, s, 7, host.animTime) == 0.25);
+        CHECK(!clock.Finished(animation, 7));
+    }
+    {
         attachable::AnimationLibrary library;
         library.LoadControllers(R"({"animation_controllers":{"controller.test":{"initial_state":"a","states":{
-            "a":{"on_entry":["v.entries = v.entries + 1;"],"on_exit":["v.exits = v.exits + 1;"],"transitions":[{"b":"1"}]},
-            "b":{"on_entry":["v.entries = v.entries + 10;"],"transitions":[{"c":"1"}]},
+            "a":{"on_entry":["v.entries = v.entries + 1;"],"on_exit":["v.exits = v.exits + q.state_time;"],"transitions":[{"b":"q.state_time >= 1"}]},
+            "b":{"on_entry":["v.entries = v.entries + 10 + c.state_time;"],"transitions":[{"c":"1"}]},
             "c":{"on_entry":["v.entries = v.entries + 100;"]}
         }}}})");
         const auto* controller = library.FindController("controller.test");
         CHECK(controller != nullptr);
         if (controller) {
+            s.stateTime = 7;
+            attachable::StateTimeGuard restore{s};
+            s.cacheQueries = true;
             std::string state;
             double entered = 0;
             bool started = false;
             attachable::StartController(*controller, s, state, entered, started, 2);
             CHECK(state == "a" && entered == 2 && Eval("v.entries", s) == 1);
+            CHECK(!attachable::AdvanceController(*controller, s, state, entered, 2.5));
+            CHECK(Eval("c.state_time", s) == 0.5);
             CHECK(attachable::AdvanceController(*controller, s, state, entered, 3));
+            CHECK(Eval("q.state_time", s) == 0);
             CHECK(state == "b" && entered == 3 && Eval("v.entries", s) == 11 && Eval("v.exits", s) == 1);
             attachable::StartController(*controller, s, state, entered, started, 4);
             CHECK(state == "b" && Eval("v.entries", s) == 11);
             CHECK(attachable::AdvanceController(*controller, s, state, entered, 4));
             CHECK(state == "c" && entered == 4 && Eval("v.entries", s) == 111);
             CHECK(!attachable::AdvanceController(*controller, s, state, entered, 5));
+            s.cacheQueries = false;
+        }
+        CHECK(s.stateTime == 7);
+    }
+    {
+        attachable::AnimationLibrary library;
+        library.LoadControllers(R"({"animation_controllers":{"test":{"states":{
+            "default":{"blend_transition":{"0.5":0.5,"1":0},"blend_via_shortest_path":true,
+                       "transitions":[{"next":"q.state_time >= 1"}]},
+            "next":{"blend_transition":2,"transitions":[{"last":"q.state_time >= 1"}]},
+            "last":{}
+        }}}})");
+        const auto* controller = library.FindController("test");
+        CHECK(controller);
+        if (controller) {
+            attachable::ControllerPlayback playback;
+            attachable::Pose pose;
+            const auto frame = [&](double now, float base) {
+                attachable::StartController(*controller, s, playback.state, playback.entered,
+                                            playback.started, now);
+                playback.Advance(*controller, s, now);
+                const auto& state = controller->states.at(playback.state);
+                pose.clear();
+                pose["arm"].position.x = base;
+                playback.BeginPose(state, pose);
+                if (playback.state == "default") {
+                    pose["arm"].rotation.x = 170;
+                    pose["arm"].position.x += 8;
+                } else {
+                    pose["arm"].rotation.x = -170;
+                }
+                playback.FinishPose(state, pose);
+            };
+            frame(0, 0);
+            frame(1, 1);
+            CHECK(playback.state == "next" && pose.at("arm").position.x == 9);
+            frame(1.5, 2);
+            CHECK(pose.at("arm").position.x == 6);
+            CHECK(std::abs(pose.at("arm").rotation.x) == 180);
+            frame(2, 3);
+            CHECK(playback.state == "last");
+            CHECK(controller->states.at("next").OutgoingWeight(1) == 0.5f);
         }
     }
     CHECK(Eval("1 + 2 * 3", s) == 7);

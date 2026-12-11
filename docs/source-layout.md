@@ -11,17 +11,19 @@ Perlin shares its application, screens, input, world rendering and resource syst
 - `session/GameSessionMovement.cpp`: movement packets, corrections, actions and respawn.
 - `session/GameSessionEvents.cpp`: chat, sound, particles, local actors, skin updates and world clock.
 
-The Java session follows the same division of responsibilities:
+The Java session has its own version hierarchy under `src/client/systems/multiplayer/java/`:
 
-- `JavaSession.cpp`: connection lifecycle, world transitions, and clientbound packet dispatch.
-- `session/JavaSessionWorld.cpp`: Java chunk decoding, block mapping and contextual block appearance.
-- `session/JavaSessionMovement.cpp`: movement, client settings, interaction and digging packets.
-- `session/JavaSessionInventory.cpp`: player inventory, window transactions, item views and creative picking.
-- `session/JavaSessionEntities.cpp`: entity metadata and nametag rules.
-- `session/JavaSessionSkins.cpp`: skin request scheduling, caching and publication. HTTP texture downloads remain in `JavaSkins.cpp`.
-- `session/JavaSessionInternal.hpp`: small private helpers shared by those translation units.
+- `Session.hpp` / `Session.cpp`: abstract Java session, connection ownership and version factory.
+- `1.8.9/Session.hpp` / `Session.cpp`: protocol 47 packet encoding, metadata and movement history.
+- `1.12.2/Session.hpp` / `Session.cpp`: protocol 340 encoding, metadata, movement history and teleport replies.
+- `1.12.2/Play.cpp`: protocol-340-only packet application to the shared game state.
+- `shared/JavaSession.cpp`: common Java lifecycle and play-state dispatch.
+- `shared/JavaSessionWorld.cpp`, `JavaSessionMovement.cpp`, `JavaSessionInventory.cpp`, `JavaSessionEntities.cpp`, `JavaSessionSkins.cpp`: shared world, input, inventory, entity and skin adapters.
+- `shared/JavaSessionInternal.hpp`: private common helpers.
 
-Keep packet dispatch in one place so `tools/ci/audit_java189_client.py` can audit the complete protocol-47 registration set. All Java session translation units use the same strict floating-point compiler settings.
+`GameSession` owns one Java session object when in Java mode. It remains the common world and UI-facing facade; version-specific wire history is never shared between two connections. Use `java::session::Create` to add new protocol implementations rather than cloning the game facade. Keep protocol-specific play operations in their version folder, and shared view updates in `shared/`. CI audits and strict floating-point source lists must be updated when moving files.
+
+Version-specific 1.12.2 travel, collision and item-use rules live in `src/world/movement/java/1.12.2/`. Unchanged primitives are shared with 1.8.9. The 1.12.2 development flag remains experimental: not all gameplay, dynamic block shapes, hand animations and mod-loader negotiation are implemented yet.
 
 Edition-specific network behavior belongs in the protocol/session implementation, not in a second screen stack.
 

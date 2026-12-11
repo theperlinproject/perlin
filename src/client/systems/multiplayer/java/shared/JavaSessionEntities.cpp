@@ -2,6 +2,8 @@
 #include "network/JavaLegacyText.hpp"
 #include "network/JavaEntityMetadata.hpp"
 #include "network/JavaLegacyBlocks.hpp"
+#include "network/Java1122SessionWire.hpp"
+#include "network/Java1122Registry.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
@@ -81,14 +83,46 @@ namespace perlin {
         entity::Entity e;
         const bool known = entities.Find(eid, e);
         uint64_t flags = known ? e.flags : 0;
+        const bool modern = IsJava1122();
+        const bool local = eid == runtimeId;
+        const uint64_t baseMask = modern ? (63ull & ~uint64_t(entity::flag::UsingItem)) | entity::flag::Gliding : 63ull;
+        uint64_t touched = 0;
+        if (local && modern) {
+            std::lock_guard lock(attrMutex);
+            flags = ownFlagWords[0];
+        }
         bool changed = false;
         for (const auto& m : metadata) {
+            if (modern && m.index == java::v1122::kRocketAttachmentMetadata && m.type == 1) {
+                std::lock_guard lock(worldExtraMutex);
+                if (m.integer > 0 && uint64_t(m.integer) == runtimeId)
+                    javaAttachedRockets.insert(eid);
+                else
+                    javaAttachedRockets.erase(eid);
+                continue;
+            }
             if (m.index == 0 && m.type == 0) {
-                flags = (flags & ~63ull) | (static_cast<uint8_t>(m.integer) & 63);
+                flags = (flags & ~baseMask) | (static_cast<uint8_t>(m.integer) & baseMask & 63ull);
+                if (modern && (m.integer & 0x80))
+                    flags |= entity::flag::Gliding;
+                touched |= baseMask;
                 changed = true;
                 if (eid == runtimeId)
                     javaSprintState = (m.integer & 8) ? 1 : 0;
             } // EntityPlayerSP.isSprinting reads this flag.
+            if (modern && m.index == java::v1122::kActiveHandMetadata && m.type == 0) {
+                const bool active = (m.integer & 1) != 0;
+                flags = active ? flags | entity::flag::UsingItem : flags & ~uint64_t(entity::flag::UsingItem);
+                touched |= entity::flag::UsingItem;
+                changed = true;
+                if (local) {
+                    const bool wasActive = serverUsingItem.exchange(active);
+                    if (wasActive && !active)
+                        serverStoppedUsingItem = true;
+                } else {
+                    entities.SetProperty(eid, "java_active_hand", (m.integer & 2) ? 1.f : 0.f);
+                }
+            }
             if (m.index == 1 && m.type == 1 && eid == runtimeId) {
                 std::lock_guard lock(statusMutex);
                 vitals.air = std::max(0, m.integer);
@@ -145,16 +179,15 @@ namespace perlin {
                 (e.type == "minecraft:slime" || e.type == "minecraft:magma_cube"))
                 entities.SetScale(eid, static_cast<float>(std::clamp(m.integer, 1, 127)));
             if (m.index == 10 && m.type == 5 && e.type == "minecraft:item" && m.item.id >= 0) {
-                const auto name =
-                    javaModern ? JavaItemView(m.item).name : java::ItemName(m.item.id, m.item.damage);
+                const auto name = javaModern ? JavaItemView(m.item).name : modern ? java::v1122::ItemName(m.item.id, m.item.damage) : java::ItemName(m.item.id, m.item.damage);
                 uint32_t block = 0;
-                if (m.item.id <= 197)
+                if (m.item.id <= (modern ? 255 : 197))
                     block = static_cast<uint32_t>(blockPalette.RuntimeId(
                         JavaBlock(static_cast<uint16_t>((m.item.id << 4) | (m.item.damage & 15)))));
                 entities.AddItem(eid, eid, e.pos, name, m.item.count, m.item.damage, block, false);
             }
             if (m.type == 5 && e.type == "minecraft:item_frame" && m.index == 8) {
-                entities.SetHeld(eid, java::ItemName(m.item.id, m.item.damage), m.item.damage);
+                entities.SetHeld(eid, modern ? java::v1122::ItemName(m.item.id, m.item.damage) : java::ItemName(m.item.id, m.item.damage), m.item.damage);
             }
             if (m.type == 0 && e.type == "minecraft:item_frame" && m.index == 9) {
                 entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(m.integer & 7));
@@ -163,7 +196,8 @@ namespace perlin {
         if (changed) {
             if (eid == runtimeId) {
                 std::lock_guard lock(attrMutex);
-                ownFlagWords[0] = (ownFlagWords[0] & ~63ull) | (flags & 63);
+                const uint64_t mask = modern ? touched : 63ull;
+                ownFlagWords[0] = (ownFlagWords[0] & ~mask) | (flags & mask);
                 ownFlagWordsKnown[0] = true;
             } else
                 entities.SetFlags(eid, flags);

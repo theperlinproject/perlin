@@ -30,8 +30,17 @@ namespace perlin::physics::java189 {
         float forward = 0, strafe = 0; // strafe positive to the right, as in Perlin's input system
         float speed = 0.1f, flySpeed = 0.05f;
         int jumpBoost = 0, depthStrider = 0;
-        double velocityThreshold = 0.005;
         bool jump = false, sneak = false, sprint = false, flying = false, noClip = false, usingItem = false;
+    };
+    // Shared pre-Flattening travel primitives. Version wrappers specify only
+    // differences verified against their reference client.
+    struct TravelRules {
+        double motionEpsilon = .005;
+        double ledgeDepth = 1.0;
+        bool variablePose = false;
+        bool elytra = false;
+        float pitch = 0;
+        int levitation = 0; // amplifier + 1; zero means absent
     };
     inline float InputForward(float forward, bool sneak, bool usingItem) {
         if (sneak)
@@ -133,7 +142,7 @@ namespace perlin::physics::java189 {
     inline Box Body(const State& s) {
         if (s.hasBox)
             return s.box;
-        return {s.x - kHalfWidth, s.y, s.z - kHalfWidth, s.x + kHalfWidth, s.y + kHeight, s.z + kHalfWidth};
+        return {s.x - kHalfWidth, s.y, s.z - kHalfWidth, s.x + kHalfWidth, s.y + s.collisionHeight, s.z + kHalfWidth};
     }
     inline bool Intersects(const Box& a, const Box& b) {
         return a.x1 > b.x0 && a.x0 < b.x1 && a.y1 > b.y0 && a.y0 < b.y1 && a.z1 > b.z0 && a.z0 < b.z1;
@@ -269,8 +278,8 @@ namespace perlin::physics::java189 {
     inline double HorizontalSq(const Travel& t) {
         return t.x * t.x + t.z * t.z;
     }
-    template <class W> inline bool Supported(const W& w, const Box& b, double x, double z) {
-        return AnyCollision(w, Offset(b, x, -1, z));
+    template <class W> inline bool Supported(const W& w, const Box& b, double x, double z, double depth = 1.0) {
+        return AnyCollision(w, Offset(b, x, -depth, z));
     }
     inline double TowardsZero(double v, double step) {
         return std::abs(v) < step ? 0.0 : v > 0 ? v - step : v + step;
@@ -278,7 +287,7 @@ namespace perlin::physics::java189 {
     template <class W> inline void RefreshWater(State& s, const W& w, bool pushedByWater);
     template <class W>
     inline void Move(State& s, const W& w, double x, double y, double z, bool sneak, bool noClip,
-                     bool pushedByWater = true) {
+                     bool pushedByWater = true, double ledgeDepth = 1.0) {
         const Box original = Body(s);
         const bool wasGround = s.onGround;
         if (!noClip && s.javaWebPending) {
@@ -299,11 +308,11 @@ namespace perlin::physics::java189 {
         }
         // Sneaking clips requested motion at a ledge rather than shortening the player.
         if (wasGround && sneak) {
-            while (x != 0 && !Supported(w, original, x, 0))
+            while (x != 0 && !Supported(w, original, x, 0, ledgeDepth))
                 x = TowardsZero(x, 0.05);
-            while (z != 0 && !Supported(w, original, 0, z))
+            while (z != 0 && !Supported(w, original, 0, z, ledgeDepth))
                 z = TowardsZero(z, 0.05);
-            while (x != 0 && z != 0 && !Supported(w, original, x, z)) {
+            while (x != 0 && z != 0 && !Supported(w, original, x, z, ledgeDepth)) {
                 x = TowardsZero(x, 0.05);
                 z = TowardsZero(z, 0.05);
             }
@@ -587,11 +596,14 @@ namespace perlin::physics::java189 {
         // S08 changes the position, box, and selected motion components only.
         // onGround, collision flags, jump delay, web state and fallDistance survive.
     }
-    template <class W> inline bool Tick(State& s, const Controls& c, const W& w) {
+    template <class W> inline bool Tick(State& s, const Controls& c, const W& w,
+                                        const TravelRules& rules = {}) {
         if (c.noClip)
             s.onGround = false;
-        s.collisionHeight = kHeight;
-        s.crawling = s.swimming = s.gliding = s.spinAttack = false;
+        if (!rules.variablePose)
+            s.collisionHeight = kHeight;
+        s.crawling = s.swimming = s.spinAttack = false;
+        s.gliding = rules.elytra && !c.flying && !c.noClip;
         auto medium = Sense(w, s);
         // EntityLivingBase.isOnLadder explicitly excludes spectator players.
         if (c.noClip)
@@ -610,11 +622,11 @@ namespace perlin::physics::java189 {
         const float airSpeed = s.javaAirSpeed;
         // EntityPlayer updates jumpMovementFactor only after EntityLivingBase travels.
         s.javaAirSpeed = static_cast<float>(double(.02f) + (c.sprint ? double(.02f) * .3 : 0.0));
-        if (std::abs(s.vx) < c.velocityThreshold)
+        if (std::abs(s.vx) < rules.motionEpsilon)
             s.vx = 0;
-        if (std::abs(s.vy) < c.velocityThreshold)
+        if (std::abs(s.vy) < rules.motionEpsilon)
             s.vy = 0;
-        if (std::abs(s.vz) < c.velocityThreshold)
+        if (std::abs(s.vz) < rules.motionEpsilon)
             s.vz = 0;
         if (s.jumpDelay > 0)
             --s.jumpDelay;
@@ -661,7 +673,7 @@ namespace perlin::physics::java189 {
                     s.vy = 0;
                 s.fallDistance = 0;
             }
-            Move(s, w, s.vx, s.vy, s.vz, c.sneak && !c.noClip, c.noClip, false);
+            Move(s, w, s.vx, s.vy, s.vz, c.sneak && !c.noClip, c.noClip, false, rules.ledgeDepth);
             s.vy = oldY * 0.6;
             s.vx *= friction;
             s.vz *= friction;
@@ -679,7 +691,7 @@ namespace perlin::physics::java189 {
                 accel += (c.speed - accel) * depth / 3.0f;
             }
             Accelerate(s, forward, right, accel);
-            Move(s, w, s.vx, s.vy, s.vz, c.sneak, false);
+            Move(s, w, s.vx, s.vy, s.vz, c.sneak, false, true, rules.ledgeDepth);
             s.vx *= friction;
             s.vz *= friction;
             s.vy *= medium.water ? static_cast<double>(0.8f) : 0.5;
@@ -689,6 +701,43 @@ namespace perlin::physics::java189 {
                 if (!AnyCollision(w, exit) && !HasLiquid(w, exit))
                     s.vy = .3f;
             }
+            return jumped;
+        }
+        if (s.gliding) {
+            // 1.12.2 travel: the lift is based on the look vector, not input axes.
+            if (s.vy > -.5)
+                s.fallDistance = 1.f;
+            const float pitch = rules.pitch * 0.017453292f;
+            const float yaw = -s.yaw * 0.017453292f - std::numbers::pi_v<float>;
+            const float cp = -JavaCos(-pitch);
+            const double lookX = JavaSin(yaw) * cp, lookY = JavaSin(-pitch),
+                         lookZ = JavaCos(yaw) * cp;
+            const double horizontal = std::sqrt(lookX * lookX + lookZ * lookZ);
+            const double speed = std::sqrt(s.vx * s.vx + s.vz * s.vz);
+            const double length = std::sqrt(lookX * lookX + lookY * lookY + lookZ * lookZ);
+            const float cosine = JavaCos(pitch);
+            const float lift = static_cast<float>(double(cosine) * cosine * std::min(1.0, length / .4));
+            s.vy += -.08 + double(lift) * .06;
+            if (s.vy < 0 && horizontal > 0) {
+                const double dive = s.vy * -.1 * lift;
+                s.vy += dive;
+                s.vx += lookX * dive / horizontal;
+                s.vz += lookZ * dive / horizontal;
+            }
+            if (pitch < 0 && horizontal > 0) {
+                const double climb = speed * -JavaSin(pitch) * .04;
+                s.vy += climb * 3.2;
+                s.vx -= lookX * climb / horizontal;
+                s.vz -= lookZ * climb / horizontal;
+            }
+            if (horizontal > 0) {
+                s.vx += (lookX / horizontal * speed - s.vx) * .1;
+                s.vz += (lookZ / horizontal * speed - s.vz) * .1;
+            }
+            s.vx *= double(.99f);
+            s.vy *= double(.98f);
+            s.vz *= double(.99f);
+            Move(s, w, s.vx, s.vy, s.vz, c.sneak, false, true, rules.ledgeDepth);
             return jumped;
         }
         const float friction = Friction(w, s);
@@ -703,11 +752,14 @@ namespace perlin::physics::java189 {
             s.fallDistance = 0;
         }
         double x = s.vx, y = s.vy, z = s.vz;
-        Move(s, w, x, y, z, c.sneak, false);
+        Move(s, w, x, y, z, c.sneak, false, true, rules.ledgeDepth);
         if (s.horizontalCollision && w.Query(Floor(s.x), Floor(s.y), Floor(s.z)).climbable)
             s.vy = 0.2;
         // EntityLivingBase uses Java d2i (truncation) for this particular check.
-        if (w.CollisionColumnPresent(static_cast<int>(s.x), static_cast<int>(s.z)))
+        if (rules.levitation > 0) {
+            s.vy += (.05 * rules.levitation - s.vy) * .2;
+            s.fallDistance = 0;
+        } else if (w.CollisionColumnPresent(static_cast<int>(s.x), static_cast<int>(s.z)))
             s.vy -= .08;
         else
             s.vy = s.y > 0 ? -.1 : 0;

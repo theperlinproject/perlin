@@ -9,6 +9,7 @@
 
 #include "client/systems/resources/AssetJobs.hpp"
 #include "client/systems/resources/ClientAssets.hpp"
+#include "client/systems/resources/ProgrammerArt.hpp"
 #include "util/JsonValue.hpp"
 #include "network/FastDownload.hpp"
 #include "network/Http.hpp"
@@ -122,11 +123,18 @@ namespace perlin {
         return (fs::path(dataDir) / "fonts" / "unifont.hex").string();
     }
 
+    namespace {
+        bool BaseAssetsReady(const std::string& dataDir) {
+            std::error_code ec;
+            return fs::exists(MojangFonts::UnihexPath(dataDir), ec) &&
+                   fs::file_size(MojangFonts::UnihexPath(dataDir), ec) > 1024 &&
+                   fs::exists(fs::path(dataDir) / "font" / "ascii.png", ec) &&
+                   fs::exists(fs::path(dataDir) / "font" / "accented.png", ec) && clientassets::Ready(dataDir);
+        }
+    }
+
     bool MojangFonts::Available(const std::string& dataDir) {
-        std::error_code ec;
-        return fs::exists(UnihexPath(dataDir), ec) && fs::file_size(UnihexPath(dataDir), ec) > 1024 &&
-               fs::exists(fs::path(dataDir) / "font" / "ascii.png", ec) &&
-               fs::exists(fs::path(dataDir) / "font" / "accented.png", ec) && clientassets::Ready(dataDir);
+        return BaseAssetsReady(dataDir) && programmerart::Available(dataDir);
     }
 
     bool MojangFonts::Ensure(const std::string& dataDir) {
@@ -136,6 +144,12 @@ namespace perlin {
             return true;
         }
 #ifdef __EMSCRIPTEN__
+        if (BaseAssetsReady(dataDir)) {
+            // The web loader fetches Programmer Art independently. Its failure
+            // must never invalidate the already cached fonts/game assets.
+            job.stage = assets::Stage::Done;
+            return true;
+        }
         {
             job.stage = assets::Stage::Checking;
             const fs::path jar = fs::path(dataDir) / "fonts" / "client.jar";
@@ -169,7 +183,8 @@ namespace perlin {
         json::Value manifest;
         if (!ReadJson(kManifest, root / "manifest.tmp", manifest)) {
             Log("fonts", "could not reach the Mojang version manifest");
-            return false;
+            finish.ok = BaseAssetsReady(dataDir);
+            return finish.ok;
         }
         std::string release;
         if (const json::Value* latest = manifest.Find("latest"))
@@ -189,7 +204,8 @@ namespace perlin {
         json::Value version;
         if (versionUrl.empty() || !ReadJson(versionUrl, root / "version.tmp", version)) {
             Log("fonts", "could not read the Mojang version metadata");
-            return false;
+            finish.ok = BaseAssetsReady(dataDir);
+            return finish.ok;
         }
         fs::remove(root / "version.tmp", ec);
         std::string indexUrl, clientUrl;
@@ -200,9 +216,10 @@ namespace perlin {
             if (const json::Value* client = downloads->Find("client"))
                 if (const json::Value* u = client->Find("url"))
                     clientUrl = u->StringOr("");
-        bool ok = false;
+        bool ok = BaseAssetsReady(dataDir);
+        const bool needsPack = !programmerart::Available(dataDir);
         const fs::path asciiOut = fs::path(dataDir) / "font" / "ascii.png";
-        if (!clientUrl.empty()) {
+        if (!ok && !clientUrl.empty()) {
             const fs::path jar = root / "client.tmp";
             job.stage = assets::Stage::Downloading;
             download::Options options;
@@ -216,7 +233,19 @@ namespace perlin {
             fs::remove(jar, ec);
         }
         json::Value assets;
-        if (!ok && !indexUrl.empty() && ReadJson(indexUrl, root / "assets.tmp", assets)) {
+        const bool haveIndex = (!ok || needsPack) && !indexUrl.empty() &&
+                               ReadJson(indexUrl, root / "assets.tmp", assets);
+        if (needsPack) {
+            bool installed = false;
+            if (haveIndex) {
+                if (const auto asset = programmerart::Find(assets)) {
+                    const auto response = http::GetUrl(asset->Url(), {}, 120);
+                    installed = response.status == 200 && programmerart::Install(dataDir, *asset, response.body);
+                }
+            }
+            Log("packs", "{}", installed ? "Programmer Art ready" : "Programmer Art download unavailable; retry next startup");
+        }
+        if (!ok && haveIndex) {
             if (const json::Value* objects = assets.Find("objects"); objects && objects->IsObject())
                 for (const auto& [key, value] : objects->object) {
                     const bool zipped = key.size() > 4 && key.compare(key.size() - 4, 4, ".zip") == 0;

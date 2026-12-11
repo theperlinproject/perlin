@@ -9,7 +9,6 @@
 
 #include <glm/glm.hpp>
 
-#include <chrono>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -23,9 +22,10 @@ namespace perlin::ui {
 namespace perlin {
     struct WalkBob {
         float walkDist = 0, walkDistO = 0;
+        float bedrockDist = 0, bedrockDistO = 0;
         float bob = 0, oBob = 0;
         float pitch = 0, oPitch = 0;
-        void Tick(double moved, bool onGround, bool swimming, double movedY = 0.0);
+        void Tick(double moved, bool onGround, bool swimming, double movedY, bool sneaking);
     };
 
     glm::mat4 BobViewMatrix(const WalkBob& bob, float partial, float strength);
@@ -47,6 +47,7 @@ namespace perlin {
             bool eating = false;
             bool useOff = false;
             bool javaEdition = false;
+            bool java1122 = false;
             int slot = 0;
             int swingTicks = 6;
         };
@@ -59,6 +60,7 @@ namespace perlin {
         void SwingOffhand() { offSwing.Start(); }
         void Attack(const HandSettings& settings, bool resetsCooldown);
         float SwingProgress(float partial) const;
+        float SwingDuration() const;
         float OffSwingProgress(float partial) const { return offSwing.Progress(partial); }
         bool UseOffhandAnim() const { return useOffhandAnim; }
         void ForceSwingProgress(float progress) { forcedSwing = progress; }
@@ -66,6 +68,7 @@ namespace perlin {
         struct FrameIn {
             bool javaEdition = false;
             bool bedrockAnimations = false;
+            bool mainRigRendered = false;
             float partial = 0;
             float yaw = 0, pitch = 0;
             glm::vec3 light{1.0f};
@@ -100,10 +103,9 @@ namespace perlin {
             dollLayer = layer;
         }
 
-        bool ThirdPersonAttachable(const std::string& item, bool left, bool firstPerson, bool sneaking,
-                                   bool using_, float usedTicks, bool blocking, double life,
-                                   const std::string& mainItem, const std::string& offItem,
-                                   attachable::Frame& out);
+        bool PlayerAttachable(attachable::ItemState& state,
+                              std::shared_ptr<attachable::Attachables::Instance>& instance,
+                              attachable::Frame& out);
 
         struct RigState {
             float attackTime = 0, armHeight = 1, offArmHeight = 1;
@@ -112,7 +114,7 @@ namespace perlin {
             float usedTicks = 0;
         };
         RigState Rig(float partial) const;
-        bool RigItem(const std::string& name);
+        bool WantsRig(bool bedrockAnimations, const HandSettings& settings) const;
 
         bool ArmorAttachable(const std::string& identifier, std::string& geometry, std::string& texture);
 
@@ -172,8 +174,6 @@ namespace perlin {
         void RenderClassicItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item, bool rightArm,
                                float swing, float equip);
         glm::mat4 ClassicItemSpace(const Model& model) const;
-        bool RenderAttachable(const FrameIn& in, const HandSettings& s, const ui::HudItem& item,
-                              bool rightArm, const glm::mat4& hand);
         uint32_t AttachableTexture(const std::string& path);
         bool ShieldRaised(const ui::HudItem& item, bool rightArm, const HandSettings& s) const;
         void ClearItems();
@@ -184,6 +184,7 @@ namespace perlin {
         hand::Swing armSwing;
         hand::Swing offSwing;
         bool useOffhandAnim = false;
+        bool modernJavaHands = false;
         bool showSwing = true;
         int attackStrengthTicker = 100;
         float forcedSwing = -1.0f;
@@ -205,7 +206,6 @@ namespace perlin {
         ui::UiAssets& uiAssets;
         attachable::Attachables attachables;
         std::unordered_map<std::string, uint32_t> attachableTextures;
-        std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now();
         bool useHeld = false;
         int eatTicks = 0;
         bool eatLatched = false;

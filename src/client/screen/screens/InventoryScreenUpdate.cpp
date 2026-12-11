@@ -185,6 +185,7 @@ namespace perlin::screen {
         ui::InventoryView v;
         int chestSlotCount = 0;
         v.javaEdition = live && live->IsJava();
+        v.java1122 = live && live->IsJava1122();
         v.advancedTooltips = host.advancedTooltips;
         if (live) {
             const auto inv = live->GetInventory();
@@ -376,7 +377,7 @@ namespace perlin::screen {
         std::string signature = std::to_string(guiW) + "x" + std::to_string(guiH) + "|" +
                                 std::to_string(this->hoverAddr) + this->hoverId + (v.bookOpen ? "B" : "b") +
                                 std::to_string(this->bookPage) + (this->workbench ? "W" : "w") +
-                                (v.javaEdition ? "J" : "j") + std::to_string(v.recipes.size());
+                                (v.javaEdition ? "J" : "j") + (v.java1122 ? "340" : "") + std::to_string(v.recipes.size());
         for (const auto& e : v.effects)
             signature += std::to_string(e.id) + ":" + std::to_string(e.amplifier) + ":" +
                          std::to_string(e.ticks / 20) + ";";

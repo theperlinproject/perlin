@@ -1,4 +1,5 @@
 #include <cstdlib>
+#include "util/Angles.hpp"
 #include "util/Env.hpp"
 #include "client/systems/attachable/Animation.hpp"
 #include "client/systems/attachable/KeyframeSearch.hpp"
@@ -230,6 +231,23 @@ namespace perlin::attachable {
             if (const Json* states = def.Find("states"); states && states->IsObject()) {
                 for (const auto& [name, st] : states->object) {
                     State s;
+                    if (const Json* shortest = st.Find("blend_via_shortest_path"))
+                        s.shortestPath = shortest->BoolOr(false);
+                    if (const Json* blend = st.Find("blend_transition")) {
+                        if (blend->NumberOr(0) > 0) {
+                            s.blend.emplace(static_cast<float>(blend->number), 0.0f);
+                        } else if (blend->IsObject()) {
+                            for (const auto& [key, value] : blend->object) {
+                                char* end = nullptr;
+                                const float time = std::strtof(key.c_str(), &end);
+                                if (end != key.c_str() && *end == 0 && std::isfinite(time) && time >= 0 &&
+                                    value.IsNumber())
+                                    s.blend[time] = static_cast<float>(value.number);
+                            }
+                        }
+                        if (!s.blend.empty())
+                            s.blend.emplace(0.0f, 1.0f);
+                    }
                     const auto readList =
                         [&](const char* key,
                             std::vector<std::pair<std::string, std::shared_ptr<Expr>>>& dest) {
@@ -272,8 +290,106 @@ namespace perlin::attachable {
         return it == controllers.end() ? nullptr : &it->second;
     }
 
+    double AnimationClock::Update(const Animation& animation, molang::Scope& scope, double now,
+                                  double& animTime) {
+        if (evaluatedAt != now) {
+            // A custom time expression advances from the last sampled clip time, even
+            // when the same controller is evaluated by multiple passes in one frame.
+            animTime = sample;
+            sample = animation.animTimeUpdate ? animation.animTimeUpdate->Number(scope) : now - start;
+            if (animation.length > 0) {
+                if (animation.loop == Animation::Loop::Yes)
+                    sample = std::fmod(sample, animation.length);
+                else
+                    sample = std::min(sample, static_cast<double>(animation.length));
+            }
+            evaluatedAt = now;
+        }
+        animTime = sample;
+        return sample;
+    }
+
+    bool AnimationClock::Finished(const Animation& animation, double now) const {
+        return animation.loop != Animation::Loop::Yes && animation.length > 0 &&
+               (animation.animTimeUpdate ? sample : now - start) >= animation.length;
+    }
+
+    float AnimationLibrary::State::OutgoingWeight(float elapsed) const {
+        const auto next = blend.upper_bound(elapsed);
+        if (next == blend.end() || next == blend.begin())
+            return 0;
+        const auto prev = std::prev(next);
+        const float fraction = (elapsed - prev->first) / (next->first - prev->first);
+        return std::clamp(std::lerp(prev->second, next->second, fraction), 0.0f, 1.0f);
+    }
+
+    void ControllerPlayback::Advance(const AnimationLibrary::Controller& controller, molang::Scope& scope,
+                                     double now) {
+        if (evaluatedAt == now)
+            return;
+        evaluatedAt = now;
+        const std::string before = state;
+        if (AdvanceController(controller, scope, state, entered, now)) {
+            previous = before;
+            outgoing = std::move(last);
+            last.clear();
+        }
+        const auto old = controller.states.find(previous);
+        outgoingWeight = old == controller.states.end()
+                             ? 0
+                             : old->second.OutgoingWeight(static_cast<float>(scope.stateTime));
+        shortestPath = old != controller.states.end() && old->second.shortestPath;
+        if (old == controller.states.end() || old->second.blend.empty() ||
+            scope.stateTime >= old->second.blend.rbegin()->first) {
+            previous.clear();
+            outgoing.clear();
+        }
+    }
+
+    void ControllerPlayback::BeginPose(const AnimationLibrary::State& current, const Pose& pose) {
+        if (!current.blend.empty() || outgoingWeight > 0)
+            base = pose;
+    }
+
+    void ControllerPlayback::FinishPose(const AnimationLibrary::State& current, Pose& pose) {
+        if (current.blend.empty() && outgoingWeight == 0)
+            return;
+        // Keep only this controller's contribution. Earlier layers can continue
+        // moving during a fade without replaying outgoing scripts or particles.
+        for (const auto& [bone, transform] : outgoing)
+            pose.try_emplace(bone);
+        last.clear();
+        for (auto& [bone, transform] : pose) {
+            const auto prior = base.find(bone);
+            const BoneXform start = prior == base.end() ? BoneXform{} : prior->second;
+            if (outgoingWeight > 0) {
+                const auto old = outgoing.find(bone);
+                const BoneXform delta = old == outgoing.end() ? BoneXform{} : old->second;
+                glm::vec3 turn = start.rotation + delta.rotation - transform.rotation;
+                if (shortestPath)
+                    for (int axis = 0; axis < 3; ++axis)
+                        turn[axis] = math::WrapDegrees(turn[axis]);
+                transform.rotation += turn * outgoingWeight;
+                transform.position =
+                    glm::mix(transform.position, start.position + delta.position, outgoingWeight);
+                transform.scale =
+                    glm::mix(transform.scale, start.scale + (delta.scale - 1.0f), outgoingWeight);
+            }
+            if (!current.blend.empty() &&
+                (transform.position != start.position || transform.rotation != start.rotation ||
+                 transform.scale != start.scale))
+                last[bone] = {transform.position - start.position, transform.rotation - start.rotation,
+                              transform.scale - start.scale + 1.0f};
+        }
+    }
+
+    StateTimeGuard::~StateTimeGuard() {
+        scope.stateTime = previous;
+    }
+
     void StartController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
                          std::string& state, double& entered, bool& started, double now) {
+        scope.stateTime = started ? std::max(0.0, now - entered) : 0.0;
         if (started)
             return;
         started = true;
@@ -286,6 +402,7 @@ namespace perlin::attachable {
 
     bool AdvanceController(const AnimationLibrary::Controller& controller, molang::Scope& scope,
                            std::string& state, double& entered, double now) {
+        scope.stateTime = std::max(0.0, now - entered);
         const auto current = controller.states.find(state);
         if (current == controller.states.end())
             return false;
@@ -298,6 +415,7 @@ namespace perlin::attachable {
                 continue;
             for (const auto& script : current->second.onExit)
                 script->Eval(scope);
+            scope.stateTime = 0;
             state = target;
             entered = now;
             for (const auto& script : next->second.onEntry)

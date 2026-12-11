@@ -285,8 +285,9 @@ namespace perlin {
         const std::shared_ptr<friendworld::Lease>& friendLease = serverBrowser.FriendLease();
         session = std::make_unique<GameSession>();
         if (!pendingSingleplayer && !friendLease && java::IsTarget(options.server)) {
-            const bool modern = java::ProtocolIndex(options.server) == 2;
-            session->SelectJava(modern);
+            const auto version = java::VersionForTarget(options.server);
+            session->SelectJavaVersion(version);
+            const bool modern = version == java::Version::Release1201;
 
             if (modern && levelRenderer && levelRenderer->Tints().Ready()) {
                 const auto& tints = levelRenderer->Tints();

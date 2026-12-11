@@ -1,4 +1,5 @@
 #pragma once
+#include "network/JavaVersions.hpp"
 #include <bit>
 #include <cstdint>
 #include <cmath>
@@ -11,7 +12,7 @@
 #include <cctype>
 
 namespace perlin::java {
-    inline constexpr int kProtocol = 47;
+    inline constexpr int kProtocol = static_cast<int>(Version::Release189);
     inline constexpr size_t kMaxPacket = 8u << 20;
     using Bytes = std::vector<uint8_t>;
     struct Writer {

@@ -26,7 +26,7 @@ namespace perlin::attachable {
 
     struct Host final : molang::Host {
         const ItemState* state = nullptr;
-        double animTime = 0;
+        double animTime = 0, delta = 0;
         bool allFinished = false, anyFinished = false;
 
         bool Query(const std::string& name, const molang::Args& args, Value& out) override {
@@ -39,10 +39,10 @@ namespace perlin::attachable {
             };
             if (name == "frame_alpha")
                 return num(s.partial);
-            if (name == "main_hand_item_use_duration")
-                return num(s.using_ ? std::max(0.0f, s.maxUseTicks - s.usedTicks) : 0.0f);
-            if (name == "main_hand_item_max_duration")
-                return num(s.maxUseTicks);
+            if (molang::ItemUseQuery(name, args, out, s.using_, !s.mainHand, s.usedTicks, s.maxUseTicks))
+                return true;
+            if (name == "delta_time")
+                return num(delta);
             if (name == "get_animation_frame")
                 return num(s.animationFrame);
             if (name == "life_time")
@@ -58,7 +58,9 @@ namespace perlin::attachable {
             if (name == "can_damage_nearby_mobs" || name == "has_target" || name == "is_moving")
                 return num(0);
             if (name == "get_equipped_item_name") {
-                out = Value::Str(Shorten(s.mainHandItem));
+                const bool off =
+                    !args.empty() && (args[0].isString ? args[0].s == "off_hand" : args[0].n == 1);
+                out = Value::Str(Shorten(off ? s.offHandItem : s.mainHandItem));
                 return true;
             }
             if (name == "item_slot_to_bone_name") {
@@ -69,7 +71,8 @@ namespace perlin::attachable {
                 if (args.empty())
                     return num(0);
                 const std::string slot = args[0].s;
-                const std::string& item = slot.contains("offhand") ? s.offHandItem : s.mainHandItem;
+                const std::string& item =
+                    (slot.contains("offhand") || slot == "off_hand") ? s.offHandItem : s.mainHandItem;
                 for (size_t i = 1; i < args.size(); i++)
                     if (args[i].isString && (args[i].s == item || args[i].s == Shorten(item)))
                         return num(1);
@@ -96,16 +99,14 @@ namespace perlin::attachable {
     };
 
     struct Attachables::Instance {
+        uint64_t generation = 0;
+        std::string identifier;
+        bool firstPerson = false;
         molang::Scope scope;
         Host host;
         bool initialised = false;
-        std::map<std::string, double> animStart;
-        struct ControllerState {
-            std::string state;
-            double entered = 0;
-            bool started = false;
-        };
-        std::map<std::string, ControllerState> controllerStates;
+        std::map<std::string, AnimationClock> animStart;
+        std::map<std::string, ControllerPlayback> controllerStates;
         double now = 0;
     };
 
@@ -139,6 +140,7 @@ namespace perlin::attachable {
         geometries = GeometryLibrary();
         controllers.clear();
         loadedFiles.clear();
+        ++generation;
         instances.clear();
         textureCache.clear();
     }
@@ -190,6 +192,7 @@ namespace perlin::attachable {
             key += d + "|";
         if (key == serverKey)
             return;
+        ++generation;
         serverKey = key;
         serverFiles.clear();
         entries.clear();
@@ -338,18 +341,27 @@ namespace perlin::attachable {
     }
 
     Frame Attachables::Evaluate(const ItemState& state, int slot) {
+        return Evaluate(state, instances[slot]);
+    }
+
+    Frame Attachables::Evaluate(const ItemState& state, std::shared_ptr<Instance>& inst) {
         Frame frame;
         Entry* e = Load(state.identifier);
         if (!e)
             return frame;
-        const std::string key = state.identifier + "#" + std::to_string(slot);
-        auto& inst = instances[key];
-        if (!inst)
-            inst = std::make_unique<Instance>();
+        if (!inst || inst->generation != generation || inst->identifier != state.identifier ||
+            inst->firstPerson != state.firstPerson || state.lifeSeconds < inst->now) {
+            inst = std::make_shared<Instance>();
+            inst->generation = generation;
+            inst->identifier = state.identifier;
+            inst->firstPerson = state.firstPerson;
+        }
         Instance& in = *inst;
         in.host.state = &state;
         in.scope.host = &in.host;
+        in.host.delta = in.initialised ? std::clamp(state.lifeSeconds - in.now, 0.0, 0.25) : 0;
         in.now = state.lifeSeconds;
+        in.scope.variables["is_first_person"] = Value::Num(state.firstPerson);
         in.scope.variables["is_enchanted"] = Value::Num(state.enchanted ? 1.0 : 0.0);
         in.scope.variables["is_patterned"] = Value::Num(0);
         if (!in.initialised) {
@@ -362,32 +374,14 @@ namespace perlin::attachable {
 
         Pose pose;
         std::map<std::string, bool> active;
-        const auto animationTime = [&](const std::string& id, const Animation& a, double since) {
-            in.host.animTime = since;
-            if (a.animTimeUpdate)
-                since = a.animTimeUpdate->Number(in.scope);
-            if (a.length > 0) {
-                if (a.loop == Animation::Loop::Yes)
-                    since = std::fmod(since, a.length);
-                else
-                    since = std::min(since, static_cast<double>(a.length));
-            }
-            (void)id;
-            return static_cast<float>(since);
-        };
-        const auto play = [&](const std::string& id, double startedAt, float weight) {
+        const auto play = [&](const std::string& id, const std::string& key, float weight) {
             const Animation* a = animations.Find(id);
             if (!a)
                 return;
-            const double since = in.now - startedAt;
-            in.host.animTime = since;
-            Apply(*a, in.scope, animationTime(id, *a, since), weight, pose);
-        };
-        const auto activate = [&](const std::string& id) {
-            active[id] = true;
-            if (!in.animStart.contains(id))
-                in.animStart[id] = in.now;
-            return in.animStart[id];
+            active[key] = true;
+            auto& clock = in.animStart.try_emplace(key, AnimationClock{in.now}).first->second;
+            const double time = clock.Update(*a, in.scope, in.now, in.host.animTime);
+            Apply(*a, in.scope, static_cast<float>(time), weight, pose);
         };
 
         for (const auto& [shortName, cond] : e->animate) {
@@ -401,6 +395,7 @@ namespace perlin::attachable {
                 continue;
             const std::string& id = found->second;
             if (const auto* controller = animations.FindController(id)) {
+                StateTimeGuard restore{in.scope};
                 auto& cs = in.controllerStates[id];
                 StartController(*controller, in.scope, cs.state, cs.entered, cs.started, in.now);
                 in.host.animTime = in.now - cs.entered;
@@ -418,19 +413,18 @@ namespace perlin::attachable {
                         if (animation) {
                             const std::string key = id + "/" + cs.state + "/" + child->second;
                             const auto start = in.animStart.find(key);
-                            const double startedAt = start == in.animStart.end() ? cs.entered : start->second;
-                            done = animation->loop != Animation::Loop::Yes && animation->length > 0 &&
-                                   in.now - startedAt >= animation->length;
+                            done = start != in.animStart.end() && start->second.Finished(*animation, in.now);
                         }
                         all = all && done;
                         in.host.anyFinished = in.host.anyFinished || done;
                     }
                     in.host.allFinished = all;
                 }
-                AdvanceController(*controller, in.scope, cs.state, cs.entered, in.now);
+                cs.Advance(*controller, in.scope, in.now);
                 const auto st = controller->states.find(cs.state);
                 if (st == controller->states.end())
                     continue;
+                cs.BeginPose(st->second, pose);
                 for (const auto& [animShort, animCond] : st->second.animations) {
                     const float weight =
                         rootWeight * (animCond ? static_cast<float>(animCond->Number(in.scope)) : 1.0f);
@@ -440,10 +434,11 @@ namespace perlin::attachable {
                     if (aid == e->animations.end())
                         continue;
                     const std::string stateKey = id + "/" + cs.state + "/" + aid->second;
-                    play(aid->second, activate(stateKey), weight);
+                    play(aid->second, stateKey, weight);
                 }
+                cs.FinishPose(st->second, pose);
             } else {
-                play(id, activate(id), rootWeight);
+                play(id, id, rootWeight);
             }
         }
         for (auto it = in.animStart.begin(); it != in.animStart.end();)

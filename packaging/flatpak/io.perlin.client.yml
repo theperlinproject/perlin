@@ -24,13 +24,19 @@ modules:
     buildsystem: cmake-ninja
     builddir: true
     build-options:
+      # Append to the SDK flags. The release bundle ships no debug extension.
+      cflags: -g0
+      cxxflags: -g0
       build-args:
         - --share=network
       env:
+        CCACHE_MAXSIZE: 1G
         CPM_SOURCE_CACHE: /run/build/perlin/.cpm-cache
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DPERLIN_BUILD_TESTS=OFF
+      # flatpak-builder --ccache already wraps cc and c++ in /run/ccache/bin.
+      - -DPERLIN_COMPILER_CACHE=OFF
       - -DPERLIN_REQUIRE_FFMPEG=ON
       - -DPERLIN_FFMPEG_CACHE=/run/build/perlin/.ffmpeg-cache
 

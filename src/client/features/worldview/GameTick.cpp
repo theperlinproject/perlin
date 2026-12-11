@@ -77,6 +77,7 @@ namespace perlin::worldview {
                 handIn.off = hudState.offhand;
                 handIn.slot = std::clamp(hudState.selectedSlot, 0, 8);
                 handIn.javaEdition = live && live->IsJava();
+                handIn.java1122 = live && live->IsJava1122();
                 if (live) {
                     int fast = -1, slow = -1;
                     for (const auto& fx : live->GetEffects()) {
@@ -91,7 +92,7 @@ namespace perlin::worldview {
                 }
                 handIn.survival = hudState.Survival();
                 handIn.sneaking = player.Sneaking();
-                handIn.useOff = offhand::UseOffhand(handIn.main, handIn.off);
+                handIn.useOff = handIn.java1122 ? live->UsingOffhand() : offhand::UseOffhand(handIn.main, handIn.off);
                 const ui::HudItem& userItem = handIn.useOff ? handIn.off : handIn.main;
                 const bool ranged = userItem.name == "minecraft:bow" || userItem.name == "minecraft:crossbow" ||
                                     userItem.name == "minecraft:trident";
@@ -100,6 +101,8 @@ namespace perlin::worldview {
                 handIn.useHeld = live && !handIn.javaEdition && ranged && heldItemActive && !previewUse
                     ? rawUse && heldItemActive()
                     : (rawUse || previewUse) && detail::HasAmmo(hudState, live, userItem.name);
+                if (handIn.java1122 && !previewUse)
+                    handIn.useHeld = heldItemActive && heldItemActive();
                 {
                     const std::string& mn = userItem.name;
                     const bool drink = mn == "minecraft:potion" || mn == "minecraft:milk_bucket" ||

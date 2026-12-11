@@ -41,13 +41,15 @@ namespace perlin::java {
         double x = 0, y = 0, z = 0;
         float volume = 1, pitch = 1;
     };
-    inline bool ReadNamedSound(Reader& in, NamedSound& out) {
+    inline bool ReadNamedSound(Reader& in, NamedSound& out, bool modern = false) {
         out.name = in.String(1024);
+        if (modern)
+            in.Var(); // sound category
         out.x = static_cast<int32_t>(in.U32()) / 8.0;
         out.y = static_cast<int32_t>(in.U32()) / 8.0;
         out.z = static_cast<int32_t>(in.U32()) / 8.0;
         out.volume = in.F32();
-        out.pitch = in.U8() / 63.0f;
+        out.pitch = modern ? in.F32() : in.U8() / 63.0f;
         // S29 accepts any float volume; the sound system clamps what it plays.
         return in.ok && in.Remaining() == 0;
     }
@@ -89,11 +91,11 @@ namespace perlin::java {
         std::array<uint32_t, 2> extra{};
         std::optional<std::array<float, 3>> tint;
         float scale = 1;
-        size_t ExtraCount() const { return id == 36 ? 2 : (id == 37 || id == 38 ? 1 : 0); }
+        size_t ExtraCount() const { return id == 36 ? 2 : (id == 37 || id == 38 || id == 46 ? 1 : 0); }
         uint16_t BlockState() const {
             return static_cast<uint16_t>(((extra[0] & 0xfff) << 4) | ((extra[0] >> 12) & 15));
         }
-        bool IsBlock() const { return id == 37 || id == 38; }
+        bool IsBlock() const { return id == 37 || id == 38 || id == 46; }
         // S2A reads a signed int: zero spawns one particle, a negative count spawns none.
         uint32_t SpawnCount() const {
             const auto n = static_cast<int32_t>(count);
@@ -111,12 +113,12 @@ namespace perlin::java {
             return true;
         }
     };
-    inline bool ReadParticleBurst(Reader& in, ParticleBurst& out) {
+    inline bool ReadParticleBurst(Reader& in, ParticleBurst& out, bool modern = false) {
         ParticleBurst p;
         p.id = in.U32();
         p.longDistance = in.U8() != 0;
         // EnumParticleTypes.getParticleFromId: an unknown id becomes BARRIER (35), which has no arguments.
-        if (p.id > 41)
+        if (p.id > (modern ? 48u : 41u))
             p.id = 35;
         for (auto& x : p.position)
             x = in.F32();
@@ -200,7 +202,7 @@ namespace perlin::java {
         out += '"';
         return out;
     }
-    inline std::optional<Writer> SignEditPacket(int x, int y, int z, std::string_view text) {
+    inline std::optional<Writer> SignEditPacket(int x, int y, int z, std::string_view text, bool modern = false) {
         if (y < 0 || y >= 256 || x < -33554432 || x >= 33554432 || z < -33554432 || z >= 33554432)
             return std::nullopt;
         Writer p;
@@ -221,7 +223,7 @@ namespace perlin::java {
                 }
                 filtered.push_back(static_cast<char>(c));
             }
-            auto encoded = JsonStringLiteral(filtered);
+            auto encoded = modern ? std::move(filtered) : JsonStringLiteral(filtered);
             if (Utf16Length(encoded) > 384)
                 return std::nullopt;
             p.String(encoded);

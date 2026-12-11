@@ -5,6 +5,7 @@
   var DATA_DIR = '/perlin';
   var SAMPLES_REPO = DATA_DIR + '/bedrock-samples/repo';
   var MOJANG_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
+  var PROGRAMMER_ART = DATA_DIR + '/texturepacks/perlin-programmer-art.zip';
   var SKIP_PERSIST = {
     'bedrock-samples': 1, server_packs_extracted: 1, screenshots: 1, ui_generated: 1,
     ui_defaults: 1, animation_overrides: 1, 'perlin.log': 1, 'blocks.log': 1
@@ -263,14 +264,52 @@
     return response.json();
   }
 
+  function programmerArtReady() {
+    try {
+      var size = Module.FS.stat(PROGRAMMER_ART).size;
+      if (size < 22 || size > 64 * 1048576) return false;
+      var file = Module.FS.open(PROGRAMMER_ART, 'r');
+      var signature = new Uint8Array(4);
+      try {
+        return Module.FS.read(file, signature, 0, 4, 0) === 4 &&
+          signature[0] === 80 && signature[1] === 75 && signature[2] === 3 && signature[3] === 4;
+      } finally { Module.FS.close(file); }
+    } catch (e) { return false; }
+  }
+
+  async function ensureProgrammerArt(version) {
+    if (programmerArtReady()) return;
+    var indexUrl = version.assetIndex && version.assetIndex.url;
+    if (!indexUrl) throw new Error('Mojang asset index is missing');
+    var index = await fetchJson(indexUrl);
+    var objects = index.objects || {};
+    var asset = objects['minecraft/resourcepacks/programmer_art.zip'] || objects['minecraft/resourcepacks/programer_art.zip'];
+    if (!asset || !/^[0-9a-f]{40}$/.test(asset.hash) || !Number.isSafeInteger(asset.size) ||
+        asset.size < 22 || asset.size > 64 * 1048576) throw new Error('Invalid Programmer Art asset metadata');
+    var response = await fetch('https://resources.download.minecraft.net/' + asset.hash.slice(0, 2) + '/' + asset.hash,
+        { mode: 'cors', credentials: 'omit' });
+    if (!response.ok) throw new Error('Programmer Art download failed (HTTP ' + response.status + ')');
+    var bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length !== asset.size || bytes[0] !== 80 || bytes[1] !== 75 || bytes[2] !== 3 || bytes[3] !== 4)
+      throw new Error('Programmer Art is not the expected archive');
+    var digest = new Uint8Array(await crypto.subtle.digest('SHA-1', bytes));
+    var hash = Array.from(digest, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    if (hash !== asset.hash) throw new Error('Programmer Art checksum mismatch');
+    writeFile(PROGRAMMER_ART, bytes);
+  }
+
   async function ensureClientAssets() {
-    if (hasFile(DATA_DIR + '/assets/.ready11') && hasFile(DATA_DIR + '/assets/weather_rain.png') &&
-        hasFile(DATA_DIR + '/assets/weather_snow.png') && hasFile(DATA_DIR + '/fonts/unifont.hex')) return;
+    var baseReady = hasFile(DATA_DIR + '/assets/.ready13') && hasFile(DATA_DIR + '/assets/weather_rain.png') &&
+        hasFile(DATA_DIR + '/assets/weather_snow.png') && hasFile(DATA_DIR + '/fonts/unifont.hex') &&
+        hasFile(DATA_DIR + '/font/ascii.png') && hasFile(DATA_DIR + '/font/accented.png');
+    if (baseReady && programmerArtReady()) return;
     setStatus('Looking up the current Minecraft version...');
     var manifest = await fetchJson(MOJANG_MANIFEST);
     var entry = manifest.versions.filter(function (v) { return v.id === manifest.latest.release; })[0];
     if (!entry) throw new Error('Mojang version manifest has no release entry');
     var version = await fetchJson(entry.url);
+    await ensureProgrammerArt(version).catch(function (e) { console.warn('Programmer Art unavailable: ' + e); });
+    if (baseReady) return;
     var jarUrl = version.downloads && version.downloads.client && version.downloads.client.url;
     if (!jarUrl) throw new Error('Mojang version metadata has no client download');
     var response = await fetch(jarUrl, { mode: 'cors', credentials: 'omit' });

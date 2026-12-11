@@ -278,7 +278,10 @@ namespace perlin::physics::java1201 {
         }
 
         const auto actualHeight = state.collisionHeight;
-        java189::Tick(state, controls, world);
+        java189::TravelRules rules;
+        rules.variablePose = true;
+        rules.motionEpsilon = 0.003;
+        java189::Tick(state, controls, world, rules);
         state.collisionHeight = actualHeight;
         state.crawling = actualHeight == 0.6f;
 

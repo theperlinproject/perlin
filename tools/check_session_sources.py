@@ -31,7 +31,7 @@ def missing_log_include(source: str) -> bool:
 
 def check(root: Path) -> list[str]:
     directory = root / "src/client/systems/multiplayer"
-    sources = [directory / "JavaSession.cpp", *sorted((directory / "session").glob("JavaSession*.cpp"))]
+    sources = sorted((directory / "java").rglob("*.cpp"))
     return [str(path.relative_to(root)) for path in sources
             if missing_log_include(path.read_text(encoding="utf-8"))]
 

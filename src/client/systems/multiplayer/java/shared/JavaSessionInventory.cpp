@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "network/Java1122Registry.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaLegacyBlocks.hpp"
 #include "util/Log.hpp"
@@ -21,11 +22,9 @@ namespace perlin {
         java::WriteSlot(p, item);
         return SendJava(0x10, p);
     }
-    void GameSession::JavaAdjustHeld(int delta) {
+    void GameSession::JavaAdjustHeld(int delta, bool offhand) {
         std::lock_guard lock(statusMutex);
-        const int index = 36 + std::clamp(inventory.selected, 0, 8);
-        auto& slot = useOffhand && javaInventory.offhand ? *javaInventory.offhand : javaInventory.player[index];
-
+        auto& slot = javaInventory.player[offhand && javaInventory.hasOffhand ? 45 : 36 + std::clamp(inventory.selected, 0, 8)];
         if (java::Empty(slot))
             return;
         java::Count(slot, slot.count + delta);
@@ -37,10 +36,7 @@ namespace perlin {
     }
     java::Slot GameSession::JavaInventoryStack(int playerSlot) const {
         std::lock_guard lock(statusMutex);
-        if (playerSlot == 45 && javaInventory.offhand)
-            return *javaInventory.offhand;
-
-        return playerSlot >= 0 && playerSlot < 45 ? javaInventory.player[playerSlot] : java::Slot{};
+        return playerSlot >= 0 && playerSlot < javaInventory.PlayerSize() ? javaInventory.player[playerSlot] : java::Slot{};
     }
     namespace {
         // Block.getItem and Block.getDamageValue for Minecraft.middleClickMouse.
@@ -303,7 +299,7 @@ namespace perlin {
         if (javaModern && item.id >= 4096)
             view.name = java::v763::ItemName(item.id - 4096);
         else
-            view.name = java::ItemName(item.id, item.damage);
+            view.name = IsJava1122() ? java::v1122::ItemName(item.id, item.damage) : java::ItemName(item.id, item.damage);
 
         view.count = item.count;
         view.aux = item.damage;
@@ -316,9 +312,9 @@ namespace perlin {
             }
         }
 
-        if (item.id == 355)
+        if (item.id == 355 && !IsJava1122())
             view.aux = 14; // Java 1.8 beds are red; preserve wire slot metadata separately.
-        if (item.id > 0 && item.id <= 197)
+        if (item.id > 0 && item.id <= (IsJava1122() ? 255 : 197))
             view.blockRuntimeId = static_cast<uint32_t>(blockPalette.RuntimeId(
                 JavaBlock(static_cast<uint16_t>((item.id << 4) | (item.damage & 15)))));
         auto details = java::DescribeSlot(item);
@@ -351,7 +347,7 @@ namespace perlin {
             sync(inventory.armor[i], javaInventory.player[5 + i]);
             sync(inventory.craft[i], javaInventory.player[1 + i]);
         }
-        inventory.offhand = javaInventory.offhand ? JavaItemView(*javaInventory.offhand) : ItemStackInfo{};
+        sync(inventory.offhand, javaInventory.hasOffhand ? javaInventory.player[45] : empty);
         sync(inventory.cursor, javaInventory.cursor);
         sync(inventory.output, workbenchOpen && !javaInventory.container.empty() ? javaInventory.container[0]
                                                                                  : javaInventory.player[0]);
@@ -371,7 +367,7 @@ namespace perlin {
             return javaInventory.PlayerWire(addr);
         if (addr >= kInvArmor0 && addr < kInvArmor0 + 4)
             return javaInventory.PlayerWire(5 + addr - kInvArmor0);
-        if (addr == kInvOffhand)
+        if (addr == kInvOffhand && javaInventory.hasOffhand)
             return javaInventory.PlayerWire(45);
         if (addr >= kInvCraft0 && addr < kInvOutput)
             return javaInventory.PlayerWire(1 + addr - kInvCraft0);
@@ -427,7 +423,7 @@ namespace perlin {
             if (javaInventory.window || inventoryOpen)
                 return true;
         }
-        if (!javaModern && !JavaRidingHorse()) {
+        if (!JavaRidingHorse() && !IsJava1122() && !javaModern) {
             java::Writer p;
             p.Var(2);
             SendJava(0x16, p);
@@ -506,7 +502,7 @@ namespace perlin {
                 if (!java::v763::WriteItem(packet, predicted.cursor))
                     return;
 
-                if (!javaConnection->Send(0x0b, packet.bytes))
+                if (!JavaTransport()->Send(0x0b, packet.bytes))
                     return;
 
                 javaInventory = std::move(predicted);
@@ -545,7 +541,7 @@ namespace perlin {
                 horse = static_cast<int32_t>(in.U32());
             if (!in.ok)
                 return false;
-            auto spec = java::DescribeWindow(type, count);
+            auto spec = java::DescribeWindow(type, count, IsJava1122());
             if (spec && horse >= 0) {
                 entity::Entity e;
                 if (!entities.Find(static_cast<uint64_t>(horse), e) || e.type != "minecraft:horse")
@@ -599,19 +595,19 @@ namespace perlin {
                 (window ? javaMenuState : javaPlayerState) = revision;
 
             bool changed = false;
-            if (javaModern && (window == -2 || window == 0)) {
+            if ((javaModern && (window == -2 || window == 0)) || (window == -2 && IsJava1122())) {
                 changed = javaInventory.Set(window, slot, std::move(item));
             } else if (window == -1) {
                 javaInventory.cursor = std::move(item);
                 javaAwaitCursorSync = false;
                 changed = true;
-            } else if (window == 0 && slot >= 36 && slot < 45) {
+            } else if (window == 0 && slot >= 36 && slot < javaInventory.PlayerSize()) {
                 javaInventory.player[slot] = std::move(item);
                 changed = true;
             } else if (window == javaInventory.window) {
                 if (auto* target = javaInventory.window
                                        ? javaInventory.At(slot)
-                                       : (slot >= 0 && slot < 45 ? &javaInventory.player[slot] : nullptr)) {
+                                       : (slot >= 0 && slot < javaInventory.PlayerSize() ? &javaInventory.player[slot] : nullptr)) {
                     *target = std::move(item);
                     changed = true;
                 }
@@ -647,7 +643,7 @@ namespace perlin {
                     if (!javaInventory.SetAll(0, std::move(slots)))
                         return false;
                 } else {
-                    const size_t n = std::min<size_t>(slots.size(), 45);
+                    const size_t n = std::min<size_t>(slots.size(), javaInventory.PlayerSize());
                     for (size_t i = 0; i < n; ++i)
                         javaInventory.player[i] = std::move(slots[i]);
                 }

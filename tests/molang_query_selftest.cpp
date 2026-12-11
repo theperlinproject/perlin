@@ -48,7 +48,11 @@ namespace {
     void Randomize(H& h, Entity& e, std::mt19937& rng) {
         std::uniform_real_distribution<float> f(-400.0f, 400.0f);
         h.e = &e;
-        h.dt = f(rng); h.partial = f(rng); h.limbSwing = f(rng); h.limbAmount = f(rng);
+        h.dt = f(rng);
+        h.partial = f(rng);
+        h.limbSwing = f(rng);
+        h.walkDistance = f(rng);
+        h.limbAmount = f(rng);
         h.groundSpeed = rng() % 3 == 0 ? 0.05f : f(rng);
         h.verticalSpeed = f(rng); h.animTime = f(rng); h.bodyYaw = f(rng); h.headYaw = f(rng);
         h.pitch = f(rng); h.life = f(rng); h.yawSpeed = f(rng); h.timeOfDay = f(rng);
@@ -69,6 +73,50 @@ int main() {
     int resolved = 0;
     for (const char* n : names) resolved += molang::ResolveQuery(n) != QueryCode::Unknown;
     Check(resolved == static_cast<int>(QueryCode::Count), "every query code is reachable by name");
+
+    {
+        Entity e;
+        FastHost host;
+        host.e = &e;
+        host.firstPerson = true;
+        host.limbSwing = 3;
+        host.walkDistance = 1;
+        host.limbAmount = 2;
+        host.swingDuration = 0.25f;
+        e.flags = entity::flag::Baby;
+        molang::Scope scope;
+        scope.host = &host;
+        const auto eval = [&](const char* text) { return molang::Expr::Parse(text)->Number(scope); };
+        Check(eval("q.walk_distance") == 1 && eval("q.modified_distance_moved") == 3,
+              "separate travel counters");
+        Check(eval("q.modified_move_speed") == 1.5, "cap speed before applying baby scale");
+        Check(eval("q.is_first_person") == 0, "deprecated first person query");
+        Check(eval("q.base_swing_duration") == 0.3 && eval("q.modified_swing_duration") == 0.25,
+              "base and modified swing durations in seconds");
+        e.mainHand = "minecraft:bow";
+        e.offHand = "minecraft:shield";
+        Check(eval("q.is_item_name_any('slot.weapon.mainhand', 'minecraft:bow')") == 1,
+              "equipment name without a slot index");
+        Check(eval("q.is_item_name_any('off_hand', 0, 'shield')") == 1, "offhand with a slot index");
+        host.maxUseTicks = 25;
+        host.usedTicks = 5;
+        Check(eval("q.item_remaining_use_duration") == 0, "idle item");
+        host.using_ = true;
+        Check(eval("q.is_using_item") == 1, "local use without an actor metadata update");
+        Check(eval("q.main_hand_item_use_duration") == 20 && eval("q.main_hand_item_max_duration") == 25,
+              "legacy tick counters");
+        Check(eval("q.item_in_use_duration") == 100 && eval("q.item_max_use_duration") == 500,
+              "26.70 elapsed and maximum scaling");
+        Check(eval("q.item_remaining_use_duration") == 1, "time left in seconds");
+        Check(eval("q.item_remaining_use_duration(10)") == 8, "normalized time left");
+        Check(eval("q.item_remaining_use_duration('main_hand', 10)") == 8, "slot and range");
+        Check(eval("q.item_remaining_use_duration('off_hand')") == 0, "inactive slot");
+        host.useOffhand = true;
+        Check(eval("q.item_remaining_use_duration('off_hand')") == 1, "active offhand");
+        Check(eval("q.item_remaining_use_duration('bad')") == 0, "unknown slot");
+        host.usedTicks = 30;
+        Check(eval("q.item_remaining_use_duration(10)") == 0, "clamp exhausted item use");
+    }
 
     // Direct comparison of both entity paths.
     for (int trial = 0; trial < 2000; trial++) {

@@ -140,7 +140,7 @@ namespace perlin {
     }
 
     bool GameSession::SendMoveInput(const MoveInput& input) {
-        if (javaMode)
+        if (IsJava())
             return SendJavaMove(input);
         const net::context::ScopedSettings codecScope(PacketCodecSettings());
         if (!Initialized() || !movement::ValidMoveInput(input))
@@ -322,7 +322,7 @@ namespace perlin {
     }
 
     bool GameSession::SendPlayerAuthInputBlockAction(uint32_t action, int bx, int by, int bz, int face) {
-        if (javaMode)
+        if (IsJava())
             return SendJavaDig(action, bx, by, bz, face);
         if (!serverAuthBreaking.load()) {
             if (action == 26 || action == 27)
@@ -370,7 +370,7 @@ namespace perlin {
     }
 
     void GameSession::QueueServerMotion(ServerMotion motion) {
-        if (motion.poseChanged && !javaMode) {
+        if (motion.poseChanged && !IsJava()) {
             motion.pos[0] = pose.x;
             motion.pos[1] = pose.y;
             motion.pos[2] = pose.z;
@@ -413,7 +413,7 @@ namespace perlin {
     }
 
     void GameSession::RequestRespawn() {
-        if (javaMode) {
+        if (IsJava()) {
             java::Writer p;
             p.Var(0);
             SendJava(0x16, p);
@@ -428,7 +428,7 @@ namespace perlin {
     }
 
     bool GameSession::SendPlayerAction(uint32_t action, int bx, int by, int bz, int face) {
-        if (javaMode)
+        if (IsJava())
             return SendJavaDig(action, bx, by, bz, face);
         proto::PlayerActionPacket p;
         p.runtimeEntityId = runtimeId;

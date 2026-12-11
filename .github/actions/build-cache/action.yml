@@ -1,0 +1,28 @@
+name: Restore build cache
+description: Only main publishes large snapshots. Other refs can reuse them without writing private copies.
+inputs:
+  path:
+    description: Files to cache
+    required: true
+  key:
+    description: Cache key
+    required: true
+  restore-keys:
+    description: Fallback prefixes
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      if: github.ref == 'refs/heads/main'
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}
+    - uses: actions/cache/restore@v4
+      if: github.ref != 'refs/heads/main'
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}

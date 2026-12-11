@@ -582,7 +582,7 @@ namespace {
         Inventory inventory;
         Check(inventory.Size() == 45 && !inventory.At(45), "legacy player inventory");
 
-        inventory.offhand.emplace();
+        inventory.hasOffhand = true;
         std::vector<Slot> slots(46);
         slots[45] = MakeStack(1, 3, 0);
         slots[36] = MakeStack(4, 2, 0);
@@ -609,7 +609,8 @@ namespace {
 
     void TestConnection(int port, const std::string& profile) {
         Connection connection;
-        Check(connection.Open("127.0.0.1", port, "Perlin", {}, false, true, profile), "connect");
+        Check(connection.Open("127.0.0.1", port, "Perlin", {}, false, Version::Release1201, profile),
+              "connect");
         bool actionBar = false;
         bool received = false;
         bool confirmed = false;
@@ -646,11 +647,12 @@ namespace {
 int main(int argc, char** argv) {
     std::string host;
     uint16_t port = 0;
-    const auto address = Target("java://localhost", 2);
+    const auto address = Target("java://localhost", TargetProtocol::Java1201);
 
-    Check(ProtocolIndex(address) == 2 && ParseTarget(address, host, port), "modern target");
+    Check(ProtocolForTarget(address) == TargetProtocol::Java1201 && ParseTarget(address, host, port),
+          "modern target");
     Check(host == "localhost" && port == 25565, "default port");
-    Check(Target(address, 1) == "java://localhost", "legacy target");
+    Check(Target(address, TargetProtocol::Java189) == "java://localhost", "legacy target");
     Check(v763::Position(-1, -64, 1) == 0xffffffc000001fc0ull, "packed position");
     Check(v763::BlockName(1) == "minecraft:stone", "registry lookup");
 

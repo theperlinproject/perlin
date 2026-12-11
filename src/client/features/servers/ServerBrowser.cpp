@@ -195,8 +195,7 @@ namespace perlin::servers {
                     uint16_t port = 0;
                     java::Connection connection;
                     bool got = false;
-                    if (java::ParseTarget(address, host, port) &&
-                        connection.Open(host, port, {}, {}, true, java::ProtocolIndex(address) == 2)) {
+                    if (java::ParseTarget(address, host, port) && connection.Open(host, port, {}, {}, true, java::VersionForTarget(address))) {
                         const auto deadline = Clock::now() + std::chrono::seconds(5);
                         while (!got && connection.GetState() != java::Connection::State::Failed &&
                                Clock::now() < deadline) {

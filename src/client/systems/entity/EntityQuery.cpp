@@ -17,6 +17,10 @@ namespace perlin::entity {
     using molang::Value;
 
     namespace {
+        float ModifiedMoveSpeed(const QueryContext& c, const Entity& e) {
+            return std::min(c.limbAmount, 1.0f) * (e.Has(flag::Baby) ? 1.5f : 1.0f);
+        }
+
         int Axis(const molang::Args& a, size_t i = 0) {
             return a.size() > i ? static_cast<int>(a[i].n) : 0;
         }
@@ -24,7 +28,7 @@ namespace perlin::entity {
         std::string SlotItem(const Entity& e, const molang::Value& slot, int index) {
             if (slot.isString) {
                 const std::string& s = slot.s;
-                if (s.contains("offhand"))
+                if (s.contains("offhand") || s == "off_hand")
                     return e.offHand;
                 if (s.contains("armor.head"))
                     return e.armor[0];
@@ -55,9 +59,9 @@ namespace perlin::entity {
         switch (code) {
         case Q::AnimTime: return num(c.animTime);
         case Q::LifeTime: return num(c.life);
-        case Q::ModifiedDistanceMoved:
-        case Q::WalkDistance: return num(c.limbSwing);
-        case Q::ModifiedMoveSpeed: return num(c.limbAmount);
+        case Q::ModifiedDistanceMoved: return num(c.limbSwing);
+        case Q::WalkDistance: return num(c.walkDistance);
+        case Q::ModifiedMoveSpeed: return num(ModifiedMoveSpeed(c, e));
         case Q::GroundSpeed: return num(c.groundSpeed);
         case Q::VerticalSpeed: return num(c.verticalSpeed);
         case Q::DeltaTime: return num(c.dt);
@@ -67,7 +71,7 @@ namespace perlin::entity {
         case Q::IsOnGround: return yes(e.onGround);
         case Q::IsAlive: return yes(e.health != 0);
         case Q::IsMoving: return yes(e.Has(flag::Moving) || c.groundSpeed > 0.1f);
-        case Q::IsFirstPerson: return yes(c.firstPerson);
+        case Q::IsFirstPerson: return yes(false);
         case Q::HeadXRotation: return num(c.pitch);
         case Q::HeadYRotation: return num(math::WrapDegrees(c.headYaw - c.bodyYaw));
         case Q::BodyYRotation: return num(math::WrapDegrees(c.bodyYaw));
@@ -109,7 +113,6 @@ namespace perlin::entity {
             {"is_powered", flag::Powered},
             {"is_ignited", flag::Ignited},
             {"is_saddled", flag::Saddled},
-            {"is_using_item", flag::UsingItem},
             {"is_tempted", flag::Tempted},
             {"is_in_love", flag::InLove},
             {"is_critical", flag::Critical},
@@ -156,7 +159,11 @@ namespace perlin::entity {
         if (name == "is_moving"sv)
             return yes(e.Has(flag::Moving) || c.groundSpeed > 0.1f);
         if (name == "is_first_person"sv)
-            return yes(c.firstPerson);
+            return yes(false); // Deprecated. Packs use variable.is_first_person or context.is_first_person.
+        if (name == "base_swing_duration"sv)
+            return num(0.3);
+        if (name == "modified_swing_duration"sv)
+            return num(c.swingDuration);
         if (name == "is_on_screen"sv)
             return yes(c.onScreen);
         if (name == "is_in_water"sv || name == "is_in_contact_with_water"sv)
@@ -202,9 +209,11 @@ namespace perlin::entity {
             return yes(false);
 
         if (name == "modified_move_speed"sv)
-            return num(c.limbAmount);
-        if (name == "modified_distance_moved"sv || name == "walk_distance"sv)
+            return num(ModifiedMoveSpeed(c, e));
+        if (name == "modified_distance_moved"sv)
             return num(c.limbSwing);
+        if (name == "walk_distance"sv)
+            return num(c.walkDistance);
         if (name == "ground_speed"sv)
             return num(c.groundSpeed);
         if (name == "vertical_speed"sv)
@@ -370,12 +379,8 @@ namespace perlin::entity {
             const std::string item = args.empty() ? e.mainHand : (args[0].n == 1.0 ? e.offHand : e.mainHand);
             return yes(!item.empty());
         }
-        if (name == "main_hand_item_max_duration"sv || name == "item_max_use_duration"sv)
-            return num(c.maxUseTicks);
-        if (name == "main_hand_item_use_duration"sv || name == "item_in_use_duration"sv)
-            return num(c.using_ ? std::max(0.0f, c.maxUseTicks - c.usedTicks) : 0.0f);
-        if (name == "item_remaining_use_duration"sv)
-            return num(c.using_ ? std::max(0.0f, c.maxUseTicks - c.usedTicks) / 20.0f : 0.0f);
+        if (molang::ItemUseQuery(name, args, out, c.using_, c.useOffhand, c.usedTicks, c.maxUseTicks))
+            return true;
         if (name == "get_equipped_item_name"sv) {
             bool off = false;
             if (!args.empty())
@@ -384,11 +389,12 @@ namespace perlin::entity {
             return true;
         }
         if (name == "is_item_name_any"sv) {
-            if (args.size() < 2)
+            if (args.size() < 2 || !args.front().isString)
                 return yes(false);
-            const std::string item = std::string(str::StripNamespace(str::Lower(SlotItem(e, args[0], Axis(args, 1)))));
-            for (size_t i = 2; i < args.size(); i++)
-                if (args[i].isString && std::string(str::StripNamespace(str::Lower(args[i].s))) == item)
+            const std::string item = str::Lower(SlotItem(e, args[0], Axis(args, 1)));
+            for (size_t i = args[1].isString ? 1 : 2; i < args.size(); i++)
+                if (args[i].isString &&
+                    str::StripNamespace(str::Lower(args[i].s)) == str::StripNamespace(item))
                     return yes(true);
             return yes(false);
         }

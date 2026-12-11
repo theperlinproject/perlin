@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/session/JavaSessionInternal.hpp"
+#include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "client/systems/multiplayer/JavaSkins.hpp"
 
 #include <chrono>

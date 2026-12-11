@@ -1,6 +1,8 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "network/JavaChunks.hpp"
-#include "client/systems/multiplayer/session/JavaSessionInternal.hpp"
+#include "network/Java1122SessionWire.hpp"
+#include "network/Java1122Registry.hpp"
+#include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaLegacyText.hpp"
 #include "network/JavaEntityMetadata.hpp"
@@ -45,7 +47,28 @@ namespace perlin {
         int Dimension(int d) {
             return d == -1 ? 1 : d == 1 ? 2 : 0;
         }
-        std::string MobType(int id) {
+        std::string MobType(int id, bool modern = false) {
+            if (modern) {
+                switch (id) {
+                case 4: return "minecraft:elder_guardian";
+                case 5: return "minecraft:wither_skeleton";
+                case 6: return "minecraft:stray";
+                case 23: return "minecraft:husk";
+                case 27: return "minecraft:zombie_villager";
+                case 28: return "minecraft:skeleton_horse";
+                case 29: return "minecraft:zombie_horse";
+                case 31: return "minecraft:donkey";
+                case 32: return "minecraft:mule";
+                case 34: return "minecraft:evocation_illager";
+                case 35: return "minecraft:vex";
+                case 36: return "minecraft:vindicator";
+                case 69: return "minecraft:shulker";
+                case 102: return "minecraft:polar_bear";
+                case 103: return "minecraft:llama";
+                case 105: return "minecraft:parrot";
+                default: break;
+                }
+            }
             switch (id) {
             case 30:
                 return "minecraft:armor_stand";
@@ -117,7 +140,17 @@ namespace perlin {
                 return {};
             }
         }
-        std::string ObjectType(int id) {
+        std::string ObjectType(int id, bool modern = false) {
+            if (modern) {
+                switch (id) {
+                case 67: return "minecraft:shulker_bullet";
+                case 68: return "minecraft:llama_spit";
+                case 79: return "minecraft:evocation_fang";
+                case 91: return "minecraft:arrow";
+                case 93: return "minecraft:dragon_fireball";
+                default: break;
+                }
+            }
             switch (id) {
             case 1:
                 return "minecraft:boat";
@@ -165,7 +198,13 @@ namespace perlin {
                 return {};
             }
         }
-        glm::dvec3 EntityPosition(java::Reader& in) {
+        glm::dvec3 EntityPosition(java::Reader& in, bool modern) {
+            if (modern) {
+                std::array<double, 3> pos{};
+                if (!java::v1122::ReadEntityPosition(in, pos))
+                    in.ok = false;
+                return {pos[0], pos[1], pos[2]};
+            }
             double x = static_cast<int32_t>(in.U32()) / 32.0, y = static_cast<int32_t>(in.U32()) / 32.0,
                    z = static_cast<int32_t>(in.U32()) / 32.0;
             return {x, y, z};
@@ -175,21 +214,15 @@ namespace perlin {
                    z = java::WireVelocity(in.U16());
             return {x, y, z};
         }
-        std::string HexUuid(std::span<const uint8_t> b) {
-            static constexpr char hex[] = "0123456789abcdef";
-            std::string s;
-            for (size_t i = 0; i < b.size(); i++) {
-                if (i == 4 || i == 6 || i == 8 || i == 10)
-                    s += '-';
-                s += hex[b[i] >> 4];
-                s += hex[b[i] & 15];
-            }
-            return s;
-        }
     }
-    void GameSession::SelectJava(bool modern) {
-        javaMode = true;
-        javaModern = modern;
+    void GameSession::SelectJavaVersion(java::Version version) {
+        // A session's protocol must not change after its connection has started.
+        if (state != State::Disconnected || JavaTransport())
+            return;
+        if (auto selected = java::session::Create(version)) {
+            javaSession = std::move(selected);
+            javaModern = version == java::Version::Release1201;
+        }
     }
 
     void GameSession::SetJavaProfileId(std::string uuid) {
@@ -204,12 +237,19 @@ namespace perlin {
                 "Select a verified Java Account before joining a remote Java server. Offline accounts are for local testing.");
             return false;
         }
-        javaConnection = std::make_unique<java::Connection>();
+        if (!javaSession) return false;
+        const auto javaVersion = javaSession->Protocol();
         serverAddress = host + ":" + std::to_string(port);
         lastHost = host;
         lastPort = port;
-        gameVersion = javaModern ? "1.20.1" : "1.8.9";
-        serverProtocol = javaModern ? 763 : java::kProtocol;
+        const auto* profile = java::FindVersion(javaVersion);
+        if (!profile) {
+            FailConnect("Unsupported Java protocol");
+            return false;
+        }
+        gameVersion = std::string(profile->name);
+        serverProtocol = static_cast<int>(javaVersion);
+        netLevel.SetJavaProtocol(static_cast<uint32_t>(javaVersion));
         javaDimensions.clear();
         javaModernBlocks.clear();
         javaWorldKey.clear();
@@ -220,7 +260,6 @@ namespace perlin {
         javaChatPeers.clear();
         javaSecureChat = false;
         javaSequence = javaPlayerState = javaMenuState = 0;
-        javaLastGround = false;
         grantedRadius = chunkRadius;
         javaJoined = false;
         javaSkyLight = true;
@@ -243,13 +282,17 @@ namespace perlin {
             std::lock_guard lock(attrMutex);
             javaMovementAttribute = {};
             javaAttackSpeed = 4.0;
+            javaAttackCooldown = {};
+            ownFlagWords[0] &= ~(uint64_t(entity::flag::Gliding) | uint64_t(entity::flag::UsingItem));
+            serverUsingItem = false;
+            serverStoppedUsingItem = false;
         }
         javaSprintState = -1;
         javaBlocksKnown.fill(false);
         javaCreativeSnapshot = {};
         javaCommandMinecarts.clear();
         javaAppearanceCache.clear();
-        javaMovement = {};
+        javaSession->ResetMovement();
         javaPosition = {};
         javaSentSprint = javaSentSneak = false;
         javaSentHeldSlot = 0;
@@ -259,6 +302,12 @@ namespace perlin {
         {
             std::lock_guard lock(worldExtraMutex);
             javaLookBlock.reset();
+            javaRecipes1122.clear();
+            javaHighlightedRecipes1122.clear();
+            javaAdvancements1122.clear();
+            javaAdvancementTab1122.clear();
+            javaRecipeBookOpen1122 = javaRecipeBookFilter1122 = false;
+            javaLastRecipe1122.reset();
         }
         javaScoreIds.clear();
         javaTeamWarningAt = {};
@@ -267,7 +316,7 @@ namespace perlin {
             javaTeams.Clear();
             bossBars.clear();
             javaBossIds.clear();
-            javaNextBossId = 0;
+            javaBossSerial = 0;
             javaDisplayObjectives = {};
             objectives.clear();
             scoreValues.clear();
@@ -277,19 +326,18 @@ namespace perlin {
         {
             std::lock_guard lock(statusMutex);
             javaInventory = {};
-            if (javaModern)
-                javaInventory.offhand.emplace();
-
+            javaInventory.hasOffhand = IsJava1122() || javaModern;
+            javaCooldowns1122.clear();
             javaSlotViewCache = {};
             ResetJavaWindowLocked();
             javaServerClosed = false;
         }
         blockPalette.SetSequential(false);
         state = State::Connecting;
-        Log("java", "connecting to {} (protocol {})", serverAddress, serverProtocol.load());
-        if (!javaConnection->Open(host, port, playerName, javaAuthorize, false, javaModern, javaProfileId)) {
-            FailConnect(javaConnection->Error().empty() ? "Invalid Java address or username"
-                                                        : javaConnection->Error());
+        Log("java", "connecting to {} (protocol {})", serverAddress, static_cast<int>(javaVersion));
+        if (!javaSession->Open(host, port, playerName, javaAuthorize, javaProfileId)) {
+            FailConnect(JavaTransport()->Error().empty() ? "Invalid Java address or username"
+                                                        : JavaTransport()->Error());
             return false;
         }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
@@ -304,10 +352,10 @@ namespace perlin {
         return !Cancelled() && state == State::InGame;
     }
     void GameSession::UpdateJava() {
-        if (!javaConnection || state == State::Disconnected || state == State::Failed)
+        if (!JavaTransport() || state == State::Disconnected || state == State::Failed)
             return;
-        javaConnection->Poll([this](uint32_t id, java::Reader& p) { return HandleJavaPacket(id, p); });
-        if (javaConnection->GetState() == java::Connection::State::Play) {
+        JavaTransport()->Poll([this](uint32_t id, java::Reader& p) { return HandleJavaPacket(id, p); });
+        if (JavaTransport()->GetState() == java::Connection::State::Play) {
             JavaInventoryPump();
             PumpJavaSkins();
         }
@@ -319,12 +367,12 @@ namespace perlin {
             } else
                 ++it;
         }
-        txPackets = javaConnection->TxPackets();
-        txBytes = javaConnection->TxBytes();
-        rxBytes = javaConnection->RxBytes();
-        diagPackets = javaConnection->RxPackets();
-        if (javaConnection->GetState() == java::Connection::State::Failed) {
-            auto reason = Chat(javaConnection->Error());
+        txPackets = JavaTransport()->TxPackets();
+        txBytes = JavaTransport()->TxBytes();
+        rxBytes = JavaTransport()->RxBytes();
+        diagPackets = JavaTransport()->RxPackets();
+        if (JavaTransport()->GetState() == java::Connection::State::Failed) {
+            auto reason = Chat(JavaTransport()->Error());
             SetDisconnectInfo(-1, reason, true);
             FailConnect(reason);
             Log("java", "{}", reason);
@@ -339,6 +387,7 @@ namespace perlin {
         std::lock_guard lock(worldExtraMutex);
         javaBorder = {};
         javaCombat = {};
+        javaAttachedRockets.clear();
         javaCompletion.reset();
         javaCompletionPending.reset();
         if (newConnection) {
@@ -360,7 +409,7 @@ namespace perlin {
         entities.SetSleeping(eid, asleep, true);
     }
     bool GameSession::SendStopSleeping() {
-        if (!javaMode)
+        if (!IsJava())
             return SendPlayerAction(6, 0, 0, 0, 0);
         java::Writer p;
         p.Var(static_cast<uint32_t>(runtimeId));
@@ -369,7 +418,7 @@ namespace perlin {
         return SendJava(0x0b, p);
     }
     bool GameSession::RequestJavaCompletion(const std::string& text) {
-        if (!javaMode || !Initialized() || text.empty() || text.size() > 1024)
+        if (!IsJava() || !Initialized() || text.empty() || text.size() > 1024)
             return false;
         {
             std::lock_guard lock(worldExtraMutex);
@@ -383,7 +432,7 @@ namespace perlin {
             request.Var(++javaCompletionId);
             request.String(text);
 
-            if (javaConnection && javaConnection->Send(0x09, request.bytes))
+            if (JavaTransport() && JavaTransport()->Send(0x09, request.bytes))
                 return true;
 
             std::lock_guard lock(worldExtraMutex);
@@ -414,7 +463,7 @@ namespace perlin {
         return result;
     }
     bool GameSession::RequestJavaStatistics() {
-        if (!javaMode || !javaModern || !Initialized())
+        if (!IsJava() || !javaModern || !Initialized())
             return false;
 
         java::Writer request;
@@ -462,8 +511,8 @@ namespace perlin {
             world.difficulty = difficulty;
             world.worldGameMode = gameType;
         }
-        playerName = javaConnection->Username();
-        playerUuid = java::CanonicalUuid(javaConnection->UUID());
+        playerName = JavaTransport()->Username();
+        playerUuid = java::CanonicalUuid(JavaTransport()->UUID());
         entities.SetSelf(runtimeId, playerUuid);
         {
             std::lock_guard lock(tabMutex);
@@ -485,7 +534,7 @@ namespace perlin {
             const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
             java::Writer session;
             if (javaChatSigner.Announce(playerUuid, millis, session))
-                return javaConnection->Send(0x06, session.bytes);
+                return JavaTransport()->Send(0x06, session.bytes);
         }
 
         return true;
@@ -531,6 +580,7 @@ namespace perlin {
             SyncJavaInventoryLocked();
             javaServerClosed = wasOpen;
             activeEffects.clear();
+            javaCooldowns1122.clear();
             vitals.maxHealth = 20;
         }
         {
@@ -538,6 +588,10 @@ namespace perlin {
             ownAttributes["minecraft:movement"] = 0.1f;
             javaMovementAttribute = {};
             javaAttackSpeed = 4.0;
+            javaAttackCooldown = {};
+            ownFlagWords[0] &= ~(uint64_t(entity::flag::Gliding) | uint64_t(entity::flag::UsingItem));
+            serverUsingItem = false;
+            serverStoppedUsingItem = false;
         }
         javaSprintState = -1;
         ridingUid = 0;
@@ -547,7 +601,7 @@ namespace perlin {
         javaCameraEntity = 0;
         SetJavaSleeping(runtimeId, false);
         pose = {};
-        javaMovement = {};
+        javaSession->ResetMovement();
         javaPosition = {};
         javaSentSprint = javaSentSneak = false;
         javaSkyLight = dim == 0;
@@ -569,10 +623,29 @@ namespace perlin {
         return true;
     }
 
+    bool GameSession::SendJava1122(const java::v1122::Packet& packet) {
+        return IsJava1122() && javaSession->SendNative({static_cast<uint32_t>(packet.id), packet.body});
+    }
+    bool GameSession::SendJava(uint32_t id, const java::Writer& packet) {
+        if (javaModern)
+            return JavaTransport() && SendJava1201(id, packet);
+
+        return javaSession && javaSession->SendShared(id, packet);
+    }
+    bool GameSession::ReadJavaEntityMetadata(java::Reader& in, uint64_t eid, std::string_view type,
+                                             bool player, bool living, std::vector<java::Metadata>& out) {
+        return javaSession && javaSession->ReadMetadata(in, type, player, living || eid == runtimeId, out);
+    }
     bool GameSession::HandleJavaPacket(uint32_t id, java::Reader& in) {
-        // A known packet must consume its complete body, as the reference client does.
-        return (javaModern ? DecodeJava1201(id, in) : DecodeJavaPacket(id, in)) && in.ok &&
-               in.Remaining() == 0;
+        if (!javaSession || !java::RegisteredPlay(javaSession->Protocol(), id, true))
+            return false;
+        if (javaModern)
+            return DecodeJava1201(id, in) && in.ok && !in.Remaining();
+
+        id = javaSession->IncomingHandler(id);
+        const bool handled = id >= 0x100 ? IsJava1122() && DecodeJava1122Packet(id, in)
+                                        : DecodeJavaPacket(id, in);
+        return handled && in.ok && in.Remaining() == 0;
     }
     bool GameSession::DecodeJavaPacket(uint32_t id, java::Reader& in) {
         switch (id) {
@@ -584,7 +657,7 @@ namespace perlin {
         case 0x01: { // Join Game
             const auto eid = in.U32();
             auto mode = in.U8();
-            int dim = static_cast<int8_t>(in.U8());
+            int dim = IsJava1122() ? std::bit_cast<int32_t>(in.U32()) : static_cast<int8_t>(in.U8());
             int difficulty = in.U8();
             in.U8();
             auto type = in.String(64);
@@ -659,9 +732,11 @@ namespace perlin {
             return RespawnJavaWorld(mode, dim, difficulty, type == "flat", javaWireDimension != dim);
         }
         case 0x08: { // NetHandlerPlayClient.handlePlayerPosLook (relative to the current client pose).
-            java::PositionLook next, previous{javaPosition, pose.yaw, pose.pitch, 0};
-            if (!javaJoined || !java::ReadPositionLook(in, previous, next))
+            java::PositionLook previous{javaPosition, pose.yaw, pose.pitch, 0};
+            java::session::Correction correction;
+            if (!javaJoined || !javaSession->ReadCorrection(in, previous, correction))
                 return false;
+            const auto& next = correction.pose;
             const auto [x, y, z] = next.position;
             // Entity.setPositionAndRotation stores yaw % 360 and pitch % 360 (Java float remainder).
             const float yaw = std::fmod(next.yaw, 360.0f), pitch = std::fmod(next.pitch, 360.0f);
@@ -687,14 +762,9 @@ namespace perlin {
             QueueServerMotion(motion);
             // The reply is sent immediately and does not update the reported position used by
             // onUpdateWalkingPlayer, so the next tick still compares against the old values.
-            java::Writer p;
-            p.F64(x);
-            p.F64(y);
-            p.F64(z);
-            p.F32(yaw);
-            p.F32(pitch);
-            p.U8(0);
-            if (!SendJava(0x06, p))
+            correction.pose.yaw = yaw;
+            correction.pose.pitch = pitch;
+            if (!javaSession->SendCorrection(correction))
                 return false;
             gotSpawn = true;
             initializedSent = true;
@@ -716,16 +786,18 @@ namespace perlin {
         }
         case 0x04: {
             auto eid = in.Var();
-            int slot = static_cast<int16_t>(in.U16());
+            int slot = IsJava1122() ? static_cast<int>(in.Var()) : static_cast<int16_t>(in.U16());
             java::Slot item;
             if (!java::ReadSlot(in, item))
                 return false;
-            auto name = java::ItemName(item.id, item.damage);
+            auto name = IsJava1122() ? java::v1122::ItemName(item.id, item.damage) : java::ItemName(item.id, item.damage);
             if (slot == 0)
                 entities.SetHeld(eid, name, item.damage);
-            else if (slot >= 1 && slot <= 4) {
+            else if (IsJava1122() && slot == 1) {
+                entities.SetOffHand(eid, name, item.damage);
+            } else if (slot >= (IsJava1122() ? 2 : 1) && slot <= (IsJava1122() ? 5 : 4)) {
                 auto details = java::DescribeSlot(item);
-                entities.SetArmor(eid, 4 - slot, name, details.color, !details.enchants.empty());
+                entities.SetArmor(eid, (IsJava1122() ? 5 : 4) - slot, name, details.color, !details.enchants.empty());
             }
             return true;
         }
@@ -771,12 +843,12 @@ namespace perlin {
         }
         case 0x0c: {
             auto eid = in.Var();
-            auto uuid = HexUuid(in.Raw(16));
-            auto pos = javaModern ? glm::dvec3{in.F64(), in.F64(), in.F64()} : EntityPosition(in);
+            auto uuid = java_session_detail::HexUuid(in.Raw(16));
+            auto pos = EntityPosition(in, IsJava1122() || javaModern);
             float yaw = Angle(in.U8()), pitch = Angle(in.U8());
-            auto item = javaModern ? 0 : static_cast<int16_t>(in.U16());
+            auto item = (IsJava1122() || javaModern) ? -1 : static_cast<int16_t>(in.U16());
             std::vector<java::Metadata> meta;
-            if (!javaModern && !java::ReadMetadata(in, meta))
+            if (!javaModern && !ReadJavaEntityMetadata(in, eid, "minecraft:player", true, true, meta))
                 return false;
             std::string name;
             int mode = -1;
@@ -803,22 +875,26 @@ namespace perlin {
         }
         case 0x0d: {
             auto item = in.Var(), collector = in.Var();
+            if (IsJava1122())
+                in.Var(); // number of items collected
             if (in.ok)
                 entities.Pickup(item, collector);
             return in.ok;
         }
         case 0x0e: {
             auto eid = in.Var();
+            if (IsJava1122())
+                in.Raw(16); // object UUID
             auto kind = in.U8();
-            auto pos = EntityPosition(in);
+            auto pos = EntityPosition(in, IsJava1122());
             float pitch = Angle(in.U8()), yaw = Angle(in.U8());
             int32_t data = static_cast<int32_t>(in.U32());
             glm::dvec3 velocity{0};
-            if (data > 0)
+            if (IsJava1122() || data > 0)
                 velocity = EntityVelocity(in);
             if (!in.ok)
                 return false;
-            auto type = ObjectType(kind);
+            auto type = ObjectType(kind, IsJava1122());
             if (!type.empty()) {
                 int variant = kind == 10 ? data : 0;
                 if (kind == 70) {
@@ -836,19 +912,21 @@ namespace perlin {
                     entities.SetProperty(eid, "item_frame_direction", static_cast<float>(data));
                 } else if (kind == 78)
                     entities.SetBoundingBox(eid, .5f, 1.975f);
-                if (data > 0 && kind != 71)
+                if ((IsJava1122() || data > 0) && kind != 71)
                     entities.SetMotion(eid, velocity);
             }
             return true;
         }
         case 0x0f: {
             auto eid = in.Var();
-            auto type = MobType(in.U8());
-            auto pos = EntityPosition(in);
+            if (IsJava1122())
+                in.Raw(16);
+            auto type = MobType(IsJava1122() ? static_cast<int>(in.Var()) : in.U8(), IsJava1122());
+            auto pos = EntityPosition(in, IsJava1122());
             float yaw = Angle(in.U8()), pitch = Angle(in.U8()), head = Angle(in.U8());
             auto velocity = EntityVelocity(in);
             std::vector<java::Metadata> meta;
-            if (!java::ReadMetadata(in, meta))
+            if (!ReadJavaEntityMetadata(in, eid, type, false, true, meta))
                 return false;
             if (!type.empty()) {
                 entities.AddEntity(eid, eid, type, pos, pitch, yaw, head, 0, 1, 0, 0, 0, true);
@@ -859,6 +937,8 @@ namespace perlin {
         }
         case 0x10: {
             auto eid = in.Var();
+            if (IsJava1122())
+                in.Raw(16);
             auto motive = in.String(128);
             int x, y, z;
             in.Position(x, y, z);
@@ -873,7 +953,7 @@ namespace perlin {
         }
         case 0x11: {
             auto eid = in.Var();
-            auto pos = EntityPosition(in);
+            auto pos = EntityPosition(in, IsJava1122());
             auto count = in.U16();
             if (in.ok)
                 entities.AddEntity(eid, eid, "minecraft:xp_orb", pos, 0, 0, 0, 0, 1, count, 0, 0);
@@ -908,6 +988,10 @@ namespace perlin {
                 }
 
                 javaPassengers.erase(eid);
+                if (IsJava1122()) {
+                    std::lock_guard lock(worldExtraMutex);
+                    javaAttachedRockets.erase(eid);
+                }
                 entities.RemoveRuntime(eid);
             }
             return in.ok;
@@ -924,9 +1008,12 @@ namespace perlin {
             float yaw = 0, pitch = 0;
             bool move = id != 0x16, look = id != 0x15;
             if (move) {
-                x = javaModern ? int16_t(in.U16()) / 4096.0 : static_cast<int8_t>(in.U8()) / 32.0;
-                y = javaModern ? int16_t(in.U16()) / 4096.0 : static_cast<int8_t>(in.U8()) / 32.0;
-                z = javaModern ? int16_t(in.U16()) / 4096.0 : static_cast<int8_t>(in.U8()) / 32.0;
+                const auto coordinate = [&] {
+                    return (IsJava1122() || javaModern) ? java::v1122::RelativeCoordinate(in) : static_cast<int8_t>(in.U8()) / 32.0;
+                };
+                x = coordinate();
+                y = coordinate();
+                z = coordinate();
             }
             if (look) {
                 yaw = Angle(in.U8());
@@ -940,12 +1027,11 @@ namespace perlin {
         }
         case 0x18: {
             auto eid = in.Var();
-            double x = static_cast<int32_t>(in.U32()) / 32.0, y = static_cast<int32_t>(in.U32()) / 32.0,
-                   z = static_cast<int32_t>(in.U32()) / 32.0;
+            const auto pos = EntityPosition(in, IsJava1122());
             float yaw = Angle(in.U8()), pitch = Angle(in.U8());
             bool ground = in.U8() != 0;
             if (in.ok)
-                entities.MoveJava(eid, {x, y, z}, false, true, yaw, pitch, ground);
+                entities.MoveJava(eid, pos, false, true, yaw, pitch, ground);
             return in.ok;
         }
         case 0x19: {
@@ -1042,7 +1128,11 @@ namespace perlin {
         case 0x1c: {
             auto eid = in.Var();
             std::vector<java::Metadata> meta;
-            if (!java::ReadMetadata(in, meta))
+            entity::Entity e;
+            const bool known = entities.Find(eid, e);
+            const bool player = eid == runtimeId || (known && e.isPlayer);
+            if (!ReadJavaEntityMetadata(in, eid, known ? std::string_view(e.type) : std::string_view{},
+                                        player, player || (known && !e.isItem), meta))
                 return false;
             ApplyJavaMetadata(eid, meta);
             return true;
@@ -1052,7 +1142,8 @@ namespace perlin {
             auto effect = in.U8();
             const int amp = static_cast<int8_t>(in.U8());
             const auto duration = static_cast<int32_t>(in.Var());
-            bool particles = in.U8() != 0;
+            const auto effectFlags = in.U8();
+            bool particles = IsJava1122() ? (effectFlags & 2) != 0 : effectFlags != 0;
             if (!in.ok)
                 return false;
             if (eid == runtimeId) {
@@ -1106,7 +1197,7 @@ namespace perlin {
                 std::array<double, 3> sum{};
                 double mult = 1, sprintMult = 1;
                 for (uint32_t j = 0; j < n; j++) {
-                    auto uuid = HexUuid(in.Raw(16));
+                    auto uuid = java_session_detail::HexUuid(in.Raw(16));
                     double amount = in.F64();
                     auto op = in.U8();
                     if (!in.ok || op > 2)
@@ -1134,6 +1225,9 @@ namespace perlin {
                 } else if (javaModern && eid == runtimeId && name == "minecraft:generic.attack_speed") {
                     std::lock_guard lock(attrMutex);
                     javaAttackSpeed = std::clamp(value, 0.0, 1024.0);
+                } else if (IsJava1122() && eid == runtimeId && name == "generic.attackSpeed") {
+                    std::lock_guard lock(attrMutex);
+                    javaAttackCooldown.speed = std::clamp(value, 0.0, 1024.0);
                 } else if (eid == runtimeId && name == "generic.maxHealth") {
                     std::lock_guard lock(statusMutex);
                     vitals.maxHealth = static_cast<float>(std::clamp(value, 1.0, 1024.0));
@@ -1453,7 +1547,7 @@ namespace perlin {
         }
         case 0x29: {
             java::NamedSound sound;
-            if (!java::ReadNamedSound(in, sound))
+            if (!java::ReadNamedSound(in, sound, IsJava1122()))
                 return false;
             if (!std::isfinite(sound.volume) || sound.volume <= 0)
                 return true;
@@ -1470,7 +1564,7 @@ namespace perlin {
         }
         case 0x2a: {
             java::ParticleBurst burst;
-            if (!java::ReadParticleBurst(in, burst))
+            if (!java::ReadParticleBurst(in, burst, IsJava1122()))
                 return false;
             if (!burst.Finite() || !burst.SpawnCount())
                 return true;
@@ -1529,7 +1623,7 @@ namespace perlin {
         case 0x2c: {
             auto eid = in.Var();
             auto kind = in.U8();
-            auto pos = EntityPosition(in);
+            auto pos = EntityPosition(in, IsJava1122());
             if (!in.ok || in.Remaining())
                 return false;
             if (kind == 1) {
@@ -1580,7 +1674,7 @@ namespace perlin {
             java::MapPatch patch;
             bool iconsChanged = true;
             const bool decoded = javaModern ? java::v763::ReadMap(in, patch, iconsChanged)
-                                            : java::ReadMapPatch(in, patch);
+                                            : java::ReadMapPatch(in, patch, IsJava1122());
             if (!decoded) {
                 if (!in.ok)
                     return false;
@@ -1666,7 +1760,7 @@ namespace perlin {
                 return false;
             std::lock_guard lock(tabMutex);
             for (uint32_t i = 0; i < count; i++) {
-                auto uuid = HexUuid(in.Raw(16));
+                auto uuid = java_session_detail::HexUuid(in.Raw(16));
                 auto found = std::find_if(tabPlayers.begin(), tabPlayers.end(),
                                           [&](const auto& p) { return p.uuid == uuid; });
                 if (action == 0) {
@@ -1831,7 +1925,7 @@ namespace perlin {
             java::TeamUpdate update;
             std::string_view reason;
             const auto bytes = in.Remaining();
-            if (!java::ConsumeTeamPacket(in, update, reason)) {
+            if (!java::ConsumeTeamPacket(in, update, reason, IsJava1122())) {
                 // This packet is independently framed; an invalid cosmetic update must
                 // not disconnect the player or corrupt subsequent movement packets.
                 const auto now = std::chrono::steady_clock::now();
@@ -1885,6 +1979,14 @@ namespace perlin {
         }
         case 0x45: {
             auto action = in.Var();
+            if (IsJava1122() && action == 2) {
+                auto message = Chat(in.String());
+                if (!java::v1122::Complete(in)) return false;
+                std::lock_guard lock(statusMutex);
+                titleText.SetAction(std::move(message), TitleText::Clock::now());
+                return true;
+            }
+            if (IsJava1122() && action > 2) --action;
             std::string text;
             int a = 0, b = 0, c = 0;
             if (action < 2)
@@ -1935,7 +2037,7 @@ namespace perlin {
                 return false;
             SetDisconnectInfo(-1, reason, false);
             FailConnect(reason);
-            javaConnection->Close();
+            JavaTransport()->Close();
             return true;
         }
         case 0x41: {

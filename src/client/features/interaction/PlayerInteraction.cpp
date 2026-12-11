@@ -991,7 +991,7 @@ namespace perlin::interaction {
     }
 
     void Player::UpdateHeldItemMovement(bool active, const std::string& name, GameSession& live) {
-        const bool shieldSlow = OffhandExperiment() && live.previewOffhand && name == "minecraft:shield";
+        const bool shieldSlow = (live.IsJava1122() || (OffhandExperiment() && live.previewOffhand)) && name == "minecraft:shield";
         CustomItemDef custom;
         const bool customUse = serverBlocks.Item(name, custom) && custom.useTicks > 0;
         player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
@@ -1000,18 +1000,19 @@ namespace perlin::interaction {
                                       name == "minecraft:ominous_bottle" || name == "minecraft:bow" ||
                                       name == "minecraft:crossbow" || name == "minecraft:trident" ||
                                       name == "minecraft:spyglass" || shieldSlow ||
-                                      (live.IsJava() && name.ends_with("_sword"))),
+                                      (live.IsJava() && !live.IsJava1122() && name.ends_with("_sword"))),
                            0, false, customUse ? custom.useMovementModifier : 0.35f);
     }
 
     int Player::HeldUseDuration(const ui::HudItem& held, GameSession& live) const {
         if (live.IsJava()) {
-            if (held.name.ends_with("_sword") || held.name == "minecraft:bow")
+            if ((!live.IsJava1122() && held.name.ends_with("_sword")) || held.name == "minecraft:bow" ||
+                (live.IsJava1122() && held.name == "minecraft:shield"))
                 return 72000;
             if (held.name == "minecraft:splash_potion")
                 return 0;
             return (ui::IsFood(held.name) || held.name == "minecraft:milk_bucket" ||
-                    held.name == "minecraft:potion")
+                    held.name == "minecraft:potion" || (live.IsJava1122() && held.name == "minecraft:chorus_fruit"))
                        ? 32
                        : 0;
         }

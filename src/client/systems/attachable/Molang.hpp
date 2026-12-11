@@ -29,6 +29,9 @@ namespace perlin::molang {
     };
     using Args = std::vector<Value>;
 
+    bool ItemUseQuery(std::string_view name, const Args& args, Value& out, bool usingItem, bool offhand,
+                      float usedTicks, float maxTicks);
+
     // Hot query names resolved once per parsed expression, so hosts can
     // switch on a number instead of comparing strings for every evaluation.
     // The numbering is global (host independent); unknown names are Unknown.
@@ -127,6 +130,7 @@ namespace perlin::molang {
         }
         bool cacheQueries = false;
         std::unordered_map<const void*, Value> queryCache;
+        double stateTime = 0;
         double keyFrameLerpTime = 0;
         double thisValue = 0;
         double thisVec[3] = {0, 0, 0};

@@ -1,3 +1,4 @@
+#include "network/Java1122Registry.hpp"
 // Java 1.8.9 screens that the reference client drives itself: enchanting, anvil, beacon and
 // villager containers, the creative inventory (C10 instead of window clicks), books, command
 // blocks, the spectator teleport menu and server resource packs (S48 / C19).
@@ -184,7 +185,7 @@ namespace perlin {
         return JavaItemViewName(s);
     }
     std::string GameSession::JavaItemViewName(const java::Slot& s) const {
-        return java::ItemName(s.id, s.damage);
+        return IsJava1122() ? java::v1122::ItemName(s.id, s.damage) : java::ItemName(s.id, s.damage);
     }
 
     GameSession::JavaScreenView GameSession::GetJavaScreen() const {
@@ -381,7 +382,7 @@ namespace perlin {
     // Container.detectAndSendChanges on the player container with CreativeCrafting listening:
     // C10 for every slot that differs from the container's own copy.
     void GameSession::JavaCreativeSyncLocked() {
-        for (int i = 0; i < 45; ++i) {
+        for (int i = 0; i < (IsJava1122() ? 46 : 45); ++i) {
             const auto& now = javaInventory.player[static_cast<size_t>(i)];
             auto& seen = javaCreativeSnapshot[static_cast<size_t>(i)];
             const bool same = (java::Empty(now) && java::Empty(seen)) || now == seen;
@@ -728,7 +729,7 @@ namespace perlin {
             {"X-Minecraft-Username", playerName},
             {"X-Minecraft-UUID",
              [&] {
-                 std::string u = javaConnection ? javaConnection->UUID() : std::string();
+                 std::string u = JavaTransport() ? JavaTransport()->UUID() : std::string();
                  std::erase(u, '-');
                  return u;
              }()},

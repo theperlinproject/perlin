@@ -5,8 +5,12 @@
 #include "network/Java1201.hpp"
 #include "network/Java1201Chat.hpp"
 #include "network/Java1201Play.hpp"
+#include "client/systems/multiplayer/java/Session.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaMovement.hpp"
+#include "network/Java1122Wire.hpp"
+#include "network/Java1122Combat.hpp"
+#include "network/Java1122Chunks.hpp"
 #include "network/JavaEntityMetadata.hpp"
 #include "network/JavaInventory.hpp"
 #include "network/JavaTeams.hpp"
@@ -32,6 +36,7 @@
 #include "network/PacketCipher.hpp"
 #include "network/PlayerConstants.hpp"
 #include "client/systems/multiplayer/MoveInput.hpp"
+#include "client/systems/multiplayer/MovementSpeedEffect.hpp"
 #include "client/systems/multiplayer/InventorySlots.hpp"
 #include "client/systems/multiplayer/InventoryTransactions.hpp"
 #include "client/systems/multiplayer/InventorySnapshots.hpp"
@@ -149,16 +154,19 @@ namespace perlin {
         int GrantedRadius() const { return grantedRadius.load(); }
 
         bool Connect(const std::string& host, uint16_t port);
-        void SelectJava(bool modern);
+        void SelectJava189() { SelectJavaVersion(java::Version::Release189); }
+        void SelectJavaVersion(java::Version version);
+        bool IsJava1122() const { return javaSession && javaSession->Protocol() == java::Version::Release1122; }
+        bool IsJava() const { return static_cast<bool>(javaSession); }
         void SetJavaBiomeName(uint8_t id, const std::string& name);
         void SetJavaProfileId(std::string uuid);
         void PrepareJavaChat(const std::string& token);
-        bool IsJava() const { return javaMode; }
         void SetJavaAuthorization(java::Connection::Authorize authorize) {
             javaAuthorize = std::move(authorize);
         }
         void SetJavaProfileTextures(java::Textures textures) { javaOwnTextures = std::move(textures); }
         bool SendJava(uint32_t id, const java::Writer& packet);
+        bool SendJava1122(const java::v1122::Packet& packet);
         std::array<double, 3> JavaPosition() const { return javaPosition; }
         bool SendJavaMove(const movement::MoveInput& input);
         bool SendJavaAbilities(bool flying);
@@ -167,21 +175,29 @@ namespace perlin {
         void PredictJavaBreak(int x, int y, int z);
         void PredictJavaPlace(int x, int y, int z, uint16_t state);
         // ItemStack.stackSize changes made by the client before the server's slot update.
-        void JavaAdjustHeld(int delta);
+        void JavaAdjustHeld(int delta, bool offhand = false);
         void SetJavaLocalAppearance(bool enabled) { javaLocalAppearance = enabled; }
         // Java 1.8.9 PlayerControllerMP packet operations. Each interaction first calls
         // JavaSyncHeldItem (syncCurrentPlayItem), as the reference controller does.
         void JavaTickStart();
+        void JavaTickAttackCooldown();
+        void JavaResetAttackCooldown();
+        bool JavaSprintAttackBonus() const;
+        float JavaAttackStrength(float partial = 0.0f) const;
+        size_t JavaAttachedRocketCount() const;
         void JavaSyncHeldItem();
         bool SendJavaDigging(int action, int x, int y, int z, int face);
         bool SendJavaAttack(uint64_t target);
-        bool SendJavaInteractAt(uint64_t target, float x, float y, float z);
-        bool SendJavaInteract(uint64_t target);
-        bool SendJavaBlockPlacement(int x, int y, int z, int face, float hitX, float hitY, float hitZ);
-        bool SendJavaUseItem();
+        bool SendJavaInteractAt(uint64_t target, float x, float y, float z, bool offhand = false);
+        bool SendJavaInteract(uint64_t target, bool offhand = false);
+        bool SendJavaBlockPlacement(int x, int y, int z, int face, float hitX, float hitY, float hitZ,
+                                    bool offhand = false);
+        bool SendJavaUseItem(bool offhand = false);
+        bool SendJavaSwing(bool offhand = false);
         double JavaAttackSpeed() const;
         bool SendJavaReleaseItem();
         bool SendJavaHorseJump(int power);
+        bool SendJavaStartElytra();
         bool SendJavaCreativeSlot(int slot, const java::Slot& item);
         java::Slot JavaHeldStack() const;
         bool JavaPickBlock(int x, int y, int z);
@@ -210,7 +226,7 @@ namespace perlin {
             javaLookBlock = block;
         }
         // Last C03 rotation sent, unwrapped as EntityPlayerSP.rotationYaw.
-        float JavaReportedYaw() const { return javaMovement.last.yaw; }
+        float JavaReportedYaw() const { return javaSession ? javaSession->ReportedYaw() : 0.f; }
         void Disconnect();
         // Retirement is sticky: an abandoned session must never publish another world.
         void CancelConnect() noexcept { cancelled.store(true, std::memory_order_release); }
@@ -415,7 +431,7 @@ namespace perlin {
         struct MovementAttributeState {
             bool known = false;
             std::vector<proto::PlayerAttributesEntryModifiersEntry> modifiers;
-            std::array<bool, 2> effectModifiers{};
+            std::array<MovementSpeedEffect, physics::bds::kEffectSpeedModifiers.size()> speedEffects{};
             std::array<float, 3> base{};
             std::array<float, 2> limits{};
             float value = 0.1f;
@@ -1149,6 +1165,7 @@ namespace perlin {
         bool CanStartUsingHeldItem(bool inWaterOrRain) const;
         int HeldItemEnchantLevel(int id) const;
         void SetUseOffhand(bool v) { useOffhand = v; }
+        bool UsingOffhand() const { return useOffhand.load(); }
         void SetAttackOffhand(bool v) { attackOffhand = v; }
         bool SendReleaseItem(const float eye[3]);
         bool SendAttackEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]);
@@ -1335,8 +1352,6 @@ namespace perlin {
         std::set<uint32_t> openDdui;
         std::atomic<bool> formClosed{false};
         std::vector<BossBar> bossBars;
-        std::unordered_map<std::string, int64_t> javaBossIds;
-        int64_t javaNextBossId = 0;
         struct Objective {
             std::string name, display;
             int sortOrder = 0;
@@ -1482,7 +1497,8 @@ namespace perlin {
         std::unique_ptr<Transport> injectedTransport;
 
         std::unique_ptr<Transport> net;
-        bool javaMode = false;
+        std::unique_ptr<java::session::Session> javaSession;
+        java::Connection* JavaTransport() const { return javaSession ? javaSession->Transport() : nullptr; }
         bool javaModern = false;
         std::string javaProfileId;
         java::v763::Dimensions javaDimensions;
@@ -1518,7 +1534,6 @@ namespace perlin {
         uint32_t javaSequence = 0;
         double javaAttackSpeed = 4.0;
         uint32_t javaMenuState = 0, javaPlayerState = 0;
-        bool javaLastGround = false;
         bool ReadJavaPlayerChat(java::Reader& in);
         bool DecodeJava1201(uint32_t id, java::Reader& in);
         bool Java1201World(java::Reader& in, bool respawn);
@@ -1527,7 +1542,6 @@ namespace perlin {
         bool SendJava1201(uint32_t id, const java::Writer& packet);
         bool javaLocalAppearance = false;
         java::Connection::Authorize javaAuthorize;
-        std::unique_ptr<java::Connection> javaConnection;
         std::array<uint16_t, 4096> javaBlocks{};
         std::array<bool, 4096> javaBlocksKnown{};
         java::Inventory javaInventory;
@@ -1536,7 +1550,16 @@ namespace perlin {
         int javaTradeIndex = 0, javaTradeUsed = -1;
         std::array<java::Slot, 2> javaWindowSeen{};
         bool javaBeaconBuilt = false;
-        std::array<java::Slot, 45> javaCreativeSnapshot{};
+        std::array<java::Slot, 46> javaCreativeSnapshot{};
+        // Protected by worldExtraMutex / serverUiMutex / statusMutex respectively.
+        std::set<uint32_t> javaRecipes1122, javaHighlightedRecipes1122;
+        std::set<std::string> javaAdvancements1122;
+        std::string javaAdvancementTab1122;
+        bool javaRecipeBookOpen1122 = false, javaRecipeBookFilter1122 = false;
+        std::optional<std::pair<int, uint32_t>> javaLastRecipe1122;
+        std::map<std::string, int64_t> javaBossIds;
+        int64_t javaBossSerial = 0;
+        std::map<int, int> javaCooldowns1122;
         std::pair<int, int> javaCreativeDrag{0, 0};
         std::vector<int> javaCreativeDragSlots;
         std::map<uint64_t, std::pair<std::string, std::string>> javaCommandMinecarts;
@@ -1577,7 +1600,7 @@ namespace perlin {
         void JavaResourcePack(const std::string& url, const std::string& hash);
         void JavaDownloadPack(const std::string& url, const std::string& hash);
         bool JavaLocalFormResponse(uint32_t id, const std::string* data);
-        std::array<std::optional<java::Slot>, 109> javaSlotViewCache;
+        std::array<std::optional<java::Slot>, 110> javaSlotViewCache;
         ItemStackInfo JavaItemView(const java::Slot& item);
         void SyncJavaInventoryLocked();
         bool JavaClick(int addr, int button, int mode);
@@ -1608,18 +1631,20 @@ namespace perlin {
         std::atomic<uint64_t> javaCameraEntity{0};
         std::map<uint64_t, std::chrono::steady_clock::time_point> javaLightning;
         uint32_t javaCompletionId = 0;
+        // Firework attachment metadata, guarded by worldExtraMutex.
+        std::set<uint64_t> javaAttachedRockets;
         std::optional<std::string> javaCompletionPending;
         std::optional<std::pair<std::string, std::vector<std::string>>> javaCompletion;
         void ResetJavaPlayExtras(bool newConnection);
         void SetJavaSleeping(uint64_t id, bool asleep);
         std::array<double, 3> javaPosition{};
-        java::MovementEncoder javaMovement;
         bool javaSentSprint = false, javaSentSneak = false;
         int javaSentHeldSlot = 0;
         int javaSentViewDistance = -1;
         bool javaInvulnerable = false;
         std::atomic<int> javaSprintState{-1};
         java::MovementAttribute javaMovementAttribute;
+        java::v1122::AttackCooldown javaAttackCooldown;
         std::optional<std::array<int, 3>> javaLookBlock;
         void JavaSendClientSettings();
         void JavaApplyGameType(int type);
@@ -1650,7 +1675,12 @@ namespace perlin {
         bool JoinJavaWorld(uint32_t eid, uint8_t mode, int dim, int difficulty, bool flat);
         bool RespawnJavaWorld(uint8_t mode, int dim, int difficulty, bool flat, bool dimensionChanged);
         bool DecodeJavaPacket(uint32_t id, java::Reader& packet);
-        bool JavaColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full);
+        bool DecodeJava1122Packet(uint32_t id, java::Reader& packet);
+        bool JavaColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full,
+                        const java::v1122::Column* modern = nullptr);
+        bool JavaColumn1122(java::Reader& in);
+        bool ReadJavaEntityMetadata(java::Reader& in, uint64_t eid, std::string_view type, bool player,
+                                    bool living, std::vector<java::Metadata>& out);
         uint16_t JavaBlock(uint16_t state);
         std::map<std::array<uint16_t, 7>, uint16_t> javaAppearanceCache;
         void RefreshJavaAppearance(int x, int y, int z, JavaBlockSnapshotReader& reader);

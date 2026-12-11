@@ -15,7 +15,7 @@ namespace perlin::java {
     inline int TeamColor(uint8_t raw) {
         return raw <= 15 ? static_cast<int>(raw) : -1;
     }
-    inline bool ReadTeam(Reader& r, TeamUpdate& out, std::string_view* error = nullptr) {
+    inline bool ReadTeam(Reader& r, TeamUpdate& out, std::string_view* error = nullptr, bool modern = false) {
         auto fail = [&](std::string_view reason) {
             if (error)
                 *error = reason;
@@ -34,6 +34,8 @@ namespace perlin::java {
             t.suffix = r.String(64);
             t.flags = r.U8();
             t.visibility = r.String(128);
+            if (modern)
+                r.String(128); // collision rule
             t.color = TeamColor(r.U8());
             if (!r.ok)
                 return fail("team information");
@@ -59,13 +61,13 @@ namespace perlin::java {
     // A team update is optional presentation state, not a gameplay transition. The
     // caller already has a complete length-delimited frame. Never publish a partial
     // update, but consume a malformed team body without poisoning the next frame.
-    inline bool ConsumeTeamPacket(Reader& frame, TeamUpdate& out, std::string_view& error) {
+    inline bool ConsumeTeamPacket(Reader& frame, TeamUpdate& out, std::string_view& error, bool modern = false) {
         Reader body{frame.Raw(frame.Remaining())};
         if (!frame.ok) {
             error = "team frame";
             return false;
         }
-        return ReadTeam(body, out, &error);
+        return ReadTeam(body, out, &error, modern);
     }
     inline std::string LegacySidebarKey(std::string_view name) {
         std::string visible;

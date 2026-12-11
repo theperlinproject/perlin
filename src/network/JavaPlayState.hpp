@@ -118,10 +118,12 @@ namespace perlin::java {
         uint8_t width = 0, height = 0, x = 0, y = 0;
         Bytes pixels;
     };
-    inline bool ReadMapPatch(Reader& in, MapPatch& p) {
+    inline bool ReadMapPatch(Reader& in, MapPatch& p, bool modern = false) {
         MapPatch next;
         next.id = static_cast<int32_t>(in.Var());
         next.scale = in.U8();
+        if (modern && in.U8() > 1)
+            return false; // tracking position
         const auto count = in.Var();
         if (!in.ok || count > in.Remaining() / 3)
             return false;

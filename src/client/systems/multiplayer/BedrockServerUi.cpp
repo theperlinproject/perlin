@@ -161,7 +161,7 @@ namespace perlin {
     }
 
     std::vector<GameSession::BossBar> GameSession::BossBars() const {
-        if (javaMode) {
+        if (IsJava() && !IsJava1122()) {
             // 1.8.9 has no boss bar packet: RenderWither / RenderDragon call
             // BossStatus.setBossStatus for the boss being rendered (servers keep an invisible
             // wither in front of the player). Its health fraction and display name are shown.
@@ -247,7 +247,7 @@ namespace perlin {
         return scoreboardCache.Get([this] {
             ScoreboardView view;
             std::string activeObjective = sidebarObjective;
-            if (javaMode) {
+            if (IsJava()) {
                 if (const auto* team = javaTeams.Find(playerName);
                     team && team->color >= 0 && team->color <= 15) {
                     const auto& colored = javaDisplayObjectives[3 + team->color];
@@ -261,14 +261,14 @@ namespace perlin {
             if (obj == objectives.end())
                 return view;
             view.visible = true;
-            view.title = javaMode ? java::LegacyDisplayText(obj->second.display) : obj->second.display;
+            view.title = IsJava() ? java::LegacyDisplayText(obj->second.display) : obj->second.display;
             view.descending = obj->second.sortOrder == 1;
             for (const auto& [key, value] : scoreValues) {
-                if (key.objective != activeObjective || (javaMode && value.name.starts_with('#')))
+                if (key.objective != activeObjective || (IsJava() && value.name.starts_with('#')))
                     continue;
                 ScoreRow row;
                 row.name =
-                    javaMode ? java::LegacyDisplayText(javaTeams.FormatSidebar(value.name)) : value.name;
+                    IsJava() ? java::LegacyDisplayText(javaTeams.FormatSidebar(value.name)) : value.name;
                 row.score = value.score;
                 row.order = key.id;
                 view.rows.push_back(std::move(row));
@@ -276,7 +276,7 @@ namespace perlin {
             std::ranges::stable_sort(view.rows, [&](const ScoreRow& a, const ScoreRow& b) {
                 if (a.score != b.score)
                     return view.descending ? a.score > b.score : a.score < b.score;
-                if (javaMode) {
+                if (IsJava()) {
                     const auto raw = [&](int64_t id) -> std::string_view {
                         auto it = scoreValues.find({activeObjective, id});
                         return it == scoreValues.end() ? std::string_view{}

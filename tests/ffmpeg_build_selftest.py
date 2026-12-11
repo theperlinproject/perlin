@@ -250,6 +250,15 @@ class RecipeTests(unittest.TestCase):
         cmake = (ROOT / 'cmake/PerlinFFmpeg.cmake').read_text()
         self.assertIn('LINKER:--exclude-libs,' + ff.ANDROID_HIDE_ARCHIVES.split(',')[-1], cmake)
 
+    def test_linux_tests_reuse_native_sdk(self):
+        workflows = ROOT / '.github/workflows'
+        build = (workflows / 'build.yml').read_text()
+        ci = (workflows / 'ci.yml').read_text()
+        native = re.search(r'^ +key: (ffmpeg-.*)$', build, re.M).group(1)
+        linux = native.replace('${{ matrix.name }}', 'linux-x64')
+        self.assertIn('key: ' + linux, ci)
+        self.assertIn(linux.split('${{ github.run_id }}')[0] + '\n', ci)
+
     def test_workflows_refresh_stale_sdk_cache(self):
         for name in ('build.yml', 'ci.yml'):
             workflow = (ROOT / '.github/workflows' / name).read_text()

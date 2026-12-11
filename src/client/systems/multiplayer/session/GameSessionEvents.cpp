@@ -209,7 +209,7 @@ namespace perlin {
     }
 
     bool GameSession::SendChat(const std::string& message) {
-        if (javaMode) {
+        if (IsJava()) {
             const auto text = java::OutgoingChat(message, javaModern ? 256 : 100);
             if (!text)
                 return false;
@@ -242,7 +242,7 @@ namespace perlin {
     }
 
     bool GameSession::SendScriptMessage(const std::string& id, const std::string& data) {
-        if (javaMode) {
+        if (IsJava()) {
             if (!id.starts_with("perlin:") || id.size() <= 7 || id.size() > 20 || data.size() > 32767)
                 return false;
             java::Writer msg;
@@ -257,7 +257,7 @@ namespace perlin {
     }
 
     bool GameSession::SendCommand(const std::string& command) {
-        if (javaMode)
+        if (IsJava())
             return SendChat(command.starts_with('/') ? command : "/" + command);
         proto::CommandRequestPacket p;
         p.command = !command.empty() && command[0] == '/' ? command : "/" + command;

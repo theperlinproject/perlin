@@ -229,6 +229,25 @@ namespace perlin::selftest {
         }
         {
             Rig r;
+            r.title.page = ui::TitlePage::Servers;
+            r.title.tab = ui::ServerTab::Saved;
+            r.title.servers = {{.name = "Legacy", .address = "java://old.example:25565"}};
+            r.title.selected = 0;
+            r.Click(ui::kServerAdd);
+            r.title.address = "new.example:25565";
+            r.Click(ui::kProtocolDropdown);
+            r.Click(ui::kProtocolJava1122);
+            r.Click(ui::kEditDone);
+            t.Check(r.title.servers.size() == 2 && r.title.servers[0].address == "java://old.example:25565" &&
+                    r.title.servers[1].address == "java+340://new.example:25565", "version saved per server");
+            std::vector<ui::ServerEntry> persisted;
+            screen::title::LoadServers(persisted, "");
+            t.Check(persisted.size() == 2 && persisted[1].address == "java+340://new.example:25565", "version persists");
+            r.Click(ui::kServerEdit);
+            t.Check(r.title.serverProtocol == java::TargetProtocol::Java1122, "edit restores protocol 340");
+        }
+        {
+            Rig r;
             r.title.page = ui::TitlePage::Edit;
             r.title.address.clear();
             r.Click(ui::kEditDone);

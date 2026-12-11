@@ -1,4 +1,4 @@
-#include "network/JavaConnection.hpp"
+#include "client/systems/multiplayer/java/Session.hpp"
 #include "network/JavaTeams.hpp"
 #include <chrono>
 #include <iostream>
@@ -17,9 +17,10 @@ int main(int argc, char** argv) {
             hash = h;
             return true;
         };
-    Connection c;
-    if (!c.Open("127.0.0.1", static_cast<uint16_t>(std::stoi(argv[1])), "Perlin", std::move(auth)))
+    auto session = perlin::java::session::Create(Version::Release189);
+    if (!session->Open("127.0.0.1", static_cast<uint16_t>(std::stoi(argv[1])), "Perlin", auth))
         return 3;
+    Connection& c = *session->Transport();
     bool joined = false, keepalive = false, team = false, recovered = false;
     TeamBook teams;
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);

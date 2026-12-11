@@ -695,12 +695,22 @@ foreach(PERLIN_PHYSICS_SOURCE IN ITEMS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/world/movement/Java1201Physics.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/world/movement/VehiclePhysics.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/LocalPlayer.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/JavaSession.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/session/JavaSessionEntities.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/session/JavaSessionInventory.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/session/JavaSessionMovement.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/session/JavaSessionSkins.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/session/JavaSessionWorld.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/shared/JavaSession.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/Session.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.8.9/Session.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.12.2/Session.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.12.2/Play.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/network/Java1201.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/Session.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/JavaSession1201.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/JavaSession1201Play.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/JavaSession1201Send.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/JavaSession1201World.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/shared/JavaSessionEntities.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/shared/JavaSessionInventory.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/shared/JavaSessionMovement.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/shared/JavaSessionSkins.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/shared/JavaSessionWorld.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/PlayerFov.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/camera/CameraEffects.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/resources/BlockOffsetDefinition.cpp"
@@ -1014,6 +1024,14 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_include_directories(java189_wire_selftest PRIVATE src)
     target_compile_features(java189_wire_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_wire_selftest COMMAND java189_wire_selftest)
+    add_executable(java1122_wire_selftest tests/java1122_wire_selftest.cpp src/network/JavaWire.cpp)
+    target_include_directories(java1122_wire_selftest PRIVATE src)
+    target_compile_features(java1122_wire_selftest PRIVATE cxx_std_23)
+    add_test(NAME java1122_wire_selftest COMMAND java1122_wire_selftest)
+    add_executable(java1122_session_selftest tests/java1122_session_selftest.cpp src/network/JavaInventory.cpp)
+    target_include_directories(java1122_session_selftest PRIVATE src)
+    target_compile_features(java1122_session_selftest PRIVATE cxx_std_23)
+    add_test(NAME java1122_session_selftest COMMAND java1122_session_selftest)
     add_executable(java189_protocol_selftest tests/java189_protocol_selftest.cpp src/network/JavaTarget.cpp src/network/JavaProtocol.cpp)
     target_include_directories(java189_protocol_selftest PRIVATE src)
     target_compile_features(java189_protocol_selftest PRIVATE cxx_std_23)
@@ -1051,7 +1069,11 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(java189_parity_selftest PRIVATE cxx_std_23)
     target_link_libraries(java189_parity_selftest PRIVATE Threads::Threads)
     add_test(NAME java189_parity_selftest COMMAND java189_parity_selftest)
-    foreach(java_physics_test java189_world_selftest java189_movement_selftest java189_parity_selftest java189_play_selftest)
+    add_executable(java1122_physics_selftest tests/java1122_physics_selftest.cpp src/world/movement/PlayerPhysics.cpp)
+    target_include_directories(java1122_physics_selftest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_compile_features(java1122_physics_selftest PRIVATE cxx_std_23)
+    add_test(NAME java1122_physics_selftest COMMAND java1122_physics_selftest)
+    foreach(java_physics_test java1122_physics_selftest java189_world_selftest java189_movement_selftest java189_parity_selftest java189_play_selftest)
         if(MSVC)
             target_compile_options(${java_physics_test} PRIVATE /fp:strict)
         else()
@@ -1087,7 +1109,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_link_libraries(java189_teams_selftest PRIVATE miniz OpenSSL::Crypto)
     add_test(NAME java189_teams_selftest COMMAND java189_teams_selftest)
     add_executable(title_protocol_picker_selftest tests/title_protocol_picker_selftest.cpp
-        src/client/ui/TitleProtocolPicker.cpp
+        src/client/ui/TitleProtocolPicker.cpp src/network/JavaTarget.cpp
         src/client/ui/SceneKit.cpp src/client/ui/Scene.cpp src/client/systems/text/FormatCodes.cpp)
     target_include_directories(title_protocol_picker_selftest PRIVATE src)
     target_compile_features(title_protocol_picker_selftest PRIVATE cxx_std_23)
@@ -1113,8 +1135,29 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/java1201_connection_fixture.py" "$<TARGET_FILE:java1201_selftest>")
     set_tests_properties(java1201_selftest PROPERTIES TIMEOUT 30)
 
+    add_library(java_session_test_objects OBJECT
+        src/client/systems/multiplayer/java/Session.cpp
+        src/client/systems/multiplayer/java/1.8.9/Session.cpp
+        src/client/systems/multiplayer/java/1.12.2/Session.cpp
+        src/client/systems/multiplayer/java/1.20.1/Session.cpp
+        src/network/Java1201.cpp src/network/Java1201Play.cpp src/network/JavaInventory.cpp
+        src/network/JavaTarget.cpp src/network/JavaWire.cpp src/util/JsonValue.cpp)
+    target_include_directories(java_session_test_objects PRIVATE src)
+    target_compile_features(java_session_test_objects PRIVATE cxx_std_23)
+    target_link_libraries(java_session_test_objects PRIVATE miniz OpenSSL::Crypto Threads::Threads)
+    add_executable(java_version_session_selftest tests/java_version_session_selftest.cpp
+        $<TARGET_OBJECTS:java_session_test_objects>
+        src/network/JavaProtocol.cpp src/network/JavaConnection.cpp src/util/ModSocket.cpp src/util/WebSocket.cpp)
+    target_include_directories(java_version_session_selftest PRIVATE src)
+    target_compile_features(java_version_session_selftest PRIVATE cxx_std_23)
+    target_link_libraries(java_version_session_selftest PRIVATE miniz OpenSSL::Crypto Threads::Threads)
+    if(WIN32)
+        target_link_libraries(java_version_session_selftest PRIVATE ws2_32)
+    endif()
+    add_test(NAME java_version_session_selftest COMMAND java_version_session_selftest)
     add_executable(java189_connection_selftest tests/java189_connection_selftest.cpp
-        src/network/JavaProtocol.cpp src/network/JavaConnection.cpp src/network/JavaWire.cpp src/util/ModSocket.cpp src/util/WebSocket.cpp)
+        $<TARGET_OBJECTS:java_session_test_objects>
+        src/network/JavaProtocol.cpp src/network/JavaConnection.cpp src/util/ModSocket.cpp src/util/WebSocket.cpp)
     target_include_directories(java189_connection_selftest PRIVATE src)
     target_compile_features(java189_connection_selftest PRIVATE cxx_std_23)
     target_link_libraries(java189_connection_selftest PRIVATE miniz OpenSSL::Crypto Threads::Threads)
@@ -1124,6 +1167,18 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     add_test(NAME java189_connection_selftest COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/java189_connection_fixture.py" "$<TARGET_FILE:java189_connection_selftest>")
     set_tests_properties(java189_connection_selftest PROPERTIES TIMEOUT 30)
+    add_executable(java1122_connection_selftest tests/java1122_connection_selftest.cpp
+        $<TARGET_OBJECTS:java_session_test_objects>
+        src/network/JavaProtocol.cpp src/network/JavaConnection.cpp src/util/ModSocket.cpp src/util/WebSocket.cpp)
+    target_include_directories(java1122_connection_selftest PRIVATE src)
+    target_compile_features(java1122_connection_selftest PRIVATE cxx_std_23)
+    target_link_libraries(java1122_connection_selftest PRIVATE miniz OpenSSL::Crypto Threads::Threads)
+    if(WIN32)
+        target_link_libraries(java1122_connection_selftest PRIVATE ws2_32)
+    endif()
+    add_test(NAME java1122_connection_selftest COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/java1122_connection_fixture.py" "$<TARGET_FILE:java1122_connection_selftest>")
+    set_tests_properties(java1122_connection_selftest PROPERTIES TIMEOUT 30)
     add_executable(utc_time_selftest tests/utc_time_selftest.cpp)
     target_include_directories(utc_time_selftest PRIVATE src)
     target_compile_features(utc_time_selftest PRIVATE cxx_std_23)
@@ -1622,6 +1677,12 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_include_directories(helddestroy_selftest PRIVATE src "${glm_SOURCE_DIR}")
     target_compile_features(helddestroy_selftest PRIVATE cxx_std_23)
     add_test(NAME helddestroy_selftest COMMAND helddestroy_selftest)
+    add_executable(bedrock_animation_selftest tests/bedrock_animation_selftest.cpp
+        src/client/systems/entity/BedrockAnimation.cpp src/client/systems/attachable/Geometry.cpp
+        src/client/systems/attachable/Animation.cpp src/client/systems/attachable/Molang.cpp src/util/JsonValue.cpp)
+    target_include_directories(bedrock_animation_selftest PRIVATE src "${glm_SOURCE_DIR}")
+    target_compile_features(bedrock_animation_selftest PRIVATE cxx_std_23)
+    add_test(NAME bedrock_animation_selftest COMMAND bedrock_animation_selftest)
     add_executable(entity_animation_selftest tests/entity_animation_selftest.cpp
         src/client/systems/entity/JavaAnimation.cpp src/client/systems/attachable/Geometry.cpp
         src/client/systems/attachable/Animation.cpp src/client/systems/attachable/Molang.cpp src/util/JsonValue.cpp)
@@ -1853,6 +1914,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     if(PERLIN_TEST_NODE)
         add_test(NAME web_embedded_js_selftest COMMAND "${PERLIN_TEST_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_embedded_js_selftest.mjs")
         add_test(NAME web_nethernet_handshake_selftest COMMAND "${PERLIN_TEST_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_nethernet_handshake_selftest.mjs")
+        add_test(NAME web_programmer_art_selftest COMMAND "${PERLIN_TEST_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_programmer_art_selftest.mjs")
         add_test(NAME web_gpu_startup_selftest COMMAND "${PERLIN_TEST_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_gpu_startup_selftest.mjs")
         add_test(NAME web_gpu_queue_selftest COMMAND "${PERLIN_TEST_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_gpu_queue_selftest.mjs")
         add_test(NAME web_viewport_recovery_selftest COMMAND "${PERLIN_TEST_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/web_viewport_recovery_selftest.mjs")
@@ -2082,6 +2144,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(status_effect_selftest PRIVATE cxx_std_23)
     add_test(NAME status_effect_selftest COMMAND status_effect_selftest)
     add_executable(movement_speed_effect_selftest tests/movement_speed_effect_selftest.cpp
+        src/client/systems/multiplayer/MovementSpeedEffect.cpp
         src/world/movement/PlayerPhysics.cpp)
     target_include_directories(movement_speed_effect_selftest PRIVATE src)
     target_link_libraries(movement_speed_effect_selftest PRIVATE perlin_protocol)
@@ -2581,6 +2644,14 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
         target_link_libraries(client_control_selftest PRIVATE ws2_32 crypt32)
     endif()
     add_test(NAME client_control_selftest COMMAND client_control_selftest)
+    add_executable(programmer_art_selftest tests/programmer_art_selftest.cpp
+        src/client/systems/resources/ProgrammerArt.cpp src/util/JsonValue.cpp)
+    target_include_directories(programmer_art_selftest PRIVATE src)
+    target_compile_features(programmer_art_selftest PRIVATE cxx_std_23)
+    target_link_libraries(programmer_art_selftest PRIVATE OpenSSL::Crypto)
+    add_test(NAME programmer_art_selftest COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/programmer_art_fixture.py" "$<TARGET_FILE:programmer_art_selftest>")
+
     add_executable(clientassets_selftest tests/clientassets_selftest.cpp src/client/systems/resources/ClientAssets.cpp src/client/systems/resources/TextureLoader.cpp src/util/Json.cpp)
     target_include_directories(clientassets_selftest PRIVATE src "${stb_SOURCE_DIR}")
     target_link_libraries(clientassets_selftest PRIVATE glaze::glaze miniz)

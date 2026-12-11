@@ -61,6 +61,15 @@ namespace perlin::attachable {
         std::vector<std::pair<float, ParticleCue>> particles;
     };
 
+    struct AnimationClock {
+        double start = 0;
+        double sample = 0;
+        double evaluatedAt = -1;
+
+        double Update(const Animation& animation, molang::Scope& scope, double now, double& animTime);
+        bool Finished(const Animation& animation, double now) const;
+    };
+
     class AnimationLibrary {
     public:
         // A resource-pack overlay supersedes matching lower-priority style overrides.
@@ -68,6 +77,9 @@ namespace perlin::attachable {
         const Animation* Find(const std::string& id, const AnimationLibrary* overrides = nullptr) const;
 
         struct State {
+            std::map<float, float> blend;
+            bool shortestPath = false;
+            float OutgoingWeight(float elapsed) const;
             std::vector<std::pair<std::string, std::shared_ptr<molang::Expr>>> animations;
             std::vector<std::pair<std::string, std::shared_ptr<molang::Expr>>> transitions;
             std::vector<std::shared_ptr<molang::Expr>> onEntry, onExit;
@@ -84,6 +96,30 @@ namespace perlin::attachable {
     private:
         std::unordered_map<std::string, Animation> animations;
         std::unordered_map<std::string, Controller> controllers;
+    };
+
+    struct ControllerPlayback {
+        std::string state;
+        double entered = 0;
+        bool started = false;
+
+        void Advance(const AnimationLibrary::Controller& controller, molang::Scope& scope, double now);
+        void BeginPose(const AnimationLibrary::State& current, const Pose& pose);
+        void FinishPose(const AnimationLibrary::State& current, Pose& pose);
+
+    private:
+        double evaluatedAt = -1;
+        std::string previous;
+        float outgoingWeight = 0;
+        bool shortestPath = false;
+        Pose base, last, outgoing;
+    };
+
+    // Nested controllers borrow the same expression scope.
+    struct StateTimeGuard {
+        molang::Scope& scope;
+        double previous = scope.stateTime;
+        ~StateTimeGuard();
     };
 
     void StartController(const AnimationLibrary::Controller& controller, molang::Scope& scope,

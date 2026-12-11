@@ -57,7 +57,7 @@ namespace perlin::interaction {
         int leftClickCounter = 0;          // Minecraft.leftClickCounter
         int rightClickDelay = 0;           // Minecraft.rightClickDelayTimer
         java::Slot item;                   // currentItemHittingBlock
-        int attackPresses = 0, usePresses = 0, pickPresses = 0, dropPresses = 0;
+        int attackPresses = 0, usePresses = 0, pickPresses = 0, dropPresses = 0, swapPresses = 0;
         bool dropAll = false;
         int lastAttackItem = -1;
         uint64_t attackStart = 0;
@@ -133,7 +133,7 @@ namespace perlin::interaction {
         void UpdateBlockBreaking(FrameContext& f, const ui::HudItem& held, bool creative);
         void UpdateJavaInput(GameSession& live);
         void UpdateJavaItemUse(GameSession& live);
-        void JavaSwing(GameSession& live);
+        void JavaSwing(GameSession& live, bool offhand = false);
         std::string JavaBlockName(GameSession& live, int x, int y, int z) const;
         float JavaRelativeHardness(GameSession& live, int x, int y, int z, uint16_t raw) const;
         bool JavaHittingPosition(GameSession& live, int x, int y, int z) const;
@@ -147,11 +147,10 @@ namespace perlin::interaction {
         void JavaClickMouse(GameSession& live);
         bool JavaCanBlockBePlaced(GameSession& live, int block, int x, int y, int z, int face);
         bool JavaCanPlaceItemBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face);
-        bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz);
-        bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz);
-        bool JavaUseHeld(GameSession& live, const java::Slot& held);
+        bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz, bool offhand = false);
+        bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz, bool offhand = false);
+        bool JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand = false);
         void JavaRightClickMouse(GameSession& live);
-        bool JavaTryHand(GameSession& live, const java::Slot& held);
         JavaController javaCtl;
         bool TrackCreativeHold(GameSession& live, const ui::HudItem& held);
         bool BreakCreativeTarget(GameSession& live, helddestroy::Target target);

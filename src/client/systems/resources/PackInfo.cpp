@@ -1,4 +1,5 @@
 #include "client/systems/resources/PackInfo.hpp"
+#include "client/systems/resources/ProgrammerArt.hpp"
 
 #include "util/JsonValue.hpp"
 
@@ -238,6 +239,10 @@ namespace perlin {
         }
         if (meta.name.empty() || meta.name == "pack.name")
             meta.name = TrimExt(rawName);
+        if (rawName == programmerart::kFileName) {
+            meta.name = programmerart::kName;
+            meta.description = programmerart::kDescription;
+        }
         for (const char* icon : {"pack_icon.png", "pack.png", "icon.png"}) {
             std::string bytes;
             int w = 0, h = 0, channels = 0;

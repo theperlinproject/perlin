@@ -316,6 +316,8 @@ namespace perlin::worldview {
         modHost.PrepareModRender(ein);
         ein.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
         ein.ownAttackTime = handRenderer.SwingProgress(f.partial);
+        ein.ownSwingDuration = handRenderer.SwingDuration();
+        ein.ownUseOffhand = handRenderer.UseOffhandAnim();
         ein.frustum = &frustum;
         ein.sectionReached = [this](int sx, int sy, int sz) { return renderer->SectionReached(sx, sy, sz); };
         ein.cameraYaw = camera.yaw - 90.0f;

@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/session/JavaSessionInternal.hpp"
+#include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "network/JavaPlayState.hpp"
 #include <cmath>
@@ -121,7 +121,6 @@ namespace perlin {
         javaWorldKey = std::move(key);
         javaDimension = dim;
         javaSkyLight = dim.sky;
-        javaLastGround = false;
         return true;
     }
 
@@ -234,7 +233,7 @@ namespace perlin {
 
             javaBoatTurn = 0;
             entities.Move(vehicle, position, pitch, yaw, yaw, false);
-            return javaConnection->Send(0x18, body);
+            return JavaTransport()->Send(0x18, body);
         }
 
         case 0x3b: {

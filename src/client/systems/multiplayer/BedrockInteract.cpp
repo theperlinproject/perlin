@@ -39,7 +39,7 @@ namespace perlin {
 
     bool GameSession::SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3],
                                          const float eye[3], int use, const int dest[3], bool repeat) {
-        if (javaMode)
+        if (IsJava())
             return SendJavaPlace(bx, by, bz, face, click);
         if (face < 0 || face > 5)
             return false;
@@ -171,7 +171,7 @@ namespace perlin {
     }
 
     bool GameSession::SendUseItemInAir(const float eye[3], bool held) {
-        if (javaMode) {
+        if (IsJava()) {
             const float click[3] = {0, 0, 0};
             return SendJavaPlace(-1, -1, -1, 255, click);
         }
@@ -344,7 +344,7 @@ namespace perlin {
     }
 
     bool GameSession::SendReleaseItem(const float eye[3]) {
-        if (javaMode)
+        if (IsJava())
             return SendJavaReleaseItem();
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemRelease;
@@ -368,7 +368,7 @@ namespace perlin {
     }
 
     bool GameSession::SendAttackEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) {
-        if (javaMode)
+        if (IsJava())
             return SendJavaAttack(targetRuntimeId);
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemUseOnEntity;
@@ -388,7 +388,7 @@ namespace perlin {
     }
 
     bool GameSession::SendInteractEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) {
-        if (javaMode) {
+        if (IsJava()) {
             // Minecraft.rightClickMouse: INTERACT_AT with the hit offset; a non-marker armor
             // stand accepts it on the client, any other entity is then sent INTERACT.
             entity::Entity target;
@@ -421,7 +421,7 @@ namespace perlin {
     }
 
     bool GameSession::SendLeaveVehicle() {
-        if (javaMode)
+        if (IsJava())
             return false; // Java riders dismount with the sneak flag of C0C.
         const int64_t uid = ridingUid.load();
         if (uid == 0)
@@ -438,7 +438,7 @@ namespace perlin {
     }
 
     bool GameSession::SendPickBlock(int bx, int by, int bz) {
-        if (javaMode)
+        if (IsJava())
             return JavaPickBlock(bx, by, bz);
         BlockPickRequestPacket p;
         p.x = bx;
@@ -453,7 +453,7 @@ namespace perlin {
     }
 
     bool GameSession::SendCreditsFinished() {
-        if (javaMode) {
+        if (IsJava()) {
             java::Writer p;
             p.Var(0);
             return SendJava(0x16, p);
@@ -465,7 +465,7 @@ namespace perlin {
     }
 
     bool GameSession::SendPickEntity(uint64_t runtimeId) {
-        if (javaMode)
+        if (IsJava())
             return JavaPickEntity(runtimeId);
         EntityPickRequestPacket p;
         p.runtimeEntityId = runtimeId;
@@ -478,7 +478,7 @@ namespace perlin {
     }
 
     bool GameSession::SendDropSelected(int count) {
-        if (javaMode) {
+        if (IsJava()) {
             if (count < 0)
                 return false;
             java::Writer p;
@@ -769,7 +769,7 @@ namespace perlin {
     }
 
     bool GameSession::OpenInventory() {
-        if (javaMode)
+        if (IsJava())
             return OpenJavaInventory();
         InteractPacket p;
         p.actionId = InteractPacketActionId::OpenInventory;
@@ -782,7 +782,7 @@ namespace perlin {
 
     bool GameSession::OpenMountInventory() {
         // EntityPlayerSP.sendHorseInventory: C0B OPEN_INVENTORY while riding a horse.
-        if (javaMode) {
+        if (IsJava()) {
             if (!JavaRidingHorse())
                 return false;
             java::Writer p;
@@ -804,7 +804,7 @@ namespace perlin {
     }
 
     bool GameSession::CloseInventory() {
-        if (javaMode)
+        if (IsJava())
             return CloseJavaInventory();
         InvReturnCursor();
         {
@@ -879,7 +879,7 @@ namespace perlin {
     }
 
     bool GameSession::TakeServerClosedInventory() {
-        if (javaMode) {
+        if (IsJava()) {
             std::lock_guard lock(statusMutex);
             return std::exchange(javaServerClosed, false);
         }

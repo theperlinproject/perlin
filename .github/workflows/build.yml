@@ -50,10 +50,12 @@ jobs:
           - name: linux-x64
             os: ubuntu-24.04
             appimage: x86_64
+            cache_size: 1G
 
           - name: linux-arm64
             os: ubuntu-24.04-arm
             appimage: aarch64
+            cache_size: 1500M
           - name: macos-arm64
             os: macos-15
           - name: macos-x64
@@ -164,8 +166,12 @@ jobs:
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          verbose: 1
           key: ${{ matrix.name }}
-          max-size: ${{ matrix.name == 'linux-arm64' && '1500M' || '500M' }}
+          # Avoid Homebrew building the LLVM dependency chain on Intel macOS.
+          install: ${{ runner.os == 'macOS' && 'binary' || 'detect' }}
+          max-size: ${{ matrix.cache_size || '500M' }}
 
       - name: Use the clang-cl that ships with Visual Studio
         if: runner.os == 'Windows'
@@ -217,15 +223,17 @@ jobs:
             ${{ runner.os == 'macOS' && format('-DOPENSSL_ROOT_DIR={0}/ossl-mac -DCMAKE_DISABLE_FIND_PACKAGE_fmt=ON', github.workspace) || '' }}
 
       - name: Save dependency cache
-        if: steps.cpm-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.cpm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-${{ matrix.name }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          key: ${{ steps.cpm-cache.outputs.cache-primary-key }}
 
       - name: Build
-        # Keep independent build errors visible instead of stopping after the first.
-        run: cmake --build build --config Release --parallel -- -k 0
+        # Bound concurrent heavy C++ compilations on Apple Silicon. Keep reporting independent errors.
+        env:
+          NINJA_STATUS: "[%f/%t] %r running, %es elapsed: "
+        run: cmake --build build --config Release --parallel ${{ matrix.name == 'macos-arm64' && '3' || '' }} -- -k 0
 
       - name: Check completed FFmpeg SDK
         id: ffmpeg-ready
@@ -453,14 +461,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Cache dependencies
-        uses: actions/cache@v4
+      - name: Restore dependency sources from linux-x64
+        uses: actions/cache/restore@v4
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-shader-pack-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
-          restore-keys: |
-            deps-${{ env.DEPS_CACHE_VERSION }}-shader-pack-
-            deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-
       - name: Cache apt packages
         uses: actions/cache@v4
         with:
@@ -481,6 +487,8 @@ jobs:
       - name: Set up shader compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          verbose: 1
           key: shader-pack-linux-x64
           max-size: 400M
       - name: Build shaders only
@@ -516,7 +524,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-windows-arm64-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
@@ -562,6 +570,8 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          verbose: 1
           key: windows-arm64
           max-size: 500M
       - name: Configure
@@ -685,13 +695,13 @@ jobs:
         with:
           name: shader-pack-vulkan
           path: prebuilt
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-freebsd-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
           restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-freebsd-
       - name: Restore freebsd compiler cache
-        uses: actions/cache@v4
+        uses: ./.github/actions/build-cache
         with:
           path: .ccache-bsd
           key: cc-bsd-freebsd-14.3-x64-v1-${{ github.sha }}
@@ -700,6 +710,8 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           release: "14.3"
+          # The VM actions lack a restore-only mode. Avoid a full image per PR for each BSD.
+          disable-cache: ${{ github.ref != 'refs/heads/main' }}
           mem: 12288
           envs: "PERLIN_UPDATE_FLAGS CPM_SOURCE_CACHE"
           usesh: true
@@ -712,6 +724,7 @@ jobs:
             set -e
             export PERLIN_FFMPEG_CACHE="$PWD/.ffmpeg-cache" CPM_SOURCE_CACHE="$PWD/.cpm-cache" CCACHE_DIR="$PWD/.ccache-bsd" CCACHE_BASEDIR="$PWD"
             ccache --max-size=600M
+            ccache --zero-stats
             python3 tools/ci/retry_configure.py -- cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
               -DPERLIN_REQUIRE_FFMPEG=ON -DPERLIN_SHADER_PACK_PREBUILT="$PWD/prebuilt/perlin_shaders.pack" $PERLIN_UPDATE_FLAGS
@@ -768,13 +781,13 @@ jobs:
         with:
           name: shader-pack-vulkan
           path: prebuilt
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-openbsd-7.9-x64-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
           restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-openbsd-7.9-x64-
       - name: Restore openbsd compiler cache
-        uses: actions/cache@v4
+        uses: ./.github/actions/build-cache
         with:
           path: .ccache-bsd
           key: cc-bsd-openbsd-7.9-x64-v1-${{ github.sha }}
@@ -788,6 +801,7 @@ jobs:
         uses: vmactions/openbsd-vm@v1
         with:
           release: "7.9"
+          disable-cache: ${{ github.ref != 'refs/heads/main' }}
           mem: 12288
           cpu: 4
           envs: "PERLIN_UPDATE_FLAGS CPM_SOURCE_CACHE OPENSSL_VERSION"
@@ -849,13 +863,13 @@ jobs:
         with:
           name: shader-pack-vulkan
           path: prebuilt
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-netbsd-10.2-x64-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
           restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-netbsd-10.2-x64-
       - name: Restore netbsd compiler cache
-        uses: actions/cache@v4
+        uses: ./.github/actions/build-cache
         with:
           path: .ccache-bsd
           key: cc-bsd-netbsd-10.2-x64-v1-${{ github.sha }}
@@ -874,6 +888,7 @@ jobs:
         uses: vmactions/netbsd-vm@v1
         with:
           release: "10.2"
+          disable-cache: ${{ github.ref != 'refs/heads/main' }}
           mem: 12288
           cpu: 4
           envs: "PERLIN_UPDATE_FLAGS CPM_SOURCE_CACHE OPENSSL_VERSION"
@@ -943,7 +958,7 @@ jobs:
     # come preinstalled in the image's overlay filesystem, and whenever Flathub has a newer
     # build of them flatpak has to update them in place, which overlayfs refuses ("Invalid
     # cross-device link"); that is why it failed only now and then. Here they live in a user
-    # installation on the runner's own disk, cached between runs.
+    # installation on the runner's own disk.
     name: flatpak-x64
     runs-on: ubuntu-24.04
     env:
@@ -954,16 +969,12 @@ jobs:
         run: |
           sudo apt-get update || true
           sudo apt-get install -y flatpak flatpak-builder
-      - name: Cache runtimes and build state
-        uses: actions/cache@v4
+      - name: Cache Flatpak compiler outputs
+        uses: ./.github/actions/build-cache
         with:
-          path: |
-            .flatpak-user
-            .flatpak-builder
-          key: flatpak-25.08-${{ hashFiles('packaging/flatpak/io.perlin.client.yml', 'CMakeLists.txt', 'cmake/**') }}-${{ github.sha }}
-          restore-keys: |
-            flatpak-25.08-${{ hashFiles('packaging/flatpak/io.perlin.client.yml', 'CMakeLists.txt', 'cmake/**') }}-
-            flatpak-25.08-
+          path: .flatpak-builder/ccache
+          key: flatpak-ccache-25.08-${{ github.sha }}
+          restore-keys: flatpak-ccache-25.08-
       - name: Install the SDK and runtime
         run: |
           flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -981,6 +992,8 @@ jobs:
             [ "$i" = 2 ] && exit 1
             echo "::warning::flatpak-builder failed; trying once more"; sleep 30
           done
+      - name: Bundle Flatpak
+        run: |
           flatpak build-bundle repo Perlin.flatpak io.perlin.client master --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
           ls -l Perlin.flatpak
       - uses: actions/upload-artifact@v7
@@ -992,8 +1005,6 @@ jobs:
   web:
     name: web
     runs-on: ubuntu-24.04
-    env:
-      CCACHE_COMPILERCHECK: string:emsdk-4.0.10
     steps:
       - uses: actions/checkout@v4
       - name: Check embedded JavaScript before building
@@ -1011,7 +1022,7 @@ jobs:
         shell: bash
         run: |
           if [ -d .ffmpeg-cache ]; then find .ffmpeg-cache -name .rebuilt -type f -delete; fi
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-web-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
@@ -1022,8 +1033,12 @@ jobs:
           actions-cache-folder: emsdk-cache
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build python3 perl ccache glslang-tools
+      - name: Identify the pinned compiler for ccache
+        run: echo "CCACHE_COMPILERCHECK=string:emsdk-$EMSDK_VERSION" >> "$GITHUB_ENV"
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          verbose: 1
           key: web
           max-size: 600M
       - name: Cache OpenSSL for wasm
@@ -1152,7 +1167,6 @@ jobs:
             openssl: android-x86_64
             asset: Perlin-android-x64.apk
     env:
-      CCACHE_COMPILERCHECK: string:ndk-27.2.12479018-${{ matrix.abi }}
       PERLIN_ANDROID_PUBLISH: ${{ github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') }}
     steps:
       - uses: actions/checkout@v4
@@ -1169,11 +1183,11 @@ jobs:
         shell: bash
         run: |
           if [ -d .ffmpeg-cache ]; then find .ffmpeg-cache -name .rebuilt -type f -delete; fi
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-android-${{ matrix.arch }}-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
-          restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-android-${{ matrix.arch }}-
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-android-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-android-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -1201,13 +1215,16 @@ jobs:
           python3 tests/gradle_wrapper_selftest.py
           python3 tools/ci/ensure_gradle_wrapper.py
           (cd android && bash gradlew --version)
+      - name: Identify the pinned compiler for ccache
+        run: echo "CCACHE_COMPILERCHECK=string:ndk-$NDK_VERSION-${{ matrix.abi }}" >> "$GITHUB_ENV"
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          verbose: 1
           key: android-${{ matrix.arch }}
           max-size: 800M
       - name: Cache Android NDK and CMake
-        id: sdk-cache
-        uses: actions/cache@v4
+        uses: ./.github/actions/build-cache
         with:
           path: |
             /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
@@ -1375,7 +1392,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: actions/cache@v4
+      - uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-ios-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
@@ -1390,7 +1407,10 @@ jobs:
           brew uninstall --ignore-dependencies fmt || true
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          verbose: 1
           key: ios
+          install: binary
           max-size: 600M
       - name: Cache OpenSSL for iOS
         id: openssl-cache
@@ -1432,7 +1452,9 @@ jobs:
               -DPERLIN_ASSET_MANIFEST="$GITHUB_WORKSPACE/assets-manifest.json" \
               ${{ env.PERLIN_UPDATE_FLAGS }}
       - name: Build
-        run: cmake --build build-ios --target Perlin --parallel
+        env:
+          NINJA_STATUS: "[%f/%t] %r running, %es elapsed: "
+        run: cmake --build build-ios --target Perlin --parallel 3
       - name: Check completed FFmpeg SDK
         id: ffmpeg-ready
         if: always()
@@ -1479,6 +1501,7 @@ jobs:
     timeout-minutes: 120
     env:
       SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
       SCCACHE_GHA_VERSION: perlin-uwp-x64-v2
       PERLIN_UWP_SDL_REPOSITORY: ${{ vars.PERLIN_UWP_SDL_REPOSITORY || 'theperlinproject/SDL3-uwp' }}
       PERLIN_UWP_SDL_REF: ${{ vars.PERLIN_UWP_SDL_REF || 'uwp-3.4.20' }}
@@ -1514,7 +1537,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Cache Xbox dependency sources
-        uses: actions/cache@v4
+        uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-uwp-x64-fork-v2-${{ env.PERLIN_UWP_SDL_REPOSITORY }}-${{ env.PERLIN_UWP_SDL_REF }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/xbox/**') }}
@@ -1527,6 +1550,8 @@ jobs:
           restore-keys: vcpkg-uwp-x64-v1-${{ hashFiles('packaging/xbox/triplets/**') }}-
       - name: Set up MSVC compiler cache
         uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.21.0
       - name: Check native UWP dependency and packaging contract
         run: python tests/uwp_packaging_selftest.py
       - name: Prepare FFmpeg build tools (MSYS2, not MinGW compiler)

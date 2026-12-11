@@ -1,4 +1,6 @@
+#include "client/systems/entity/BedrockAnimation.hpp"
 #include "client/systems/config/RenderResolution.hpp"
+#include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/gfx/BedrockLighting.hpp"
 #include "client/systems/hand/JumpTilt.hpp"
 #include "client/systems/renderer/WeatherVisuals.hpp"
@@ -6,6 +8,7 @@
 #include "client/ui/GuiScale.hpp"
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
+#include <cmath>
 #include "util/Log.hpp"
 #include "util/Env.hpp"
 
@@ -68,7 +71,16 @@ namespace perlin::worldview {
                                     camera.viewEffect;
             }
         }
-        handViewEffect = hurtMatrix * (modHost.ModHand().bobHand ? bobMatrix : glm::mat4(1.0f)) * jumpMatrix;
+        const auto& hand = modHost.ModHand();
+        if (firstPersonEffects && hand.viewBobbing && hand.bobHand &&
+            !anim::ClassicFirstPerson(options.bedrockAnimations)) {
+            const auto& walk = player.Bob();
+            const float alpha = player.PartialTick();
+            const float distance = std::lerp(walk.bedrockDistO, walk.bedrockDist, alpha);
+            const float amount = std::lerp(walk.oBob, walk.bob, alpha) * hand.bobStrength;
+            bobMatrix = glm::translate(glm::mat4(1), entity::bedrock::HandBob(distance, amount));
+        }
+        handViewEffect = hurtMatrix * (hand.bobHand ? bobMatrix : glm::mat4(1.0f)) * jumpMatrix;
         {
             camera.farPlane = std::max(static_cast<float>(options.renderDistance * 16) * 1.6f,
                                        static_cast<float>(GraphicsSettings::From(options).cloudRange * 16));

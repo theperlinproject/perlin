@@ -43,6 +43,7 @@ namespace perlin::ui {
 
     namespace {
         thread_local int gJavaKind = -1;
+        thread_local bool gJava1122 = false;
         // Container slot positions of the Java 1.8.9 screens (slot display position - 1).
         bool JavaSlotPos(int kind, int addr, int& x, int& y) {
             if (kind < 0)
@@ -75,9 +76,10 @@ namespace perlin::ui {
                 y = 16 + (c / 3) * 18;
                 return true;
             case kJavaBrewing: {
-                static const int p[4][2] = {{55, 50}, {78, 57}, {101, 50}, {78, 16}};
-                x = p[std::min(c, 3)][0];
-                y = p[std::min(c, 3)][1];
+                static const int legacy[4][2] = {{55, 50}, {78, 57}, {101, 50}, {78, 16}};
+                static const int modern[5][2] = {{55, 50}, {78, 57}, {101, 50}, {78, 16}, {16, 16}};
+                x = gJava1122 ? modern[std::min(c, 4)][0] : legacy[std::min(c, 3)][0];
+                y = gJava1122 ? modern[std::min(c, 4)][1] : legacy[std::min(c, 3)][1];
                 return true;
             }
             case kJavaEnchanting:
@@ -229,6 +231,10 @@ namespace perlin::ui {
                 if (item.Empty())
                     AddSprite(b, "ui_horse_icons.png", (addr - kInvAddrHorse) * 16, 0, 16, 16, 1, 1);
             }
+            // The legacy brewing background does not have a fuel slot. Draw
+            // the extra slot over it until the modern asset profile is loaded.
+            if (gJava1122 && gJavaKind == kJavaBrewing && addr == kInvAddrChest + 4)
+                AddSprite(b, "ui_horse_slot.png", 0, 0, 18, 18, 0, 0);
             if (item.Empty() &&
                 ((addr >= kInvAddrArmor && addr < kInvAddrOffhand) || addr == kInvAddrOffhand)) {
                 const int icon = addr == kInvAddrOffhand ? 4 : addr - kInvAddrArmor;
@@ -328,7 +334,7 @@ namespace perlin::ui {
             const auto& j = v.java;
             const int slots = v.javaKind == kJavaHopper       ? 5
                               : v.javaKind == kJavaDispenser  ? 9
-                              : v.javaKind == kJavaBrewing    ? 4
+                              : v.javaKind == kJavaBrewing    ? (v.java1122 ? 5 : 4)
                               : v.javaKind == kJavaEnchanting ? 2
                               : v.javaKind == kJavaBeacon     ? 1
                               : v.javaKind == kJavaHorse      ? std::min(17, 2 + (j.horseChest ? 15 : 0))
@@ -502,6 +508,7 @@ namespace perlin::ui {
 
     SceneDoc BuildInventoryScreen(const InventoryView& v, int guiW, int guiH) {
         gJavaKind = v.javaKind;
+        gJava1122 = v.java1122;
         struct Restore {
             ~Restore() { gJavaKind = -1; }
         } restore;
@@ -564,7 +571,8 @@ namespace perlin::ui {
             for (int i = 0; i < 4; i++)
                 Cell(slots, "a" + std::to_string(i), px, py, kInvAddrArmor + i,
                      v.armor[static_cast<size_t>(i)], wb);
-            Cell(slots, "off", px, py, kInvAddrOffhand, v.offhand, wb);
+            if (!v.javaEdition || v.java1122)
+                Cell(slots, "off", px, py, kInvAddrOffhand, v.offhand, wb);
             for (int i = 0; i < 4; i++)
                 Cell(slots, "c" + std::to_string(i), px, py, kInvAddrCraft + i,
                      v.craft[static_cast<size_t>(i)], wb);

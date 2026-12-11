@@ -1,0 +1,93 @@
+#include "network/Java1122Extras.hpp"
+#include "network/Java1122Registry.hpp"
+#include "network/Java1122Sounds.hpp"
+#include "network/Java1122Combat.hpp"
+#include <iostream>
+#include <cstdlib>
+using namespace perlin::java;
+namespace v = perlin::java::v1122;
+unsigned checks = 0;
+void Check(bool value, const char* text) {
+    ++checks;
+    if (!value) { std::cerr << "FAIL " << text << '\n'; std::exit(1); }
+}
+int main() {
+    std::set<uint32_t> handlers;
+    for (uint32_t i = 0; i < 80; ++i) Check(handlers.insert(v::SessionHandler(i)).second, "distinct packet dispatch");
+    Check(v::SessionHandler(0x20) == 0x120 && v::SessionHandler(0x2f) == 8 && v::SessionHandler(0x43) == 0x143, "modern routes");
+    Writer p;
+    p.U16(0x8000); p.U16(0x7fff); p.U16(1);
+    Reader delta{p.bytes};
+    Check(v::RelativeCoordinate(delta) == -8 && v::RelativeCoordinate(delta) == 32767./4096 && v::RelativeCoordinate(delta) == 1./4096, "relative scale");
+    p = {}; p.U8(0); p.Var(0); p.U8(0x18); p.U8(7); p.Var(2); p.F32(19.5f); p.U8(13); p.Var(0); p.U8(127); p.U8(255);
+    Reader metadata{p.bytes}; std::vector<v::MetadataValue> values;
+    Check(v::ReadMetadata(metadata, values) && v::Complete(metadata) && values.size() == 3, "modern metadata");
+    auto shared = v::SharedMetadata(values, "minecraft:player", true, true);
+    Check(shared.size() == 3 && shared[0].integer == 8 && shared[1].index == 6 && shared[1].real == 19.5f && shared[2].index == 10, "semantic conversion");
+    for (size_t n = 0; n < p.bytes.size(); ++n) { Reader truncated{std::span(p.bytes).first(n)}; Check(!v::ReadMetadata(truncated, values), "truncated metadata"); }
+    p = {}; p.Var(23); p.Var(0);
+    auto use = v::EncodeShared(2, p.bytes);
+    Check(use && use->id == v::Serverbound::UseEntity && use->body.bytes == Bytes({23,0,0}), "main hand interact");
+    p = {}; p.Var(23); p.Var(1);
+    auto attack = v::EncodeShared(2, p.bytes);
+    Check(attack && attack->body.bytes == Bytes({23,1}), "attack has no hand");
+    auto swing = v::EncodeShared(10, {});
+    Check(swing && swing->id == v::Serverbound::Animation && swing->body.bytes == Bytes({0}), "main hand swing");
+    Inventory old, modern; modern.hasOffhand = true;
+    Check(old.Size() == 45 && old.At(45) == nullptr && modern.Size() == 46 && modern.At(45) != nullptr, "player size versioned");
+    Check(modern.Set(-2,40,MakeStack(442,1,0)) && modern.player[45].id == 442, "direct offhand slot");
+    Check(!old.Set(-2,40,MakeStack(442,1,0)), "legacy rejects offhand");
+    modern.player[45] = {}; modern.player[9] = MakeStack(442,1,0); modern.Transfer(9);
+    Check(modern.player[45].id == 442 && Empty(modern.player[9]), "shift shield to offhand");
+    Check(DescribeWindow("minecraft:brewing_stand", 0)->slots == 4 &&
+          DescribeWindow("minecraft:brewing_stand", 0, true)->slots == 5, "brewing slots versioned");
+    Inventory brewing; brewing.hasOffhand = true;
+    brewing.Open(1, *DescribeWindow("minecraft:brewing_stand", 5, true));
+    Check(brewing.Size() == 41 && brewing.PlayerWire(9) == 5 && brewing.PlayerWire(36) == 32 &&
+          brewing.PlayerWire(45) == -1, "brewing boundaries exclude offhand");
+    Check(brewing.Valid(4, MakeStack(377,1,0)) && !brewing.Valid(4, MakeStack(331,1,0)) &&
+          brewing.Valid(3, MakeStack(437,1,0)) && !brewing.Valid(3, MakeStack(410,1,0)), "brewing fuel and ingredients");
+    brewing.player[9] = MakeStack(377,12,0); brewing.Transfer(5);
+    Check(brewing.container[4].count == 12 && Empty(brewing.player[9]), "fuel shift click");
+    brewing.player[9] = MakeStack(438,1,0); brewing.Transfer(5);
+    Check(brewing.container[0].id == 438 && Empty(brewing.player[9]), "splash potion shift click");
+    brewing.player[36] = MakeStack(441,1,0); brewing.Click(0,0,2);
+    Check(brewing.container[0].id == 441 && brewing.player[36].id == 438, "number swap potions");
+    brewing.player[36] = MakeStack(374,16,0); brewing.Click(1,0,2);
+    Check(brewing.container[1].count == 1 && brewing.player[36].count == 15, "number swap respects slot limit");
+    brewing.player[36] = MakeStack(331,4,0); brewing.Click(4,0,2);
+    Check(brewing.container[4].id == 377 && brewing.player[36].id == 331, "reject invalid number swap");
+    for (int i=219;i<=234;++i) Check(StackLimit(i)==1,"shulker boxes nonstackable");
+    p={}; p.U8(7); p.Var(1); p.Var(42); p.U8(255);
+    Reader rocket{p.bytes}; Check(v::ReadMetadata(rocket,values),"rocket metadata decode");
+    shared=v::SharedMetadata(values,"minecraft:fireworks_rocket",false,false);
+    Check(shared.size()==1 && shared[0].index==v::kRocketAttachmentMetadata && shared[0].integer==42,"rocket target semantic index");
+    Check(v::SharedMetadata(values,"minecraft:item",false,false).empty(),"rocket metadata isolated by entity type");
+    p={}; p.U8(6); p.Position(0,0,0); p.U8(0);
+    auto swap=v::EncodeShared(7,p.bytes);
+    Check(swap && swap->id==v::Serverbound::Dig && swap->body.bytes==p.bytes,"offhand swap action wire");
+    Check(v::BlockName(251*16+14) == "minecraft:red_concrete" && v::ItemName(442,0) == "minecraft:shield", "modern registry");
+    Check(v::Sounds.size() == 549 && v::Sounds.back() == "weather.rain.above", "sound registry");
+    p = {}; for (int i=0;i<16;++i) p.U8(i); p.Var(0); p.String("{\"text\":\"Boss\"}"); p.F32(.5); p.Var(2); p.Var(4); p.U8(3);
+    Reader boss{p.bytes}; v::BossUpdate b;
+    Check(v::ReadBossUpdate(boss,b) && b.health == .5f && b.overlay == 4 && b.uuid[15] == 15, "boss add");
+    for (size_t n=0;n<p.bytes.size();++n) { Reader r{std::span(p.bytes).first(n)}; Check(!v::ReadBossUpdate(r,b), "truncated boss"); }
+    p={}; p.Var(1); p.Var(2); p.Var(3); p.Var(4); Reader passengers{p.bytes}; v::PassengerUpdate passenger;
+    Check(v::ReadPassengers(passengers,passenger) && passenger.riders == std::vector<uint32_t>({3,4}), "passengers");
+    p.bytes.back()=3; Reader duplicate{p.bytes}; Check(!v::ReadPassengers(duplicate,passenger), "duplicate rider");
+    p={}; p.Var(0); p.U8(1); p.U8(0); p.Var(2); p.Var(7); p.Var(8); p.Var(1); p.Var(8);
+    Reader recipes{p.bytes}; v::RecipesUpdate recipe;
+    Check(v::ReadRecipes(recipes,recipe) && recipe.open && recipe.recipes.size()==2 && recipe.highlighted[0]==8, "recipe init");
+    p={}; p.U8(1); p.Var(1); p.String("minecraft:test"); p.U8(0); p.U8(0); p.Var(1); p.String("a"); p.Var(1); p.Var(1); p.String("a"); p.Var(0); p.Var(1); p.String("minecraft:test"); p.Var(1); p.String("a"); p.U8(1); p.U64(1);
+    Reader advancements{p.bytes}; v::AdvancementUpdate a;
+    Check(v::ReadAdvancements(advancements,a) && a.reset && a.added[0]=="minecraft:test", "advancement update");
+    for(size_t n=0;n<p.bytes.size();++n) { Reader r{std::span(p.bytes).first(n)}; Check(!v::ReadAdvancements(r,a),"truncated advancement"); }
+    auto sign=SignEditPacket(1,2,3,"hello",true); Reader signRead{sign->bytes}; signRead.U64(); Check(signRead.String()=="hello", "plain modern sign");
+    v::AttackCooldown cooldown; auto sword=MakeStack(276,1,0); cooldown.speed=1.6; cooldown.Tick(sword);
+    Check(cooldown.ticks==0 && !cooldown.SprintBonus(),"new item resets attack timer");
+    for(int i=0;i<12;++i) cooldown.Tick(sword);
+    Check(cooldown.Strength()==1.f && cooldown.SprintBonus(),"sword recharge");
+    sword.damage=1; cooldown.Tick(sword); Check(cooldown.SprintBonus(),"durability does not reset timer");
+    cooldown.Reset(); Check(!cooldown.SprintBonus(),"attack reset");
+    std::cout << "java1122_session_selftest: " << checks << " checks passed\n";
+}
