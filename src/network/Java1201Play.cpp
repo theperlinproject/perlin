@@ -1,0 +1,613 @@
+#include "network/Java1201Play.hpp"
+#include "network/Java1201.hpp"
+#include "network/JavaChat.hpp"
+#include "network/JavaInventory.hpp"
+
+namespace perlin::java::v763 {
+    bool ReadParticle(Reader& in, ParticleBurst& burst, uint32_t& blockState) {
+        const auto id = in.Var();
+        burst = {};
+        burst.longDistance = in.U8() != 0;
+        for (auto& coordinate : burst.position)
+            coordinate = static_cast<float>(in.F64());
+
+        for (auto& offset : burst.offset)
+            offset = in.F32();
+
+        burst.speed = in.F32();
+        burst.count = in.U32();
+
+        return ReadParticleOptions(in, id, burst, blockState);
+    }
+
+    bool ReadParticleOptions(Reader& in, uint32_t id, ParticleBurst& burst, uint32_t& blockState) {
+        const auto name = ParticleName(id);
+        if (!name.starts_with("minecraft:"))
+            return false;
+
+        const auto type = name.substr(10);
+        // Map wire names to effects understood by the shared Java particle renderer.
+        static const std::unordered_map<std::string_view, uint32_t> effects = {
+            {"explosion", 1},
+            {"explosion_emitter", 2},
+            {"firework", 3},
+            {"bubble", 4},
+            {"bubble_column_up", 4},
+            {"bubble_pop", 4},
+            {"splash", 5},
+            {"fishing", 6},
+            {"underwater", 7},
+            {"crit", 9},
+            {"damage_indicator", 9},
+            {"enchanted_hit", 10},
+            {"smoke", 11},
+            {"large_smoke", 12},
+            {"campfire_cosy_smoke", 12},
+            {"campfire_signal_smoke", 12},
+            {"effect", 13},
+            {"instant_effect", 14},
+            {"entity_effect", 15},
+            {"ambient_entity_effect", 16},
+            {"witch", 17},
+            {"dripping_water", 18},
+            {"falling_water", 18},
+            {"dripping_lava", 19},
+            {"falling_lava", 19},
+            {"angry_villager", 20},
+            {"happy_villager", 21},
+            {"composter", 21},
+            {"mycelium", 22},
+            {"note", 23},
+            {"portal", 24},
+            {"reverse_portal", 24},
+            {"enchant", 25},
+            {"flame", 26},
+            {"small_flame", 26},
+            {"soul_fire_flame", 26},
+            {"lava", 27},
+            {"cloud", 29},
+            {"dust", 30},
+            {"dust_color_transition", 30},
+            {"item_snowball", 31},
+            {"item_slime", 33},
+            {"heart", 34},
+            {"item", 36},
+            {"block", 37},
+            {"block_marker", 37},
+            {"falling_dust", 38},
+            {"rain", 39},
+            {"electric_spark", 9},
+        };
+
+        if (const auto it = effects.find(type); it != effects.end())
+            burst.id = it->second;
+
+        if (burst.IsBlock()) {
+            blockState = in.Var();
+            if (BlockName(blockState).empty())
+                return false;
+        } else if (type == "item") {
+            Slot item;
+            if (!ReadItem(in, item))
+                return false;
+
+            burst.extra[0] = item.id;
+        } else if (burst.id == 30) {
+            burst.tint = std::array{in.F32(), in.F32(), in.F32()};
+            burst.scale = std::clamp(in.F32(), 0.01f, 4.f);
+            if (!std::isfinite(burst.scale))
+                return false;
+
+            for (float channel : *burst.tint) {
+                if (!std::isfinite(channel))
+                    return false;
+            }
+
+            if (type == "dust_color_transition")
+                in.Raw(12);
+        } else if (type == "sculk_charge") {
+            in.F32();
+        } else if (type == "shriek") {
+            in.Var();
+        } else if (type == "vibration") {
+            const auto source = in.String();
+            if (source == "minecraft:block") {
+                in.U64();
+            } else if (source == "minecraft:entity") {
+                in.Var();
+                in.F32();
+            } else {
+                return false;
+            }
+
+            in.Var();
+        }
+
+        return in.ok;
+    }
+
+    namespace {
+        bool ReadIngredients(Reader& in, Recipe& recipe, uint32_t count) {
+            if (count > in.Remaining() || count > 9)
+                return false;
+
+            for (uint32_t i = 0; i < count; ++i) {
+                const auto alternatives = in.Var();
+                if (alternatives > in.Remaining())
+                    return false;
+
+                auto& choices = recipe.ingredients.emplace_back();
+                for (uint32_t j = 0; j < alternatives; ++j) {
+                    if (!ReadItem(in, choices.emplace_back()))
+                        return false;
+                }
+            }
+
+            return in.ok;
+        }
+
+        bool ReadRecipe(Reader& in, Recipe& recipe) {
+            recipe.type = in.String();
+            recipe.id = in.String();
+            if (recipe.type == "minecraft:crafting_shaped") {
+                recipe.width = in.Var();
+                recipe.height = in.Var();
+                if (!recipe.width || !recipe.height || recipe.width > 3 || recipe.height > 3)
+                    return false;
+
+                recipe.group = in.String();
+                recipe.category = in.Var();
+                if (!ReadIngredients(in, recipe, recipe.width * recipe.height) ||
+                    !ReadItem(in, recipe.result))
+                    return false;
+
+                recipe.notification = in.U8() != 0;
+            } else if (recipe.type == "minecraft:crafting_shapeless") {
+                recipe.group = in.String();
+                recipe.category = in.Var();
+                if (!ReadIngredients(in, recipe, in.Var()) || !ReadItem(in, recipe.result))
+                    return false;
+            } else if (recipe.type.starts_with("minecraft:crafting_special_") ||
+                       recipe.type == "minecraft:crafting_decorated_pot") {
+                recipe.category = in.Var();
+            } else if (recipe.type == "minecraft:smithing_transform" ||
+                       recipe.type == "minecraft:smithing_trim") {
+                if (!ReadIngredients(in, recipe, 3))
+                    return false;
+
+                if (recipe.type == "minecraft:smithing_transform" && !ReadItem(in, recipe.result))
+                    return false;
+            } else if (recipe.type == "minecraft:stonecutting") {
+                recipe.group = in.String();
+                if (!ReadIngredients(in, recipe, 1) || !ReadItem(in, recipe.result))
+                    return false;
+            } else if (recipe.type == "minecraft:smelting" || recipe.type == "minecraft:blasting" ||
+                       recipe.type == "minecraft:smoking" || recipe.type == "minecraft:campfire_cooking") {
+                recipe.group = in.String();
+                recipe.category = in.Var();
+                if (!ReadIngredients(in, recipe, 1) || !ReadItem(in, recipe.result))
+                    return false;
+
+                recipe.experience = in.F32();
+                recipe.duration = in.Var();
+            } else {
+                return false;
+            }
+
+            return in.ok;
+        }
+
+        bool MatchIngredient(const Recipe& recipe, int index, std::span<const Slot> stacks,
+                             std::vector<std::vector<int>>& used, std::vector<bool>& visited) {
+            const auto& choices = recipe.ingredients[index];
+
+            for (size_t slot = 0; slot < stacks.size(); ++slot) {
+                const auto& stack = stacks[slot];
+                if (visited[slot] || Empty(stack))
+                    continue;
+
+                bool match = false;
+                for (const auto& choice : choices) {
+                    if (choice.id == stack.id && choice.damage == stack.damage) {
+                        match = true;
+                        break;
+                    }
+                }
+
+                if (!match)
+                    continue;
+
+                visited[slot] = true;
+                if (used[slot].size() < size_t(stack.count)) {
+                    used[slot].push_back(index);
+                    return true;
+                }
+
+                // Reassign a previous flexible choice when a later ingredient needs this stack.
+                for (auto& previous : used[slot]) {
+                    if (MatchIngredient(recipe, previous, stacks, used, visited)) {
+                        previous = index;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    bool Recipe::Fits(unsigned side) const {
+        if (type == "minecraft:crafting_shaped")
+            return width <= side && height <= side;
+
+        return type == "minecraft:crafting_shapeless" && ingredients.size() <= side * side;
+    }
+
+    bool Recipe::Craftable(std::span<const Slot> stacks) const {
+        std::vector<std::vector<int>> used(stacks.size());
+
+        for (size_t i = 0; i < ingredients.size(); ++i) {
+            if (ingredients[i].empty())
+                continue;
+
+            std::vector<bool> visited(stacks.size());
+            if (!MatchIngredient(*this, static_cast<int>(i), stacks, used, visited))
+                return false;
+        }
+
+        return true;
+    }
+
+    bool RecipeBook::Replace(Reader& in) {
+        const auto count = in.Var();
+        if (count > in.Remaining() / 3)
+            return false;
+
+        std::vector<Recipe> next;
+        for (uint32_t i = 0; i < count; ++i) {
+            if (!ReadRecipe(in, next.emplace_back()))
+                return false;
+        }
+
+        if (!in.ok || in.Remaining())
+            return false;
+
+        recipes = std::move(next);
+        ghost.clear();
+        return true;
+    }
+
+    bool ReadNames(Reader& in, std::set<std::string>& names) {
+        const auto count = in.Var();
+        if (count > in.Remaining())
+            return false;
+
+        std::set<std::string> next;
+        for (uint32_t i = 0; i < count && in.ok; ++i)
+            next.insert(in.String());
+
+        if (!in.ok)
+            return false;
+
+        names = std::move(next);
+        return true;
+    }
+
+    bool RecipeBook::Update(Reader& in) {
+        const auto mode = in.Var();
+        const auto flags = in.Raw(settings.size());
+        std::set<std::string> entries;
+        std::set<std::string> highlight;
+
+        if (mode > 2 || !ReadNames(in, entries) || (mode == 0 && !ReadNames(in, highlight)) || in.Remaining())
+            return false;
+
+        std::ranges::copy(flags, settings.begin());
+        if (mode == 0) {
+            unlocked = std::move(entries);
+            highlighted = std::move(highlight);
+        } else if (mode == 1) {
+            unlocked.insert(entries.begin(), entries.end());
+            highlighted.insert(entries.begin(), entries.end());
+        } else {
+            for (const auto& entry : entries) {
+                unlocked.erase(entry);
+                highlighted.erase(entry);
+            }
+        }
+
+        return true;
+    }
+
+    bool PlayState::ReadTags(Reader& in) {
+        const auto registries = in.Var();
+        if (registries > in.Remaining() / 2)
+            return false;
+
+        Tags next;
+        for (uint32_t i = 0; i < registries; ++i) {
+            auto& registry = next[in.String()];
+            const auto count = in.Var();
+            if (count > in.Remaining() / 2)
+                return false;
+
+            for (uint32_t j = 0; j < count; ++j) {
+                auto& values = registry[in.String()];
+                const auto length = in.Var();
+                if (length > in.Remaining())
+                    return false;
+
+                for (uint32_t k = 0; k < length && in.ok; ++k)
+                    values.push_back(in.Var());
+            }
+        }
+
+        if (!in.ok || in.Remaining())
+            return false;
+
+        tags = std::move(next);
+        return true;
+    }
+}
+
+namespace perlin::java::v763 {
+    namespace {
+        bool ReadArgument(Reader& in, CommandNode& node) {
+            node.parser = ArgumentName(in.Var());
+            if (node.parser.empty())
+                return false;
+
+            if (node.parser == "brigadier:double" || node.parser == "brigadier:long" ||
+                node.parser == "brigadier:float" || node.parser == "brigadier:integer") {
+                const auto bounds = in.U8();
+                const size_t width =
+                    node.parser == "brigadier:double" || node.parser == "brigadier:long" ? 8 : 4;
+                if (bounds & 1)
+                    in.Raw(width);
+                if (bounds & 2)
+                    in.Raw(width);
+            } else if (node.parser == "brigadier:string") {
+                node.mode = in.Var();
+            } else if (node.parser == "minecraft:entity" || node.parser == "minecraft:score_holder") {
+                node.mode = in.U8();
+            } else if (node.parser == "minecraft:time") {
+                node.mode = in.U32();
+            } else if (node.parser == "minecraft:resource" || node.parser == "minecraft:resource_key" ||
+                       node.parser == "minecraft:resource_or_tag" ||
+                       node.parser == "minecraft:resource_or_tag_key") {
+                in.String();
+            }
+
+            if (node.flags & 16)
+                node.suggestions = in.String();
+
+            return in.ok;
+        }
+
+        size_t WordEnd(std::string_view command, size_t start) {
+            int depth = 0;
+            char quote = 0;
+            for (size_t i = start; i < command.size(); ++i) {
+                const auto c = command[i];
+                if (quote) {
+                    if (c == '\\')
+                        ++i;
+                    else if (c == quote)
+                        quote = 0;
+                } else if (c == '"' || c == 39) {
+                    quote = c;
+                } else if (c == '[' || c == '{') {
+                    ++depth;
+                } else if (c == ']' || c == '}') {
+                    --depth;
+                } else if (c == ' ' && depth == 0) {
+                    return i;
+                }
+            }
+
+            return command.size();
+        }
+    }
+
+    bool Commands::Read(Reader& in) {
+        const auto count = in.Var();
+        if (!count || count > in.Remaining() / 2)
+            return false;
+
+        std::vector<CommandNode> next;
+        for (uint32_t i = 0; i < count; ++i) {
+            auto& node = next.emplace_back();
+            node.flags = in.U8();
+            const auto children = in.Var();
+            if (children > in.Remaining())
+                return false;
+
+            for (uint32_t j = 0; j < children; ++j) {
+                const auto child = in.Var();
+                if (!in.ok || child >= count)
+                    return false;
+
+                node.children.push_back(child);
+            }
+
+            if (node.flags & 8) {
+                const auto target = in.Var();
+                if (target >= count)
+                    return false;
+
+                node.redirect = static_cast<int32_t>(target);
+            }
+
+            const auto kind = node.flags & 3;
+            if (kind)
+                node.name = in.String();
+
+            if (kind == 3 || (kind == 2 && !ReadArgument(in, node)) || !in.ok)
+                return false;
+        }
+
+        const auto index = in.Var();
+        if (!in.ok || in.Remaining() || index >= count)
+            return false;
+
+        root = index;
+        nodes = std::move(next);
+        return true;
+    }
+
+    std::pair<std::string, std::string> Commands::SignedArgument(std::string_view command) const {
+        if (nodes.empty())
+            return {};
+
+        const auto* node = &nodes[root];
+        size_t start = 0;
+        while (start < command.size()) {
+            const auto end = WordEnd(command, start);
+            const auto word = command.substr(start, end - start);
+            const CommandNode* match = nullptr;
+            for (const auto child : node->children) {
+                const auto& candidate = nodes[child];
+                if ((candidate.flags & 3) == 1 && candidate.name == word) {
+                    match = &candidate;
+                    break;
+                }
+
+                if (!match && (candidate.flags & 3) == 2)
+                    match = &candidate;
+            }
+
+            if (!match)
+                return {};
+
+            if (match->parser == "minecraft:message")
+                return {match->name, std::string(command.substr(start))};
+
+            node = match->redirect >= 0 ? &nodes[match->redirect] : match;
+            start = command.find_first_not_of(' ', end);
+        }
+
+        return {};
+    }
+}
+
+namespace perlin::java::v763 {
+    namespace {
+        bool ReadAdvancement(Reader& in, Advancement& entry) {
+            if (in.U8())
+                entry.parent = in.String();
+
+            if (in.U8()) {
+                entry.title = ChatText(in.String());
+                entry.description = ChatText(in.String());
+                Slot icon;
+                if (!ReadItem(in, icon))
+                    return false;
+
+                in.Var();
+                const auto flags = in.U32();
+                entry.toast = (flags & 2) != 0;
+                if (flags & 1)
+                    in.String();
+
+                in.F32();
+                in.F32();
+            }
+
+            std::set<std::string> criteria;
+            if (!ReadNames(in, criteria))
+                return false;
+
+            const auto groups = in.Var();
+            if (groups > in.Remaining())
+                return false;
+
+            for (uint32_t i = 0; i < groups; ++i) {
+                const auto count = in.Var();
+                if (count > in.Remaining())
+                    return false;
+
+                auto& group = entry.requirements.emplace_back();
+                for (uint32_t j = 0; j < count && in.ok; ++j)
+                    group.push_back(in.String());
+            }
+
+            in.U8(); // Telemetry flag
+            return in.ok;
+        }
+    }
+
+    bool Advancement::Complete() const {
+        for (const auto& group : requirements) {
+            bool met = false;
+            for (const auto& criterion : group) {
+                if (progress.contains(criterion)) {
+                    met = true;
+                    break;
+                }
+            }
+
+            if (!met)
+                return false;
+        }
+
+        return !requirements.empty();
+    }
+
+    bool PlayState::ReadAdvancements(Reader& in) {
+        const bool reset = in.U8() != 0;
+        const auto count = in.Var();
+        if (count > in.Remaining() / 6)
+            return false;
+
+        std::map<std::string, Advancement> added;
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto id = in.String();
+            if (!ReadAdvancement(in, added[id]))
+                return false;
+        }
+
+        std::set<std::string> removed;
+        if (!ReadNames(in, removed))
+            return false;
+
+        const auto changes = in.Var();
+        if (changes > in.Remaining() / 2)
+            return false;
+
+        std::map<std::string, std::map<std::string, int64_t>> updates;
+        for (uint32_t i = 0; i < changes; ++i) {
+            auto& progress = updates[in.String()];
+            const auto criteria = in.Var();
+            if (criteria > in.Remaining() / 2)
+                return false;
+
+            for (uint32_t j = 0; j < criteria; ++j) {
+                const auto key = in.String();
+                if (in.U8())
+                    progress[key] = int64_t(in.U64());
+            }
+        }
+
+        if (!in.ok || in.Remaining())
+            return false;
+
+        if (reset) {
+            advancements.clear();
+            advancementTab.clear();
+        }
+
+        for (const auto& id : removed)
+            advancements.erase(id);
+
+        for (auto& [id, entry] : added)
+            advancements.insert_or_assign(id, std::move(entry));
+
+        for (auto& [id, progress] : updates) {
+            const auto entry = advancements.find(id);
+            if (entry != advancements.end())
+                entry->second.progress = std::move(progress);
+        }
+
+        return true;
+    }
+}

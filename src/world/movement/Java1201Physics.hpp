@@ -11,6 +11,8 @@ namespace perlin::physics::java1201 {
         int levitation = 0;
     };
 
+    void TickBoat(State& boat, float& turn, const World& world, float forward, float strafe);
+
     float AttackStrength(uint64_t ticks, double speed);
 
     void Tick(State& state, const java189::Controls& controls, const TravelInput& input, const World& world);

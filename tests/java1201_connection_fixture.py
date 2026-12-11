@@ -51,9 +51,11 @@ def test_login(profile):
                 success = b"\x02" + bytes(range(16)) + b"\x06Perlin\x01\x01x\x01y\x00"
                 challenge = bytes.fromhex("fedcba9876543210")
                 connection.sendall(frame(b"\x03\x10") + compressed(success))
-                connection.sendall(compressed(b"\x46\x02{}") + compressed(b"\x23" + challenge))
+                delimiter = compressed(b"\x00")
+                action_bar = compressed(b"\x46\x02{}")
+                connection.sendall(delimiter + action_bar + compressed(b"\x23" + challenge) + delimiter)
                 assert read_frame(connection) == b"\x00\x12" + challenge
-                connection.sendall(compressed(b"\x00"))
+                connection.sendall(compressed(b"\x32\x00\x00\x00\x01"))
                 assert process.wait(timeout=8) == 0
         finally:
             if process.poll() is None:

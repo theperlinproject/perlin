@@ -1,9 +1,21 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 
 #include <chrono>
-#include <random>
+#include "network/Http.hpp"
+#include <openssl/crypto.h>
+#include <openssl/rand.h>
 
 namespace perlin {
+    void GameSession::PrepareJavaChat(const std::string& token) {
+        auto response = http::Request("api.minecraftservices.com", 443, true, "POST", "/player/certificates",
+                                      {}, "application/json", {{"Authorization", "Bearer " + token}});
+
+        if (response.status == 200)
+            javaChatSigner.Load(javaProfileId, response.body);
+
+        OPENSSL_cleanse(response.body.data(), response.body.size());
+    }
+
     bool GameSession::SendJava(uint32_t id, const java::Writer& packet) {
         if (!javaConnection)
             return false;
@@ -25,15 +37,44 @@ namespace perlin {
                 return false;
 
             const bool command = text.starts_with('/');
-            out.String(command ? text.substr(1) : text);
+            if (javaSecureChat && !javaChatSigner.Active() && !command)
+                return false;
 
+            java::v763::ChatMessage message;
             const auto now = std::chrono::system_clock::now().time_since_epoch();
-            out.U64(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
-            std::random_device random;
-            out.U64((uint64_t(random()) << 32) | random());
+            message.timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+            message.text = command ? text.substr(1) : text;
+            message.seen = javaChatHistory.Seen();
 
-            // Unsigned message or empty command argument signatures, then last-seen update.
-            out.U8(0);
+            if (RAND_bytes(reinterpret_cast<unsigned char*>(&message.salt), sizeof(message.salt)) != 1)
+                return false;
+
+            out.String(message.text);
+            out.U64(message.timestamp);
+            out.U64(message.salt);
+
+            java::Bytes signature;
+            if (command) {
+                const auto [name, argument] = javaPlay.commands.SignedArgument(message.text);
+                if (javaChatSigner.Active() && !name.empty()) {
+                    message.text = argument;
+                    if (!javaChatSigner.Sign(message, signature))
+                        return false;
+
+                    out.Var(1);
+                    out.String(name);
+                    out.Raw(signature);
+                } else {
+                    out.Var(0);
+                }
+            } else {
+                if (javaChatSigner.Active() && !javaChatSigner.Sign(message, signature))
+                    return false;
+
+                out.U8(!signature.empty());
+                out.Raw(signature);
+            }
+
             javaChatHistory.WriteUpdate(out);
             return javaConnection->Send(command ? 0x04 : 0x05, out.bytes);
         }

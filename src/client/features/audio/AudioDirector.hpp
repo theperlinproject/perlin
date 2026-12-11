@@ -68,6 +68,7 @@ namespace perlin::audio {
         GameSession* soundSession = nullptr;
         std::unordered_map<uint64_t, uint64_t> serverSounds;
         std::unordered_set<uint64_t> serverVoices;
+        std::unordered_map<uint64_t, std::pair<uint32_t, std::string>> javaVoices;
         glm::dvec3 listenerPosition{0.0};
     };
 }

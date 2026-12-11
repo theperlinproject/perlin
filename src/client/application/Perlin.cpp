@@ -436,8 +436,14 @@ namespace perlin {
                         s->SetJavaProfileId(profile.uuid);
                         s->SetJavaProfileTextures(profile.textures);
                         s->SetJavaAuthorization(
-                            [profile = std::move(profile)](const std::string& hash, std::string& error) {
-                                return java::JoinServer(profile, hash, error);
+                            [s, profile = std::move(profile)](const std::string& hash, std::string& error) {
+                                if (!java::JoinServer(profile, hash, error))
+                                    return false;
+
+                                if (s->ServerProtocol() == 763)
+                                    s->PrepareJavaChat(profile.accessToken);
+
+                                return true;
                             });
                     }
                 }

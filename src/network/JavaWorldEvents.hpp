@@ -87,6 +87,8 @@ namespace perlin::java {
         float speed = 0;
         uint32_t count = 0;
         std::array<uint32_t, 2> extra{};
+        std::optional<std::array<float, 3>> tint;
+        float scale = 1;
         size_t ExtraCount() const { return id == 36 ? 2 : (id == 37 || id == 38 ? 1 : 0); }
         uint16_t BlockState() const {
             return static_cast<uint16_t>(((extra[0] & 0xfff) << 4) | ((extra[0] >> 12) & 15));

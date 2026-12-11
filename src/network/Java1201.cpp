@@ -1,4 +1,5 @@
 #include "network/Java1201.hpp"
+#include "network/Java1201Play.hpp"
 #include "network/JavaWire.hpp"
 #include "network/JavaWindows.hpp"
 #include "network/JavaChat.hpp"
@@ -65,11 +66,70 @@ namespace perlin::java::v763 {
 
         previous.assign(signature.begin(), signature.end());
         acknowledged >>= 1;
+        std::rotate(window.begin(), window.begin() + 1, window.end());
+        window.back().clear();
 
-        if (visible)
+        if (visible) {
             acknowledged |= 1u << 19;
+            window.back() = previous;
+        }
 
+        pending = std::min(pending + 1, window.size());
         return ++offset > 64;
+    }
+
+    std::vector<Bytes> ChatHistory::Seen() const {
+        std::vector<Bytes> result;
+        for (const auto& entry : window) {
+            if (!entry.empty())
+                result.push_back(entry);
+        }
+
+        return result;
+    }
+
+    Bytes ChatHistory::Unpack(Reader& in) const {
+        const auto id = in.Var();
+        if (!id) {
+            const auto signature = in.Raw(256);
+            return Bytes(signature.begin(), signature.end());
+        }
+
+        if (id > cache.size())
+            return {};
+
+        return cache[id - 1];
+    }
+
+    void ChatHistory::Remember(const std::vector<Bytes>& seen, const Bytes& signature) {
+        auto recent = seen;
+        if (!signature.empty())
+            recent.push_back(signature);
+
+        // A new entry displaces the prior occupant to the back of the insertion queue.
+        auto queue = recent;
+        for (auto& entry : cache) {
+            if (queue.empty())
+                break;
+
+            auto next = std::move(queue.back());
+            queue.pop_back();
+
+            if (!entry.empty() && std::ranges::find(recent, entry) == recent.end())
+                queue.insert(queue.begin(), std::move(entry));
+
+            entry = std::move(next);
+        }
+    }
+
+    void ChatHistory::Ignore(const Bytes& signature) {
+        for (size_t i = window.size() - pending; i < window.size(); ++i) {
+            if (window[i] == signature) {
+                window[i].clear();
+                acknowledged &= ~(1u << i);
+                break;
+            }
+        }
     }
 
     void ChatHistory::WriteOffset(Writer& out) {
@@ -79,6 +139,7 @@ namespace perlin::java::v763 {
 
     void ChatHistory::WriteUpdate(Writer& out) {
         WriteOffset(out);
+        pending = 0;
 
         // Java BitSet stores the oldest entry at bit zero in little-endian order.
         for (int shift = 0; shift < 20; shift += 8)
@@ -97,6 +158,51 @@ namespace perlin::java::v763 {
         out.Var(sequence);
     }
 
+    std::string_view BlockType(uint32_t id) {
+        return id < std::size(blocks) ? blocks[id].name : std::string_view{};
+    }
+
+    std::string_view ArgumentName(uint32_t id) {
+        return id < std::size(command_argument_typeNames) ? command_argument_typeNames[id]
+                                                          : std::string_view{};
+    }
+
+    std::string_view ParticleName(uint32_t id) {
+        return id < std::size(particle_typeNames) ? particle_typeNames[id] : std::string_view{};
+    }
+
+    bool ReadStatistics(Reader& in, std::map<std::string, int32_t>& stats) {
+        const auto count = in.Var();
+        if (count > in.Remaining() / 3)
+            return false;
+
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto group = in.Var();
+            const auto id = in.Var();
+            const auto value = int32_t(in.Var());
+            if (!in.ok || group >= std::size(stat_typeNames))
+                return false;
+
+            const auto type = stat_typeNames[group];
+            std::string_view name;
+            if (type == "minecraft:custom") {
+                if (id < std::size(custom_statNames))
+                    name = custom_statNames[id];
+            } else if (type == "minecraft:mined") {
+                name = BlockType(id);
+            } else if (type == "minecraft:killed" || type == "minecraft:killed_by") {
+                name = EntityName(id);
+            } else {
+                name = ItemName(id);
+            }
+
+            if (!name.empty())
+                stats[std::string(type.substr(10)) + "." + std::string(name.substr(10))] = value;
+        }
+
+        return in.ok && !in.Remaining();
+    }
+
     std::string_view BlockName(uint32_t state) {
         auto it = std::ranges::upper_bound(blocks, state, {}, &BlockRange::end);
         return it == std::end(blocks) ? std::string_view{} : it->name;
@@ -109,6 +215,24 @@ namespace perlin::java::v763 {
 
         if (name == "minecraft:snow")
             return (78 << 4) | variant;
+
+        if (name == "minecraft:dirt_path" || name == "minecraft:farmland")
+            return 60 << 4;
+
+        if (name.ends_with("_carpet") && base == 16)
+            return 171 << 4;
+
+        if (name.ends_with("_fence") && base == 16)
+            return 85 << 4;
+
+        if (name.ends_with("_fence_gate") && base == 16)
+            return (107 << 4) | variant;
+
+        if (name.ends_with("_door") && base == 16)
+            return (64 << 4) | variant;
+
+        if (name.ends_with("_trapdoor") && base == 16)
+            return (96 << 4) | variant;
 
         if (name.ends_with("_stairs")) {
             if (base == 16)
@@ -317,6 +441,20 @@ namespace perlin::java::v763 {
 
         update.data = std::move(data);
         return in.ok;
+    }
+
+    bool BiomeSections(Reader& in, int count, std::vector<std::array<uint16_t, 64>>& result) {
+        if (count < 1 || count > 24)
+            return false;
+
+        Reader data{in.Array(2097152)};
+        result.resize(count);
+        for (auto& samples : result) {
+            if (!Palette(data, samples))
+                return false;
+        }
+
+        return in.ok && data.ok && !data.Remaining();
     }
 
     bool Sections(Reader& in, int count, std::vector<Section>& result,
@@ -716,6 +854,15 @@ namespace perlin::java::v763 {
                     return false;
                 break;
 
+            case 17: {
+                ParticleBurst particle;
+                uint32_t block = 0;
+                if (!ReadParticleOptions(in, in.Var(), particle, block))
+                    return false;
+
+                break;
+            }
+
             case 18:
                 in.Var();
                 in.Var();
@@ -746,9 +893,7 @@ namespace perlin::java::v763 {
                 break;
 
             default:
-                // Variable particle data cannot be skipped without its type-specific codec.
-                in.Raw(in.Remaining());
-                return in.ok;
+                return false;
             }
         }
 

@@ -692,6 +692,7 @@ endif()
 
 foreach(PERLIN_PHYSICS_SOURCE IN ITEMS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/world/movement/PlayerPhysics.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/world/movement/Java1201Physics.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/world/movement/VehiclePhysics.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/player/LocalPlayer.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/JavaSession.cpp"
@@ -1070,6 +1071,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     add_test(NAME java189_inventory_selftest COMMAND java189_inventory_selftest)
     add_test(NAME java_session_sources_selftest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/java_session_sources_selftest.py)
     add_executable(java189_controller_selftest tests/java189_controller_selftest.cpp
+        src/network/JavaChat.cpp
         src/network/JavaInventory.cpp src/util/JsonValue.cpp)
     target_include_directories(java189_controller_selftest PRIVATE src)
     target_compile_features(java189_controller_selftest PRIVATE cxx_std_23)
@@ -1096,7 +1098,9 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(java189_gui_backdrop_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_gui_backdrop_selftest COMMAND java189_gui_backdrop_selftest)
     add_executable(java1201_selftest tests/java1201_selftest.cpp
+        src/network/JavaChat.cpp
         src/network/JavaInventory.cpp src/util/JsonValue.cpp
+        src/network/Java1201Chat.cpp src/network/Java1201Play.cpp
         src/network/Java1201.cpp src/network/JavaTarget.cpp src/network/JavaProtocol.cpp
         src/network/JavaConnection.cpp src/network/JavaWire.cpp src/util/ModSocket.cpp src/util/WebSocket.cpp)
     target_include_directories(java1201_selftest PRIVATE src)

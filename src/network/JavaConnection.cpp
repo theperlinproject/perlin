@@ -113,6 +113,9 @@ namespace perlin::java {
             return false;
 
         modern = useModern;
+        inBundle = false;
+        bundleBytes = 0;
+        bundle.clear();
         profile = std::move(profileId);
         error.clear();
         cipher.reset();
@@ -377,6 +380,42 @@ namespace perlin::java {
         compression = threshold < 0 ? -1 : threshold;
         return true;
     }
+    bool Connection::HandleModernPlay(uint32_t id, Reader& in, const Receive& receive) {
+        if (!receive || id > 0x6e)
+            return false;
+
+        if (id == 0x00) {
+            if (in.Remaining())
+                return false;
+
+            inBundle = !inBundle;
+            if (inBundle)
+                return true;
+
+            auto batch = std::move(bundle);
+            bundle.clear();
+            bundleBytes = 0;
+            for (const auto& [type, bytes] : batch) {
+                Reader body{bytes};
+                if (!receive(type, body) || !body.ok || body.Remaining())
+                    return false;
+            }
+
+            return true;
+        }
+
+        if (!inBundle)
+            return receive(id, in);
+
+        if (bundle.size() >= 4096 || in.Remaining() > kMaxPacket - bundleBytes)
+            return false;
+
+        const auto body = in.Raw(in.Remaining());
+        bundleBytes += body.size();
+        bundle.emplace_back(id, Bytes(body.begin(), body.end()));
+        return in.ok;
+    }
+
     void Connection::Poll(const Receive& receive) {
         auto s = state.load();
         if (s == State::Closed || s == State::Failed)
@@ -437,9 +476,11 @@ namespace perlin::java {
                 bool good = false;
                 if (packetState == State::Login)
                     good = HandleLogin(id, in);
-                else if (packetState == State::Play && !modern && id == 0x46)
+                else if (packetState == State::Play && modern)
+                    good = HandleModernPlay(id, in, receive);
+                else if (packetState == State::Play && id == 0x46)
                     good = SetCompression(in);
-                else if ((packetState == State::Play && (modern ? id <= 0x6e : RegisteredPlay(id, true))) ||
+                else if ((packetState == State::Play && RegisteredPlay(id, true)) ||
                          (packetState == State::Status && ValidateStatus(id, in.data.subspan(in.at), true)))
                     good = receive && receive(id, in);
                 if (!good || !in.ok) {

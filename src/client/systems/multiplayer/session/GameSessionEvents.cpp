@@ -210,7 +210,7 @@ namespace perlin {
 
     bool GameSession::SendChat(const std::string& message) {
         if (javaMode) {
-            const auto text = java::OutgoingChat(message);
+            const auto text = java::OutgoingChat(message, javaModern ? 256 : 100);
             if (!text)
                 return false;
             java::Writer p;

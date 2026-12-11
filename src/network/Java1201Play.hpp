@@ -1,0 +1,95 @@
+#pragma once
+
+#include "network/JavaSlot.hpp"
+#include "network/JavaWorldEvents.hpp"
+
+#include <array>
+#include <map>
+#include <set>
+#include <unordered_map>
+
+namespace perlin::java::v763 {
+    struct Recipe {
+        std::string id;
+        std::string type;
+        std::string group;
+        uint32_t category = 0;
+        uint32_t width = 0;
+        uint32_t height = 0;
+        std::vector<std::vector<Slot>> ingredients;
+        Slot result;
+        float experience = 0;
+        uint32_t duration = 0;
+        bool notification = false;
+
+        bool Fits(unsigned side) const;
+        bool Craftable(std::span<const Slot> stacks) const;
+    };
+
+    struct RecipeBook {
+        std::vector<Recipe> recipes;
+        std::set<std::string> unlocked;
+        std::set<std::string> highlighted;
+        std::array<uint8_t, 8> settings{};
+        std::string ghost;
+
+        bool Replace(Reader& in);
+        bool Update(Reader& in);
+    };
+
+    struct CommandNode {
+        std::string name;
+        std::string parser;
+        std::string suggestions;
+        std::vector<uint32_t> children;
+        int32_t redirect = -1;
+        uint8_t flags = 0;
+        uint32_t mode = 0;
+    };
+
+    struct Commands {
+        std::vector<CommandNode> nodes;
+        uint32_t root = 0;
+
+        bool Read(Reader& in);
+        std::pair<std::string, std::string> SignedArgument(std::string_view command) const;
+    };
+
+    struct Advancement {
+        std::string parent;
+        std::string title;
+        std::string description;
+        std::vector<std::vector<std::string>> requirements;
+        std::map<std::string, int64_t> progress;
+        bool toast = false;
+        bool Complete() const;
+    };
+
+    using Tags = std::map<std::string, std::map<std::string, std::vector<uint32_t>>>;
+
+    struct PlayState {
+        Commands commands;
+        RecipeBook book;
+        Tags tags;
+        std::map<std::string, Advancement> advancements;
+        std::string advancementTab;
+        std::set<std::string> features;
+        std::set<std::string> completions;
+        int32_t centerX = 0;
+        int32_t centerZ = 0;
+        uint32_t simulationDistance = 0;
+        bool inCombat = false;
+        uint32_t combatDuration = 0;
+
+        bool ReadTags(Reader& in);
+        bool ReadAdvancements(Reader& in);
+    };
+
+    bool ReadParticleOptions(Reader& in, uint32_t type, ParticleBurst& burst, uint32_t& blockState);
+    bool ReadParticle(Reader& in, ParticleBurst& burst, uint32_t& blockState);
+    bool ReadStatistics(Reader& in, std::map<std::string, int32_t>& stats);
+    bool ReadNames(Reader& in, std::set<std::string>& names);
+    std::string_view BlockType(uint32_t id);
+    std::string_view ParticleName(uint32_t id);
+    std::string_view ArgumentName(uint32_t id);
+}

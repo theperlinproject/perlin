@@ -139,6 +139,7 @@ namespace perlin::ui {
             std::string text, raw;
             uint64_t added, id;
             std::vector<java::ChatAction> actions;
+            std::vector<uint8_t> signature;
         };
         uint64_t messageId = 0;
         std::vector<std::string> visibilityExpressions;

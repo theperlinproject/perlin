@@ -7,47 +7,10 @@
 
 namespace perlin {
     namespace {
-        bool ReadPlayerChat(java::Reader& in, java::RichChat& line, std::span<const uint8_t>& signature) {
-            in.Raw(16);
-            in.Var();
-            if (in.U8())
-                signature = in.Raw(256);
-
-            auto content = in.String(256 * 4);
-            in.U64();
-            in.U64();
-
-            const auto previous = in.Var();
-            if (previous > 20)
-                return false;
-
-            for (uint32_t i = 0; i < previous; ++i) {
-                if (in.Var() == 0)
-                    in.Raw(256);
-            }
-
-            if (in.U8())
-                content = java::ChatText(in.String());
-
-            const auto filter = in.Var();
-            if (filter == 2) {
-                const auto words = in.Var();
-                if (words > in.Remaining() / 8)
-                    return false;
-
-                in.Raw(words * 8);
-            }
-
-            in.Var();
-            const auto sender = java::ChatText(in.String());
-            if (in.U8())
-                in.String();
-
-            // Suppress filtered messages when we cannot render their exact mask.
-            if (filter == 0)
-                line.text = "<" + sender + "> " + content;
-
-            return in.ok && !in.Remaining();
+        java::v763::Uuid ReadUuid(java::Reader& in) {
+            java::v763::Uuid uuid{};
+            std::ranges::copy(in.Raw(uuid.size()), uuid.begin());
+            return uuid;
         }
 
         float Rotation(uint8_t value) {
@@ -55,10 +18,117 @@ namespace perlin {
         }
     }
 
+    bool GameSession::ReadJavaPlayerChat(java::Reader& in) {
+        java::v763::ChatMessage message;
+        message.sender = ReadUuid(in);
+        message.index = in.Var();
+
+        java::RichChat line;
+        if (in.U8()) {
+            const auto signature = in.Raw(256);
+            line.signature.assign(signature.begin(), signature.end());
+        }
+
+        message.text = in.String(256 * 4);
+        message.timestamp = int64_t(in.U64());
+        message.salt = in.U64();
+
+        const auto count = in.Var();
+        if (count > 20)
+            return false;
+
+        for (uint32_t i = 0; i < count; ++i) {
+            auto previous = javaChatHistory.Unpack(in);
+            if (previous.empty())
+                return false;
+
+            message.seen.push_back(std::move(previous));
+        }
+
+        const auto content = in.U8() ? java::ChatText(in.String()) : message.text;
+        const auto filter = in.Var();
+        if (filter == 2) {
+            const auto words = in.Var();
+            if (words > in.Remaining() / 8)
+                return false;
+
+            in.Raw(words * 8);
+        }
+
+        in.Var();
+        const auto sender = java::ChatText(in.String());
+        if (in.U8())
+            in.String();
+
+        if (!in.ok || in.Remaining())
+            return false;
+
+        bool visible = filter == 0;
+        if (!line.signature.empty()) {
+            javaChatHistory.Remember(message.seen, line.signature);
+            const auto found = javaChatPeers.find(message.sender);
+            if (found != javaChatPeers.end()) {
+                auto& peer = found->second;
+                message.session = peer.session;
+                if (message.index <= peer.lastIndex || message.timestamp > peer.expires ||
+                    !java::v763::VerifyChat(message, line.signature, peer.publicKey)) {
+                    visible = false;
+                } else {
+                    peer.lastIndex = message.index;
+                }
+            } else if (javaSecureChat) {
+                visible = false;
+            }
+        }
+
+        if (javaChatHistory.Track(line.signature, visible)) {
+            java::Writer ack;
+            javaChatHistory.WriteOffset(ack);
+            if (!javaConnection->Send(0x03, ack.bytes))
+                return false;
+        }
+
+        if (visible) {
+            line.text = "<" + sender + "> " + content;
+            PushJavaChat(std::move(line));
+        }
+
+        return true;
+    }
+
     bool GameSession::DecodeJava1201(uint32_t id, java::Reader& in) {
         namespace modern = java::v763;
 
         switch (id) {
+        case 0x05:
+        case 0x10:
+        case 0x15:
+        case 0x16:
+        case 0x17:
+        case 0x33:
+        case 0x36:
+        case 0x37:
+        case 0x3d:
+        case 0x44:
+        case 0x69:
+        case 0x6b:
+        case 0x6d:
+        case 0x6e:
+            return DecodeJavaPlayState(id, in);
+
+        case 0x09:
+        case 0x0d:
+        case 0x18:
+        case 0x26:
+        case 0x2e:
+        case 0x3b:
+        case 0x4e:
+        case 0x53:
+        case 0x5c:
+        case 0x63:
+        case 0x66:
+            return DecodeJavaWorldEvent(id, in);
+
         case 0x02: {
             const auto eid = in.Var();
             glm::dvec3 position{in.F64(), in.F64(), in.F64()};
@@ -267,15 +337,39 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (ridingUid.load() == vehicle && std::ranges::find(riders, runtimeId) == riders.end())
-                ridingUid = 0;
+            const auto priorDriver = javaControlledVehicle;
+            auto& previous = javaPassengers[vehicle];
+            for (const auto rider : previous) {
+                if (std::ranges::find(riders, rider) != riders.end())
+                    continue;
+
+                if (rider == runtimeId && ridingUid.load() == vehicle)
+                    ridingUid = 0;
+
+                entity::Entity passenger;
+                if (entities.Find(rider, passenger) && passenger.vehicleUid == vehicle)
+                    entities.SetVehicle(rider, 0);
+            }
+
+            if (javaControlledVehicle == vehicle)
+                javaControlledVehicle = 0;
 
             for (const auto rider : riders) {
-                if (rider == runtimeId)
+                if (rider == runtimeId) {
                     ridingUid = vehicle;
+                    javaControlledVehicle = rider == riders.front() ? vehicle : 0;
+                }
 
                 entities.SetVehicle(rider, vehicle);
             }
+
+            if (priorDriver != javaControlledVehicle)
+                javaBoatTurn = 0;
+
+            if (riders.empty())
+                javaPassengers.erase(vehicle);
+            else
+                previous = std::move(riders);
 
             return true;
         }
@@ -292,7 +386,7 @@ namespace perlin {
                 sound.name = modern::SoundName(index - 1);
             }
 
-            in.Var();
+            sound.javaSource = in.Var();
             if (id == 0x61) {
                 const auto eid = in.Var();
                 entity::Entity source;
@@ -577,23 +671,32 @@ namespace perlin {
             return true;
         }
 
-        case 0x35: {
-            java::RichChat line;
-            std::span<const uint8_t> signature;
-            if (!ReadPlayerChat(in, line, signature))
+        case 0x19: {
+            auto signature = javaChatHistory.Unpack(in);
+            if (!in.ok || in.Remaining())
                 return false;
 
-            if (javaChatHistory.Track(signature, !line.text.empty())) {
-                java::Writer ack;
-                javaChatHistory.WriteOffset(ack);
-                if (!javaConnection->Send(0x03, ack.bytes))
-                    return false;
+            if (!signature.empty()) {
+                javaChatHistory.Ignore(signature);
+                java::RichChat remove;
+                remove.signature = std::move(signature);
+                remove.deleted = true;
+                PushJavaChat(std::move(remove));
             }
 
-            if (!line.text.empty())
-                PushJavaChat(std::move(line));
-
             return true;
+        }
+
+        case 0x35:
+            return ReadJavaPlayerChat(in);
+
+        case 0x45: {
+            in.String();
+            if (in.U8())
+                in.Array(java::kMaxPacket);
+
+            javaSecureChat = in.U8() != 0;
+            return in.ok;
         }
 
         case 0x46:
@@ -691,7 +794,16 @@ namespace perlin {
         case 0x39: {
             java::Writer remove;
             remove.Var(4);
-            remove.Raw(in.Raw(in.Remaining()));
+            const auto count = in.Var();
+            if (count > in.Remaining() / 16)
+                return false;
+
+            remove.Var(count);
+            for (uint32_t i = 0; i < count; ++i) {
+                const auto uuid = ReadUuid(in);
+                javaChatPeers.erase(uuid);
+                remove.Raw(uuid);
+            }
 
             java::Reader common{remove.bytes};
             return DecodeJavaPacket(0x38, common) && !common.Remaining();
@@ -704,7 +816,7 @@ namespace perlin {
                 return false;
 
             for (uint32_t i = 0; i < count; ++i) {
-                const auto uuid = in.Raw(16);
+                const auto uuid = ReadUuid(in);
                 const auto start = in.at;
 
                 if (actions & 1) {
@@ -723,11 +835,22 @@ namespace perlin {
 
                 const auto profile = in.data.subspan(start, in.at - start);
 
-                if ((actions & 2) && in.U8()) {
-                    in.Raw(16);
-                    in.U64();
-                    in.Array(8192);
-                    in.Array(8192);
+                if (actions & 2) {
+                    if (in.U8()) {
+                        JavaChatPeer peer;
+                        peer.session = ReadUuid(in);
+                        peer.expires = int64_t(in.U64());
+                        const auto key = in.Array(8192);
+                        peer.publicKey.assign(key.begin(), key.end());
+                        in.Array(8192);
+
+                        if (!in.ok)
+                            return false;
+
+                        javaChatPeers.insert_or_assign(uuid, std::move(peer));
+                    } else {
+                        javaChatPeers.erase(uuid);
+                    }
                 }
 
                 const auto mode = actions & 4 ? in.Var() : 0;
@@ -871,9 +994,7 @@ namespace perlin {
             return DecodeJavaPacket(0x47, in);
 
         default:
-            // Skip unimplemented, registered play packets within their own frame.
-            in.Raw(in.Remaining());
-            return in.ok;
+            return false;
         }
     }
 }

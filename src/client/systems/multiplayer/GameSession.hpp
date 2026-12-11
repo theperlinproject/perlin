@@ -3,6 +3,8 @@
 #include "util/ServerAddress.hpp"
 #include "network/JavaConnection.hpp"
 #include "network/Java1201.hpp"
+#include "network/Java1201Chat.hpp"
+#include "network/Java1201Play.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaMovement.hpp"
 #include "network/JavaEntityMetadata.hpp"
@@ -69,6 +71,10 @@ using EC_KEY = struct ec_key_st;
 #include <vector>
 
 namespace perlin {
+
+    namespace physics {
+        class World;
+    }
 
     struct SubChunkData;
     class ClientIdentity;
@@ -146,6 +152,7 @@ namespace perlin {
         void SelectJava(bool modern);
         void SetJavaBiomeName(uint8_t id, const std::string& name);
         void SetJavaProfileId(std::string uuid);
+        void PrepareJavaChat(const std::string& token);
         bool IsJava() const { return javaMode; }
         void SetJavaAuthorization(java::Connection::Authorize authorize) {
             javaAuthorize = std::move(authorize);
@@ -197,6 +204,7 @@ namespace perlin {
             javaMovementAttribute.SetSprinting(sprint);
         }
         bool JavaRidingHorse() const;
+        void TickJavaBoat(const physics::World& world, float forward, float strafe);
         void SetJavaLookBlock(std::optional<std::array<int, 3>> block) {
             std::lock_guard lock(worldExtraMutex);
             javaLookBlock = block;
@@ -549,6 +557,7 @@ namespace perlin {
             bool bypassListenerRangeCheck = false;
             bool serverInitiated = false;
             std::optional<float> playbackPositionSeconds;
+            std::optional<uint32_t> javaSource;
             float controlValue = 0.0f, controlDuration = 0.0f;
         };
         std::vector<SoundRequest> TakeSounds();
@@ -616,14 +625,7 @@ namespace perlin {
                     p.javaDisplayName = javaTeams.Format(p.name);
             return players;
         }
-        std::vector<std::string> PlayerNames() const {
-            std::lock_guard<std::mutex> lk(tabMutex);
-            std::vector<std::string> out;
-            out.reserve(tabPlayers.size());
-            for (const auto& p : tabPlayers)
-                out.push_back(p.name);
-            return out;
-        }
+        std::vector<std::string> PlayerNames() const;
         void ReloadChunks();
         bool SendLatencyReply(uint64_t timestamp);
         struct BlockCrack {
@@ -1491,10 +1493,33 @@ namespace perlin {
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> javaModernBlocks;
         java::v763::BlockPredictions javaPredictions;
         java::v763::ChatHistory javaChatHistory;
+        java::v763::ChatSigner javaChatSigner;
+        java::v763::PlayState javaPlay;
+        std::unordered_map<uint32_t, std::vector<uint32_t>> javaPassengers;
+        uint32_t javaControlledVehicle = 0;
+        float javaEyeHeight = 1.62f;
+        float javaBoatTurn = 0;
+        bool SendJavaBoat(const movement::MoveInput& input);
+        std::vector<ItemStackInfo> javaRecipeOutputs;
+        bool DecodeJavaPlayState(uint32_t id, java::Reader& in);
+        bool DecodeJavaWorldEvent(uint32_t id, java::Reader& in);
+        bool Java1201Biomes(java::Reader& in);
+        void ApplyJavaBiomes(int x, int z, int y, const std::array<uint16_t, 64>& samples);
+        std::vector<RecipeEntry> JavaRecipes(int side) const;
+        void JavaFillRecipe(int index);
+        struct JavaChatPeer {
+            java::v763::Uuid session{};
+            java::Bytes publicKey;
+            int64_t expires = 0;
+            int64_t lastIndex = -1;
+        };
+        std::map<java::v763::Uuid, JavaChatPeer> javaChatPeers;
+        bool javaSecureChat = false;
         uint32_t javaSequence = 0;
         double javaAttackSpeed = 4.0;
         uint32_t javaMenuState = 0, javaPlayerState = 0;
         bool javaLastGround = false;
+        bool ReadJavaPlayerChat(java::Reader& in);
         bool DecodeJava1201(uint32_t id, java::Reader& in);
         bool Java1201World(java::Reader& in, bool respawn);
         bool Java1201Column(java::Reader& in, bool full);

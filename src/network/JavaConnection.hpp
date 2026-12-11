@@ -56,6 +56,10 @@ namespace perlin::java {
         std::mutex sendMutex;
         int compression = -1;
         std::unique_ptr<Cipher> cipher;
+        bool HandleModernPlay(uint32_t id, Reader& in, const Receive& receive);
+        bool inBundle = false;
+        size_t bundleBytes = 0;
+        std::vector<std::pair<uint32_t, Bytes>> bundle;
         Bytes pending;
         size_t offset = 0;
         std::atomic<uint64_t> txBytes{0}, rxBytes{0}, txPackets{0}, rxPackets{0};

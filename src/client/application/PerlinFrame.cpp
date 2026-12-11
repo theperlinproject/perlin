@@ -1031,8 +1031,8 @@ namespace perlin {
                 chat.ApplyServerCompletion(completion->first, std::move(completion->second));
         if (live)
             for (auto& line : live->TakeChat())
-                if (!modHost.FilterIncomingChat(line.text)) {
-                    if (line.actions.empty())
+                if (line.deleted || !modHost.FilterIncomingChat(line.text)) {
+                    if (line.actions.empty() && line.signature.empty())
                         chat.AddMessage(line.text, hudAnim.ticks);
                     else
                         chat.AddRichMessage(std::move(line), hudAnim.ticks);

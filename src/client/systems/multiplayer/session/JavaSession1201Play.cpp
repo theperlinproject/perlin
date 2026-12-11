@@ -1,0 +1,209 @@
+#include "client/systems/multiplayer/GameSession.hpp"
+
+#include <algorithm>
+
+namespace perlin {
+    std::vector<std::string> GameSession::PlayerNames() const {
+        std::lock_guard lock(tabMutex);
+        std::vector<std::string> names;
+        names.reserve(tabPlayers.size() + javaPlay.completions.size());
+
+        for (const auto& player : tabPlayers)
+            names.push_back(player.name);
+
+        names.insert(names.end(), javaPlay.completions.begin(), javaPlay.completions.end());
+        return names;
+    }
+
+    std::vector<GameSession::RecipeEntry> GameSession::JavaRecipes(int side) const {
+        std::lock_guard lock(statusMutex);
+        std::vector<RecipeEntry> entries;
+        const auto& book = javaPlay.book;
+
+        std::vector<java::Slot> stacks;
+        for (int i = 9; i < 45; ++i) {
+            if (!java::Empty(javaInventory.player[i]))
+                stacks.push_back(javaInventory.player[i]);
+        }
+
+        const int slots = javaInventory.kind == java::WindowKind::Workbench ? 9 : 4;
+        if (!javaInventory.window || javaInventory.kind == java::WindowKind::Workbench) {
+            for (int i = 1; i <= slots; ++i) {
+                if (const auto* slot = javaInventory.At(i); slot && !java::Empty(*slot))
+                    stacks.push_back(*slot);
+            }
+        }
+
+        for (size_t i = 0; i < book.recipes.size(); ++i) {
+            const auto& recipe = book.recipes[i];
+            if (!recipe.Fits(side) || !book.unlocked.contains(recipe.id) || java::Empty(recipe.result))
+                continue;
+
+            entries.push_back({static_cast<int>(i), recipe.Craftable(stacks), javaRecipeOutputs[i]});
+        }
+
+        return entries;
+    }
+
+    void GameSession::JavaFillRecipe(int index) {
+        std::lock_guard lock(statusMutex);
+        auto& book = javaPlay.book;
+        if (!javaConnection || index < 0 || size_t(index) >= book.recipes.size())
+            return;
+
+        if (javaInventory.window && javaInventory.kind != java::WindowKind::Workbench)
+            return;
+
+        const auto& recipe = book.recipes[index];
+        if (!recipe.Fits(javaInventory.window ? 3 : 2) || !book.unlocked.contains(recipe.id))
+            return;
+
+        if (book.highlighted.erase(recipe.id)) {
+            java::Writer seen;
+            seen.String(recipe.id);
+            javaConnection->Send(0x22, seen.bytes);
+        }
+
+        java::Writer request;
+        request.U8(javaInventory.window);
+        request.String(recipe.id);
+        request.U8(0);
+        javaConnection->Send(0x1b, request.bytes);
+    }
+
+    bool GameSession::DecodeJavaPlayState(uint32_t id, java::Reader& in) {
+        namespace modern = java::v763;
+
+        switch (id) {
+        case 0x05: {
+            std::map<std::string, int32_t> changes;
+            if (!modern::ReadStatistics(in, changes))
+                return false;
+
+            std::lock_guard lock(worldExtraMutex);
+            for (const auto& [key, value] : changes)
+                javaStatistics[key] = value;
+
+            return true;
+        }
+
+        case 0x10:
+            return javaPlay.commands.Read(in);
+
+        case 0x15: {
+            const auto name = modern::ItemName(in.Var());
+            const auto ticks = int32_t(in.Var());
+            if (!in.ok || name.empty())
+                return false;
+
+            std::lock_guard lock(statusMutex);
+            const std::string item(name);
+            itemCooldownDefinitions[item] = {item, itemcooldown::Type::Use, ticks};
+            itemCooldowns.Start(item, std::max(ticks, 0));
+            return true;
+        }
+
+        case 0x16: {
+            const auto mode = in.Var();
+            std::set<std::string> names;
+            if (mode > 2 || !modern::ReadNames(in, names))
+                return false;
+
+            std::lock_guard lock(tabMutex);
+            if (mode == 2) {
+                javaPlay.completions = std::move(names);
+            } else if (mode == 0) {
+                javaPlay.completions.insert(names.begin(), names.end());
+            } else {
+                for (const auto& name : names)
+                    javaPlay.completions.erase(name);
+            }
+
+            return true;
+        }
+
+        case 0x17: {
+            const auto name = in.String();
+            std::lock_guard lock(worldExtraMutex);
+            if (name == "minecraft:brand")
+                return javaPlugins.Read("MC|Brand", in);
+
+            if (name == "minecraft:register")
+                return javaPlugins.Read("REGISTER", in);
+
+            if (name == "minecraft:unregister")
+                return javaPlugins.Read("UNREGISTER", in);
+
+            in.Raw(in.Remaining());
+            return in.ok;
+        }
+
+        case 0x33: {
+            const auto window = in.U8();
+            auto recipe = in.String();
+            if (!in.ok)
+                return false;
+
+            std::lock_guard lock(statusMutex);
+            if (window == javaInventory.window)
+                javaPlay.book.ghost = std::move(recipe);
+
+            return true;
+        }
+
+        case 0x36:
+            javaPlay.combatDuration = in.Var();
+            javaPlay.inCombat = false;
+            return in.ok;
+
+        case 0x37:
+            javaPlay.combatDuration = 0;
+            javaPlay.inCombat = true;
+            return true;
+
+        case 0x3d: {
+            std::lock_guard lock(statusMutex);
+            return javaPlay.book.Update(in);
+        }
+
+        case 0x44:
+            javaPlay.advancementTab = in.U8() ? in.String() : std::string{};
+            return in.ok;
+
+        case 0x69:
+            return javaPlay.ReadAdvancements(in);
+
+        case 0x6b:
+            return modern::ReadNames(in, javaPlay.features);
+
+        case 0x6d: {
+            modern::RecipeBook next;
+            if (!next.Replace(in)) {
+                // A custom serializer has no length prefix. Keep the prior complete recipe set.
+                if (!in.ok)
+                    return false;
+
+                in.Raw(in.Remaining());
+                return true;
+            }
+
+            std::vector<ItemStackInfo> outputs;
+            outputs.reserve(next.recipes.size());
+            for (const auto& recipe : next.recipes)
+                outputs.push_back(JavaItemView(recipe.result));
+
+            std::lock_guard lock(statusMutex);
+            javaRecipeOutputs = std::move(outputs);
+            javaPlay.book.recipes = std::move(next.recipes);
+            javaPlay.book.ghost.clear();
+            return true;
+        }
+
+        case 0x6e:
+            return javaPlay.ReadTags(in);
+
+        default:
+            return false;
+        }
+    }
+}

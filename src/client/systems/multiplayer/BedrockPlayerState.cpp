@@ -269,10 +269,14 @@ namespace perlin {
     }
 
     bool GameSession::HeldItemUseOnCooldown() const {
-        if (javaMode)
-            return false;
         std::lock_guard lock(statusMutex);
         const int selected = std::clamp(inventory.selected, 0, 8);
+
+        if (javaMode) {
+            const auto& item = useOffhand ? inventory.offhand : inventory.hotbar[selected];
+            return javaModern && itemCooldowns.Active(item.name);
+        }
+
         const ItemV4& item = useOffhand ? extraRaw[kInvOffhand - kInvArmor0] : inventoryRaw[selected];
         return ItemOnCooldownLocked(item, itemcooldown::Type::Use);
     }

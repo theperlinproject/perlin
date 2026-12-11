@@ -46,12 +46,19 @@ namespace perlin::java::v763 {
     public:
         bool Track(std::span<const uint8_t> signature, bool visible);
         void WriteOffset(Writer& out);
+        std::vector<Bytes> Seen() const;
+        Bytes Unpack(Reader& in) const;
+        void Remember(const std::vector<Bytes>& seen, const Bytes& signature);
+        void Ignore(const Bytes& signature);
         void WriteUpdate(Writer& out);
 
     private:
         Bytes previous;
+        std::array<Bytes, 20> window;
+        std::array<Bytes, 128> cache;
         uint32_t offset = 0;
         uint32_t acknowledged = 0;
+        size_t pending = 0;
     };
 
     void WriteUseItem(Writer& out, bool offhand, uint32_t sequence);
@@ -102,6 +109,7 @@ namespace perlin::java::v763 {
     };
 
     bool ReadBlockEntity(Reader& in, BlockEntityUpdate& update);
+    bool BiomeSections(Reader& in, int count, std::vector<std::array<uint16_t, 64>>& result);
     bool Sections(Reader& in, int count, std::vector<Section>& result,
                   std::vector<BlockEntityUpdate>& updates);
 

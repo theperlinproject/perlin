@@ -48,6 +48,33 @@ static State Player(double x = .5, double y = 1, double z = .5) {
     s.vy = -.0784000015258789;
     return s;
 }
+static void TestJavaBoat() {
+    Terrain world;
+    auto boat = Player();
+    float turn = 0;
+
+    java1201::TickBoat(boat, turn, world, 1, 0);
+    Check(boat.onGround && boat.y == 1, "boat hull rests on floor");
+    Check(boat.vz > 0 && boat.vx == 0, "boat forward thrust");
+
+    java1201::TickBoat(boat, turn, world, 0, -1);
+    Check(boat.yaw == -1 && boat.vx > 0, "boat left paddle turn");
+
+    world.ground = false;
+    world.blocks[{0, 0, 0}] = 9 << 4;
+    boat = Player(0.5, 0.1, 0.5);
+    boat.vy = 0;
+    turn = 0;
+    java1201::TickBoat(boat, turn, world, 0, 0);
+    Check(!boat.onGround && boat.vy > -0.04, "submerged hull receives buoyancy");
+
+    world.blocks.clear();
+    world.blocks[{0, 1, 2}] = 16;
+    boat = Player(0.5, 1, 1.3);
+    java1201::TickBoat(boat, turn, world, 1, 0);
+    Check(boat.z == 2 - 1.375 / 2 && boat.vz == 0, "boat hull stops at wall without stepping");
+}
+
 static void TestModernTravel() {
     Check(java1201::AttackStrength(4, 4.0) == 0.9f, "sprint attack threshold");
     Check(java1201::AttackStrength(5, 4.0) == 1.0f, "full attack strength");
@@ -106,6 +133,7 @@ static void TestModernTravel() {
 }
 
 int main() {
+    TestJavaBoat();
     TestModernTravel();
 
     {

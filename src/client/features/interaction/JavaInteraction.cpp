@@ -662,6 +662,9 @@ namespace perlin::interaction {
     }
 
     bool Player::JavaTryHand(GameSession& live, const java::Slot& held) {
+        if (live.ServerProtocol() == 763 && live.HeldItemUseOnCooldown())
+            return false;
+
         bool useItem = true;
         const int type = live.GameType();
         if (aimHit.kind == AimHit::Kind::Entity) {

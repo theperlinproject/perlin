@@ -22,6 +22,22 @@ def collision_variant(name, properties):
     if name == "minecraft:ladder":
         return {"north": 2, "south": 3, "west": 4, "east": 5}[properties["facing"]]
 
+    if name.endswith("_door"):
+        if properties["half"] == "upper":
+            return 8 + int(properties["hinge"] == "right")
+
+        direction = {"east": 0, "south": 1, "west": 2, "north": 3}[properties["facing"]]
+        return direction + (4 if properties["open"] == "true" else 0)
+
+    if name.endswith("_trapdoor"):
+        direction = {"north": 0, "south": 1, "west": 2, "east": 3}[properties["facing"]]
+        opened = 4 if properties["open"] == "true" else 0
+        return direction + opened + (8 if properties["half"] == "top" else 0)
+
+    if name.endswith("_fence_gate"):
+        direction = {"south": 0, "west": 1, "north": 2, "east": 3}[properties["facing"]]
+        return direction + (4 if properties["open"] == "true" else 0)
+
     if name.endswith("_stairs"):
         direction = {"east": 0, "west": 1, "south": 2, "north": 3}[properties["facing"]]
         return direction + (4 if properties["half"] == "top" else 0)
@@ -32,7 +48,9 @@ def collision_variant(name, properties):
     return None
 
 
-for name, block in sorted(blocks.items(), key=lambda pair: pair[1]["states"][0]["id"]):
+ordered = sorted(blocks.items(), key=lambda pair: pair[1]["states"][0]["id"])
+for index, (name, block) in enumerate(ordered):
+    assert registries["minecraft:block"]["entries"][name]["protocol_id"] == index
     for state in block["states"]:
         assert state["id"] == start
         variant = collision_variant(name, state.get("properties", {}))
@@ -54,7 +72,10 @@ print("constexpr ShapeRange variants[] = {")
 for end, variant in shapes:
     print(f"    {{{end}, {variant}}},")
 print("};")
-for kind in ("item", "entity_type", "menu", "sound_event", "block_entity_type"):
+for kind in (
+    "item", "entity_type", "menu", "sound_event", "block_entity_type",
+    "particle_type", "command_argument_type", "stat_type", "custom_stat",
+):
     entries = registries["minecraft:" + kind]["entries"]
     print(f"constexpr std::string_view {kind}Names[] = {{")
     for index, (name, entry) in enumerate(sorted(entries.items(), key=lambda pair: pair[1]["protocol_id"])):

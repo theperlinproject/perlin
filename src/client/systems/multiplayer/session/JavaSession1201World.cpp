@@ -1,6 +1,8 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/session/JavaSessionInternal.hpp"
 #include "world/level/block/BlockPalette.hpp"
+#include "network/JavaPlayState.hpp"
+#include <cmath>
 
 namespace perlin {
     namespace {
@@ -84,7 +86,7 @@ namespace perlin {
         } else {
             in.Var();
             grantedRadius = std::min(in.Var(), 32u);
-            in.Var();
+            javaPlay.simulationDistance = in.Var();
             in.U8();
             in.U8();
         }
@@ -123,6 +125,225 @@ namespace perlin {
         return true;
     }
 
+    void GameSession::ApplyJavaBiomes(int x, int z, int y, const std::array<uint16_t, 64>& samples) {
+        std::array<uint8_t, 4096> biomes;
+        for (size_t j = 0; j < biomes.size(); ++j) {
+            const auto bx = (j >> 8) / 4;
+            const auto bz = ((j >> 4) & 15) / 4;
+            const auto by = (j & 15) / 4;
+            const auto id = samples[by * 16 + bz * 4 + bx];
+            biomes[j] = id < javaBiomeIds.size() ? javaBiomeIds[id] : Chunk::DEFAULT_BIOME;
+        }
+
+        netLevel.SetBiomeSubChunk(x, z, y, biomes.data());
+    }
+
+    bool GameSession::DecodeJavaWorldEvent(uint32_t id, java::Reader& in) {
+        namespace modern = java::v763;
+
+        switch (id) {
+        case 0x09: {
+            const auto packed = in.U64();
+            const auto action = in.U8();
+            const auto value = in.U8();
+            const auto block = modern::BlockType(in.Var());
+            if (!in.ok || block.empty())
+                return false;
+
+            const int x = modern::Signed(packed >> 38, 26);
+            const int y = modern::Signed(packed, 12);
+            const int z = modern::Signed(packed >> 12, 26);
+            if (block == "minecraft:note_block") {
+                java::Writer event;
+                event.Position(x, y, z);
+                event.U8(action);
+                event.U8(value);
+                event.Var(25);
+                java::Reader body{event.bytes};
+                return DecodeJavaPacket(0x24, body);
+            }
+
+            if (action == 1 && (block == "minecraft:chest" || block == "minecraft:trapped_chest" ||
+                                block == "minecraft:ender_chest" || block.ends_with("shulker_box")))
+                blockEntities.SetLidOpen(x, y, z, value != 0);
+
+            return true;
+        }
+
+        case 0x0d:
+            return Java1201Biomes(in);
+
+        case 0x18: {
+            const auto victim = in.Var();
+            in.Var();
+            const auto cause = in.Var();
+            const auto direct = in.Var();
+            std::optional<glm::dvec3> origin;
+            if (in.U8())
+                origin = glm::dvec3{in.F64(), in.F64(), in.F64()};
+
+            if (!in.ok)
+                return false;
+
+            if (victim == runtimeId) {
+                entity::Entity attacker;
+                const auto source = direct ? direct : cause;
+                if (!origin && source && entities.Find(source - 1, attacker))
+                    origin = attacker.pos;
+
+                // The separate hurt animation packet triggers the camera shake.
+                if (origin && std::isfinite(origin->x) && std::isfinite(origin->z))
+                    NoteKnockback(javaPosition[0] - origin->x, javaPosition[2] - origin->z);
+            } else {
+                entities.Hurt(victim);
+            }
+
+            return true;
+        }
+
+        case 0x26: {
+            java::ParticleBurst burst;
+            uint32_t state = 0;
+            if (!modern::ReadParticle(in, burst, state))
+                return false;
+
+            if (burst.Finite() && burst.SpawnCount()) {
+                ParticleEvent event;
+                if (burst.IsBlock())
+                    event.data = Java1201Block(state).first;
+
+                event.javaBurst = burst;
+                PushParticle(std::move(event));
+            }
+
+            return true;
+        }
+
+        case 0x2e: {
+            const auto body = in.data.subspan(in.at);
+            const glm::dvec3 position{in.F64(), in.F64(), in.F64()};
+            const float yaw = in.F32();
+            const float pitch = in.F32();
+            if (!in.ok || in.Remaining() ||
+                !java::ValidPositionLook({{position.x, position.y, position.z}, yaw, pitch}))
+                return false;
+
+            const auto vehicle = ridingUid.load();
+            if (!vehicle || javaControlledVehicle != vehicle)
+                return true;
+
+            javaBoatTurn = 0;
+            entities.Move(vehicle, position, pitch, yaw, yaw, false);
+            return javaConnection->Send(0x18, body);
+        }
+
+        case 0x3b: {
+            const auto anchor = in.Var();
+            glm::dvec3 target{in.F64(), in.F64(), in.F64()};
+            if (in.U8()) {
+                const auto eid = in.Var();
+                const auto eyes = in.Var();
+                if (eyes > 1)
+                    return false;
+
+                entity::Entity entity;
+                if (entities.Find(eid, entity)) {
+                    target = entity.pos;
+                    if (eyes)
+                        target.y += entity.isPlayer ? 1.62 : std::max(0.f, entity.boxHeight) * 0.85;
+                }
+            }
+
+            if (!in.ok || anchor > 1 || !java::ValidPositionLook({{target.x, target.y, target.z}}))
+                return false;
+
+            const double dx = target.x - javaPosition[0];
+            const double dy = target.y - javaPosition[1] - (anchor ? javaEyeHeight : 0.f);
+            const double dz = target.z - javaPosition[2];
+
+            ServerMotion motion;
+            motion.hasRotation = true;
+            motion.yaw = glm::degrees(std::atan2(-dx, dz));
+            motion.pitch = -glm::degrees(std::atan2(dy, std::hypot(dx, dz)));
+            QueueServerMotion(motion);
+            return true;
+        }
+
+        case 0x4e:
+            javaPlay.centerX = int32_t(in.Var());
+            javaPlay.centerZ = int32_t(in.Var());
+            return in.ok;
+
+        case 0x53: {
+            const auto eid = in.U32();
+            const auto holder = in.U32();
+            entity::Entity mob;
+            if (in.ok && entities.Find(eid, mob)) {
+                const auto leash = entity::flag::Leashed;
+                entities.SetFlags(eid, holder ? mob.flags | leash : mob.flags & ~leash);
+            }
+
+            return in.ok;
+        }
+
+        case 0x5c:
+            javaPlay.simulationDistance = in.Var();
+            return in.ok;
+
+        case 0x63: {
+            const auto flags = in.U8();
+            SoundRequest sound;
+            sound.kind = SoundRequest::Kind::Stop;
+            if (flags & 1)
+                sound.javaSource = in.Var();
+
+            if (flags & 2) {
+                sound.name = in.String();
+                if (sound.name.starts_with("minecraft:"))
+                    sound.name.erase(0, 10);
+            }
+
+            if (!in.ok || flags > 3 || ((flags & 2) && sound.name.empty()))
+                return false;
+
+            sound.stopAll = flags == 0;
+            PushSound(std::move(sound));
+            return true;
+        }
+
+        case 0x66: {
+            // No debug query is outstanding. Unsolicited replies cannot update the world.
+            in.Var();
+            json::Value response;
+            return java::ReadJavaNbt(in, response);
+        }
+
+        default:
+            return false;
+        }
+    }
+
+    bool GameSession::Java1201Biomes(java::Reader& in) {
+        const auto count = in.Var();
+        if (!javaJoined || count > in.Remaining() / 9)
+            return false;
+
+        std::vector<std::array<uint16_t, 64>> sections;
+        for (uint32_t column = 0; column < count; ++column) {
+            const auto packed = in.U64();
+            const auto x = int32_t(packed);
+            const auto z = int32_t(packed >> 32);
+            if (!java_session_detail::SaneColumn(x, z) ||
+                !java::v763::BiomeSections(in, javaDimension.sections, sections))
+                return false;
+
+            for (int i = 0; i < javaDimension.sections; ++i)
+                ApplyJavaBiomes(x, z, javaDimension.bottom + i, sections[i]);
+        }
+
+        return in.ok;
+    }
+
     bool GameSession::Java1201Column(java::Reader& in, bool full) {
         int x = int32_t(full ? in.U32() : in.Var());
         int z = int32_t(full ? in.U32() : in.Var());
@@ -154,17 +375,8 @@ namespace perlin {
                     mapped[java::PerlinCell(j & 15, j >> 8, (j >> 4) & 15)] = local;
                 }
 
-                std::array<uint8_t, 4096> biomes;
-                for (int j = 0; j < 4096; ++j) {
-                    const int bx = (j >> 8) / 4;
-                    const int bz = ((j >> 4) & 15) / 4;
-                    const int by = (j & 15) / 4;
-                    const auto id = sections[i].biomes[by * 16 + bz * 4 + bx];
-                    biomes[j] = id < javaBiomeIds.size() ? javaBiomeIds[id] : Chunk::DEFAULT_BIOME;
-                }
-
                 states.sections[y - states.bottom] = std::move(raw);
-                netLevel.SetBiomeSubChunk(x, z, y, biomes.data());
+                ApplyJavaBiomes(x, z, y, sections[i].biomes);
                 netLevel.SetSubChunk(x, z, y, mapped.data());
             }
             netLevel.SetJavaStates(x, z, std::move(states), 0, true);

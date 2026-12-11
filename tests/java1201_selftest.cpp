@@ -1,4 +1,10 @@
 #include "network/Java1201.hpp"
+#include "network/Java1201Chat.hpp"
+#include "network/JavaChat.hpp"
+#include "network/Java1201Play.hpp"
+#include <openssl/evp.h>
+#include <openssl/rsa.h>
+#include <openssl/x509.h>
 #include "network/JavaConnection.hpp"
 #include "network/JavaTarget.hpp"
 #include "network/JavaInventory.hpp"
@@ -18,6 +24,246 @@ namespace {
             std::cerr << message << '\n';
             std::exit(1);
         }
+    }
+
+    std::string Base64(const Bytes& data) {
+        std::string result(4 * ((data.size() + 2) / 3) + 1, '\0');
+        const auto size = EVP_EncodeBlock(reinterpret_cast<unsigned char*>(result.data()), data.data(),
+                                          static_cast<int>(data.size()));
+        Check(size > 0, "fixture key encoding");
+        result.resize(size);
+        return result;
+    }
+
+    void TestSignedChat() {
+        Check(OutgoingChat(std::string(257, 'x'), 256)->size() == 256, "modern chat length");
+        v763::ChatMessage message;
+        for (size_t i = 0; i < 16; ++i) {
+            message.sender[i] = i;
+            message.session[i] = 16 + i;
+        }
+
+        message.session[6] = 0x46;
+        message.session[8] = 0x98;
+        message.index = 7;
+        message.salt = 42;
+        message.timestamp = 12345678;
+        message.text = "H\xc3\xa9";
+
+        // Captured at the SignatureUpdater boundary in the official 1.20.1 client.
+        const Bytes expected{0x0,  0x0,  0x0,  0x1,  0x0,  0x1,  0x2,  0x3,  0x4,  0x5,  0x6,  0x7,
+                             0x8,  0x9,  0xa,  0xb,  0xc,  0xd,  0xe,  0xf,  0x10, 0x11, 0x12, 0x13,
+                             0x14, 0x15, 0x46, 0x17, 0x98, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
+                             0x0,  0x0,  0x0,  0x7,  0x0,  0x0,  0x0,  0x0,  0x0,  0x0,  0x0,  0x2a,
+                             0x0,  0x0,  0x0,  0x0,  0x0,  0x0,  0x30, 0x39, 0x0,  0x0,  0x0,  0x3,
+                             0x48, 0xc3, 0xa9, 0x0,  0x0,  0x0,  0x0};
+        Check(v763::SignedContent(message) == expected, "signed UTF-8 chat content");
+
+        std::unique_ptr<EVP_PKEY_CTX, decltype(&EVP_PKEY_CTX_free)> generator(
+            EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr), EVP_PKEY_CTX_free);
+        EVP_PKEY* generated = nullptr;
+        Check(generator && EVP_PKEY_keygen_init(generator.get()) > 0 &&
+                  EVP_PKEY_CTX_set_rsa_keygen_bits(generator.get(), 2048) > 0 &&
+                  EVP_PKEY_keygen(generator.get(), &generated) > 0,
+              "ephemeral chat key");
+
+        std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(generated, EVP_PKEY_free);
+        const auto publicSize = i2d_PUBKEY(key.get(), nullptr);
+        const auto privateSize = i2d_PrivateKey(key.get(), nullptr);
+        Check(publicSize > 0 && privateSize > 0, "key lengths");
+
+        Bytes publicKey(publicSize);
+        Bytes privateKey(privateSize);
+        auto* output = publicKey.data();
+        Check(i2d_PUBKEY(key.get(), &output) == publicSize, "public key");
+        output = privateKey.data();
+        Check(i2d_PrivateKey(key.get(), &output) == privateSize, "private key");
+
+        const std::string profile = "00010203-0405-0607-0809-0a0b0c0d0e0f";
+        const std::string certificate =
+            R"({"keyPair":{"publicKey":")" + Base64(publicKey) +
+            R"(","privateKey":"-----BEGIN RSA PRIVATE KEY-----\n)" + Base64(privateKey) +
+            R"(\n-----END RSA PRIVATE KEY-----"},"expiresAt":"2030-01-01T00:00:00.123Z","publicKeySignatureV2":"AQID"})";
+
+        v763::ChatSigner signer;
+        Writer session;
+        constexpr int64_t expiry = 1893456000123;
+        Check(signer.Load(profile, certificate), "read ephemeral chat certificate");
+        Check(!signer.Announce(profile, expiry, session), "reject expired key");
+        Check(!signer.Announce("10010203-0405-0607-0809-0a0b0c0d0e0f", 0, session), "profile mismatch");
+        Check(signer.Announce(profile, 0, session), "chat session announcement");
+
+        Reader announcement{session.bytes};
+        announcement.Raw(16);
+        Check(announcement.U64() == expiry && std::ranges::equal(announcement.Array(4096), publicKey) &&
+                  std::ranges::equal(announcement.Array(4096), Bytes{1, 2, 3}) && !announcement.Remaining(),
+              "session key and expiry");
+
+        Bytes signature;
+        Check(signer.Sign(message, signature) && message.index == 0 &&
+                  v763::VerifyChat(message, signature, publicKey),
+              "first signed message");
+        message.seen.push_back(signature);
+        Check(!v763::VerifyChat(message, signature, publicKey), "altered history");
+        Check(signer.Sign(message, signature) && message.index == 1 &&
+                  v763::VerifyChat(message, signature, publicKey),
+              "chained message");
+        message.text += "!";
+        Check(!v763::VerifyChat(message, signature, publicKey), "altered content");
+        message.timestamp = expiry;
+        Check(!signer.Sign(message, signature), "expiry during play");
+
+        v763::ChatHistory history;
+        history.Remember(message.seen, signature);
+        const Bytes ids{1, 2};
+        Reader cache{ids};
+        Check(history.Unpack(cache) == signature && history.Unpack(cache) == message.seen.front(),
+              "signature cache ordering");
+        history.Track(signature, true);
+        Writer offset;
+        history.WriteOffset(offset);
+        history.Ignore(signature);
+        Check(history.Seen().empty(), "delete pending signature after standalone acknowledgement");
+    }
+
+    void TestRecipeBook() {
+        Writer packet;
+        packet.Var(1);
+        packet.String("minecraft:crafting_shapeless");
+        packet.String("test:mix");
+        packet.String("");
+        packet.Var(0);
+        packet.Var(2);
+        packet.Var(2);
+        packet.Raw(Bytes{1, 1, 1, 0, 1, 2, 1, 0});
+        packet.Var(1);
+        packet.Raw(Bytes{1, 1, 1, 0});
+        packet.Raw(Bytes{1, 1, 3, 0});
+
+        v763::RecipeBook book;
+        Reader input{packet.bytes};
+        Check(book.Replace(input) && book.recipes.size() == 1, "shapeless recipe");
+        const auto& recipe = book.recipes.front();
+        Check(recipe.Fits(2) && !recipe.Fits(1) && recipe.result.count == 3, "recipe grid and output");
+        Check(recipe.Craftable(recipe.ingredients.front()), "reassign flexible ingredient");
+        Check(!recipe.Craftable(recipe.ingredients.back()), "do not reuse one item twice");
+
+        packet.bytes.pop_back();
+        Reader partial{packet.bytes};
+        Check(!book.Replace(partial) && book.recipes.front().id == "test:mix", "atomic recipe replacement");
+
+        Writer unlock;
+        unlock.Var(0);
+        unlock.Raw(Bytes(8));
+        unlock.Var(1);
+        unlock.String("test:mix");
+        unlock.Var(1);
+        unlock.String("test:mix");
+        Reader init{unlock.bytes};
+        Check(book.Update(init) && book.highlighted.contains("test:mix") &&
+                  book.unlocked.contains("test:mix"),
+              "recipe book init");
+        unlock.bytes.front() = 2;
+        unlock.bytes.resize(19);
+        Reader remove{unlock.bytes};
+        Check(book.Update(remove) && book.unlocked.empty() && book.highlighted.empty(), "recipe removal");
+    }
+
+    void TestPlayData() {
+        Writer tree;
+        tree.Raw(Bytes{3, 0, 1, 1, 1, 1, 2});
+        tree.String("say");
+        tree.Raw(Bytes{6, 0});
+        tree.String("message");
+        tree.Var(18);
+        tree.Var(0);
+        Reader commands{tree.bytes};
+        v763::PlayState play;
+        Check(play.commands.Read(commands), "command graph");
+        const auto [name, argument] = play.commands.SignedArgument("say hello world");
+        Check(name == "message" && argument == "hello world", "sign original message argument");
+        Check(play.commands.SignedArgument("missing arg").first.empty(), "unknown command");
+
+        Writer tags;
+        tags.Var(1);
+        tags.String("minecraft:block");
+        tags.Var(1);
+        tags.String("test:stone");
+        tags.Raw(Bytes{1, 1});
+        Reader registry{tags.bytes};
+        Check(play.ReadTags(registry) && play.tags.at("minecraft:block").at("test:stone").front() == 1,
+              "block tag contents");
+
+        const Bytes stats{1, 0, 1, 7};
+        Reader statistics{stats};
+        std::map<std::string, int32_t> changes;
+        Check(v763::ReadStatistics(statistics, changes) && changes["mined.stone"] == 7, "mining statistic");
+
+        Writer packet;
+        packet.Raw(Bytes{1, 1});
+        packet.String("test:goal");
+        packet.Raw(Bytes{0, 0, 1});
+        packet.String("stone");
+        packet.Raw(Bytes{1, 1});
+        packet.String("stone");
+        packet.U8(0);  // Telemetry disabled.
+        packet.Var(0); // No removed advancements.
+        packet.Var(1);
+        packet.String("test:goal");
+        packet.Raw(Bytes{1});
+        packet.String("stone");
+        packet.U8(1);
+        packet.U64(123);
+        Reader advancements{packet.bytes};
+        Check(play.ReadAdvancements(advancements) && play.advancements.at("test:goal").Complete(),
+              "advancement criterion");
+
+        const Bytes samples{6, 0, 3, 0, 0, 4, 0};
+        Reader biomes{samples};
+        std::vector<std::array<uint16_t, 64>> sections;
+        Check(v763::BiomeSections(biomes, 2, sections) && sections[0].back() == 3 && sections[1].front() == 4,
+              "biome-only column");
+    }
+
+    void TestParticles() {
+        Writer packet;
+        packet.Var(14);
+        packet.U8(1);
+        packet.F64(-1.25);
+        packet.F64(70);
+        packet.F64(0.5);
+        packet.Raw(Bytes(16));
+        packet.U32(5);
+        const auto header = packet.bytes.size();
+        packet.F32(1);
+        packet.F32(0.5f);
+        packet.F32(0);
+        packet.F32(2);
+        Reader dust{packet.bytes};
+        ParticleBurst burst;
+        uint32_t block = 0;
+        Check(v763::ReadParticle(dust, burst, block) && !dust.Remaining() && burst.id == 30 &&
+                  burst.longDistance && burst.position[0] == -1.25f && burst.count == 5 && burst.tint &&
+                  (*burst.tint)[1] == 0.5f && burst.scale == 2,
+              "colored dust");
+
+        packet.bytes.resize(header);
+        packet.bytes[0] = 2;
+        packet.Var(1);
+        Reader terrain{packet.bytes};
+        Check(v763::ReadParticle(terrain, burst, block) && burst.IsBlock() && block == 1 && !burst.tint,
+              "block particles");
+
+        const Bytes fields{8, 17, 2, 1, 0, 0, 32, 255};
+        Reader metadata{fields};
+        std::vector<Metadata> values;
+        Check(v763::MetadataFields(metadata, values) && values.size() == 1 && values.front().integer == 32 &&
+                  !metadata.Remaining(),
+              "particle followed by entity flags");
+
+        packet.bytes[0] = 41;
+        Reader truncated{packet.bytes};
+        Check(!v763::ReadParticle(truncated, burst, block), "truncated vibration target");
     }
 
     void TestMovement() {
@@ -298,6 +544,11 @@ namespace {
         Check(v763::CollisionState(4661, 65 << 4) == (65 << 4) + 5, "east ladder");
         Check(v763::CollisionState(11021, 126 << 4) == (126 << 4) + 8, "top slab");
         Check(v763::CollisionState(11026, 126 << 4) == 125 << 4, "double slab");
+        Check(v763::CollisionState(4590, 16) == (64 << 4) + 8, "upper door hinge");
+        Check(v763::CollisionState(4653, 16) == (64 << 4), "lower closed door facing east");
+        Check(v763::CollisionState(5962, 16) == (96 << 4) + 12, "open top trapdoor");
+        Check(v763::CollisionState(6997, 16) == (107 << 4) + 6, "open fence gate");
+        Check(v763::CollisionState(12372, 16) == 60 << 4, "dirt path surface");
         Check(v763::CollisionState(1, 16) == 16, "ordinary full block");
     }
 
@@ -359,17 +610,20 @@ namespace {
     void TestConnection(int port, const std::string& profile) {
         Connection connection;
         Check(connection.Open("127.0.0.1", port, "Perlin", {}, false, true, profile), "connect");
+        bool actionBar = false;
         bool received = false;
         bool confirmed = false;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
 
         while (!confirmed && std::chrono::steady_clock::now() < deadline) {
             connection.Poll([&](uint32_t id, Reader& in) {
-                if (id == 0x46)
-                    return in.String() == "{}";
+                if (id == 0x46) {
+                    actionBar = in.String() == "{}";
+                    return actionBar;
+                }
 
-                if (id == 0x00) {
-                    confirmed = received && !in.Remaining();
+                if (id == 0x32) {
+                    confirmed = actionBar && received && in.U32() == 1 && !in.Remaining();
                     return confirmed;
                 }
 
@@ -406,6 +660,10 @@ int main(int argc, char** argv) {
     Writer out;
     Check(v763::ReadItem(in, slot) && v763::WriteItem(out, slot) && out.bytes == item, "item round trip");
 
+    TestSignedChat();
+    TestRecipeBook();
+    TestPlayData();
+    TestParticles();
     TestMovement();
     TestRegistry();
     TestInventory();

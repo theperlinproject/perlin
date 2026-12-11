@@ -1028,14 +1028,36 @@ namespace perlin {
     }
 
     physics::BlockShape LevelCollision::QueryMain(int x, int y, int z) const {
-        if (const auto raw = level.GetJavaBlock(x, y, z))
-            return physics::java189::LegacyCollision(*raw, x, y, z, [&](int bx, int by, int bz) {
+        if (level.HasJavaStates()) {
+            const auto states = level.JavaStatesSnapshot(x >> 4, z >> 4);
+            if (!states)
+                return {};
+
+            const auto raw = states->Get(x, y, z);
+            auto shape = physics::java189::LegacyCollision(raw, x, y, z, [&](int bx, int by, int bz) {
                 return level.GetJavaBlock(bx, by, bz).value_or(0);
             });
-        // A Java client collides with nothing in a chunk it has not received (EmptyChunk is
-        // air) and nothing outside 0..255; Bedrock's solid stand-in would push the player back.
-        if (level.HasJavaStates())
-            return {};
+
+            // Only modern columns have the extra four sections below zero.
+            if (states->bottom < 0 && (raw >> 4) == 60) {
+                shape.boxes = {{0, 0, 0, 1, 15.0 / 16, 1}};
+                shape.javaNormalCube = false;
+            } else if (states->bottom < 0 && raw == 16) {
+                const auto name = BlockPalette::Instance().Name(level.GetBlock(x, y, z));
+                if (name == "minecraft:honey_block") {
+                    shape.boxes = {{1.0 / 16, 0, 1.0 / 16, 15.0 / 16, 15.0 / 16, 15.0 / 16}};
+                    shape.honey = true;
+                    shape.javaNormalCube = false;
+                } else if (name == "minecraft:powder_snow") {
+                    shape.boxes.clear();
+                    shape.powderSnow = true;
+                    shape.javaNormalCube = false;
+                    shape.javaMaterialSolid = false;
+                }
+            }
+
+            return shape;
+        }
         if (y < Chunk::MIN_Y)
             return {};
         if (y >= Chunk::MIN_Y + Chunk::HEIGHT)

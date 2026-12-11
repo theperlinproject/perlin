@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "network/JavaMovement.hpp"
+#include "world/movement/Java1201Physics.hpp"
 
 #include <algorithm>
 #include <array>
@@ -44,6 +45,7 @@ namespace perlin {
         }
         // The client's own position is what relative S08 teleports are added to.
         javaPosition = next.position;
+        javaEyeHeight = input.eyeHeight;
         SetPose(input.position[0], input.position[1], input.position[2], input.yaw, input.pitch);
         pose.onGround = input.onGround;
         if (input.javaRiding) {
@@ -55,6 +57,10 @@ namespace perlin {
             java::WriteSteer(steer, input.javaStrafe, input.javaForward, input.javaJump, input.javaSneak);
             if (!SendJava(0x0c, steer))
                 return false;
+
+            if (javaModern && !SendJavaBoat(input))
+                return false;
+
             ++authTick;
             ++movePacketsSent;
             return true;
@@ -251,6 +257,56 @@ namespace perlin {
         return SendJava(0x0b, p);
     }
     // PlayerControllerMP.isRidingHorse.
+    void GameSession::TickJavaBoat(const physics::World& world, float forward, float strafe) {
+        entity::Entity vehicle;
+        const auto uid = ridingUid.load();
+        if (!javaModern || !uid || javaControlledVehicle != uid || !entities.Find(uid, vehicle) ||
+            (vehicle.type != "minecraft:boat" && vehicle.type != "minecraft:chest_boat"))
+            return;
+
+        physics::State boat;
+        boat.x = vehicle.pos.x;
+        boat.y = vehicle.pos.y;
+        boat.z = vehicle.pos.z;
+        boat.vx = vehicle.vel.x;
+        boat.vy = vehicle.vel.y;
+        boat.vz = vehicle.vel.z;
+        boat.yaw = vehicle.yaw;
+
+        std::vector<physics::Box> boxes;
+        entities.SnapshotJavaCollisionBoxes(uid, boxes);
+        physics::java189::BorderedWorld bounded(world, JavaBorder(), boat, boxes);
+        physics::java1201::TickBoat(boat, javaBoatTurn, bounded, forward, strafe);
+
+        if (!java::ValidPositionLook({{boat.x, boat.y, boat.z}, boat.yaw, vehicle.pitch}))
+            return;
+
+        entities.Move(uid, {boat.x, boat.y, boat.z}, vehicle.pitch, boat.yaw, boat.yaw, boat.onGround);
+        entities.SetMotion(uid, {boat.vx, boat.vy, boat.vz}, boat.onGround);
+    }
+
+    bool GameSession::SendJavaBoat(const movement::MoveInput& input) {
+        entity::Entity vehicle;
+        const auto uid = ridingUid.load();
+        if (!uid || javaControlledVehicle != uid || !entities.Find(uid, vehicle) ||
+            (vehicle.type != "minecraft:boat" && vehicle.type != "minecraft:chest_boat"))
+            return true;
+
+        java::Writer paddles;
+        paddles.U8(input.javaForward > 0 || input.javaStrafe < 0);
+        paddles.U8(input.javaForward > 0 || input.javaStrafe > 0);
+        if (!javaConnection->Send(0x19, paddles.bytes))
+            return false;
+
+        java::Writer position;
+        position.F64(vehicle.pos.x);
+        position.F64(vehicle.pos.y);
+        position.F64(vehicle.pos.z);
+        position.F32(vehicle.yaw);
+        position.F32(vehicle.pitch);
+        return javaConnection->Send(0x18, position.bytes);
+    }
+
     bool GameSession::JavaRidingHorse() const {
         const int64_t vehicle = ridingUid.load();
         if (!vehicle)

@@ -1500,6 +1500,9 @@ namespace perlin {
     }
 
     std::vector<GameSession::RecipeEntry> GameSession::GetRecipes(int side) const {
+        if (javaMode && javaModern)
+            return JavaRecipes(side);
+
         const bool filterLocked = RecipeBookUsesUnlocks();
         std::lock_guard lock(statusMutex);
         std::vector<RecipeEntry> out;
@@ -1562,8 +1565,13 @@ namespace perlin {
     }
 
     void GameSession::InvFillRecipe(int index) {
-        if (javaMode)
+        if (javaMode) {
+            if (javaModern)
+                JavaFillRecipe(index);
+
             return;
+        }
+
         const bool filterLocked = RecipeBookUsesUnlocks();
         bool big;
         RecipeInfo recipe;

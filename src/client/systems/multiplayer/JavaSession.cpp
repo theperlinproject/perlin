@@ -214,6 +214,11 @@ namespace perlin {
         javaModernBlocks.clear();
         javaWorldKey.clear();
         javaChatHistory = {};
+        javaChatSigner = {};
+        javaPlay = {};
+        javaRecipeOutputs.clear();
+        javaChatPeers.clear();
+        javaSecureChat = false;
         javaSequence = javaPlayerState = javaMenuState = 0;
         javaLastGround = false;
         grantedRadius = chunkRadius;
@@ -409,7 +414,12 @@ namespace perlin {
         return result;
     }
     bool GameSession::RequestJavaStatistics() {
-        return false;
+        if (!javaMode || !javaModern || !Initialized())
+            return false;
+
+        java::Writer request;
+        request.Var(1);
+        return SendJava(0x16, request);
     }
     // PlayerCapabilities follow the game type (WorldSettings.GameType.configurePlayerCapabilities).
     void GameSession::JavaApplyGameType(int type) {
@@ -442,6 +452,9 @@ namespace perlin {
         dimensionId = Dimension(dim);
         flatWorld = flat;
         ridingUid = 0;
+        javaPassengers.clear();
+        javaControlledVehicle = 0;
+        javaEyeHeight = 1.62f;
         javaCameraEntity = 0;
         {
             std::lock_guard lock(worldMutex);
@@ -466,6 +479,15 @@ namespace perlin {
         brand.String(javaModern ? "minecraft:brand" : "MC|Brand");
         brand.String("vanilla");
         SendJava(0x17, brand);
+
+        if (javaModern) {
+            const auto now = std::chrono::system_clock::now().time_since_epoch();
+            const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+            java::Writer session;
+            if (javaChatSigner.Announce(playerUuid, millis, session))
+                return javaConnection->Send(0x06, session.bytes);
+        }
+
         return true;
     }
 
@@ -519,6 +541,9 @@ namespace perlin {
         }
         javaSprintState = -1;
         ridingUid = 0;
+        javaPassengers.clear();
+        javaControlledVehicle = 0;
+        javaEyeHeight = 1.62f;
         javaCameraEntity = 0;
         SetJavaSleeping(runtimeId, false);
         pose = {};
@@ -877,8 +902,12 @@ namespace perlin {
                 const auto eid = in.Var();
                 if (!in.ok)
                     return false;
-                if (static_cast<int64_t>(eid) == ridingUid.load())
+                if (static_cast<int64_t>(eid) == ridingUid.load()) {
                     ridingUid = 0;
+                    javaControlledVehicle = 0;
+                }
+
+                javaPassengers.erase(eid);
                 entities.RemoveRuntime(eid);
             }
             return in.ok;
@@ -1175,7 +1204,7 @@ namespace perlin {
             java::BlockAction action;
             if (!java::ReadBlockAction(in, action))
                 return false;
-            if (action.y < 0 || action.y > 255)
+            if (!javaModern && (action.y < 0 || action.y > 255))
                 return true;
             if (action.ChestLid())
                 blockEntities.SetLidOpen(action.x, action.y, action.z, action.value > 0);

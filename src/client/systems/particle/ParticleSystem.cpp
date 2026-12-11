@@ -411,6 +411,11 @@ namespace perlin::particle {
         default:
             return 0;
         }
+        if (p.tint) {
+            color = glm::vec3((*p.tint)[0], (*p.tint)[1], (*p.tint)[2]);
+            scale *= p.scale;
+        }
+
         const glm::dvec3 offset(p.offset[0], p.offset[1], p.offset[2]);
         std::normal_distribution<double> gaussian(0.0, 1.0);
         for (size_t i = 0; i < count; ++i) {
@@ -421,7 +426,7 @@ namespace perlin::particle {
             const glm::dvec3 pos = p.count ? at + random() * offset : at;
             glm::dvec3 vel = p.count ? random() * double(p.speed) : offset * double(p.speed);
             glm::vec3 tint = color;
-            if (p.count == 0 && (p.id == 15 || p.id == 16 || p.id == 30)) {
+            if (!p.tint && p.count == 0 && (p.id == 15 || p.id == 16 || p.id == 30)) {
                 tint = glm::clamp(glm::vec3(vel), glm::vec3(0), glm::vec3(1));
                 if (p.id == 30 && tint.x == 0)
                     tint.x = 1;
