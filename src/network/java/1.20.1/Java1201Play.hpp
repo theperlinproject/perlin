@@ -182,7 +182,6 @@ namespace perlin::java::v763 {
         std::map<std::string, Advancement> advancements;
         std::string advancementTab;
         std::set<std::string> features;
-        std::set<std::string> completions;
         int32_t centerX = 0;
         int32_t centerZ = 0;
         uint32_t simulationDistance = 0;

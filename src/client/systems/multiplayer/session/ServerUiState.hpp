@@ -24,6 +24,20 @@
 
 namespace perlin::session {
     struct ServerUiState {
+        bool ReadDduiScreen(const ui::DduiScreen& screen, json::Value& out, uint64_t& revision) const;
+        bool DduiScreenIsOpen(uint32_t id) const;
+        GuiDataState::Flash PickItemFlash() const;
+        InventoryUiOptions InventoryOptions() const;
+        FurnaceUiOptions FurnaceOptions(int type) const;
+        std::vector<LocatorWaypoint> LocatorWaypoints() const;
+        std::map<int64_t, std::optional<glm::vec3>> TrackedPlayerLocations() const;
+        uint32_t CommandsVersion() const;
+        std::vector<ui::CommandInfo> Commands() const;
+        std::vector<TabPlayer> PlayerList() const;
+        std::vector<std::string> PlayerNames() const;
+        uint32_t HiddenHud() const;
+        CommandResult LastCommandResult() const;
+
         std::deque<SignEditRequest> signRequests;
         std::map<uint32_t, SignEditRequest> signForms;
         uint32_t signFormSerial = 0;
@@ -77,6 +91,7 @@ namespace perlin::session {
         mutable std::mutex tabMutex;
 
         std::vector<TabPlayer> tabPlayers;
+        std::set<std::string> chatCompletions;
         std::string javaTabHeader, javaTabFooter;
         std::map<int64_t, int> permByUid;
 

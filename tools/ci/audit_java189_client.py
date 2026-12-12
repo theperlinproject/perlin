@@ -59,7 +59,7 @@ def extract(jar):
 def source_coverage(entries):
     play = {d: {p["id"] for p in entries if p["phase"] == "play" and p["direction"] == d} for d in ("clientbound", "serverbound")}
     cases = lambda s: {int(n, 16) for n in re.findall(r"case 0x([0-9a-fA-F]+)\s*:", s)}
-    session = (ROOT / "src/client/systems/multiplayer/java/shared/packets/Dispatch.cpp").read_text().split("bool GameSession::DecodeJavaPacket", 1)[1]
+    session = (ROOT / "src/client/systems/multiplayer/java/shared/packets/Dispatch.cpp").read_text().split("bool java::PlayPackets::Decode(", 1)[1]
     wire = (ROOT / "src/network/java/JavaWire.hpp").read_text()
     aux, outbound = wire.split("inline bool ValidateServerboundPlay", 1)
     connection = (ROOT / "src/network/java/JavaConnection.cpp").read_text()

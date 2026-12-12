@@ -309,7 +309,7 @@ namespace perlin {
                 for (int id = 0; id <= UINT8_MAX; ++id) {
                     const auto name = tints.NameForId(id);
                     if (tints.IdForName(name) == id)
-                        session->SetJavaBiomeName(id, name);
+                        session->javaWorld.SetBiomeName(id, name);
                 }
             }
         }
@@ -366,7 +366,7 @@ namespace perlin {
         }
         if (session->IsJava() && edition && !edition->linkedId.empty() &&
             (loadedSkin.hasSkin() || loadedSkin.hasCape()))
-            session->SetJavaLocalAppearance(true);
+            session->javaPlayer.SetLocalAppearance(true);
         session->SetSkin(std::move(loadedSkin));
     }
 
@@ -455,15 +455,15 @@ namespace perlin {
                         }
                         auto profile = javaLogin->Profile();
                         s->SetPlayerName(profile.name);
-                        s->SetJavaProfileId(profile.uuid);
-                        s->SetJavaProfileTextures(profile.textures);
-                        s->SetJavaAuthorization(
+                        s->javaPlayer.SetProfileId(profile.uuid);
+                        s->javaPlayer.SetProfileTextures(profile.textures);
+                        s->javaPlayer.SetAuthorization(
                             [s, profile = std::move(profile)](const std::string& hash, std::string& error) {
                                 if (!java::JoinServer(profile, hash, error))
                                     return false;
 
                                 if (s->ServerProtocol() == 763)
-                                    s->PrepareJavaChat(profile.accessToken);
+                                    s->javaPlayer.PrepareChat(profile.accessToken);
 
                                 return true;
                             });

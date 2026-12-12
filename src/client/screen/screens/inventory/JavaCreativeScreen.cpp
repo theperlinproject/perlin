@@ -1,5 +1,5 @@
 // Java creative inventory: twelve tabs filled from the client's own
-// creative lists, with every change sent as C10 by GameSession::JavaCreativeClick.
+// creative lists, with changes sent through java::Screens::ClickCreative.
 #include "client/screen/screens/inventory/CreativeScreen.hpp"
 #include "client/screen/screens/inventory/CreativeScroll.hpp"
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
@@ -22,7 +22,7 @@ namespace perlin::screen {
             "Building Blocks", "Decoration Blocks", "Redstone",   "Transportation",
             "Miscellaneous",   "Search Items",      "Foodstuffs", "Tools",
             "Combat",          "Brewing",           "Materials",  "Survival Inventory"};
-        // GuiContainerCreative.handleMouseClick targets (GameSession::JavaCreativeClick).
+        // GuiContainerCreative.handleMouseClick targets (java::Screens::ClickCreative).
         struct Target {
             int kind = 0, index = 0;
         };
@@ -73,13 +73,13 @@ namespace perlin::screen {
         for (int h = 0; h < 9; h++)
             if (is(static_cast<Action>(static_cast<int>(Action::Hotbar1) + h))) {
                 if (inv.cursor.Empty())
-                    live.JavaCreativeClick(javaTab, target.kind, target.index, h, 2);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, h, 2);
                 return true;
             }
         if (javaTab == 5)
             return false; // the search field takes every other key
         if (is(Action::Drop)) {
-            live.JavaCreativeClick(javaTab, target.kind, target.index, t.ctrl ? 1 : 0, 4);
+            live.javaScreens.ClickCreative(javaTab, target.kind, target.index, t.ctrl ? 1 : 0, 4);
             return true;
         }
         return false;
@@ -91,14 +91,14 @@ namespace perlin::screen {
             javaOpenedFor = openedAt;
             javaLoadedTab = -1;
             for (int tab = 0; tab < 12; ++tab)
-                javaTabIcons[tab] = live.JavaCreativeIcon(tab);
+                javaTabIcons[tab] = live.javaScreens.CreativeIcon(tab);
 
             javaSignature.clear();
-            live.JavaCreativeOpened(); // initGui: onCraftGuiOpened on the player container
+            live.javaScreens.OpenCreative(); // initGui: onCraftGuiOpened on the player container
         }
         javaTab = std::clamp(javaTab, 0, 11);
         if (javaLoadedTab != javaTab) {
-            javaTabItems = live.JavaCreativeItems(javaTab);
+            javaTabItems = live.javaScreens.CreativeItems(javaTab);
             javaLoadedTab = javaTab;
         }
 
@@ -196,12 +196,12 @@ namespace perlin::screen {
             if (inv.cursor.Empty()) {
                 // GuiContainer.mouseClicked without a held stack.
                 if (button == 2)
-                    live.JavaCreativeClick(javaTab, target.kind, target.index, 2, 3);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2, 3);
                 else
-                    live.JavaCreativeClick(javaTab, target.kind, target.index, button,
-                                           target.kind != 1 && shift ? 1
-                                           : target.kind == 1        ? 4
-                                                                     : 0);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, button,
+                                                   target.kind != 1 && shift ? 1
+                                                   : target.kind == 1        ? 4
+                                                                             : 0);
             } else {
                 dragButton = button + 1;
                 dragSlots.clear();
@@ -219,12 +219,12 @@ namespace perlin::screen {
             } else {
                 const int button = dragButton - 1;
                 if (dragSlots.size() > 1)
-                    live.JavaCreativeDrag(javaTab, dragSlots, button == 1 ? 2 : button == 2 ? 3 : 1);
+                    live.javaScreens.DragCreative(javaTab, dragSlots, button == 1 ? 2 : button == 2 ? 3 : 1);
                 else if (button == 2)
-                    live.JavaCreativeClick(javaTab, target.kind, target.index, 2, 3);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, 2, 3);
                 else
-                    live.JavaCreativeClick(javaTab, target.kind, target.index, button,
-                                           target.kind != 1 && shift ? 1 : 0);
+                    live.javaScreens.ClickCreative(javaTab, target.kind, target.index, button,
+                                                   target.kind != 1 && shift ? 1 : 0);
                 dragButton = 0;
                 dragSlots.clear();
                 refresh = true;

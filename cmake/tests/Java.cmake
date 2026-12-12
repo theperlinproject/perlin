@@ -10,11 +10,20 @@ perlin_selftest(java189_wire_selftest tests/java/1.8.9/java189_wire_selftest.cpp
 perlin_selftest(java1122_wire_selftest tests/java/1.12.2/java1122_wire_selftest.cpp
     src/network/java/JavaWire.cpp)
 
+add_library(java_inventory_test_support STATIC
+    src/network/java/JavaChat.cpp
+    src/network/java/JavaCreative.cpp
+    src/network/java/JavaTarget.cpp
+    src/util/JsonValue.cpp
+    src/network/java/JavaInventory.cpp
+    src/network/java/JavaInventoryClicks.cpp)
+target_include_directories(java_inventory_test_support PRIVATE src)
+target_compile_features(java_inventory_test_support PRIVATE cxx_std_23)
+
 perlin_selftest(java1122_session_selftest
     tests/java/1.12.2/java1122_session_selftest.cpp
-    src/util/JsonValue.cpp
-    src/network/java/JavaCreative.cpp
-    src/network/java/JavaInventory.cpp src/network/java/JavaInventoryClicks.cpp)
+    src/util/JsonValue.cpp)
+target_link_libraries(java1122_session_selftest PRIVATE java_inventory_test_support)
 
 add_executable(java189_protocol_selftest
     tests/java/1.8.9/java189_protocol_selftest.cpp
@@ -98,20 +107,17 @@ add_test(NAME java189_oauth_selftest COMMAND java189_oauth_selftest)
 
 perlin_selftest(java189_inventory_selftest
     tests/java/1.8.9/java189_inventory_selftest.cpp
-    src/util/JsonValue.cpp
-    src/network/java/JavaInventory.cpp src/network/java/JavaInventoryClicks.cpp
-    src/network/java/JavaChat.cpp
-    src/network/java/JavaTarget.cpp)
+    src/util/JsonValue.cpp)
+target_link_libraries(java189_inventory_selftest PRIVATE java_inventory_test_support)
 add_test(NAME java_session_sources_selftest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/java_session_sources_selftest.py)
 
 perlin_selftest(java189_controller_selftest
     tests/java/1.8.9/java189_controller_selftest.cpp
-    src/util/JsonValue.cpp
-    src/network/java/JavaInventory.cpp src/network/java/JavaInventoryClicks.cpp
-    src/network/java/JavaChat.cpp)
+    src/util/JsonValue.cpp)
+target_link_libraries(java189_controller_selftest PRIVATE java_inventory_test_support)
 
-perlin_selftest(java189_screens_selftest tests/java/1.8.9/java189_screens_selftest.cpp
-    src/network/java/JavaInventory.cpp src/network/java/JavaInventoryClicks.cpp)
+perlin_selftest(java189_screens_selftest tests/java/1.8.9/java189_screens_selftest.cpp)
+target_link_libraries(java189_screens_selftest PRIVATE java_inventory_test_support)
 
 add_executable(java189_teams_selftest
     tests/java/1.8.9/java189_teams_selftest.cpp

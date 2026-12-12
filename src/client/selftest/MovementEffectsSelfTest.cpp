@@ -107,7 +107,7 @@ namespace {
                 return empty;
             const auto& packet = sent.back();
             const auto& state = player.State();
-            t.Check(packet.tick == session.LastAuthTick() &&
+            t.Check(packet.tick == session.Movement().LastAuthTick() &&
                         Bits(packet.delta.y) == Bits(static_cast<float>(state.vy)) &&
                         Bits(packet.position.y) == Bits(static_cast<float>(state.y) + kPlayerEyeHeight),
                     "wire tick, vertical velocity and eye position reflect the completed simulation");

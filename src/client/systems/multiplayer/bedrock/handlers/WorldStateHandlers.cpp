@@ -5,23 +5,25 @@ namespace perlin {
     using namespace proto;
     using namespace handlers;
 
-    void GameSession::RegisterWorldStateHandlers() {
-        On<NetworkChunkPublisherUpdatePacket>([this](const NetworkChunkPublisherUpdatePacket& p) {
+    void bedrock::Handlers::BindWorldState(GameSession& game) {
+        game.On<NetworkChunkPublisherUpdatePacket>([&game](const NetworkChunkPublisherUpdatePacket& p) {
+            auto& loading = game.loadProgress;
+
             const int cx = static_cast<int>(std::floor(static_cast<double>(p.coordinates.x) / 16.0));
             const int cz = static_cast<int>(std::floor(static_cast<double>(p.coordinates.z) / 16.0));
             const int radius = static_cast<int>((p.radius + 15) / 16);
-            loadProgress.viewCenterChunk[0] = cx;
-            loadProgress.viewCenterChunk[1] = cz;
-            loadProgress.viewRadiusChunks = radius;
+            loading.viewCenterChunk[0] = cx;
+            loading.viewCenterChunk[1] = cz;
+            loading.viewRadiusChunks = radius;
             static int logged = 0;
             if (logged++ < 6)
                 Log("chunk", "publisher centre ({},{},{}) radius {} blocks, {} server-built chunks listed",
                     p.coordinates.x, p.coordinates.y, p.coordinates.z, p.radius, p.savedChunks.size());
             if (radius > 0)
-                PruneChunks(cx, cz, radius + 2);
+                game.chunkPipeline.PruneChunks(cx, cz, radius + 2);
         });
 
-        On<DimensionDataPacket>([](const DimensionDataPacket& p) {
+        game.On<DimensionDataPacket>([](const DimensionDataPacket& p) {
             for (const DimensionDataPacketDefinitionsEntry& d : p.definitions) {
                 const int id = d.id.contains("nether") ? 1 : d.id.contains("end") ? 2 : 0;
                 Log("chunk", "dimension {} minY={} height={}", d.id, d.minY, d.heightRange);
@@ -29,18 +31,19 @@ namespace perlin {
             }
         });
 
-        On<ChunkRadiusUpdatePacket>([this](const ChunkRadiusUpdatePacket& p) {
-            loadProgress.grantedRadius = p.chunkRadius;
-            Log("chunk", "server granted chunk radius {} (asked {})", p.chunkRadius,
-                loadProgress.chunkRadius);
-            if (p.chunkRadius < loadProgress.chunkRadius)
+        game.On<ChunkRadiusUpdatePacket>([&game](const ChunkRadiusUpdatePacket& p) {
+            auto& loading = game.loadProgress;
+
+            loading.grantedRadius = p.chunkRadius;
+            Log("chunk", "server granted chunk radius {} (asked {})", p.chunkRadius, loading.chunkRadius);
+            if (p.chunkRadius < loading.chunkRadius)
                 Log("chunk",
                     "the server limits the view distance to {} chunks; LODs can only show terrain the server "
                     "sends",
                     p.chunkRadius);
         });
 
-        On<ItemRegistryPacket>([this](const ItemRegistryPacket& p) {
+        game.On<ItemRegistryPacket>([&game](const ItemRegistryPacket& p) {
             // A later registry updates the items it lists and keeps the rest.
             // Some networks resend only their custom items after the player
             // spawns; dropping the vanilla entries then turns every vanilla
@@ -53,29 +56,29 @@ namespace perlin {
                 return item.name.starts_with("minecraft:");
             });
             {
-                std::lock_guard lock(statusMutex);
+                std::lock_guard lock(game.statusMutex);
                 if (hasVanilla)
-                    std::erase_if(inventoryState.itemNames, [](const auto& entry) {
+                    std::erase_if(game.inventoryState.itemNames, [](const auto& entry) {
                         return entry.second == "minecraft:shield";
                     });
                 for (auto& [name, cooldown] : cooldowns)
-                    inventoryState.itemCooldownDefinitions.insert_or_assign(name, std::move(cooldown));
+                    game.inventoryState.itemCooldownDefinitions.insert_or_assign(name, std::move(cooldown));
                 for (const ItemstatesEntry& item : p.itemstates)
-                    inventoryState.itemNames[item.runtimeId] = item.name;
-                const auto rename = [this](ItemStackInfo& info) {
+                    game.inventoryState.itemNames[item.runtimeId] = item.name;
+                const auto rename = [&game](session::ItemStackInfo& info) {
                     if (info.name != "minecraft:unknown")
                         return;
-                    if (const auto it = inventoryState.itemNames.find(info.networkId);
-                        it != inventoryState.itemNames.end())
+                    if (const auto it = game.inventoryState.itemNames.find(info.networkId);
+                        it != game.inventoryState.itemNames.end())
                         info.name = it->second;
                 };
-                InventoryView& v = inventory;
-                for (std::span<ItemStackInfo> group :
-                     {std::span<ItemStackInfo>(v.hotbar), std::span<ItemStackInfo>(v.main),
-                      std::span<ItemStackInfo>(v.armor), std::span<ItemStackInfo>(v.craft),
-                      std::span<ItemStackInfo>(v.work), std::span<ItemStackInfo>(v.horse),
-                      std::span<ItemStackInfo>(v.chest)})
-                    for (ItemStackInfo& info : group)
+                session::InventoryView& v = game.inventory;
+                for (std::span<session::ItemStackInfo> group :
+                     {std::span<session::ItemStackInfo>(v.hotbar), std::span<session::ItemStackInfo>(v.main),
+                      std::span<session::ItemStackInfo>(v.armor), std::span<session::ItemStackInfo>(v.craft),
+                      std::span<session::ItemStackInfo>(v.work), std::span<session::ItemStackInfo>(v.horse),
+                      std::span<session::ItemStackInfo>(v.chest)})
+                    for (session::ItemStackInfo& info : group)
                         rename(info);
                 rename(v.offhand);
                 rename(v.output);
@@ -88,69 +91,72 @@ namespace perlin {
                         shield = item.runtimeId;
                         break;
                     }
-                connectionState.shieldItemId.store(shield, std::memory_order_relaxed);
+                game.connectionState.shieldItemId.store(shield, std::memory_order_relaxed);
                 net::context::UpdateBoundShieldItemID(shield);
                 net::context::SetShieldItemID(shield);
             }
         });
 
-        On<SetTimePacket>([this](const SetTimePacket& p) {
+        game.On<SetTimePacket>([&game](const SetTimePacket& p) {
             if (PERLIN_ENV("PERLIN_NETWORK_DEBUG"))
                 Log("bedrock", "SetTime {}", p.time);
-            NoteTime(p.time);
+            game.NoteTime(p.time);
         });
 
-        On<SyncWorldClocksPacket>([this](const SyncWorldClocksPacket& p) {
+        game.On<SyncWorldClocksPacket>([&game](const SyncWorldClocksPacket& p) {
             constexpr uint64_t kOverworldClockId = 0x63d7ede73c38f916ULL;
             if (p.payloadType == SyncWorldClocksPacketPayloadType::InitializeRegistry) {
                 for (const WorldClockData& clock : p.clocks)
                     if (clock.id == kOverworldClockId || clock.name == "minecraft:overworld") {
-                        worldState.overworldClockId = clock.id;
+                        game.worldState.overworldClockId = clock.id;
                         Log("bedrock", "clock init {} time={} paused={}", clock.name, clock.time,
                             clock.paused);
-                        NoteClock(clock.time, clock.paused);
+                        game.NoteClock(clock.time, clock.paused);
                     }
             } else if (p.payloadType == SyncWorldClocksPacketPayloadType::SyncState) {
                 for (const SyncWorldClockStateData& state : p.syncStates)
-                    if (state.clockId == worldState.overworldClockId || state.clockId == kOverworldClockId) {
+                    if (state.clockId == game.worldState.overworldClockId ||
+                        state.clockId == kOverworldClockId) {
                         Log("bedrock", "clock sync time={} paused={}", state.time, state.paused);
-                        NoteClock(state.time, state.paused);
+                        game.NoteClock(state.time, state.paused);
                     }
             }
         });
 
-        On<ChangeDimensionPacket>([this](const ChangeDimensionPacket& p) {
-            entities.Clear();
-            Log("bedrock", "ChangeDimension {} -> {} pos=({},{},{})", worldState.dimensionId.load(),
-                p.dimension, p.position.x, p.position.y, p.position.z);
-            worldState.dimensionId = p.dimension;
-            ResetWorldForDimension();
+        game.On<ChangeDimensionPacket>([&game](const ChangeDimensionPacket& p) {
+            auto& world = game.worldState;
+
+            game.entities.Clear();
+            Log("bedrock", "ChangeDimension {} -> {} pos=({},{},{})", world.dimensionId.load(), p.dimension,
+                p.position.x, p.position.y, p.position.z);
+            world.dimensionId = p.dimension;
+            game.ResetWorldForDimension();
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
-                loadProgress.spawnPoseConfirmed = true;
-                motionState.pose = {p.position.x,
-                                    p.position.y,
-                                    p.position.z,
-                                    motionState.pose.yaw,
-                                    motionState.pose.pitch,
-                                    motionState.pose.headYaw,
-                                    false,
-                                    true};
-                motionState.haveLastAuthPos = false;
-                ServerMotion motion;
+                game.loadProgress.spawnPoseConfirmed = true;
+                game.motionState.pose = {p.position.x,
+                                         p.position.y,
+                                         p.position.z,
+                                         game.motionState.pose.yaw,
+                                         game.motionState.pose.pitch,
+                                         game.motionState.pose.headYaw,
+                                         false,
+                                         true};
+                game.motionState.haveLastAuthPos = false;
+                session::ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = true;
                 motion.hasVelocity = true;
-                QueueServerMotion(motion);
+                game.bedrockPlayer.QueueMotion(motion);
             }
-            worldState.dimLoadingId = p.loadingScreenId;
-            worldState.dimAckSince = std::chrono::steady_clock::now();
-            worldState.dimAckPending = true;
-            SendLoadingScreen(true, p.loadingScreenId);
+            world.dimLoadingId = p.loadingScreenId;
+            world.dimAckSince = std::chrono::steady_clock::now();
+            world.dimAckPending = true;
+            game.bedrockSession.SendLoadingScreen(true, p.loadingScreenId);
         });
 
-        On<PlaySoundPacket>([this](const PlaySoundPacket& p) {
-            SoundRequest r;
-            r.kind = SoundRequest::Kind::Named;
+        game.On<PlaySoundPacket>([&game](const PlaySoundPacket& p) {
+            session::SoundRequest r;
+            r.kind = session::SoundRequest::Kind::Named;
             r.name = p.name;
             r.x = static_cast<float>(p.coordinates.x) / 8.0f;
             r.y = static_cast<float>(p.coordinates.y) / 8.0f;
@@ -162,20 +168,20 @@ namespace perlin {
             r.handle = p.handle;
             r.loopCount = p.loopCount;
             r.playbackPositionSeconds = p.playbackPositionSeconds;
-            PushSound(std::move(r));
+            game.PushSound(std::move(r));
         });
 
-        On<StopSoundPacket>([this](const StopSoundPacket& p) {
-            SoundRequest r;
-            r.kind = SoundRequest::Kind::Stop;
+        game.On<StopSoundPacket>([&game](const StopSoundPacket& p) {
+            session::SoundRequest r;
+            r.kind = session::SoundRequest::Kind::Stop;
             r.name = p.name;
             r.stopAll = p.stopAll;
-            PushSound(std::move(r));
+            game.PushSound(std::move(r));
         });
 
-        On<LevelSoundEventPacket>([this](const LevelSoundEventPacket& p) {
-            SoundRequest r;
-            r.kind = SoundRequest::Kind::Level;
+        game.On<LevelSoundEventPacket>([&game](const LevelSoundEventPacket& p) {
+            session::SoundRequest r;
+            r.kind = session::SoundRequest::Kind::Level;
             r.name = p.soundId;
             r.x = p.position.x;
             r.y = p.position.y;
@@ -184,10 +190,12 @@ namespace perlin {
             r.entityType = p.entityType;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            PushSound(std::move(r));
+            game.PushSound(std::move(r));
         });
 
-        On<AvailableCommandsPacket>([this](const AvailableCommandsPacket& p) {
+        game.On<AvailableCommandsPacket>([&game](const AvailableCommandsPacket& p) {
+            auto& uiState = game.serverUi;
+
             using VT = AvailableCommandsPacketCommandDataEntryOverloadsEntryParametersEntryValueType;
             std::vector<ui::CommandInfo> list;
             list.reserve(p.commandData.size());
@@ -225,9 +233,9 @@ namespace perlin {
                 }
                 list.push_back(std::move(info));
             }
-            std::lock_guard lock(serverUi.commandMutex);
-            serverUi.commands = std::move(list);
-            serverUi.commandVersion++;
+            std::lock_guard lock(uiState.commandMutex);
+            uiState.commands = std::move(list);
+            uiState.commandVersion++;
         });
     }
 }

@@ -64,7 +64,7 @@ namespace {
         }
 
         void BlockAction(proto::Action action, int x) {
-            session.SendPlayerAuthInputBlockAction(static_cast<uint32_t>(action), x, 64, 0, 1);
+            session.Actions().SendBreakAction(static_cast<uint32_t>(action), x, 64, 0, 1);
         }
 
         void MovementAttributes() {
@@ -359,26 +359,26 @@ namespace perlin::selftest {
                 // Protocols 2193/2225 encode the transaction as an independent
                 // presence optional, so this is not their encoding-failure case.
                 malformed.flags.push_back(static_cast<uint32_t>(proto::InputData::ItemInteract));
-                t.Check(!rig.session.SendMoveInput(malformed) && rig.session.LastAuthTick() == 0 &&
-                            rig.attempts.empty(),
+                t.Check(!rig.session.Actions().SendMove(malformed) &&
+                            rig.session.Movement().LastAuthTick() == 0 && rig.attempts.empty(),
                         "944 absent flagged transaction fails before transport or frame-tick mutation");
             }
             malformed = rig.move;
             malformed.rawX = std::numeric_limits<float>::quiet_NaN();
-            t.Check(!rig.session.SendMoveInput(malformed) && rig.session.LastAuthTick() == 0 &&
-                        rig.attempts.empty(),
+            t.Check(!rig.session.Actions().SendMove(malformed) &&
+                        rig.session.Movement().LastAuthTick() == 0 && rig.attempts.empty(),
                     "invalid raw input leaves the movement frame and pending actions intact");
             malformed = rig.move;
             malformed.cameraOrientation = std::array<float, 3>{0, std::numeric_limits<float>::quiet_NaN(), 1};
-            t.Check(!rig.session.SendMoveInput(malformed) && rig.session.LastAuthTick() == 0 &&
-                        rig.attempts.empty(),
+            t.Check(!rig.session.Actions().SendMove(malformed) &&
+                        rig.session.Movement().LastAuthTick() == 0 && rig.attempts.empty(),
                     "invalid camera direction leaves the movement frame and pending actions intact");
 
             MovementProtocolTestAccess::ReplayTransport(rig.session, false);
-            t.Check(!rig.session.SendMoveInput(rig.move) && rig.session.LastAuthTick() == 1,
+            t.Check(!rig.session.Actions().SendMove(rig.move) && rig.session.Movement().LastAuthTick() == 1,
                     "an encoded frame advances simulation time even if transport fails");
             MovementProtocolTestAccess::ReplayTransport(rig.session, true);
-            t.Check(rig.session.SendMoveInput(rig.move) && rig.attempts.size() == 2 && rig.decodeOk,
+            t.Check(rig.session.Actions().SendMove(rig.move) && rig.attempts.size() == 2 && rig.decodeOk,
                     "the next movement frame can retry pending protocol state");
             if (rig.attempts.size() >= 2) {
                 const auto& retry = rig.attempts.back();
@@ -390,7 +390,7 @@ namespace perlin::selftest {
                             retry.blockAction->front().position.x == 1,
                         "the first pending action group survives failed encoding and transmission");
             }
-            t.Check(rig.session.SendMoveInput(rig.move), "the following action group can be sent");
+            t.Check(rig.session.Actions().SendMove(rig.move), "the following action group can be sent");
             if (!rig.attempts.empty()) {
                 const auto& next = rig.attempts.back();
                 t.Check(next.blockAction && next.blockAction->size() == 1 &&
@@ -412,7 +412,7 @@ namespace perlin::selftest {
                 rig.session.EndBlockActionTick();
                 rig.BlockAction(proto::Action::StopBreak, 2);
             };
-            t.Check(rig.session.SendMoveInput(rig.move) && rig.session.SendMoveInput(rig.move),
+            t.Check(rig.session.Actions().SendMove(rig.move) && rig.session.Actions().SendMove(rig.move),
                     "new state may be queued while an earlier movement packet is transmitted");
             if (rig.attempts.size() == 2) {
                 const auto& next = rig.attempts.back();
@@ -430,13 +430,13 @@ namespace perlin::selftest {
             rig.session.ArmPredictionSync();
             bool sent = true;
             for (int i = 0; i < 200; ++i)
-                sent &= rig.session.SendMoveInput(rig.move);
+                sent &= rig.session.Actions().SendMove(rig.move);
             t.Check(sent && rig.predictionSyncs == 0,
                     "a due prediction sync waits for its required player attributes");
             rig.MovementAttributes();
-            t.Check(rig.session.SendMoveInput(rig.move) && rig.predictionSyncs == 1,
+            t.Check(rig.session.Actions().SendMove(rig.move) && rig.predictionSyncs == 1,
                     "a previously due sync retries once the required attributes arrive");
-            t.Check(rig.session.SendMoveInput(rig.move) && rig.predictionSyncs == 1,
+            t.Check(rig.session.Actions().SendMove(rig.move) && rig.predictionSyncs == 1,
                     "an accepted prediction sync does not repeat on every movement frame");
         }
         {
@@ -445,15 +445,17 @@ namespace perlin::selftest {
             rig.session.QueueInputFlag(InputFlag::MissedSwing);
             rig.BlockAction(proto::Action::StartBreak, 1);
             MovementProtocolTestAccess::Reset(rig.session);
-            t.Check(!rig.session.Initialized() && rig.session.LastAuthTick() == 0,
+            t.Check(!rig.session.Loading().Initialized() && rig.session.Movement().LastAuthTick() == 0,
                     "a connection reset clears movement initialization and frame state");
             MovementProtocolTestAccess::ReplayTransport(rig.session, false);
-            t.Check(!MovementProtocolTestAccess::SendInitialized(rig.session) && !rig.session.Initialized(),
+            t.Check(!MovementProtocolTestAccess::SendInitialized(rig.session) &&
+                        !rig.session.Loading().Initialized(),
                     "failed initialization transmission cannot enable movement packets");
             MovementProtocolTestAccess::ReplayTransport(rig.session, true);
-            t.Check(MovementProtocolTestAccess::SendInitialized(rig.session) && rig.session.Initialized(),
+            t.Check(MovementProtocolTestAccess::SendInitialized(rig.session) &&
+                        rig.session.Loading().Initialized(),
                     "accepted initialization enables movement packets");
-            t.Check(rig.session.SendMoveInput(rig.move) && rig.attempts.size() == 1 &&
+            t.Check(rig.session.Actions().SendMove(rig.move) && rig.attempts.size() == 1 &&
                         !rig.attempts.back().blockAction &&
                         !Has(rig.attempts.back(), proto::InputData::HandledTeleport) &&
                         !Has(rig.attempts.back(), proto::InputData::MissedSwing),
@@ -462,21 +464,22 @@ namespace perlin::selftest {
         {
             Rig rig;
             MovementProtocolTestAccess::MarkInitialSpawn(rig.session);
-            t.Check(rig.session.SendMoveInput(rig.move), "initial movement can be sent");
-            const auto tick = rig.session.LastAuthTick();
+            t.Check(rig.session.Actions().SendMove(rig.move), "initial movement can be sent");
+            const auto tick = rig.session.Movement().LastAuthTick();
             // A proxy can issue another PlayerSpawn without sending StartGame.
             rig.session.SetPose(320, 64, 0, 0, 0);
             proto::PlayStatusPacket spawn;
             spawn.status = proto::PlayStatusPacketStatus::PlayerSpawn;
             Inject(rig.session, spawn);
-            t.Check(!rig.session.Initialized() && MovementProtocolTestAccess::RepeatedSpawn(rig.session),
+            t.Check(!rig.session.Loading().Initialized() &&
+                        MovementProtocolTestAccess::RepeatedSpawn(rig.session),
                     "same-connection spawn begins a new initialization cycle");
             const auto started = MovementProtocolTestAccess::SpawnTime(rig.session);
             Inject(rig.session, spawn);
             t.Check(started == MovementProtocolTestAccess::SpawnTime(rig.session),
                     "duplicate pending spawn does not restart the loading deadline");
             MovementProtocolTestAccess::FinishSpawn(rig.session);
-            t.Check(!rig.session.Initialized() && !rig.session.SendMoveInput(rig.move),
+            t.Check(!rig.session.Loading().Initialized() && !rig.session.Actions().SendMove(rig.move),
                     "movement waits for current spawn terrain");
             // At the corner of four columns, merely announcing the central
             // column cannot prove that the collision footprint is loaded.
@@ -486,15 +489,17 @@ namespace perlin::selftest {
                     MovementProtocolTestAccess::SettleColumn(rig.session, x, z);
                 }
             MovementProtocolTestAccess::FinishSpawn(rig.session);
-            t.Check(!rig.session.Initialized(), "streaming placeholders are not ready terrain");
+            t.Check(!rig.session.Loading().Initialized(), "streaming placeholders are not ready terrain");
             for (int z = -1; z <= 0; ++z)
                 for (int x = 19; x <= 20; ++x)
                     rig.session.NetLevel().MarkComplete(x, z);
             MovementProtocolTestAccess::FinishSpawn(rig.session);
-            t.Check(rig.session.Initialized() && !MovementProtocolTestAccess::RepeatedSpawn(rig.session),
+            t.Check(rig.session.Loading().Initialized() &&
+                        !MovementProtocolTestAccess::RepeatedSpawn(rig.session),
                     "new spawn is acknowledged when its collision footprint is ready");
-            t.Check(rig.session.LastAuthTick() == tick && rig.session.SendMoveInput(rig.move) &&
-                        rig.session.LastAuthTick() == tick + 1,
+            t.Check(rig.session.Movement().LastAuthTick() == tick &&
+                        rig.session.Actions().SendMove(rig.move) &&
+                        rig.session.Movement().LastAuthTick() == tick + 1,
                     "same-connection spawn preserves the movement tick sequence");
         }
         {
@@ -503,11 +508,11 @@ namespace perlin::selftest {
                 MovementProtocolTestAccess::Reset(rig.session);
                 rig.session.QueueInputFlag(InputFlag::MissedSwing);
             };
-            t.Check(!rig.session.SendMoveInput(rig.move) && rig.session.LastAuthTick() == 0 &&
+            t.Check(!rig.session.Actions().SendMove(rig.move) && rig.session.Movement().LastAuthTick() == 0 &&
                         !MovementProtocolTestAccess::HasSentPosition(rig.session),
                     "an in-flight send cannot restore movement state after a connection reset");
             MovementProtocolTestAccess::Initialize(rig.session);
-            t.Check(rig.session.SendMoveInput(rig.move) &&
+            t.Check(rig.session.Actions().SendMove(rig.move) &&
                         Has(rig.attempts.back(), proto::InputData::MissedSwing),
                     "committing an old send cannot erase the new connection's input flags");
         }
@@ -519,10 +524,10 @@ namespace perlin::selftest {
             start.playerPosition = {150000, 20000, -150000};
             Inject(session, start);
             float position[3]{};
-            session.GetStartPos(position);
-            t.Check(session.GetPose().known && session.GetPose().x == 150000 &&
-                        session.GetPose().y == 20000 && session.GetPose().z == -150000 &&
-                        session.HaveStartPos() && position[0] == 150000 && position[1] == 20000,
+            session.Loading().GetStartPosition(position);
+            t.Check(session.Movement().Pose().known && session.Movement().Pose().x == 150000 &&
+                        session.Movement().Pose().y == 20000 && session.Movement().Pose().z == -150000 &&
+                        session.Loading().HasStartPosition() && position[0] == 150000 && position[1] == 20000,
                     "StartGame accepts finite distant coordinates inside Perlin's simulation envelope");
         }
         for (float invalidY :
@@ -533,7 +538,7 @@ namespace perlin::selftest {
             start.runtimeEntityId = 7;
             start.playerPosition = {1, invalidY, 3};
             Inject(session, start);
-            t.Check(!session.GetPose().known && !session.HaveStartPos(),
+            t.Check(!session.Movement().Pose().known && !session.Loading().HasStartPosition(),
                     "StartGame validates all axes before storing its initial or fallback position");
         }
         {
@@ -543,13 +548,13 @@ namespace perlin::selftest {
             respawn.position = {150000, 20000, -150000};
             Inject(rig.session, respawn);
             GameSession::ServerMotion motion;
-            t.Check(rig.session.GetPose().x == 150000 &&
-                        rig.session.GetPose().y == 20000 - kPlayerEyeHeight &&
+            t.Check(rig.session.Movement().Pose().x == 150000 &&
+                        rig.session.Movement().Pose().y == 20000 - kPlayerEyeHeight &&
                         rig.session.TakeServerMotion(motion) && motion.teleport,
                     "Respawn converts distant eye coordinates into a queued feet-position teleport");
             respawn.position.x = movement::kPositionLimit;
             Inject(rig.session, respawn);
-            t.Check(rig.session.GetPose().x == 150000 && !rig.session.TakeServerMotion(motion),
+            t.Check(rig.session.Movement().Pose().x == 150000 && !rig.session.TakeServerMotion(motion),
                     "Respawn rejects coordinates outside Perlin's simulation envelope");
         }
         {
@@ -559,13 +564,13 @@ namespace perlin::selftest {
             dimension.position = {-150000, 20000, 150000};
             Inject(rig.session, dimension);
             GameSession::ServerMotion motion;
-            t.Check(rig.session.GetPose().x == -150000 && rig.session.GetPose().y == 20000 &&
-                        rig.session.DimensionId() == 1 && rig.session.TakeServerMotion(motion) &&
+            t.Check(rig.session.Movement().Pose().x == -150000 && rig.session.Movement().Pose().y == 20000 &&
+                        rig.session.World().DimensionId() == 1 && rig.session.TakeServerMotion(motion) &&
                         motion.teleport,
                     "ChangeDimension preserves its position convention at distant coordinates");
             dimension.position.z = -movement::kPositionLimit;
             Inject(rig.session, dimension);
-            t.Check(rig.session.GetPose().z == 150000 && !rig.session.TakeServerMotion(motion),
+            t.Check(rig.session.Movement().Pose().z == 150000 && !rig.session.TakeServerMotion(motion),
                     "ChangeDimension cannot inject a position beyond Perlin's simulation envelope");
         }
         {
@@ -591,7 +596,7 @@ namespace perlin::selftest {
             t.Check(rig.session.TakeServerMotion(motion) && motion.pos[0] == 96967.5f &&
                         motion.pos[1] == absolute.position.y - kPlayerEyeHeight && motion.pos[2] == 36.5f,
                     "a partial forced update keeps the omitted coordinates");
-            t.Check(rig.session.SendMoveInput(rig.move) &&
+            t.Check(rig.session.Actions().SendMove(rig.move) &&
                         !Has(rig.attempts.back(), proto::InputData::HandledTeleport),
                     "local actor placements do not acknowledge a MovePlayer teleport");
         }
@@ -603,18 +608,19 @@ namespace perlin::selftest {
             correction.delta = {0.125f, -0.25f, 0.5f};
             GameSession::ServerMotion motion;
             Inject(rig.session, correction);
-            t.Check(rig.session.GetPose().x == 0 && rig.session.CorrectionCount() == 0 &&
+            t.Check(rig.session.Movement().Pose().x == 0 && rig.session.Movement().CorrectionCount() == 0 &&
                         !rig.session.TakeServerMotion(motion),
                     "tick zero is ineligible for player prediction correction");
             correction.tick = 1;
             Inject(rig.session, correction);
-            t.Check(rig.session.GetPose().x == 150000 && rig.session.CorrectionCount() == 1 &&
+            t.Check(rig.session.Movement().Pose().x == 150000 &&
+                        rig.session.Movement().CorrectionCount() == 1 &&
                         rig.session.TakeServerMotion(motion) && motion.correction &&
                         motion.pos[1] == 20000 - kPlayerEyeHeight && motion.velocity[2] == 0.5f,
                     "nonzero distant player corrections retain the existing replay/fallback path");
             correction.position.x = movement::kPositionLimit;
             Inject(rig.session, correction);
-            t.Check(rig.session.CorrectionCount() == 1 && !rig.session.TakeServerMotion(motion),
+            t.Check(rig.session.Movement().CorrectionCount() == 1 && !rig.session.TakeServerMotion(motion),
                     "player corrections respect Perlin's finite simulation envelope");
             correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Vehicle;
             correction.position.x = -150000;
@@ -638,19 +644,20 @@ namespace perlin::selftest {
             Inject(rig.session, start);
             const std::vector<uint8_t> sleeping{7, 1, 92, 7, 0, 0x80, 0x40, 0, 0, 1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, sleeping);
-            t.Check(rig.session.Sleeping() && rig.session.OwnActorFlags()[1] == (uint64_t{1} << 12),
+            t.Check(rig.session.Player().Sleeping() &&
+                        rig.session.Player().ActorFlags()[1] == (uint64_t{1} << 12),
                     "2193 literal sleeping metadata reaches the own-player movement state without shifting");
             const std::vector<uint8_t> laying{7, 1, 92, 7, 0, 2, 0, 0, 1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, laying);
-            t.Check(!rig.session.Sleeping() && rig.session.OwnActorFlags()[1] == 1,
+            t.Check(!rig.session.Player().Sleeping() && rig.session.Player().ActorFlags()[1] == 1,
                     "2193 laying-down metadata retains bit zero and does not imply sleeping");
             const std::vector<uint8_t> sneezing{7, 1, 92, 7, 0, 4, 0, 0, 1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, sneezing);
-            t.Check(rig.session.OwnActorFlags()[1] == 2, "2193 sneezing metadata retains bit one");
+            t.Check(rig.session.Player().ActorFlags()[1] == 2, "2193 sneezing metadata retains bit one");
             const std::vector<uint8_t> escape{7,    1,    92,   7,    0, 0x80, 0x80, 0x80,
                                               0x80, 0x80, 0x80, 0x10, 0, 0,    1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, escape);
-            t.Check(rig.session.PushTowardsClosestSpace(),
+            t.Check(rig.session.Player().PushTowardsClosestSpace(),
                     "2193 closest-space escape metadata reaches the movement consumer");
             rig.session.Entities().AddEntity(8, 80, "minecraft:pig", {0, 64, 0}, 0, 0, 0, 0, 1, 0, 0, 0);
             auto remoteFlags = sleeping;
@@ -660,7 +667,7 @@ namespace perlin::selftest {
             t.Check(rig.session.Entities().Find(8, remote) && remote.flagsExtended == (uint64_t{1} << 12),
                     "2193 extended metadata reaches remote actors without shifting");
             rig.MovementAttributes();
-            t.Check(rig.session.SendPredictionSync() && rig.predictionSyncs == 1,
+            t.Check(MovementProtocolTestAccess::SendPrediction(rig.session) && rig.predictionSyncs == 1,
                     "the live session emits prediction sync for a 2193 connection");
             const auto& bytes = rig.predictionSyncBody;
             t.Check(bytes.size() >= 3 && bytes[bytes.size() - 3] == 0x8c && bytes[bytes.size() - 2] == 1 &&

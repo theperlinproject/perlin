@@ -51,11 +51,11 @@ namespace perlin::worldview {
                     const auto wrap = [](double v) {
                         return v - std::floor(v);
                     };
-                    const bool overworld = !live || live->DimensionId() == 0;
+                    const bool overworld = !live || live->World().DimensionId() == 0;
                     const int spinning32 = static_cast<int>((spin * 3u) % 32u);
                     double ticks = preview ? loop->previewTicks : 6000.0;
                     if (live)
-                        live->GetWorldTicks(ticks);
+                        live->World().GetTicks(ticks);
                     if (overworld) {
                         const double d0 = wrap(ticks / 24000.0 - 0.25);
                         const double angle = (d0 * 2.0 + (0.5 - std::cos(d0 * std::numbers::pi) / 2.0)) / 3.0;
@@ -64,9 +64,9 @@ namespace perlin::worldview {
                         ui::DialFrames::clock.store(static_cast<int>((spin * 5u) % 64u));
                     }
                     int compass = spinning32;
-                    if (overworld && live && live->HaveWorldSpawn()) {
+                    if (overworld && live && live->World().HasSpawn()) {
                         int spawn[3];
-                        live->GetWorldSpawn(spawn);
+                        live->World().GetSpawn(spawn);
                         const double dx = spawn[0] + 0.5 - camera.x, dz = spawn[2] + 0.5 - camera.z;
                         if (dx * dx + dz * dz > 1e-6) {
                             const double rot = wrap((camera.yaw - 90.0) / 360.0);
@@ -143,8 +143,8 @@ namespace perlin::worldview {
             if (live) {
                 previousRainLevel = rainLevel;
                 previousThunderLevel = thunderLevel;
-                rainLevel = StepWeather(rainLevel, live->RainTarget());
-                thunderLevel = StepWeather(thunderLevel, live->ThunderTarget());
+                rainLevel = StepWeather(rainLevel, live->World().RainTarget());
+                thunderLevel = StepWeather(thunderLevel, live->World().ThunderTarget());
             }
         }
     }

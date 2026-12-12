@@ -85,7 +85,7 @@ namespace perlin {
                 using S = abi::Status;
                 if (!modLevel)
                     return std::unexpected(S::Unavailable);
-                if (int(r.dimension) != (modLive ? modLive->DimensionId() : 0))
+                if (int(r.dimension) != (modLive ? modLive->World().DimensionId() : 0))
                     return std::unexpected(S::Unavailable);
                 const auto cells = modLevel->SnapshotRegion(r.x, r.y, r.z, r.width, r.height, r.depth);
                 if (cells.empty())
@@ -123,8 +123,8 @@ namespace perlin {
             s.rain = deps.rainLevel;
             s.thunder = deps.thunderLevel;
             if (modLive) {
-                s.dimension = static_cast<abi::Dimension>(modLive->DimensionId());
-                const auto world = modLive->World();
+                s.dimension = static_cast<abi::Dimension>(modLive->World().DimensionId());
+                const auto world = modLive->World().Settings();
                 s.difficulty = static_cast<abi::Difficulty>(world.difficulty);
                 s.worldGameMode = static_cast<abi::GameMode>(world.worldGameMode);
                 s.commandsEnabled = world.commandsEnabled;
@@ -132,16 +132,16 @@ namespace perlin {
                     s.rules.emplace_back(rule.first, rule.second);
                 int64_t day = 0;
                 int tod = 0;
-                if (modLive->GetWorldTime(day, tod)) {
+                if (modLive->World().GetTime(day, tod)) {
                     s.day = day;
                     s.timeOfDay = tod;
                 }
                 double ticks = 0;
-                if (modLive->GetWorldTicks(ticks))
+                if (modLive->World().GetTicks(ticks))
                     s.totalTicks = ticks;
                 int spawn[3];
-                if (modLive->HaveWorldSpawn()) {
-                    modLive->GetWorldSpawn(spawn);
+                if (modLive->World().HasSpawn()) {
+                    modLive->World().GetSpawn(spawn);
                     s.haveSpawn = true;
                     s.spawnX = spawn[0];
                     s.spawnY = spawn[1];
@@ -742,7 +742,7 @@ namespace perlin {
         scope.Register(Op::PlayerList, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             if (!modLive)
                 return Status::Unavailable;
-            const auto list = modLive->PlayerList();
+            const auto list = modLive->ServerUi().PlayerList();
             w.put<uint32_t>(static_cast<uint32_t>(list.size()));
             for (const auto& p : list) {
                 abi::PlayerEntry e;

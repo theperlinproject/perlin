@@ -8,7 +8,7 @@ namespace perlin::selftest {
         Checker t("server_ui_packets_test");
         GameSession session;
         session.BeginReplayMode("server-ui", 7, kBedrockProtocol);
-        session.SelectHotbarSlot(3);
+        session.Inventory().SelectHotbarSlot(3);
         size_t replies = 0;
         session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
             ++replies;
@@ -31,7 +31,7 @@ namespace perlin::selftest {
                     notice.effects == pick.itemEffects,
                 "pick-item updates the latest localized popup and its effect text");
         t.Check(!session.TakePickItemNotice(notice), "pick-item popup is not queued or replayed");
-        t.Equal(session.PickItemFlash().slot, 1, "pick-item records the requested flash slot");
+        t.Equal(session.ServerUi().PickItemFlash().slot, 1, "pick-item records the requested flash slot");
         t.Equal(session.GetInventory().selected, 3, "pick-item leaves hotbar selection alone");
         auto bytes = net::Encode(pick);
         bytes.pop_back();
@@ -45,20 +45,20 @@ namespace perlin::selftest {
         options.layout = static_cast<decltype(options.layout)>(2);
         options.craftingLayout = static_cast<decltype(options.craftingLayout)>(1);
         inject(options);
-        auto inventory = session.GetInventoryUiOptions();
+        auto inventory = session.ServerUi().InventoryOptions();
         t.Check(inventory.serial == 1 && inventory.leftTab == 5 && inventory.rightTab == 3 &&
                     inventory.filtering && inventory.layout == 2 && inventory.craftingLayout == 1,
                 "inventory options replace all five fields");
         options.leftTab = static_cast<decltype(options.leftTab)>(-7);
         options.filtering = false;
         inject(options);
-        inventory = session.GetInventoryUiOptions();
+        inventory = session.ServerUi().InventoryOptions();
         t.Check(inventory.serial == 2 && inventory.leftTab == -7 && !inventory.filtering,
                 "option storage preserves enum values just as the reference copy does");
         bytes = net::Encode(options);
         bytes.pop_back();
         session.InjectIncoming(options.kId, bytes);
-        t.Equal(session.GetInventoryUiOptions().serial, uint64_t{2},
+        t.Equal(session.ServerUi().InventoryOptions().serial, uint64_t{2},
                 "truncated option packet leaves the previous snapshot intact");
 
         proto::SetPlayerFurnaceOptionsPacket furnace;
@@ -68,7 +68,7 @@ namespace perlin::selftest {
             inject(furnace);
         }
         for (int type = 1; type <= 3; ++type) {
-            const auto stored = session.GetFurnaceUiOptions(type);
+            const auto stored = session.ServerUi().FurnaceOptions(type);
             t.Check(stored.serial == 1 && stored.leftTab == type + 10 && stored.filtering == (type == 2) &&
                         stored.layout == type + 20,
                     "each furnace kind has independent preferences");
@@ -77,47 +77,48 @@ namespace perlin::selftest {
             furnace.furnaceType = static_cast<decltype(furnace.furnaceType)>(type);
             inject(furnace);
         }
-        t.Equal(session.GetFurnaceUiOptions(1).serial, uint64_t{1},
+        t.Equal(session.ServerUi().FurnaceOptions(1).serial, uint64_t{1},
                 "out-of-range furnace kinds cannot overwrite a valid kind");
-        t.Equal(session.GetFurnaceUiOptions(0).serial, uint64_t{0}, "invalid lookup is empty");
+        t.Equal(session.ServerUi().FurnaceOptions(0).serial, uint64_t{0}, "invalid lookup is empty");
         proto::PlayerLocationPacket location;
         location.entityUniqueId = 99;
         location.type = proto::PlayerLocationPacketType::Coordinates;
         location.position = proto::Vec3F{1.0e20f, -1.0e20f, 1.0e20f};
         inject(location);
-        auto locations = session.GetTrackedPlayerLocations();
+        auto locations = session.ServerUi().TrackedPlayerLocations();
         t.Check(locations.contains(99) && locations.at(99) && locations.at(99)->x == 1.0e20f,
                 "location accepts any finite coordinates even for an unloaded actor");
         location.position = proto::Vec3F{2, 3, 4};
         inject(location);
-        t.Check(session.GetTrackedPlayerLocations().at(99)->y == 3,
+        t.Check(session.ServerUi().TrackedPlayerLocations().at(99)->y == 3,
                 "location update replaces the previous position");
         location.type = proto::PlayerLocationPacketType::TypeHide;
         location.position.reset();
         location.entityUniqueId = 100;
         inject(location);
-        locations = session.GetTrackedPlayerLocations();
+        locations = session.ServerUi().TrackedPlayerLocations();
         t.Check(locations.contains(100) && !locations.at(100),
                 "hide creates a hidden entry even for an unknown unique ID");
         location.entityUniqueId = 99;
         inject(location);
-        t.Check(!session.GetTrackedPlayerLocations().at(99), "hide replaces an existing coordinate");
+        t.Check(!session.ServerUi().TrackedPlayerLocations().at(99), "hide replaces an existing coordinate");
         entity::Entity actor;
         t.Check(!session.Entities().FindUnique(99, actor), "locations do not spawn or transform an actor");
         t.Equal(replies, size_t{0}, "these clientbound UI packets generate no protocol reply");
         session.SetSentTap({});
         session.ResetServerGui();
-        t.Check(!session.TakePickItemNotice(notice) && session.PickItemFlash().slot == -1 &&
-                    session.GetInventoryUiOptions().serial == 0 && session.GetFurnaceUiOptions(2).serial == 0,
+        t.Check(!session.TakePickItemNotice(notice) && session.ServerUi().PickItemFlash().slot == -1 &&
+                    session.ServerUi().InventoryOptions().serial == 0 &&
+                    session.ServerUi().FurnaceOptions(2).serial == 0,
                 "reconnection reset removes previous server UI state");
 
         GameSession beforePlayer;
         beforePlayer.InjectIncoming(options.kId, net::Encode(options));
         furnace.furnaceType = proto::SetPlayerFurnaceOptionsPacketFurnaceType::Furnace;
         beforePlayer.InjectIncoming(furnace.kId, net::Encode(furnace));
-        t.Equal(beforePlayer.GetInventoryUiOptions().serial, uint64_t{0},
+        t.Equal(beforePlayer.ServerUi().InventoryOptions().serial, uint64_t{0},
                 "inventory preferences are ignored before a local player exists");
-        t.Equal(beforePlayer.GetFurnaceUiOptions(1).serial, uint64_t{0},
+        t.Equal(beforePlayer.ServerUi().FurnaceOptions(1).serial, uint64_t{0},
                 "valid furnace preferences are ignored before a local player exists");
         for (float value :
              {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
@@ -127,7 +128,7 @@ namespace perlin::selftest {
             location.position = proto::Vec3F{0, value, 0};
             invalid.InjectIncoming(location.kId, net::Encode(location));
             t.Check(invalid.GetDisconnectInfo().happened && invalid.GetDisconnectInfo().reason == 90 &&
-                        invalid.GetTrackedPlayerLocations().empty(),
+                        invalid.ServerUi().TrackedPlayerLocations().empty(),
                     "invalid location triggers BadPacket without contaminating locator state");
         }
         for (int protocol : {944, 2193, kBedrockProtocol}) {
@@ -164,7 +165,7 @@ namespace perlin::selftest {
             deliver(close);
             close.server = true;
             deliver(close);
-            t.Check(warnings.empty() && closes.empty() && !containers.TakeServerClosedInventory(),
+            t.Check(warnings.empty() && closes.empty() && !containers.Inventory().TakeServerClose(),
                     "container close without an active manager neither warns nor acknowledges");
 
             for (auto type :
@@ -179,7 +180,7 @@ namespace perlin::selftest {
                 close.server = false;
                 close.windowType = proto::WindowType::None;
                 deliver(close);
-                t.Check(containers.InventoryIsOpen() && !containers.TakeServerClosedInventory() &&
+                t.Check(containers.InventoryIsOpen() && !containers.Inventory().TakeServerClose() &&
                             warnings.size() == 1 && closes.empty(),
                         "unsolicited close response preserves the manager and sends only a warning");
                 if (!warnings.empty()) {
@@ -198,15 +199,15 @@ namespace perlin::selftest {
                 close.windowType = type == proto::WindowType::Container ? proto::WindowType::Workbench
                                                                         : proto::WindowType::Container;
                 deliver(close);
-                t.Check(containers.InventoryIsOpen() && !containers.TakeServerClosedInventory() &&
+                t.Check(containers.InventoryIsOpen() && !containers.Inventory().TakeServerClose() &&
                             closes.empty(),
                         "server close waits for a matching screen type and sends no early response");
                 close.windowType = type;
                 deliver(close);
-                t.Check(containers.InventoryIsOpen() && containers.TakeServerClosedInventory() &&
-                            !containers.TakeServerClosedInventory() && closes.empty(),
+                t.Check(containers.InventoryIsOpen() && containers.Inventory().TakeServerClose() &&
+                            !containers.Inventory().TakeServerClose() && closes.empty(),
                         "matching server close is consumed once by the screen without an early response");
-                containers.CloseInventory();
+                containers.Inventory().Close();
                 t.Check(!containers.InventoryIsOpen() && !containers.ChestOpen() && !containers.HorseOpen() &&
                             !containers.WorkbenchOpen() && closes.size() == 1,
                         "screen closure removes the manager and sends one close");
@@ -217,7 +218,7 @@ namespace perlin::selftest {
                 }
                 close.server = false;
                 deliver(close);
-                containers.CloseInventory();
+                containers.Inventory().Close();
                 t.Check(warnings.size() == 1 && closes.size() == 1 && !containers.InventoryIsOpen(),
                         "later response and repeated UI close do not send a second close or warning");
             }
@@ -226,7 +227,7 @@ namespace perlin::selftest {
             closes.clear();
             open.windowType = proto::WindowType::Workbench;
             deliver(open);
-            containers.CloseInventory();
+            containers.Inventory().Close();
             t.Check(closes.size() == 1 && closes[0].windowId == open.windowId &&
                         closes[0].windowType == proto::WindowType::None,
                     "ordinary player-initiated close uses the same manager deletion packet");
@@ -242,11 +243,11 @@ namespace perlin::selftest {
             auto truncated = net::Encode(close);
             truncated.pop_back();
             containers.InjectIncoming(close.kId, truncated);
-            t.Check(containers.TakeServerClosedInventory(),
+            t.Check(containers.Inventory().TakeServerClose(),
                     "a truncated close cannot overwrite a pending valid close");
             deliver(close);
             containers.BeginReplayMode("new-container-session", 7, protocol);
-            t.Check(!containers.InventoryIsOpen() && !containers.TakeServerClosedInventory() &&
+            t.Check(!containers.InventoryIsOpen() && !containers.Inventory().TakeServerClose() &&
                         !containers.TakeWorkbenchOpened() && !containers.ChestOpen(),
                     "session reset clears container lifecycle and pending UI-open/close signals");
             t.Check(decoded, "all container responses decode completely in the negotiated profile");

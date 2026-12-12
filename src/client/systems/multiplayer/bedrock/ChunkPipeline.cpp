@@ -4,6 +4,7 @@
 #include <utility>
 
 namespace perlin::bedrock {
+    ChunkPipeline::ChunkPipeline(GameSession& owner) : game(owner) {}
 
     bool ChunkPipeline::TakeBatch(std::deque<ChunkPacket>& batch) {
         std::unique_lock lock(mutex);

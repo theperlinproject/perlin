@@ -384,7 +384,7 @@ namespace perlin {
         auto& mm = deps.manager;
         if (!live && modCommandsVersion == 0 && mm.CommandVersion() == 0)
             return;
-        const uint32_t serverVersion = live ? live->CommandsVersion() : 0;
+        const uint32_t serverVersion = live ? live->ServerUi().CommandsVersion() : 0;
         const uint64_t pluginVersion = mm.CommandVersion();
         const std::string signature =
             std::to_string(serverVersion) + ":" + std::to_string(pluginVersion) + ":" + (live ? "1" : "0");
@@ -394,7 +394,7 @@ namespace perlin {
         modCommandsVersion = serverVersion;
         std::vector<ui::CommandInfo> list;
         if (live)
-            list = live->Commands();
+            list = live->ServerUi().Commands();
         for (const mods::PluginCommand& cmd : mm.Commands()) {
             ui::CommandInfo info;
             info.name = cmd.name;
@@ -530,7 +530,7 @@ namespace perlin {
         mm.SetTick(deps.hudTicks());
         modLive = live;
         modLevel = level;
-        SyncModLightingWorld(level, live ? live->DimensionId() : -1);
+        SyncModLightingWorld(level, live ? live->World().DimensionId() : -1);
         modHud = hudPtr;
         mm.Update();
         mm.Pump();
@@ -663,7 +663,7 @@ namespace perlin {
         }
 
         if (live && connected) {
-            const int dim = live->DimensionId();
+            const int dim = live->World().DimensionId();
             if (dim != modLastDim) {
                 abi::EventDimension e;
                 e.from = static_cast<abi::Dimension>(modLastDim);
@@ -673,10 +673,10 @@ namespace perlin {
                 w.write(e);
                 mm.Dispatch(abi::Event::DimensionChanged, w);
             }
-            const uint32_t hurts = live->HurtCount();
+            const uint32_t hurts = live->Player().HurtCount();
             if (hurts != modLastHurt) {
                 modLastHurt = hurts;
-                const auto source = live->LatestHurtSource();
+                const auto source = live->Player().LatestHurtSource();
                 abi::EventDamage e;
                 e.known = source.known;
                 e.dx = source.dx;
@@ -686,13 +686,13 @@ namespace perlin {
                 w.write(e);
                 mm.Dispatch(abi::Event::Damage, w);
             }
-            const bool dead = live->DeathPending();
+            const bool dead = live->Player().DeathPending();
             if (dead != modWasDead) {
                 modWasDead = dead;
                 abi::Writer w;
                 if (dead) {
                     abi::EventText e;
-                    e.text = live->DeathCause();
+                    e.text = live->Player().DeathCause();
                     w.write(e);
                     mm.Dispatch(abi::Event::Death, w);
                 } else {

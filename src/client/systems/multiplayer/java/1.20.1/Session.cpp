@@ -2,6 +2,30 @@
 #include "network/java/1.20.1/Java1201.hpp"
 
 namespace perlin::java::session::v1201 {
+    Packet EncodeBookEdit(uint32_t slot, const std::vector<std::string>& pages,
+                          std::optional<std::string_view> title) {
+        Packet packet{0x0e, {}};
+        packet.body.Var(slot);
+        packet.body.Var(static_cast<uint32_t>(pages.size()));
+
+        for (const auto& page : pages)
+            packet.body.String(page);
+
+        packet.body.U8(title.has_value());
+        if (title)
+            packet.body.String(*title);
+
+        return packet;
+    }
+
+    std::optional<Packet> EncodeSignEdit(int x, int y, int z, bool front, std::string_view text) {
+        Packet packet{0x2e, {}};
+        if (!java::v763::WriteSign(packet.body, x, y, z, front, text))
+            return std::nullopt;
+
+        return packet;
+    }
+
     Version Session::Protocol() const {
         return Version::Release1201;
     }

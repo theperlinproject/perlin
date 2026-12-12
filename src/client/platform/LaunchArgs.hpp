@@ -33,4 +33,6 @@ namespace perlin {
         std::string benchmarkCommands;
         diagnostics::ProfileRequest profile;
     };
+
+    LaunchArgs ParseLaunchArgs(int argc, char** argv);
 }

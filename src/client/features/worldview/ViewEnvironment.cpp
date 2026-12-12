@@ -90,7 +90,7 @@ namespace perlin::worldview {
         auto& previewReadyAt = loop->previewReadyAt;
         worldTicks = preview ? previewTicks : frame::kNoonTick;
         if (live)
-            live->GetWorldTicks(worldTicks);
+            live->World().GetTicks(worldTicks);
         if (replayCtl.Playing()) {
             float forcedTicks = 0;
             if (replayStudio.TimeOfDayAt(replayCtl.TimeMs(), forcedTicks))
@@ -272,8 +272,8 @@ namespace perlin::worldview {
                 portalTime = std::max(0.0f, portalTime - portalDt);
         }
         if (live && session) {
-            const int dim = live->DimensionId();
-            const uint64_t world = live->WorldSerial();
+            const int dim = live->World().DimensionId();
+            const uint64_t world = live->World().Serial();
             if (session::WorldTransitionObserved(lastDimId, dim, live->IsJava(), lastWorldSerial, world)) {
                 dimensionChanged();
             }

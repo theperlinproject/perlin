@@ -2,11 +2,11 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 
 namespace perlin {
-    struct GameSession::InventoryMover {
-        GameSession& session;
+    struct bedrock::InventoryState::InventoryMover {
+        InventoryState& items;
         proto::ItemStackRequest& request;
         bool QuickMove(int src, const std::vector<std::pair<int, int>>& ranges);
-        void CraftPrelude(ItemStackInfo outInfo, const proto::ItemV4& outRaw, uint32_t recipeId,
+        void CraftPrelude(session::ItemStackInfo outInfo, const proto::ItemV4& outRaw, uint32_t recipeId,
                           bool workbench, uint8_t crafts = 1);
         bool Move(int src, int dst, int n);
 

@@ -39,13 +39,14 @@ namespace perlin::interaction {
         // spectator menu and the wheel changes the local fly speed by 0.005 per event.
         if (live && live->IsJava() && live->GameType() == 6) {
             if (newSlot >= 0)
-                live->JavaSpectatorMenu(); // GuiSpectator.onHotbarSelected opens the SpectatorMenu
+                live->javaScreens
+                    .OpenSpectatorMenu(); // GuiSpectator.onHotbarSelected opens the SpectatorMenu
             if (!inputManager.IsDown(Action::Zoom)) {
                 scrollAccum += inputManager.Scroll();
                 while (scrollAccum >= 1.0f || scrollAccum <= -1.0f) {
                     const int step = scrollAccum > 0.0f ? 1 : -1;
                     scrollAccum -= static_cast<float>(step);
-                    live->JavaAdjustFlySpeed(static_cast<float>(step) * 0.005f);
+                    live->javaPlayer.AdjustFlySpeed(static_cast<float>(step) * 0.005f);
                 }
             }
             return;
@@ -82,7 +83,7 @@ namespace perlin::interaction {
             StopHeldItemUse();
             hudState.selectedSlot = newSlot;
             if (live)
-                live->SelectHotbarSlot(newSlot);
+                live->Inventory().SelectHotbarSlot(newSlot);
             else
                 previewSlot = newSlot;
         }
@@ -172,11 +173,11 @@ namespace perlin::interaction {
         if (input.TouchInteract() && !touchAim)
             return;
         if ((live || previewLevel) && (!spectator || (live && live->IsJava())) && levelRenderer) {
-            const int64_t selfUid = live ? live->SelfUid() : 0;
+            const int64_t selfUid = live ? live->Movement().SelfUid() : 0;
             const auto ridesSelf = [&](const entity::Entity& e) {
                 int64_t vehicle = e.vehicleUid;
                 for (int depth = 0; vehicle != 0 && depth < 8; depth++) {
-                    if (vehicle == selfUid || (live && vehicle == live->RidingUid()))
+                    if (vehicle == selfUid || (live && vehicle == live->Movement().RidingUid()))
                         return true;
                     const auto it = std::ranges::find_if(frameEntities, [&](const entity::Entity& o) {
                         return o.uniqueId == vehicle;
@@ -240,9 +241,9 @@ namespace perlin::interaction {
         }
 
         bool MayStartBreaking(GameSession& live, const ui::HudItem& held, const std::string& blockName) {
-            if (live.Spectator() || !live.MayMine())
+            if (live.Spectator() || !live.Player().MayMine())
                 return false;
-            const int type = live.GameType() == 5 ? live.World().worldGameMode : live.GameType();
+            const int type = live.GameType() == 5 ? live.World().Settings().worldGameMode : live.GameType();
             if (type == 2) {
                 const std::string bare =
                     blockName.starts_with("minecraft:") ? blockName.substr(10) : blockName;
@@ -265,7 +266,7 @@ namespace perlin::interaction {
             return;
         }
         if (mining.breaking && live) {
-            live->SendPlayerAuthInputBlockAction(1, mining.x, mining.y, mining.z, mining.face);
+            live->Actions().SendBreakAction(1, mining.x, mining.y, mining.z, mining.face);
             live->ClearCrack(mining.x, mining.y, mining.z);
         }
         mining.breaking = false;
@@ -279,10 +280,10 @@ namespace perlin::interaction {
     }
 
     void Player::DropSelected(GameSession& live, bool wholeStack) {
-        if (!live.SendDropSelected(wholeStack ? 0 : 1) || live.IsJava())
+        if (!live.Actions().DropSelected(wholeStack ? 0 : 1) || live.IsJava())
             return;
         SwingHand();
-        live.SendSwingArm("dropitem");
+        live.Actions().SendSwingArm("dropitem");
     }
 
     bool Player::ExtinguishTargetFire(GameSession& live, int x, int y, int z, int face) {
@@ -292,8 +293,8 @@ namespace perlin::interaction {
         const std::string name = BlockNameAt(live, blockPalette, fire.x, fire.y, fire.z);
         if (name != "minecraft:fire" && name != "minecraft:soul_fire")
             return false;
-        live.SendPlayerAuthInputBlockAction(0, x, y, z, face);
-        live.SendPlayerAuthInputBlockAction(1, x, y, z, face);
+        live.Actions().SendBreakAction(0, x, y, z, face);
+        live.Actions().SendBreakAction(1, x, y, z, face);
         live.NetLevel().SetBlock(fire.x, fire.y, fire.z, 0);
         sounds.PlayBlockEvent(name, "break", glm::dvec3(fire) + 0.5);
         vibrateBlockBroken();
@@ -301,9 +302,9 @@ namespace perlin::interaction {
     }
 
     bool Player::TrackCreativeHold(GameSession& live, const ui::HudItem& held) {
-        const uint64_t world = live.WorldSerial();
+        const uint64_t world = live.World().Serial();
         const uint64_t teleport = player.TeleportSerial();
-        const int dimension = live.DimensionId();
+        const int dimension = live.World().DimensionId();
         if (creativeBreakSession != &live || creativeBreakWorld != world ||
             creativeBreakTeleport != teleport || creativeBreakDimension != dimension) {
             heldDestroy.Reset();
@@ -312,8 +313,8 @@ namespace perlin::interaction {
             creativeBreakTeleport = teleport;
             creativeBreakDimension = dimension;
         }
-        return live.MayMine() && !live.Spectator() && !live.DimensionChanging() &&
-               !live.Adventure().immutableWorld && !held.name.ends_with("_sword");
+        return live.Player().MayMine() && !live.Spectator() && !live.World().DimensionChanging() &&
+               !live.World().Adventure().immutableWorld && !held.name.ends_with("_sword");
     }
 
     bool Player::BreakCreativeTarget(GameSession& live, helddestroy::Target target) {
@@ -327,18 +328,18 @@ namespace perlin::interaction {
             return false;
         if (ExtinguishTargetFire(live, x, y, z, face))
             return true;
-        live.SendPlayerAuthInputBlockAction(0, x, y, z, face);
+        live.Actions().SendBreakAction(0, x, y, z, face);
         if (live.ServerAuthoritativeBlockBreaking()) {
-            live.SendPlayerAuthInputBlockAction(27, x, y, z, face);
-            live.SendPlayerAuthInputBlockAction(26, x, y, z, face);
+            live.Actions().SendBreakAction(27, x, y, z, face);
+            live.Actions().SendBreakAction(26, x, y, z, face);
         } else {
-            live.SendPlayerAuthInputBlockAction(2, x, y, z, face);
+            live.Actions().SendBreakAction(2, x, y, z, face);
         }
         FinishBlockBreak(live, x, y, z, blockPalette.Name(id));
         SwingHand();
         if (mining.swingClock > 0.3) {
             mining.swingClock = 0;
-            live.SendSwingArm("mine");
+            live.Actions().SendSwingArm("mine");
         }
         return true;
     }
@@ -374,7 +375,7 @@ namespace perlin::interaction {
             lastLocalBreak = {x, y, z, std::chrono::steady_clock::now()};
         }
         if (live.IsJava()) {
-            live.PredictJavaBreak(x, y, z);
+            live.javaWorld.PredictBreak(x, y, z);
             return; // Java server supplies changes to dependent blocks.
         }
         live.NetLevel().SetBlock(x, y, z, 0);
@@ -422,11 +423,11 @@ namespace perlin::interaction {
             if (live)
                 live->SetAttackOffhand(offAttack);
             if (live) {
-                live->SendSwingArm(aimHit.kind == AimHit::Kind::Block ? "mine" : "attack");
+                live->Actions().SendSwingArm(aimHit.kind == AimHit::Kind::Block ? "mine" : "attack");
                 if (aimHit.kind == AimHit::Kind::None)
                     live->QueueInputFlag(InputFlag::MissedSwing);
                 entity::Entity attacked;
-                const bool mobBlocked = live->Adventure().noPvm &&
+                const bool mobBlocked = live->World().Adventure().noPvm &&
                                         live->Entities().Find(aimHit.entity, attacked) && !attacked.isPlayer;
                 if (aimHit.kind == AimHit::Kind::Entity && !mobBlocked &&
                     !dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity)) {
@@ -434,7 +435,7 @@ namespace perlin::interaction {
                     const float click[3] = {static_cast<float>(aimHit.point.x),
                                             static_cast<float>(aimHit.point.y),
                                             static_cast<float>(aimHit.point.z)};
-                    live->SendAttackEntity(aimHit.entity, eyeF, click);
+                    live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
                 }
                 live->SetAttackOffhand(false);
             }
@@ -468,7 +469,8 @@ namespace perlin::interaction {
             breakClock -= tickSeconds;
             --breakDelayTicks;
         }
-        if (live && attackHeld && !live->Adventure().immutableWorld && aimHit.kind == AimHit::Kind::Block) {
+        if (live && attackHeld && !live->World().Adventure().immutableWorld &&
+            aimHit.kind == AimHit::Kind::Block) {
             const bool newTarget = !breaking || aimHit.bx != bkx || aimHit.by != bky || aimHit.bz != bkz;
             if (newTarget && breakDelayTicks > 0 && !breaking) {
             } else if (newTarget && dispatchModInteract(abi::InteractKind::StartBreak, aimHit.bx, aimHit.by,
@@ -492,7 +494,7 @@ namespace perlin::interaction {
                     breakProgress = 0.0f;
                     breakClock = std::min(breakClock, tickSeconds);
                     hitTicks = 0;
-                    live->SendPlayerAuthInputBlockAction(0, bkx, bky, bkz, bkFace);
+                    live->Actions().SendBreakAction(0, bkx, bky, bkz, bkFace);
                 }
             }
             if (breaking) {
@@ -526,9 +528,9 @@ namespace perlin::interaction {
                     step = destroy::ProgressPerTick(destroy::Lookup(blockName), c);
                 }
                 if (!live->ServerAuthoritativeBlockBreaking())
-                    live->SendPlayerAuthInputBlockAction(18, bkx, bky, bkz, bkFace);
+                    live->Actions().SendBreakAction(18, bkx, bky, bkz, bkFace);
                 else
-                    live->SendPlayerAuthInputBlockAction(27, bkx, bky, bkz, bkFace);
+                    live->Actions().SendBreakAction(27, bkx, bky, bkz, bkFace);
                 breakProgress += step;
                 {
                     bool loadedHere = false;
@@ -539,9 +541,9 @@ namespace perlin::interaction {
                 if (++hitTicks % 4 == 0 && !blockName.empty())
                     sounds.PlayBlockEvent(blockName, "hit", glm::dvec3(bkx + 0.5, bky + 0.5, bkz + 0.5));
                 if (breakProgress >= 1.0f) {
-                    live->SendPlayerAuthInputBlockAction(26, bkx, bky, bkz, bkFace);
+                    live->Actions().SendBreakAction(26, bkx, bky, bkz, bkFace);
                     if (!live->ServerAuthoritativeBlockBreaking())
-                        live->SendPlayerAuthInputBlockAction(2, bkx, bky, bkz, bkFace);
+                        live->Actions().SendBreakAction(2, bkx, bky, bkz, bkFace);
                     FinishBlockBreak(*live, bkx, bky, bkz, blockName);
                     breaking = false;
                     breakProgress = 0.0f;
@@ -563,7 +565,7 @@ namespace perlin::interaction {
             }
             if (swingClock > 0.3) {
                 swingClock = 0;
-                live->SendSwingArm("mine");
+                live->Actions().SendSwingArm("mine");
             }
         } else if (breaking) {
             StopBreaking(live);

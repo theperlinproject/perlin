@@ -5,41 +5,44 @@ namespace perlin {
     using namespace proto;
     using namespace handlers;
 
-    void GameSession::RegisterPacketHandlers() {
+    void bedrock::Handlers::Bind(GameSession& game) {
         InstallPersistentChunkResolver();
-        RegisterServerUiHandlers();
-        RegisterWorldExtraHandlers();
-        RegisterProtocolExtras();
-        RegisterIgnoredHandlers();
-        dispatcher.OnFailure([](uint32_t id, const char* name, size_t size) {
+        BindServerUi(game);
+        BindWorldExtra(game);
+        BindProtocolExtras(game);
+        BindIgnored(game);
+        game.dispatcher.OnFailure([](uint32_t id, const char* name, size_t size) {
             Log("net", "failed to decode {} (id {}, {} bytes)", name, id, size);
         });
-        RegisterSessionHandlers();
-        RegisterWorldStateHandlers();
-        RegisterLevelHandlers();
-        RegisterLocalPlayerHandlers();
-        RegisterEntityLifecycleHandlers();
-        RegisterEntityStateHandlers();
-        RegisterPlayerRuleHandlers();
+        game.bedrockSession.BindSessionPackets();
+        BindWorldState(game);
+        BindLevel(game);
+        BindLocalPlayer(game);
+        BindEntityLifecycle(game);
+        BindEntityState(game);
+        BindPlayerRule(game);
 
         if (PERLIN_ENV("PERLIN_TRACE")) {
-            Trace<StartGamePacket>(*this);
-            Trace<UpdateAbilitiesPacket>(*this);
-            Trace<TextPacket>(*this);
-            Trace<CommandOutputPacket>(*this);
-            Trace<MovePlayerPacket>(*this);
+            Trace<StartGamePacket>(game);
+            Trace<UpdateAbilitiesPacket>(game);
+            Trace<TextPacket>(game);
+            Trace<CommandOutputPacket>(game);
+            Trace<MovePlayerPacket>(game);
         }
 
-        On<LevelChunkPacket>([this](const LevelChunkPacket& p) {
-            HandleLevelChunk(p);
+        game.On<LevelChunkPacket>([&game](const LevelChunkPacket& p) {
+            game.chunkPipeline.HandleLevelChunk(p);
         });
-        On<SubchunkPacket>([this](const SubchunkPacket& p) {
-            HandleSubChunk(p);
+        game.On<SubchunkPacket>([&game](const SubchunkPacket& p) {
+            game.chunkPipeline.HandleSubChunk(p);
         });
-        On<ClientCacheMissResponsePacket>([this](const ClientCacheMissResponsePacket& p) {
-            HandleCacheMiss(p);
+        game.On<ClientCacheMissResponsePacket>([&game](const ClientCacheMissResponsePacket& p) {
+            game.chunkPipeline.HandleCacheMiss(p);
         });
-        RegisterPlayerStateHandlers();
+        BindInventory(game);
+        BindContainer(game);
+        BindEquipment(game);
+        BindHud(game);
     }
 
 }

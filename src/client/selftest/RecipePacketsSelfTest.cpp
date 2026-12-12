@@ -120,7 +120,7 @@ namespace perlin::selftest {
         Check(!Has(session.GetRecipes(2), "minecraft:stick") && Has(session.GetRecipes(2), "minecraft:bread"),
               "remove revokes the specified output without clearing other unlocked recipes");
         const int sendsBeforeStaleSelection = sends;
-        session.InvFillRecipe(1);
+        session.Inventory().FillRecipe(1);
         Check(sends == sendsBeforeStaleSelection && session.GetInventory().hotbar[0].count == 8,
               "a stale locked recipe selection cannot move inventory items");
         Unlock(session, 2, {"test:wood_stick"});
@@ -152,7 +152,7 @@ namespace perlin::selftest {
         Check(session.GetRecipes(2).size() == 2, "survival restores the retained unlock state");
         Check(sends == sendsBeforeStaleSelection, "recipe synchronization emits no network acknowledgements");
         Unlock(session, 2, {"test:wood_stick"});
-        session.InvFillRecipe(1);
+        session.Inventory().FillRecipe(1);
         Check(sends > sendsBeforeStaleSelection &&
                   session.GetInventory().craft[0].name == "minecraft:oak_planks",
               "an unlocked recipe remains usable through the normal inventory request path");
@@ -190,7 +190,7 @@ namespace perlin::selftest {
             if (decoded)
                 requests.insert(requests.end(), packet.requests.begin(), packet.requests.end());
         });
-        crafting.InvShiftClick(GameSession::kInvOutput);
+        crafting.Inventory().ShiftClick(perlin::inventory::kOutput);
         const auto limited = crafting.GetInventory();
         Check(limited.hotbar[0].count == 64 && limited.craft[0].count == 6 && limited.cursor.Empty(),
               "shift-click crafts all whole batches that fit and leaves excess ingredients in the grid");
@@ -210,7 +210,7 @@ namespace perlin::selftest {
         inventory.slot = 1;
         inventory.item = {};
         Inject(crafting, inventory);
-        crafting.InvShiftClick(GameSession::kInvOutput);
+        crafting.Inventory().ShiftClick(perlin::inventory::kOutput);
         const auto remaining = crafting.GetInventory();
         Check(requests.size() == 2 && remaining.hotbar[1].count == 12 && remaining.craft[0].Empty() &&
                   remaining.output.Empty(),

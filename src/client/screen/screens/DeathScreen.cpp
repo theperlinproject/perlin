@@ -50,8 +50,8 @@ namespace perlin::screen {
     void DeathScreen::UpdateDeath(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
         const bool preview = PERLIN_ENV("PERLIN_PREVIEW_DEATH") != nullptr;
         bool dead = preview || (live && host.hudState.mode != ui::GameMode::Spectator &&
-                                (host.hudState.health <= 0.0f || live->DeathPending()));
-        if (live && live->DeathPending() && host.hudState.health > 0.0f && IsOpen() &&
+                                (host.hudState.health <= 0.0f || live->Player().DeathPending()));
+        if (live && live->Player().DeathPending() && host.hudState.health > 0.0f && IsOpen() &&
             std::chrono::steady_clock::now() - openedAt > std::chrono::seconds(2))
             live->ClearDeath();
         const auto now = std::chrono::steady_clock::now();
@@ -84,7 +84,7 @@ namespace perlin::screen {
             openedAt = now;
             host.captureCursor(false);
             Log("ui", "death screen shown: health={} pending={} cause='{}' hud={}", host.hudState.health,
-                (live && live->DeathPending()), (live ? live->DeathCause() : std::string()),
+                (live && live->Player().DeathPending()), (live ? live->Player().DeathCause() : std::string()),
                 host.hudState.visible);
         }
         if (!textMode) {
@@ -95,7 +95,7 @@ namespace perlin::screen {
         const bool buttons = now - openedAt >= std::chrono::seconds(1);
         ui::DeathScreenText t;
         t.title = i18n::Tr("perlin.death.title");
-        t.cause = live ? live->DeathCause() : std::string();
+        t.cause = live ? live->Player().DeathCause() : std::string();
         t.respawn = i18n::Tr("perlin.death.respawn");
         t.titleScreen = i18n::Tr("perlin.death.title_screen");
         t.buttonsEnabled = buttons;
@@ -121,7 +121,7 @@ namespace perlin::screen {
             const std::string hover = hud.Overlay().OverlayHover();
             Log("ui", "death screen click on '{}'", hover);
             if (hover == ui::kDeathRespawnId && live) {
-                live->RequestRespawn();
+                live->Actions().RequestRespawn();
                 respawnSent = true;
                 sentAt = now;
             }

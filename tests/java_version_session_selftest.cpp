@@ -28,6 +28,28 @@ int main() {
     const auto menu = latest->EncodeShared(0x11, button);
     Check(menu && menu->id == 0x0a && menu->body.bytes == Bytes{7, 2}, "1.20.1 menu button");
 
+    const auto edit = sessions::v1201::EncodeBookEdit(2, {"A", ""}, std::nullopt);
+    Check(edit.id == 0x0e && edit.body.bytes == Bytes{2, 2, 1, 'A', 0, 0}, "1.20.1 edit without title");
+
+    const auto publish = sessions::v1201::EncodeBookEdit(8, {"B"}, "T");
+    Check(publish.id == 0x0e && publish.body.bytes == Bytes{8, 1, 1, 'B', 1, 1, 'T'},
+          "1.20.1 signing includes title");
+
+    const auto sign = sessions::v1201::EncodeSignEdit(0, 0, 0, false, "A\nB");
+    Check(sign && sign->id == 0x2e &&
+              sign->body.bytes == Bytes{0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 'A', 1, 'B', 0, 0},
+          "1.20.1 back of sign pads missing lines");
+    Check(!sessions::v1201::EncodeSignEdit(0, 0, 0, true, std::string(385, 'x')),
+          "1.20.1 rejects an oversized sign line before sending");
+
+    Writer glide;
+    glide.Var(150);
+    glide.Var(8);
+    glide.Var(0);
+    const auto startGliding = latest->EncodeShared(0x0b, glide);
+    Check(startGliding && startGliding->id == 0x1e && startGliding->body.bytes == Bytes{0x96, 1, 8, 0},
+          "1.20.1 fall flying uses the shared player command");
+
     auto legacy = sessions::Create(Version::Release189);
     auto modern = sessions::Create(Version::Release1122);
     Check(dynamic_cast<sessions::v189::Session*>(legacy.get()) != nullptr, "1.8.9 factory");

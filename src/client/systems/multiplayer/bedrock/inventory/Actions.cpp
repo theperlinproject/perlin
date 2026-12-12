@@ -69,46 +69,48 @@ namespace perlin {
         }
 
         int CraftGridAddress(bool workbench, int cell) {
-            return (workbench ? GameSession::kInvWork0 : GameSession::kInvCraft0) + cell;
+            return (workbench ? inventory::kWork0 : inventory::kCraft0) + cell;
         }
 
     }
-    void GameSession::StackAddress(StackRequestSlotInfo& s, int a, const ItemV4& raw) {
+
+    void bedrock::InventoryState::StackAddress(StackRequestSlotInfo& s, int a, const ItemV4& raw) {
+        auto& slots = game.inventory;
+
         using C = ContainerSlotType;
         C type = C::HotbarAndInventory;
         int slot = a;
-        if (a >= GameSession::kInvArmor0 && a < GameSession::kInvOffhand) {
+        if (a >= inventory::kArmor0 && a < inventory::kOffhand) {
             type = C::Armor;
-            slot = a - GameSession::kInvArmor0;
-        } else if (a == GameSession::kInvOffhand) {
+            slot = a - inventory::kArmor0;
+        } else if (a == inventory::kOffhand) {
             type = C::Offhand;
             slot = 1;
-        } else if (a >= GameSession::kInvCraft0 && a < GameSession::kInvOutput) {
+        } else if (a >= inventory::kCraft0 && a < inventory::kOutput) {
             type = C::CraftingInput;
-            slot = 28 + a - GameSession::kInvCraft0;
-        } else if (a >= GameSession::kInvWork0 && a < GameSession::kInvSlots) {
+            slot = 28 + a - inventory::kCraft0;
+        } else if (a >= inventory::kWork0 && a < inventory::kPlayerSlots) {
             type = C::CraftingInput;
-            slot = 32 + a - GameSession::kInvWork0;
-        } else if (a == GameSession::kInvOutput) {
+            slot = 32 + a - inventory::kWork0;
+        } else if (a == inventory::kOutput) {
             type = C::CreativeOutput;
             slot = 50;
-        } else if (a == GameSession::kInvCursor) {
+        } else if (a == inventory::kCursor) {
             type = C::Cursor;
             slot = 0;
-        } else if (a >= GameSession::kInvChest0 && a < GameSession::kInvChest0 + 3 &&
-                   inventory.furnaceKind >= 0) {
-            const int f = a - GameSession::kInvChest0;
-            type = f == 1                       ? C::FurnaceFuel
-                   : f == 2                     ? C::FurnaceOutput
-                   : inventory.furnaceKind == 1 ? C::BlastFurnaceIngredient
-                   : inventory.furnaceKind == 2 ? C::SmokerIngredient
-                                                : C::FurnaceIngredient;
+        } else if (a >= inventory::kChest0 && a < inventory::kChest0 + 3 && slots.furnaceKind >= 0) {
+            const int f = a - inventory::kChest0;
+            type = f == 1                   ? C::FurnaceFuel
+                   : f == 2                 ? C::FurnaceOutput
+                   : slots.furnaceKind == 1 ? C::BlastFurnaceIngredient
+                   : slots.furnaceKind == 2 ? C::SmokerIngredient
+                                            : C::FurnaceIngredient;
             slot = f == 0 ? 0 : f == 1 ? 1 : 2;
-        } else if (a >= GameSession::kInvChest0 && a < GameSession::kInvTotal) {
-            type = inventoryState.chestSlotType;
-            slot = a - GameSession::kInvChest0;
-        } else if (a >= GameSession::kInvHorse0 && a < GameSession::kInvChest0) {
-            const int h = a - GameSession::kInvHorse0;
+        } else if (a >= inventory::kChest0 && a < inventory::kTotal) {
+            type = chestSlotType;
+            slot = a - inventory::kChest0;
+        } else if (a >= inventory::kHorse0 && a < inventory::kChest0) {
+            const int h = a - inventory::kHorse0;
             if (h < 2) {
                 type = C::HorseEquip;
                 slot = h;
@@ -122,13 +124,14 @@ namespace perlin {
         s.slot = static_cast<uint8_t>(slot);
         s.stackId = raw.stackId.value_or(0);
     }
-    bool GameSession::InventoryMover::Move(int src, int dst, int n) {
+
+    bool bedrock::InventoryState::InventoryMover::Move(int src, int dst, int n) {
         if (src == dst)
             return false;
-        auto& sourceInfo = session.InvInfoLocked(src);
-        auto& destinationInfo = session.InvInfoLocked(dst);
-        auto& sourceRaw = session.InvRawLocked(src);
-        auto& destinationRaw = session.InvRawLocked(dst);
+        auto& sourceInfo = items.InfoLocked(src);
+        auto& destinationInfo = items.InfoLocked(dst);
+        auto& sourceRaw = items.RawLocked(src);
+        auto& destinationRaw = items.RawLocked(dst);
         if (sourceInfo.Empty() || sourceRaw.networkId == 0 || sourceRaw.count != sourceInfo.count ||
             destinationRaw.count != destinationInfo.count ||
             (destinationInfo.Empty() != (destinationRaw.networkId == 0)) || LockedInSlot(sourceRaw) ||
@@ -141,14 +144,14 @@ namespace perlin {
         if (n == 0)
             return false;
         ItemStackRequestActionsEntry a;
-        const ItemStackRequestActionsEntryTypeId type = dst == GameSession::kInvCursor
+        const ItemStackRequestActionsEntryTypeId type = dst == inventory::kCursor
                                                             ? ItemStackRequestActionsEntryTypeId::Take
                                                             : ItemStackRequestActionsEntryTypeId::Place;
         a.typeId = type;
         a.legacyTypeId = LegacyActionId(type);
         a.count = static_cast<uint8_t>(n);
-        session.StackAddress(a.source, src, sourceRaw);
-        session.StackAddress(a.destination, dst, destinationRaw);
+        items.StackAddress(a.source, src, sourceRaw);
+        items.StackAddress(a.destination, dst, destinationRaw);
         request.actions.push_back(a);
         if (destinationInfo.Empty()) {
             destinationInfo = sourceInfo;
@@ -172,27 +175,29 @@ namespace perlin {
         return true;
     }
 
-    bool GameSession::InventoryMover::Swap(int a, int b) {
-        if (a == b || session.InvRawLocked(a).count != session.InvInfoLocked(a).count ||
-            session.InvRawLocked(b).count != session.InvInfoLocked(b).count ||
-            LockedInSlot(session.InvRawLocked(a)) || LockedInSlot(session.InvRawLocked(b)) ||
-            session.InvInfoLocked(a).count >
-                inventory::SlotCapacity(b, inventory::VanillaStackLimit(session.InvInfoLocked(a).name)) ||
-            session.InvInfoLocked(b).count >
-                inventory::SlotCapacity(a, inventory::VanillaStackLimit(session.InvInfoLocked(b).name)))
+    bool bedrock::InventoryState::InventoryMover::Swap(int a, int b) {
+        if (a == b || items.RawLocked(a).count != items.InfoLocked(a).count ||
+            items.RawLocked(b).count != items.InfoLocked(b).count || LockedInSlot(items.RawLocked(a)) ||
+            LockedInSlot(items.RawLocked(b)) ||
+            items.InfoLocked(a).count >
+                inventory::SlotCapacity(b, inventory::VanillaStackLimit(items.InfoLocked(a).name)) ||
+            items.InfoLocked(b).count >
+                inventory::SlotCapacity(a, inventory::VanillaStackLimit(items.InfoLocked(b).name)))
             return false;
         ItemStackRequestActionsEntry act;
         act.typeId = ItemStackRequestActionsEntryTypeId::Swap;
         act.legacyTypeId = LegacyActionId(act.typeId);
-        session.StackAddress(act.source, a, session.InvRawLocked(a));
-        session.StackAddress(act.destination, b, session.InvRawLocked(b));
+        items.StackAddress(act.source, a, items.RawLocked(a));
+        items.StackAddress(act.destination, b, items.RawLocked(b));
         request.actions.push_back(act);
-        std::swap(session.InvInfoLocked(a), session.InvInfoLocked(b));
-        std::swap(session.InvRawLocked(a), session.InvRawLocked(b));
+        std::swap(items.InfoLocked(a), items.InfoLocked(b));
+        std::swap(items.RawLocked(a), items.RawLocked(b));
         return true;
     }
-    bool GameSession::InventoryMover::QuickMove(int src, const std::vector<std::pair<int, int>>& ranges) {
-        auto& sourceInfo = session.InvInfoLocked(src);
+
+    bool bedrock::InventoryState::InventoryMover::QuickMove(int src,
+                                                            const std::vector<std::pair<int, int>>& ranges) {
+        auto& sourceInfo = items.InfoLocked(src);
         if (sourceInfo.Empty())
             return false;
         const int max = inventory::VanillaStackLimit(sourceInfo.name);
@@ -202,10 +207,9 @@ namespace perlin {
                 for (int d = from; d <= to && !sourceInfo.Empty(); d++) {
                     if (d == src)
                         continue;
-                    auto& destinationInfo = session.InvInfoLocked(d);
+                    auto& destinationInfo = items.InfoLocked(d);
                     if (pass == 0) {
-                        if (destinationInfo.Empty() ||
-                            !SameStack(session.InvRawLocked(d), session.InvRawLocked(src)) ||
+                        if (destinationInfo.Empty() || !SameStack(items.RawLocked(d), items.RawLocked(src)) ||
                             destinationInfo.count >= max)
                             continue;
                         moved |= Move(src, d, std::min(sourceInfo.count, max - destinationInfo.count));
@@ -216,8 +220,9 @@ namespace perlin {
         return moved;
     }
 
-    void GameSession::InventoryMover::CraftPrelude(GameSession::ItemStackInfo outInfo, const ItemV4& outRaw,
-                                                   uint32_t recipeId, bool workbench, uint8_t crafts) {
+    void bedrock::InventoryState::InventoryMover::CraftPrelude(GameSession::ItemStackInfo outInfo,
+                                                               const ItemV4& outRaw, uint32_t recipeId,
+                                                               bool workbench, uint8_t crafts) {
         ItemStackRequestActionsEntry craft;
         craft.typeId = ItemStackRequestActionsEntryTypeId::CraftRecipe;
         craft.legacyTypeId = LegacyActionId(craft.typeId);
@@ -239,16 +244,16 @@ namespace perlin {
         request.actions.push_back(res);
         for (int i = 0; i < (workbench ? 9 : 4); ++i) {
             const int a = CraftGridAddress(workbench, i);
-            if (session.InvInfoLocked(a).Empty())
+            if (items.InfoLocked(a).Empty())
                 continue;
             ItemStackRequestActionsEntry c;
             c.typeId = ItemStackRequestActionsEntryTypeId::Consume;
             c.legacyTypeId = LegacyActionId(c.typeId);
             c.count = crafts;
-            session.StackAddress(c.source, a, session.InvRawLocked(a));
+            items.StackAddress(c.source, a, items.RawLocked(a));
             request.actions.push_back(c);
-            auto& inf = session.InvInfoLocked(a);
-            auto& rw = session.InvRawLocked(a);
+            auto& inf = items.InfoLocked(a);
+            auto& rw = items.RawLocked(a);
             inf.count -= crafts;
             rw.count = static_cast<uint16_t>(rw.count - crafts);
             if (inf.count <= 0) {

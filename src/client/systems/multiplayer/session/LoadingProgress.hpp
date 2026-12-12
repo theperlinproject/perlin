@@ -7,7 +7,16 @@
 
 namespace perlin::session {
     struct LoadingProgress {
-        void ResetNegotiation();
+        bool Initialized() const;
+        int RequestedRadius() const;
+        int GrantedRadius() const;
+        bool HasStartPosition() const;
+        void GetStartPosition(float out[3]) const;
+        bool HasSpawn() const;
+        int ChunksReceived() const;
+        bool HasBlockPosition() const;
+        void GetBlockPosition(int out[3]) const;
+
         void ResetSpawn();
 
         int maxViewDistance = 32;
@@ -18,7 +27,7 @@ namespace perlin::session {
 
         std::atomic<bool> gotSpawn{false};
         std::atomic<int> chunksReceived{0};
-        std::mutex reqMutex;
+        mutable std::mutex reqMutex;
 
         std::atomic<bool> initializedSent{false};
         bool startGameSeen = false;
@@ -44,8 +53,6 @@ namespace perlin::session {
         bool haveBlockPos = false;
         int chunkRadius = 8;
 
-        bool cacheStatusSent = false;
-        bool packsCompletedSent = false;
         std::atomic<int> lastRequestedChunkRadius{0};
     };
 }

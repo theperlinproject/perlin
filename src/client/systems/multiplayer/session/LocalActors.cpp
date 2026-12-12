@@ -14,7 +14,7 @@ namespace perlin {
 
     void GameSession::InjectIncoming(uint32_t id, const std::vector<uint8_t>& body) {
         if (id != entity::kLocalActorRecord) {
-            OnGamePacket(id, body, true);
+            bedrockSession.DispatchPacket(id, body, true);
             return;
         }
         if (!IsReplay())
@@ -44,7 +44,7 @@ namespace perlin {
             const uint64_t id = next.fetch_add(1);
             if (!entity::IsLocalActorId(id))
                 return 0;
-            if (id == GetRuntimeId() || localActors.contains(id))
+            if (id == motionState.RuntimeId() || localActors.contains(id))
                 continue;
             if (!entities.UpsertLocalActor(id, actor))
                 continue;

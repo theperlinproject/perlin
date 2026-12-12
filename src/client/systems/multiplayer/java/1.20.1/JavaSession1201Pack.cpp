@@ -58,8 +58,8 @@ namespace perlin {
         }
     }
 
-    void GameSession::JavaDownload1201Pack(std::shared_ptr<JavaPackJob> job, std::string url,
-                                           std::string username, std::string uuid) {
+    void java::Screens::Download1201Pack(std::shared_ptr<PackJob> job, std::string url, std::string username,
+                                         std::string uuid) {
         job->valid = FetchServerPack(url, username, uuid, job->path, job->hash, job->cancel);
         job->done = true;
     }

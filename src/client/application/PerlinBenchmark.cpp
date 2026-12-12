@@ -46,7 +46,7 @@ namespace perlin {
         bench::Driver::Observation seen;
         seen.frameStart = f.frameStart;
         seen.liveExists = f.live != nullptr;
-        seen.worldLive = f.live && f.live->Initialized();
+        seen.worldLive = f.live && f.live->Loading().Initialized();
         seen.worldReady = sessionReady;
         seen.hasSession = session != nullptr;
         seen.previousFrameSubmitted = loop->previousFrameSubmitted;

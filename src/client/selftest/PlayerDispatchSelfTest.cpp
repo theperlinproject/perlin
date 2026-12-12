@@ -190,7 +190,7 @@ namespace perlin::selftest::handler {
             const auto disconnect = session.GetDisconnectInfo();
             Check(!joined && disconnect.happened && !disconnect.connectionLost,
                   "fixture ends on the primary-slot disconnect");
-            Check(session.World().difficulty == 3 && recorded == 1,
+            Check(session.World().Settings().difficulty == 3 && recorded == 1,
                   "the addressed player receives its packet after an ignored packet in the same batch");
 
             if (wireTransport.outgoing.empty()) {
@@ -247,11 +247,12 @@ namespace perlin::selftest::handler {
                     for (size_t i : order)
                         packet.abilities.push_back(layers[i]);
                     Inject(session, packet);
-                    Check(!session.MayFly() && !session.MayMine() && session.Instabuild() &&
-                              !session.IsFlying() && session.NoClip(),
+                    Check(!session.Player().MayFly() && !session.Player().MayMine() &&
+                              session.Player().Instabuild() && !session.Player().IsFlying() &&
+                              session.NoClip(),
                           "abilities: fixed native layer priority survives every packet order");
-                    Check(session.FlySpeed() == .2f && session.WalkSpeed() == .3f &&
-                              (protocol == 944 || session.VFlySpeed() == .4f),
+                    Check(session.Player().FlySpeed() == .2f && session.Player().WalkSpeed() == .3f &&
+                              (protocol == 944 || session.Player().VFlySpeed() == .4f),
                           "abilities: each speed resolves independently from its highest set layer");
                 } while (std::next_permutation(order.begin(), order.end()));
 
@@ -264,40 +265,45 @@ namespace perlin::selftest::handler {
                 replacement.flySpeed = .6f;
                 packet.abilities.push_back(replacement);
                 Inject(session, packet);
-                Check(session.MayMine() && !session.Instabuild() && session.FlySpeed() == .6f,
+                Check(session.Player().MayMine() && !session.Player().Instabuild() &&
+                          session.Player().FlySpeed() == .6f,
                       "abilities: duplicate layer replaces omitted abilities as well as values");
 
                 packet.abilities = {layers[1]};
                 Inject(session, packet);
-                Check(session.MayFly() && session.MayMine() && !session.NoClip() && !session.IsFlying() &&
-                          !session.Instabuild() && session.FlySpeed() == .05f && session.WalkSpeed() == .1f,
+                Check(session.Player().MayFly() && session.Player().MayMine() && !session.NoClip() &&
+                          !session.Player().IsFlying() && !session.Player().Instabuild() &&
+                          session.Player().FlySpeed() == .05f && session.Player().WalkSpeed() == .1f,
                       "abilities: replacement packet removes previous overriding layers");
                 packet.abilities[0].flySpeed = 0;
                 packet.abilities[0].verticalFlySpeed = 0;
                 packet.abilities[0].walkSpeed = 0;
                 Inject(session, packet);
-                Check(session.FlySpeed() == 0 && session.WalkSpeed() == 0 &&
-                          (protocol == 944 || session.VFlySpeed() == 0),
+                Check(session.Player().FlySpeed() == 0 && session.Player().WalkSpeed() == 0 &&
+                          (protocol == 944 || session.Player().VFlySpeed() == 0),
                       "abilities: explicit zero speeds remain zero");
 
                 packet.abilities.clear();
                 Inject(session, packet);
-                Check(session.MayMine() && !session.MayFly() && !session.IsFlying() &&
-                          !session.Instabuild() && !session.NoClip() && session.FlySpeed() == 0 &&
-                          session.VFlySpeed() == 0 && session.WalkSpeed() == 0,
+                Check(session.Player().MayMine() && !session.Player().MayFly() &&
+                          !session.Player().IsFlying() && !session.Player().Instabuild() &&
+                          !session.NoClip() && session.Player().FlySpeed() == 0 &&
+                          session.Player().VFlySpeed() == 0 && session.Player().WalkSpeed() == 0,
                       "abilities: empty update restores permission layer and clears stale speeds");
                 packet.permissionLevel = static_cast<decltype(packet.permissionLevel)>(0);
                 Inject(session, packet);
-                Check(!session.MayMine(), "abilities: visitor permission disables mining without a layer");
+                Check(!session.Player().MayMine(),
+                      "abilities: visitor permission disables mining without a layer");
                 packet.permissionLevel = static_cast<decltype(packet.permissionLevel)>(3);
                 Inject(session, packet);
-                Check(!session.MayMine(), "abilities: custom permission does not invent a mining grant");
+                Check(!session.Player().MayMine(),
+                      "abilities: custom permission does not invent a mining grant");
                 packet.permissionLevel = static_cast<decltype(packet.permissionLevel)>(1);
                 layers[0].allowed = 1u << 1;
                 layers[0].enabled = 0;
                 packet.abilities = {layers[0]};
                 Inject(session, packet);
-                Check(session.MayMine(), "abilities: generated permission Base outranks Cache");
+                Check(session.Player().MayMine(), "abilities: generated permission Base outranks Cache");
 
                 // Native deserialization maps an unknown layer number to Base.
                 replacement.type = static_cast<AbilityLayersType>(65535);
@@ -306,35 +312,38 @@ namespace perlin::selftest::handler {
                 replacement.flySpeed = .7f;
                 packet.abilities = {replacement};
                 Inject(session, packet);
-                Check(session.MayFly() && !session.MayMine() && session.FlySpeed() == .7f,
+                Check(session.Player().MayFly() && !session.Player().MayMine() &&
+                          session.Player().FlySpeed() == .7f,
                       "abilities: unknown layer maps to Base and replaces its permission abilities");
-                const auto sequence = session.AbilitiesSeq();
+                const auto sequence = session.Player().AbilitiesSeq();
                 packet.entityUniqueId = 99;
                 packet.abilities.clear();
                 Inject(session, packet);
-                Check(session.MayFly() && session.FlySpeed() == .7f && session.AbilitiesSeq() == sequence,
+                Check(session.Player().MayFly() && session.Player().FlySpeed() == .7f &&
+                          session.Player().AbilitiesSeq() == sequence,
                       "abilities: other player update leaves local state untouched");
                 packet.entityUniqueId = 0;
                 Inject(session, packet);
-                Check(session.MayFly() && session.AbilitiesSeq() == sequence,
+                Check(session.Player().MayFly() && session.Player().AbilitiesSeq() == sequence,
                       "abilities: zero target is not a broadcast to the local player");
                 packet.entityUniqueId = 71;
                 auto truncated = net::Encode(packet);
                 truncated.pop_back();
                 session.InjectIncoming(UpdateAbilitiesPacket::kId, truncated);
-                Check(session.MayFly() && session.AbilitiesSeq() == sequence,
+                Check(session.Player().MayFly() && session.Player().AbilitiesSeq() == sequence,
                       "abilities: malformed update does not partially clear movement state");
 
                 MovementProtocolTestAccess::ResetPlayerState(session);
-                Check(!session.MayFly() && !session.IsFlying() && !session.NoClip() &&
-                          !session.Instabuild() && session.MayMine() && session.FlySpeed() == .05f &&
-                          session.VFlySpeed() == 1 && session.WalkSpeed() == .1f,
+                Check(!session.Player().MayFly() && !session.Player().IsFlying() && !session.NoClip() &&
+                          !session.Player().Instabuild() && session.Player().MayMine() &&
+                          session.Player().FlySpeed() == .05f && session.Player().VFlySpeed() == 1 &&
+                          session.Player().WalkSpeed() == .1f,
                       "abilities: transfer reset restores fresh player movement defaults");
                 packet.abilities = {replacement};
                 Inject(session, packet);
                 session.BeginReplayMode("replacement", 8, protocol);
-                Check(!session.MayFly() && session.FlySpeed() == .05f && session.VFlySpeed() == 1 &&
-                          session.WalkSpeed() == .1f,
+                Check(!session.Player().MayFly() && session.Player().FlySpeed() == .05f &&
+                          session.Player().VFlySpeed() == 1 && session.Player().WalkSpeed() == .1f,
                       "abilities: replay replacement resets previous player overrides");
                 Check(replies == 0, "abilities: server updates and resets emit no unsolicited reply");
                 session.SetSentTap({});
@@ -383,17 +392,17 @@ namespace perlin::selftest::handler {
                           events[0].attributes[0].modifiers[0].amount == .1f &&
                           session.TakeAttributeUpdates().empty(),
                       "attributes: replay events preserve full modifiers and are consumed once");
-                Check(!session.CaptureMovementAttribute().known,
+                Check(!session.Player().CaptureMovementAttribute().known,
                       "attributes: movement updates wait for history comparison before live mutation");
                 for (const auto& event : events)
                     session.ApplyAttributeUpdate(event);
-                const auto original = session.CaptureMovementAttribute();
+                const auto original = session.Player().CaptureMovementAttribute();
                 auto replay = original;
                 const float sprint = GameSession::PredictedMovementSpeed(replay, true);
                 Check(original.known && original.value == .4f && replay.modifiers.size() == 2 &&
                           sprint > original.value &&
-                          session.CaptureMovementAttribute().modifiers.size() == 1 &&
-                          session.CaptureMovementAttribute().value == .4f,
+                          session.Player().CaptureMovementAttribute().modifiers.size() == 1 &&
+                          session.Player().CaptureMovementAttribute().value == .4f,
                       "attributes: replay sprint evaluation does not mutate live server modifier state");
 
                 SetEntityDataPacket metadata;
@@ -424,9 +433,10 @@ namespace perlin::selftest::handler {
                 UpdateClientInputLocksPacket locks;
                 locks.locks = 512;
                 Inject(session, locks);
-                Check(session.ActorSize() == std::array<float, 2>{2, 5} && session.OwnScale() == 2 &&
-                          session.Sleeping() && session.Invisible() && session.IsImmobile() &&
-                          session.InputLocks() == 512u,
+                Check(session.Player().ActorSize() == std::array<float, 2>{2, 5} &&
+                          session.Player().Scale() == 2 && session.Player().Sleeping() &&
+                          session.Player().Invisible() && session.Player().IsImmobile() &&
+                          session.Player().InputLocks() == 512u,
                       "attributes: size, sleeping, visibility and input locks are populated before reset");
                 Check(session.TakeFreezeUpdates().size() == 1,
                       "attributes: server freezing update reaches the replay queue");
@@ -434,27 +444,29 @@ namespace perlin::selftest::handler {
                 flags.value.emplace<1>(1ll << 5);
                 release.metadata = {flags};
                 Inject(session, release);
-                Check(!session.IsImmobile() && session.InputLocks() == 512u,
+                Check(!session.Player().IsImmobile() && session.Player().InputLocks() == 512u,
                       "clearing immobility leaves explicit input locks active");
                 Inject(session, metadata);
                 attributes.runtimeEntityId = 7;
                 Inject(session, attributes);
                 MovementProtocolTestAccess::ResetPlayerState(session);
                 Check(
-                    session.ActorSize() == std::array<float, 2>{.6f, 1.8f} && session.OwnScale() == 1 &&
-                        !session.Sleeping() && !session.Invisible() && !session.IsImmobile() &&
-                        session.InputLocks() == 0 && !session.MovementAttribute() &&
-                        !session.CaptureMovementAttribute().known &&
+                    session.Player().ActorSize() == std::array<float, 2>{.6f, 1.8f} &&
+                        session.Player().Scale() == 1 && !session.Player().Sleeping() &&
+                        !session.Player().Invisible() && !session.Player().IsImmobile() &&
+                        session.Player().InputLocks() == 0 && !session.Player().MovementAttribute() &&
+                        !session.Player().CaptureMovementAttribute().known &&
                         session.PredictedMovementSpeed(false) == .1f &&
                         session.TakeAttributeUpdates().empty() && session.TakeFreezeUpdates().empty() &&
-                        (session.OwnActorFlags()[0] & FlagsMetadataFlags1::AffectedByGravity) != 0,
+                        (session.Player().ActorFlags()[0] & FlagsMetadataFlags1::AffectedByGravity) != 0,
                     "attributes: player replacement clears old size, flags, modifier history and input restrictions");
                 Inject(session, metadata);
                 Inject(session, attributes);
                 Inject(session, locks);
                 session.BeginReplayMode("replacement", 8, protocol);
-                Check(session.ActorSize() == std::array<float, 2>{.6f, 1.8f} && session.InputLocks() == 0 &&
-                          !session.Sleeping() && !session.IsImmobile() && !session.MovementAttribute() &&
+                Check(session.Player().ActorSize() == std::array<float, 2>{.6f, 1.8f} &&
+                          session.Player().InputLocks() == 0 && !session.Player().Sleeping() &&
+                          !session.Player().IsImmobile() && !session.Player().MovementAttribute() &&
                           session.TakeAttributeUpdates().empty() && session.TakeFreezeUpdates().empty(),
                       "attributes: replay replacement also clears previous movement metadata");
             }

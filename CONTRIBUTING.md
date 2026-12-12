@@ -18,6 +18,10 @@ cmake --build build/<preset>
 ctest --test-dir build/<preset>
 ```
 
+## Bedrock releases
+
+Use the [Bedrock update guide](docs/bedrock-updates.md) to compare a pinned release, regenerate codecs and verify current and legacy servers.
+
 ## Code
 
 See [Source layout](docs/source-layout.md) for the session, renderer and screen boundaries.

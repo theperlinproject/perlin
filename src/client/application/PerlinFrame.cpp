@@ -230,7 +230,7 @@ namespace perlin {
 #ifdef PERLIN_SINGLEPLAYER
         if (singleplayerServer) {
             const bool localWorld = inSingleplayer && sessionReady && session && !session->IsReplay() &&
-                                    !session->Transferring() && session->Initialized() &&
+                                    !session->Transferring() && session->Loading().Initialized() &&
                                     session->GetState() == GameSession::State::InGame;
             const bool paused = localWorld && pause.IsOpen();
             const bool applied = singleplayerServer->SetPaused(paused) && paused;
@@ -282,7 +282,7 @@ namespace perlin {
         if (loop->webWaitingForGpu || webCapped) {
             if (sessionReady && session && !session->Transferring()) {
                 session->Update();
-                session->PumpRequests(256);
+                session->chunkPipeline.PumpRequests(256);
             }
             platform->PumpFrame();
             return;
@@ -407,12 +407,12 @@ namespace perlin {
         replayStudio.PublishAutomation();
         if (submitted && benchmark && benchmark->Current().Current() == bench::Phase::Recording &&
             levelRenderer) {
-            benchmarkTelemetry.Observe(f.width, f.height, f.params.renderScale,
-                                       levelRenderer->EffectiveDistance(),
-                                       session && session.get() == f.live ? session->GrantedRadius() : 0,
-                                       levelRenderer->UploadedChunks(), levelRenderer->PendingChunkColumns(),
-                                       platform->WindowFocused() && !platform->WindowMinimized(),
-                                       options.shaderPack.empty() || renderer->JavaPackDrawing());
+            benchmarkTelemetry.Observe(
+                f.width, f.height, f.params.renderScale, levelRenderer->EffectiveDistance(),
+                session && session.get() == f.live ? session->Loading().GrantedRadius() : 0,
+                levelRenderer->UploadedChunks(), levelRenderer->PendingChunkColumns(),
+                platform->WindowFocused() && !platform->WindowMinimized(),
+                options.shaderPack.empty() || renderer->JavaPackDrawing());
             const auto work = renderer->LastGpuWork();
             benchmarkTelemetry.gpuCullFrames += work.gpuCull;
             benchmarkTelemetry.occlusionFrames += work.occlusion;

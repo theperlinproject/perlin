@@ -5,6 +5,11 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      bedrock_smoke:
+        description: Run the pinned Bedrock Dedicated Server matrix against the Linux build
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -123,3 +128,43 @@ jobs:
 
       - name: Runtime smoke
         run: python tools/runtime_smoke.py build/Perlin
+
+      - name: Select Bedrock smoke tests
+        id: bedrock-smoke
+        if: github.event_name == 'pull_request' || inputs.bedrock_smoke == true
+        env:
+          RUN_SMOKE: ${{ inputs.bedrock_smoke }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$RUN_SMOKE" = true ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            git diff --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/pr-paths.txt"
+            if grep -Eq '^(tools/protogen/|tools/bds_.*\.py$|tools/bedrock-smoke\.json$|tools/bedrock_update\.py$|cmake/PerlinProtocol\.cmake$|src/network/(Transport\.hpp|NetherNetJoin\.cpp)$|src/client/systems/multiplayer/SessionPolicy\.cpp$|resources/data/blocks/block_(states|versions)\.json$)' "$RUNNER_TEMP/pr-paths.txt"; then
+              echo 'run=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Restore pinned BDS archives
+        if: steps.bedrock-smoke.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/bds-archives
+          key: bds-linux-${{ hashFiles('tools/bedrock-smoke.json') }}
+          restore-keys: bds-linux-
+
+      - name: Bedrock Dedicated Server smoke
+        if: steps.bedrock-smoke.outputs.run == 'true'
+        timeout-minutes: 12
+        run: |
+          python -B tools/bds_smoke.py build/Perlin --cache "$RUNNER_TEMP/bds-archives" \
+            --out "$RUNNER_TEMP/bds-smoke"
+
+      - name: Preserve Bedrock Dedicated Server smoke results
+        if: always() && steps.bedrock-smoke.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: bedrock-smoke
+          path: ${{ runner.temp }}/bds-smoke
+          if-no-files-found: ignore

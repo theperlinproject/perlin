@@ -205,7 +205,7 @@ namespace perlin {
             }
             size_t comparison = boundary;
             if (comparison == history.size() && retained && history.back().tick == update.tick &&
-                update.tick == session.LastAuthTick())
+                update.tick == session.Movement().LastAuthTick())
                 comparison = history.size() - 1;
             if (comparison == history.size()) {
                 session.ApplyAttributeUpdate(update);
@@ -279,7 +279,7 @@ namespace perlin {
             if (boundary == history.size()) {
                 // The live component already received this event. Retain its boundary for a
                 // later correction that replays across the next recorded simulation tick.
-                futureEffectUpdates.push_back(EffectUpdateAt(update, session.LastAuthTick() + 1));
+                futureEffectUpdates.push_back(EffectUpdateAt(update, session.Movement().LastAuthTick() + 1));
                 continue;
             }
             const auto event = EffectUpdateAt(update, history[boundary].tick);
@@ -425,12 +425,12 @@ namespace perlin {
         state = replay;
         previous = history.back().before;
         session.SetPose(static_cast<float>(state.x), static_cast<float>(state.y), static_cast<float>(state.z),
-                        state.yaw, session.GetPose().pitch);
+                        state.yaw, session.Movement().Pose().pitch);
     }
 
     void LocalPlayer::JavaAttackKnockback(GameSession& session) {
         physics::java189::ApplyAttackSlowdown(state, sprinting, javaSprintTicks);
-        session.SetJavaSprintingAttribute(false);
+        session.javaPlayer.SetSprintingAttribute(false);
     }
 
     void LocalPlayer::ApplyServerMotion(GameSession& session, Camera& camera,
@@ -616,7 +616,7 @@ namespace perlin {
                                               shownPrevious.z - previous.z},
                                              {state.vx, state.vy, state.vz});
                     session.SetPose(static_cast<float>(state.x), static_cast<float>(state.y),
-                                    static_cast<float>(state.z), state.yaw, session.GetPose().pitch);
+                                    static_cast<float>(state.z), state.yaw, session.Movement().Pose().pitch);
                     correctionReplays++;
                     if (correctionReplays <= 5 || correctionReplays % 100 == 0)
                         Log("move", "replayed correction tick={} posErr={} velErr={} replayed={}",
@@ -644,7 +644,7 @@ namespace perlin {
             correctionOffset = {};
             if (motion.teleport) {
                 ++teleportSerial;
-                teleportMotionBoundary = motion.tick ? motion.tick : session.LastAuthTick();
+                teleportMotionBoundary = motion.tick ? motion.tick : session.Movement().LastAuthTick();
                 futureMotion.clear();
                 futureTeleports.clear();
                 state.hasTeleported = motion.filterTravel;

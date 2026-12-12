@@ -8,6 +8,8 @@
 namespace perlin::bedrock {
     using namespace batchcodec;
 
+    Session::Session(GameSession& owner) : game(owner) {}
+
     Session::SendResult Session::SendLocked(uint32_t packetId, const std::vector<uint8_t>& body,
                                             bool reliable) {
         if (!net || !net->IsConnected())

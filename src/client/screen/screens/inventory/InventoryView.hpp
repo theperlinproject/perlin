@@ -50,7 +50,7 @@ namespace perlin::ui {
         int menuPage = 0;
         // A Java container drawn with its own layout (java::WindowKind), or -1.
         int javaKind = -1;
-        GameSession::JavaScreenView java;
+        session::JavaScreenView java;
     };
 
     inline bool SupportsCraftingBook(const InventoryView& view) {

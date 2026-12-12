@@ -1,244 +1,205 @@
-#include "client/systems/resources/Brand.hpp"
-#include "util/Paths.hpp"
-#include "util/Env.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
-
-#include "client/systems/mods/ModManager.hpp"
-#include "util/SimClock.hpp"
-#include "util/GamePerformance.hpp"
-#include "util/SystemInfo.hpp"
-#include "client/systems/multiplayer/NbtJson.hpp"
-#include "client/systems/multiplayer/PacketLog.hpp"
-#include "client/systems/multiplayer/BlobCache.hpp"
-#include "client/systems/multiplayer/DeviceProfile.hpp"
-#include "client/systems/multiplayer/DefaultSkinGeometry.hpp"
-
-#include "network/bedrock/ClientIdentity.hpp"
-
-#include <openssl/ec.h>
-#include "network/NetherNet.hpp"
-#include "util/VarInt.hpp"
-#include "network/bedrock/LoginClaims.hpp"
-#include "network/bedrock/LoginBuilder.hpp"
-#include "network/Uuid.hpp"
-#include "network/bedrock/PacketHeader.hpp"
-#include "protocol/Packets.hpp"
-#include "util/Json.hpp"
-#include "world/level/block/BlockPalette.hpp"
-#include "world/level/chunk/ChunkCodec.hpp"
-#include "client/systems/config/Options.hpp"
-#include "client/systems/resources/ServerBlocks.hpp"
-
-#include "network/bedrock/BatchCodec.hpp"
-
-#include <algorithm>
-#include <unordered_set>
-#include <chrono>
-#include <cctype>
-#include <cmath>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <ctime>
-#include <iostream>
-#include <mutex>
-#include <random>
-#include <set>
-#include <streambuf>
-#include <thread>
+#include "util/Env.hpp"
 #include "util/Log.hpp"
 
+#include <chrono>
+#include <mutex>
+#include <utility>
+
 namespace perlin {
-    void GameSession::UpdateBedrock() {
-        ExpirePredictions();
-        if (state == State::InGame) {
-            InvPump();
-            UpdateColumnLod();
-            if (worldState.clientGen)
-                FillUnstreamedColumns();
+    void bedrock::Session::Update() {
+        auto& world = game.worldState;
+        auto& loading = game.loadProgress;
+
+        game.bedrockPlayer.ExpirePredictions();
+        if (game.state == GameSession::State::InGame) {
+            game.PumpInventory();
+            game.chunkPipeline.UpdateColumnLod();
+            if (world.clientGen)
+                game.chunkPipeline.FillUnstreamedColumns();
         }
-        if (loadProgress.startGameSeen && !loadProgress.initializedSent)
+        if (loading.startGameSeen && !loading.initializedSent)
             FinishLoadingIfReady();
-        if (loadProgress.initializedSent && loadProgress.spawnPlacementPending &&
-            (!loadProgress.spawnPlacementNeedsPose || loadProgress.spawnPoseConfirmed)) {
-            const auto current = GetPose();
+        if (loading.initializedSent && loading.spawnPlacementPending &&
+            (!loading.spawnPlacementNeedsPose || loading.spawnPoseConfirmed)) {
+            const auto current = game.motionState.Pose();
             if (current.known &&
                 session::TerrainFootprintReady(current.x, current.z, 0.5, [&](int cx, int cz) {
-                    return ColumnSettled(cx, cz) && netLevel.ColumnReady(cx, cz);
+                    return game.ColumnSettled(cx, cz) && game.netLevel.ColumnReady(cx, cz);
                 })) {
-                loadProgress.spawnPlacementPending = false;
+                loading.spawnPlacementPending = false;
                 Log("bedrock", "spawn terrain ready at ({},{},{})", current.x, current.y, current.z);
             }
         }
-        if (!IsReplay() && state == State::InGame && loadProgress.startGameSeen &&
-            loadProgress.lastRequestedChunkRadius.load() !=
-                session::RequestedStreamingRadius(loadProgress.chunkRadius,
-                                                  bedrockSession.net && bedrockSession.net->IsLocalLoopback(),
-                                                  loadProgress.initializedSent.load()))
-            SendRequestChunkRadius();
-        if (worldState.dimAckPending) {
-            const auto destination = GetPose();
-            const bool local = bedrockSession.net && bedrockSession.net->IsLocalLoopback();
+        if (!game.IsReplay() && game.state == GameSession::State::InGame && loading.startGameSeen &&
+            loading.lastRequestedChunkRadius.load() !=
+                session::RequestedStreamingRadius(loading.chunkRadius, net && net->IsLocalLoopback(),
+                                                  loading.initializedSent.load()))
+            RequestChunkRadius();
+        if (world.dimAckPending) {
+            const auto destination = game.motionState.Pose();
+            const bool local = net && net->IsLocalLoopback();
             // Perlite resumes interactions after the ack. Wait for the
             // destination columns intersecting the player's collision footprint.
-            const bool ready = destination.known &&
-                               session::TerrainFootprintReady(
-                                   destination.x, destination.z, local ? 0.5 : 16.0, [&](int cx, int cz) {
-                                       return ColumnSettled(cx, cz) && (!local || netLevel.HasChunk(cx, cz));
-                                   });
-            if (ready || std::chrono::steady_clock::now() - worldState.dimAckSince > std::chrono::seconds(4))
+            const bool ready =
+                destination.known &&
+                session::TerrainFootprintReady(
+                    destination.x, destination.z, local ? 0.5 : 16.0, [&](int cx, int cz) {
+                        return game.ColumnSettled(cx, cz) && (!local || game.netLevel.HasChunk(cx, cz));
+                    });
+            if (ready || std::chrono::steady_clock::now() - world.dimAckSince > std::chrono::seconds(4))
                 FinishDimensionChange();
         }
-        if (!observers.replayMode && state == State::InGame && !connectionState.transferring &&
-            !connectionState.transferRequested && !networkStats.diagLostLogged && bedrockSession.net &&
-            !bedrockSession.net->HasLivenessTimeout()) {
+        if (!game.observers.replayMode && game.state == GameSession::State::InGame &&
+            !game.connectionState.transferring && !game.connectionState.transferRequested &&
+            !game.networkStats.diagLostLogged && net && !net->HasLivenessTimeout()) {
             const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                       std::chrono::steady_clock::now().time_since_epoch())
                                       .count();
 
-            const auto lastPacketMs = networkStats.ReceiveTotals().lastPacketMs;
+            const auto lastPacketMs = game.networkStats.ReceiveTotals().lastPacketMs;
             if (lastPacketMs != 0 && nowMs - lastPacketMs > 120000) {
-                networkStats.diagLostLogged = true;
+                game.networkStats.diagLostLogged = true;
                 std::string why = "The server stopped responding (no data for 2 minutes).";
                 {
-                    std::lock_guard<std::mutex> lk(connectionState.disconnectMutex);
-                    if (!networkStats.lastViolation.empty())
-                        why += "\nThe server had just reported: " + networkStats.lastViolation;
+                    std::lock_guard<std::mutex> lk(game.connectionState.disconnectMutex);
+                    if (!game.networkStats.lastViolation.empty())
+                        why += "\nThe server had just reported: " + game.networkStats.lastViolation;
                 }
-                SetDisconnectInfo(-1, why, true);
-                lastError = "connection lost";
-                state = State::Failed;
+                game.SetDisconnectInfo(-1, why, true);
+                game.lastError = "connection lost";
+                game.state = GameSession::State::Failed;
                 Log("net", "CONNECTION LOST (silence watchdog) {}", why);
             }
         }
-        if (!bedrockSession.net || state == State::Disconnected || state == State::Failed)
+        if (!net || game.state == GameSession::State::Disconnected ||
+            game.state == GameSession::State::Failed)
             return;
-        if (state == State::InGame && !bedrockSession.batchPipelineAttempted && !connectionState.transferring)
+        if (game.state == GameSession::State::InGame && !batchPipelineAttempted &&
+            !game.connectionState.transferring)
             StartBatchPipeline();
-        if (NetworkClock::now() >= networkStats.nextTransportSample) {
-            const auto stats = bedrockSession.net->Stats();
-            networkStats.transportPingMs.store(static_cast<float>(stats.rttMs), std::memory_order_relaxed);
-            networkStats.nextTransportSample = NetworkClock::now() + std::chrono::seconds(1);
+        if (NetworkClock::now() >= game.networkStats.nextTransportSample) {
+            const auto stats = net->Stats();
+            game.networkStats.transportPingMs.store(static_cast<float>(stats.rttMs),
+                                                    std::memory_order_relaxed);
+            game.networkStats.nextTransportSample = NetworkClock::now() + std::chrono::seconds(1);
         }
-        if (!bedrockSession.net->IsConnected()) {
+        if (!net->IsConnected()) {
             // The transport can close immediately after queueing a Bedrock
             // DisconnectPacket. Preserve that explicit reason if present.
             PreparedBatch finalBatch;
-            while (!chunkPipeline.Backpressured() && NextBatch(finalBatch)) {
+            while (!game.chunkPipeline.Backpressured() && Receive(finalBatch)) {
                 HandleBatch(std::move(finalBatch));
-                if (state == State::Failed)
+                if (game.state == GameSession::State::Failed)
                     return;
             }
-            if (chunkPipeline.Backpressured())
+            if (game.chunkPipeline.Backpressured())
                 return;
             // The decoder may still be preparing the final DisconnectPacket.
-            if (bedrockSession.batchPipeline.Active() && !bedrockSession.batchPipeline.Drained())
+            if (batchPipeline.Active() && !batchPipeline.Drained())
                 return;
-            if (!networkStats.diagLostLogged) {
-                networkStats.diagLostLogged = true;
-                const std::string why = bedrockSession.net->LastError().empty()
-                                            ? "transport closed"
-                                            : bedrockSession.net->LastError();
+            if (!game.networkStats.diagLostLogged) {
+                game.networkStats.diagLostLogged = true;
+                const std::string why = net->LastError().empty() ? "transport closed" : net->LastError();
                 Log("net", "CONNECTION LOST (transport closed) state={} lastError='{}' transport='{}'",
-                    static_cast<int>(state.load()), lastError, why);
+                    static_cast<int>(game.state.load()), game.lastError, why);
                 // During a normal transfer, the old connection may close. A
                 // failed destination connection still must terminate the join.
-                if (state != State::InGame ||
-                    (!connectionState.transferring && !connectionState.transferRequested)) {
-                    SetDisconnectInfo(-1, why, true);
-                    lastError = "connection lost: " + why;
-                    state = State::Failed;
+                if (game.state != GameSession::State::InGame ||
+                    (!game.connectionState.transferring && !game.connectionState.transferRequested)) {
+                    game.SetDisconnectInfo(-1, why, true);
+                    game.lastError = "connection lost: " + why;
+                    game.state = GameSession::State::Failed;
                 }
             }
             return;
         }
         {
             auto t = std::chrono::steady_clock::now();
-            if (networkStats.diagAt.time_since_epoch().count() == 0) {
-                networkStats.diagAt = t;
-            } else if (t - networkStats.diagAt >= std::chrono::seconds(5)) {
-                networkStats.diagAt = t;
-                const auto received = networkStats.ReceiveTotals();
+            if (game.networkStats.diagAt.time_since_epoch().count() == 0) {
+                game.networkStats.diagAt = t;
+            } else if (t - game.networkStats.diagAt >= std::chrono::seconds(5)) {
+                game.networkStats.diagAt = t;
+                const auto received = game.networkStats.ReceiveTotals();
                 const uint64_t n = received.packets;
                 bool known;
                 {
-                    std::lock_guard<std::mutex> lk(worldState.timeMutex);
-                    known = worldState.timeTotal >= 0;
+                    std::lock_guard<std::mutex> lk(world.timeMutex);
+                    known = world.timeTotal >= 0;
                 }
                 Log("net", "5s: {} packets (last id {} {}), state={}, time {}, chunks={}",
-                    (n - networkStats.diagPrevPackets), received.lastId, PacketName(received.lastId),
-                    static_cast<int>(state.load()), (known ? "known" : "UNKNOWN"),
-                    loadProgress.chunksReceived.load());
-                const auto stats = bedrockSession.net->Stats();
-                const auto queue = networkStats.receiveLatency.Read(),
-                           codec = networkStats.codecLatency.Read(),
-                           dispatch = networkStats.dispatchLatency.Read();
+                    (n - game.networkStats.diagPrevPackets), received.lastId,
+                    game.PacketName(received.lastId), static_cast<int>(game.state.load()),
+                    (known ? "known" : "UNKNOWN"), loading.chunksReceived.load());
+                const auto stats = net->Stats();
+                const auto queue = game.networkStats.receiveLatency.Read(),
+                           codec = game.networkStats.codecLatency.Read(),
+                           dispatch = game.networkStats.dispatchLatency.Read();
                 LatencySamples txSnapshot;
                 {
-                    std::unique_lock lock(bedrockSession.txMutex, std::try_to_lock);
+                    std::unique_lock lock(txMutex, std::try_to_lock);
                     if (lock.owns_lock())
-                        txSnapshot = networkStats.transmitLatency;
+                        txSnapshot = game.networkStats.transmitLatency;
                 }
                 const auto tx = txSnapshot.Read();
                 Log("net-latency",
                     "rtt={}ms jitter={}ms route={} mtu={} retransmits={} sendQueued={} receiveQueued={} preparedQueued={} async={}",
                     stats.rttMs, stats.jitterMs, stats.route, stats.mtu, stats.retransmits,
-                    stats.bufferedSendBytes, stats.bufferedReceiveBytes,
-                    bedrockSession.batchPipeline.PendingBytes(),
-                    bedrockSession.batchPipeline.Active() && !bedrockSession.batchPipeline.Drained());
+                    stats.bufferedSendBytes, stats.bufferedReceiveBytes, batchPipeline.PendingBytes(),
+                    batchPipeline.Active() && !batchPipeline.Drained());
                 Log("net-latency",
                     "arrival-to-dispatch p50/p95/p99={}/{}/{}ms n={} codec={}/{}/{}ms dispatch={}/{}/{}ms tx={}/{}/{}ms",
                     queue.p50, queue.p95, queue.p99, queue.count, codec.p50, codec.p95, codec.p99,
                     dispatch.p50, dispatch.p95, dispatch.p99, tx.p50, tx.p95, tx.p99);
-                networkStats.diagPrevPackets = n;
-                const uint64_t other = networkStats.otherSubClientPackets;
-                if (other != networkStats.diagPrevOtherSubClientPackets) {
+                game.networkStats.diagPrevPackets = n;
+                const uint64_t other = game.networkStats.otherSubClientPackets;
+                if (other != game.networkStats.diagPrevOtherSubClientPackets) {
                     Log("net",
                         "sub-client routing: ignored {} packets for unsupported sub-clients ({} total)",
-                        other - networkStats.diagPrevOtherSubClientPackets, other);
-                    networkStats.diagPrevOtherSubClientPackets = other;
+                        other - game.networkStats.diagPrevOtherSubClientPackets, other);
+                    game.networkStats.diagPrevOtherSubClientPackets = other;
                 }
-                const auto counts = networkStats.PacketCounts();
+                const auto counts = game.networkStats.PacketCounts();
                 std::string line;
                 for (const auto& [pid, c] : counts)
-                    line += " " + std::string(PacketName(pid)) + "=" + std::to_string(c);
+                    line += " " + std::string(game.PacketName(pid)) + "=" + std::to_string(c);
                 Log("net", "totals by packet:{}", line);
                 Log("net", "latency requests={} replies={} failed={} txPackets={} initialized={}",
-                    networkStats.latencyRequests.load(), networkStats.latencyReplies.load(),
-                    networkStats.latencyReplyFailures.load(), networkStats.txPackets.load(),
-                    loadProgress.initializedSent.load());
+                    game.networkStats.latencyRequests.load(), game.networkStats.latencyReplies.load(),
+                    game.networkStats.latencyReplyFailures.load(), game.networkStats.txPackets.load(),
+                    loading.initializedSent.load());
             }
         }
         PreparedBatch msg;
         const auto receiveStart = std::chrono::steady_clock::now();
         int handled = 0;
         const auto receiveBudget = std::chrono::milliseconds(
-            !Initialized() ? 12
-                           : (bedrockSession.batchPipeline.PendingCount() >= 32 ||
-                                      bedrockSession.batchPipeline.PendingBytes() >= 1024 * 1024
-                                  ? 8
-                                  : 4));
-        while (!Cancelled() && !chunkPipeline.Backpressured() && NextBatch(msg)) {
+            !game.loadProgress.Initialized()
+                ? 12
+                : (batchPipeline.PendingCount() >= 32 || batchPipeline.PendingBytes() >= 1024 * 1024 ? 8
+                                                                                                     : 4));
+        while (!game.Cancelled() && !game.chunkPipeline.Backpressured() && Receive(msg)) {
             HandleBatch(std::move(msg));
-            if (state == State::Failed)
+            if (game.state == GameSession::State::Failed)
                 return;
             ++handled;
             if (std::chrono::steady_clock::now() - receiveStart > receiveBudget) {
                 if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
-                    Log("net", "receive budget reached batches={} afterAuthTick={}", handled, LastAuthTick());
+                    Log("net", "receive budget reached batches={} afterAuthTick={}", handled,
+                        game.motionState.LastAuthTick());
                 break;
             }
         }
-        if (state == State::ResourcePacks) {
-            const auto again = connectionState.packs.Tick();
+        if (game.state == GameSession::State::ResourcePacks) {
+            const auto again = packs.Tick();
             if (again.step == PackDownloader::Step::Failed) {
-                lastError = "resource pack download failed: " + again.message;
-                state = State::Failed;
+                game.lastError = "resource pack download failed: " + again.message;
+                game.state = GameSession::State::Failed;
             } else if (again.step == PackDownloader::Step::RequestChunk) {
                 for (const uint32_t index : again.chunks)
-                    if (!Send(proto::ResourcePackChunkRequestPacket{.packId = again.packId,
-                                                                    .chunkIndex = index}))
+                    if (!game.Send(proto::ResourcePackChunkRequestPacket{.packId = again.packId,
+                                                                         .chunkIndex = index}))
                         Log("packs", "could not send retry for chunk {} of {}", index, again.packId);
             }
         }

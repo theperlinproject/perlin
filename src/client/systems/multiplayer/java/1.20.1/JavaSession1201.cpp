@@ -20,52 +20,52 @@ namespace perlin {
         }
     }
 
-    void GameSession::ApplyJavaBlockCorrection(const java::v763::BlockCorrection& correction) {
+    void java::WorldActions::ApplyBlockCorrection(const java::v763::BlockCorrection& correction) {
         const auto [x, y, z] = correction.position;
         const auto& block = correction.block;
-        const auto states = netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+        const auto states = game.netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
         if (!states)
             return;
 
         const auto current = states->WireState(x, y, z);
         const bool changed =
             current != UINT16_MAX ? current != block.wireState : states->Get(x, y, z) != block.raw;
-        netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
+        game.netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
         if (!block.raw)
-            blockEntities.Remove(x, y, z);
+            game.blockEntities.Remove(x, y, z);
 
         if (!changed || block.wireState == UINT16_MAX)
             return;
 
         physics::State player;
-        player.x = javaPlay.position[0];
-        player.y = javaPlay.position[1];
-        player.z = javaPlay.position[2];
-        player.collisionHeight = javaPlay.collisionPose.height;
-        player.fallDistance = javaPlay.collisionPose.fallDistance;
+        player.x = game.javaPlay.position[0];
+        player.y = game.javaPlay.position[1];
+        player.z = game.javaPlay.position[2];
+        player.collisionHeight = game.javaPlay.collisionPose.height;
+        player.fallDistance = game.javaPlay.collisionPose.fallDistance;
         if (!physics::java1201::OverlapsBlock(player, block.wireState, x, y, z,
-                                              javaPlay.collisionPose.descending,
-                                              javaPlay.collisionPose.leatherBoots))
+                                              game.javaPlay.collisionPose.descending,
+                                              game.javaPlay.collisionPose.leatherBoots))
             return;
 
-        javaPlay.position = correction.playerPosition;
-        javaPlay.position[0] = std::clamp(javaPlay.position[0], -30000000.0, 30000000.0);
-        javaPlay.position[2] = std::clamp(javaPlay.position[2], -30000000.0, 30000000.0);
-        motionState.pose.x = static_cast<float>(javaPlay.position[0]);
-        motionState.pose.y = static_cast<float>(javaPlay.position[1]);
-        motionState.pose.z = static_cast<float>(javaPlay.position[2]);
+        game.javaPlay.position = correction.playerPosition;
+        game.javaPlay.position[0] = std::clamp(game.javaPlay.position[0], -30000000.0, 30000000.0);
+        game.javaPlay.position[2] = std::clamp(game.javaPlay.position[2], -30000000.0, 30000000.0);
+        game.motionState.pose.x = static_cast<float>(game.javaPlay.position[0]);
+        game.motionState.pose.y = static_cast<float>(game.javaPlay.position[1]);
+        game.motionState.pose.z = static_cast<float>(game.javaPlay.position[2]);
 
         // Block correction moves the player without changing rotation or velocity.
-        ServerMotion motion;
+        perlin::session::ServerMotion motion;
         motion.poseChanged = true;
         motion.teleport = true;
         motion.javaRelativeAxes = 7;
-        std::ranges::copy(javaPlay.position, motion.pos);
-        QueueServerMotion(motion);
+        std::ranges::copy(game.javaPlay.position, motion.pos);
+        game.QueueServerMotion(motion);
     }
 
-    bool GameSession::ReadJavaPlayerChat(java::Reader& in) {
-        std::unique_lock lock(javaPlay.chatMutex);
+    bool java::PlayPackets::ReadPlayerChat(java::Reader& in) {
+        std::unique_lock lock(game.javaPlay.chatMutex);
         java::v763::ChatMessage message;
         message.sender = ReadUuid(in);
         message.index = in.Var();
@@ -85,7 +85,7 @@ namespace perlin {
             return false;
 
         for (uint32_t i = 0; i < count; ++i) {
-            auto previous = javaPlay.chatHistory.Unpack(in);
+            auto previous = game.javaPlay.chatHistory.Unpack(in);
             if (previous.empty())
                 return false;
 
@@ -93,13 +93,13 @@ namespace perlin {
         }
 
         bool visible = false;
-        if (!java::v763::ReadChatLine(in, javaPlay.chatTypes, message.text, line, visible))
+        if (!java::v763::ReadChatLine(in, game.javaPlay.chatTypes, message.text, line, visible))
             return false;
 
         if (!line.signature.empty()) {
-            javaPlay.chatHistory.Remember(message.seen, line.signature);
-            const auto found = javaPlay.chatPeers.find(message.sender);
-            if (found != javaPlay.chatPeers.end()) {
+            game.javaPlay.chatHistory.Remember(message.seen, line.signature);
+            const auto found = game.javaPlay.chatPeers.find(message.sender);
+            if (found != game.javaPlay.chatPeers.end()) {
                 auto& peer = found->second;
                 message.session = peer.session;
                 if (message.index <= peer.lastIndex || message.timestamp > peer.expires ||
@@ -108,28 +108,28 @@ namespace perlin {
                 } else {
                     peer.lastIndex = message.index;
                 }
-            } else if (javaPlay.secureChat) {
+            } else if (game.javaPlay.secureChat) {
                 visible = false;
             }
         }
 
-        if (javaPlay.chatHistory.Track(line.signature, visible)) {
+        if (game.javaPlay.chatHistory.Track(line.signature, visible)) {
             java::Writer ack;
-            javaPlay.chatHistory.WriteOffset(ack);
-            if (!JavaTransport()->Send(0x03, ack.bytes))
+            game.javaPlay.chatHistory.WriteOffset(ack);
+            if (!game.javaPlay.Transport()->Send(0x03, ack.bytes))
                 return false;
 
-            javaPlay.chatHistory.CommitOffset();
+            game.javaPlay.chatHistory.CommitOffset();
         }
 
         lock.unlock();
         if (visible)
-            PushRichChat(std::move(line));
+            game.PushRichChat(std::move(line));
 
         return true;
     }
 
-    bool GameSession::DecodeJava1201(uint32_t id, java::Reader& in) {
+    bool java::PlayPackets::Decode1201(uint32_t id, java::Reader& in) {
         namespace modern = java::v763;
 
         switch (id) {
@@ -147,7 +147,7 @@ namespace perlin {
         case 0x6b:
         case 0x6d:
         case 0x6e:
-            return DecodeJavaPlayState(id, in);
+            return DecodePlayState(id, in);
 
         case 0x09:
         case 0x0d:
@@ -160,7 +160,7 @@ namespace perlin {
         case 0x5c:
         case 0x63:
         case 0x66:
-            return DecodeJavaWorldEvent(id, in);
+            return DecodeWorldEvent(id, in);
 
         case 0x02: {
             const auto eid = in.Var();
@@ -170,7 +170,7 @@ namespace perlin {
             if (!in.ok || !java::ValidPositionLook({{position.x, position.y, position.z}}))
                 return false;
 
-            entities.AddEntity(eid, eid, "minecraft:xp_orb", position, 0, 0, 0, 0, 1, count, 0, 0);
+            game.entities.AddEntity(eid, eid, "minecraft:xp_orb", position, 0, 0, 0, 0, 1, count, 0, 0);
             return true;
         }
 
@@ -179,8 +179,8 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            for (const auto& correction : javaPlay.predictions.Acknowledge(sequence))
-                ApplyJavaBlockCorrection(correction);
+            for (const auto& correction : game.javaPlay.predictions.Acknowledge(sequence))
+                game.javaWorld.ApplyBlockCorrection(correction);
 
             return true;
         }
@@ -196,9 +196,9 @@ namespace perlin {
             const int z = modern::Signed(position >> 12, 26);
 
             if (update.data.IsNull())
-                blockEntities.Remove(x, y, z);
+                game.blockEntities.Remove(x, y, z);
             else
-                blockEntities.Set(x, y, z, update.data);
+                game.blockEntities.Set(x, y, z, update.data);
 
             return true;
         }
@@ -219,7 +219,7 @@ namespace perlin {
                 in.F32();
 
             java::Reader body{common.bytes};
-            return in.ok && DecodeJavaPacket(id == 0x07 ? 0x25 : 0x05, body);
+            return in.ok && Decode(id == 0x07 ? 0x25 : 0x05, body);
         }
 
         case 0x0b: {
@@ -229,7 +229,7 @@ namespace perlin {
             if (!in.ok || action > 5)
                 return false;
 
-            BossBar update;
+            perlin::session::BossBar update;
             if (action == 0 || action == 3)
                 update.title = java::ChatText(in.String());
 
@@ -247,25 +247,26 @@ namespace perlin {
             if (!in.ok || in.Remaining() || !std::isfinite(update.progress))
                 return false;
 
-            std::lock_guard lock(serverUi.mutex);
-            auto found = javaPlay.bossIds.find(key);
-            if (found == javaPlay.bossIds.end()) {
+            std::lock_guard lock(game.serverUi.mutex);
+            auto found = game.javaPlay.bossIds.find(key);
+            if (found == game.javaPlay.bossIds.end()) {
                 if (action != 0)
                     return true;
 
-                update.id = ++javaPlay.bossSerial;
-                javaPlay.bossIds.emplace(key, update.id);
-                serverUi.bossBars.push_back(std::move(update));
+                update.id = ++game.javaPlay.bossSerial;
+                game.javaPlay.bossIds.emplace(key, update.id);
+                game.serverUi.bossBars.push_back(std::move(update));
                 return true;
             }
 
-            const auto bar = std::ranges::find(serverUi.bossBars, found->second, &BossBar::id);
-            if (bar == serverUi.bossBars.end())
+            const auto bar =
+                std::ranges::find(game.serverUi.bossBars, found->second, &perlin::session::BossBar::id);
+            if (bar == game.serverUi.bossBars.end())
                 return true;
 
             if (action == 1) {
-                serverUi.bossBars.erase(bar);
-                javaPlay.bossIds.erase(found);
+                game.serverUi.bossBars.erase(bar);
+                game.javaPlay.bossIds.erase(found);
                 return true;
             }
 
@@ -297,7 +298,7 @@ namespace perlin {
 
             title.Raw(in.Raw(in.Remaining()));
             java::Reader body{title.bytes};
-            return in.ok && DecodeJavaPacket(0x45, body) && !body.Remaining();
+            return in.ok && Decode(0x45, body) && !body.Remaining();
         }
 
         case 0x22:
@@ -313,7 +314,7 @@ namespace perlin {
             border.Raw(in.Raw(in.Remaining()));
 
             java::Reader body{border.bytes};
-            return DecodeJavaPacket(0x44, body);
+            return Decode(0x44, body);
         }
 
         case 0x3f:
@@ -339,16 +340,16 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            if (eid == motionState.runtimeId) {
-                std::lock_guard lock(statusMutex);
-                std::erase_if(playerState.activeEffects, [&](const auto& entry) {
+            if (eid == game.motionState.runtimeId) {
+                std::lock_guard lock(game.statusMutex);
+                std::erase_if(game.playerState.activeEffects, [&](const auto& entry) {
                     return entry.id == int(effect);
                 });
 
                 if (id == 0x6c) {
-                    playerState.activeEffects.push_back({int(effect), amplifier, duration,
-                                                         static_cast<uint64_t>(motionState.authTick),
-                                                         bool(flags & 1), bool(flags & 2)});
+                    game.playerState.activeEffects.push_back(
+                        {int(effect), amplifier, duration, static_cast<uint64_t>(game.motionState.authTick),
+                         bool(flags & 1), bool(flags & 2)});
                 }
             }
 
@@ -368,36 +369,36 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            auto& previous = javaPlay.passengers[vehicle];
+            auto& previous = game.javaPlay.passengers[vehicle];
             for (const auto rider : previous) {
                 if (std::ranges::find(riders, rider) != riders.end())
                     continue;
 
                 entity::Entity passenger;
-                if (entities.Find(rider, passenger) && passenger.vehicleUid == vehicle)
-                    entities.SetVehicle(rider, 0);
+                if (game.entities.Find(rider, passenger) && passenger.vehicleUid == vehicle)
+                    game.entities.SetVehicle(rider, 0);
             }
 
-            const auto self = std::ranges::find(riders, motionState.runtimeId);
+            const auto self = std::ranges::find(riders, game.motionState.runtimeId);
             if (self != riders.end()) {
-                motionState.javaPassengerIndex = static_cast<int>(self - riders.begin());
-                motionState.javaPassengerCount = static_cast<int>(riders.size());
-                motionState.ridingDriver = self == riders.begin();
-                motionState.ridingUid = vehicle;
-            } else if (motionState.ridingUid.load() == vehicle) {
-                motionState.ridingUid = 0;
-                motionState.ridingDriver = false;
-                motionState.javaPassengerIndex = 0;
-                motionState.javaPassengerCount = 0;
+                game.motionState.javaPassengerIndex = static_cast<int>(self - riders.begin());
+                game.motionState.javaPassengerCount = static_cast<int>(riders.size());
+                game.motionState.ridingDriver = self == riders.begin();
+                game.motionState.ridingUid = vehicle;
+            } else if (game.motionState.ridingUid.load() == vehicle) {
+                game.motionState.ridingUid = 0;
+                game.motionState.ridingDriver = false;
+                game.motionState.javaPassengerIndex = 0;
+                game.motionState.javaPassengerCount = 0;
             }
 
             for (const auto rider : riders) {
                 const entity::JavaPassengerSeat seat{rider == riders.front(), riders.size() > 1};
-                entities.SetVehicle(rider, vehicle, seat);
+                game.entities.SetVehicle(rider, vehicle, seat);
             }
 
             if (riders.empty())
-                javaPlay.passengers.erase(vehicle);
+                game.javaPlay.passengers.erase(vehicle);
             else
                 previous = std::move(riders);
 
@@ -406,7 +407,7 @@ namespace perlin {
 
         case 0x61:
         case 0x62: {
-            SoundRequest sound;
+            perlin::session::SoundRequest sound;
             const auto index = in.Var();
             if (index == 0) {
                 sound.name = in.String();
@@ -420,11 +421,11 @@ namespace perlin {
             if (id == 0x61) {
                 const auto eid = in.Var();
                 entity::Entity source;
-                if (eid == motionState.runtimeId) {
-                    sound.x = motionState.pose.x;
-                    sound.y = motionState.pose.y;
-                    sound.z = motionState.pose.z;
-                } else if (entities.Find(eid, source)) {
+                if (eid == game.motionState.runtimeId) {
+                    sound.x = game.motionState.pose.x;
+                    sound.y = game.motionState.pose.y;
+                    sound.z = game.motionState.pose.z;
+                } else if (game.entities.Find(eid, source)) {
                     sound.x = source.pos.x;
                     sound.y = source.pos.y;
                     sound.z = source.pos.z;
@@ -448,7 +449,7 @@ namespace perlin {
 
             if (!sound.name.empty() && std::isfinite(sound.volume) && std::isfinite(sound.pitch)) {
                 sound.serverInitiated = true;
-                PushSound(std::move(sound));
+                game.PushSound(std::move(sound));
             }
 
             return true;
@@ -460,25 +461,26 @@ namespace perlin {
             in.Var();
 
             if (in.ok)
-                entities.Pickup(item, collector);
+                game.entities.Pickup(item, collector);
 
             return in.ok;
         }
 
         case 0x0f: {
             const auto request = in.Var();
-            std::lock_guard lock(worldExtraMutex);
-            if (request != javaPlay.completionId || !javaPlay.completionPending) {
+            std::lock_guard lock(game.worldExtraMutex);
+            if (request != game.javaPlay.completionId || !game.javaPlay.completionPending) {
                 in.Raw(in.Remaining());
                 return in.ok;
             }
 
             std::vector<std::string> values;
-            if (!modern::ReadSuggestions(in, *javaPlay.completionPending, values))
+            if (!modern::ReadSuggestions(in, *game.javaPlay.completionPending, values))
                 return false;
 
-            javaPlay.completion = std::pair{std::move(*javaPlay.completionPending), std::move(values)};
-            javaPlay.completionPending.reset();
+            game.javaPlay.completion =
+                std::pair{std::move(*game.javaPlay.completionPending), std::move(values)};
+            game.javaPlay.completionPending.reset();
             return true;
         }
 
@@ -488,7 +490,7 @@ namespace perlin {
             auto data = in.U32();
 
             if (event == 2001) {
-                const auto raw = Java1201Block(data).second;
+                const auto raw = game.javaWorld.ResolveBlock1201(data).second;
                 data = (raw >> 4) | ((raw & 15) << 12);
             }
 
@@ -500,24 +502,24 @@ namespace perlin {
             effect.U8(in.U8());
 
             java::Reader common{effect.bytes};
-            return in.ok && DecodeJavaPacket(0x28, common);
+            return in.ok && Decode(0x28, common);
         }
 
         case 0x4f:
-            loadProgress.grantedRadius = std::min(in.Var(), 32u);
+            game.loadProgress.grantedRadius = std::min(in.Var(), 32u);
             return in.ok;
 
         case 0x29:
-            return DecodeJavaPacket(0x34, in);
+            return Decode(0x34, in);
 
         case 0x1b: {
             java::RichChat line;
             bool visible = false;
-            if (!modern::ReadChatLine(in, javaPlay.chatTypes, std::nullopt, line, visible))
+            if (!modern::ReadChatLine(in, game.javaPlay.chatTypes, std::nullopt, line, visible))
                 return false;
 
             if (visible)
-                PushRichChat(std::move(line));
+                game.PushRichChat(std::move(line));
 
             return true;
         }
@@ -529,16 +531,16 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (entity == motionState.runtimeId)
-                NoteHurt();
+            if (entity == game.motionState.runtimeId)
+                game.NoteHurt();
             else
-                entities.Hurt(entity);
+                game.entities.Hurt(entity);
 
             return true;
         }
 
         case 0x1d:
-            return DecodeJavaPacket(0x27, in);
+            return Decode(0x27, in);
 
         case 0x38: {
             const auto id = in.Var();
@@ -546,49 +548,49 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (id == motionState.runtimeId) {
-                std::lock_guard lock(playerState.deathMutex);
-                playerState.deathCause = cause;
-                playerState.deathPending = true;
+            if (id == game.motionState.runtimeId) {
+                std::lock_guard lock(game.playerState.deathMutex);
+                game.playerState.deathCause = cause;
+                game.playerState.deathPending = true;
             }
 
             return true;
         }
 
         case 0x51:
-            return DecodeJavaPacket(0x3d, in);
+            return Decode(0x3d, in);
 
         case 0x58:
-            return DecodeJavaPacket(0x3b, in);
+            return Decode(0x3b, in);
 
         case 0x5a: {
             java::TeamUpdate team;
             if (!modern::ReadTeamUpdate(in, team))
                 return false;
 
-            std::lock_guard lock(serverUi.mutex);
-            javaPlay.teams.Apply(team);
-            serverUi.scoreboardCache.Invalidate();
+            std::lock_guard lock(game.serverUi.mutex);
+            game.javaPlay.teams.Apply(team);
+            game.serverUi.scoreboardCache.Invalidate();
             return true;
         }
 
         case 0x5b:
-            return DecodeJavaPacket(0x3c, in);
+            return Decode(0x3c, in);
 
         case 0x1c:
-            return DecodeJavaPacket(0x1a, in);
+            return Decode(0x1a, in);
         case 0x6a:
-            return DecodeJavaPacket(0x20, in);
+            return Decode(0x20, in);
 
         case 0x28:
-            return Java1201World(in, false);
+            return ReadWorld1201(in, false);
 
         case 0x41:
-            return Java1201World(in, true);
+            return ReadWorld1201(in, true);
 
         case 0x24:
         case 0x27:
-            return Java1201Column(in, id == 0x24);
+            return ReadColumn1201(in, id == 0x24);
 
         case 0x1e: {
             const int x = int32_t(in.U32());
@@ -596,20 +598,21 @@ namespace perlin {
             if (!in.ok || !java_session_detail::SaneColumn(x, z))
                 return false;
 
-            javaPlay.predictions.Forget(x, z);
-            netLevel.RemoveChunk(x, z);
-            blockEntities.RemoveChunk(x, z);
+            game.javaPlay.predictions.Forget(x, z);
+            game.netLevel.RemoveChunk(x, z);
+            game.blockEntities.RemoveChunk(x, z);
             return true;
         }
 
         case 0x23:
         case 0x32: {
             auto body = in.Raw(id == 0x23 ? 8 : 4);
-            return in.ok && !in.Remaining() && JavaTransport()->Send(id == 0x23 ? 0x12 : 0x20, body);
+            return in.ok && !in.Remaining() &&
+                   game.javaPlay.Transport()->Send(id == 0x23 ? 0x12 : 0x20, body);
         }
 
         case 0x3c:
-            return javaPlay.joined && DecodeJavaPacket(0x08, in);
+            return game.javaPlay.joined && Decode(0x08, in);
 
         case 0x0a:
         case 0x43: {
@@ -632,15 +635,15 @@ namespace perlin {
                 const int z = section ? modern::Signed(position >> 20, 22) * 16 + int(change >> 4 & 15)
                                       : modern::Signed(position >> 12, 26);
 
-                const auto [local, raw] = Java1201Block(stateId);
+                const auto [local, raw] = game.javaWorld.ResolveBlock1201(stateId);
                 const auto wireState = static_cast<uint16_t>(stateId);
-                if (javaPlay.predictions.Update({x, y, z}, {local, raw, wireState}))
+                if (game.javaPlay.predictions.Update({x, y, z}, {local, raw, wireState}))
                     continue;
 
                 if (!raw)
-                    blockEntities.Remove(x, y, z);
+                    game.blockEntities.Remove(x, y, z);
 
-                netLevel.SetJavaBlock(x, y, z, local, raw, wireState);
+                game.netLevel.SetJavaBlock(x, y, z, local, raw, wireState);
             }
 
             return true;
@@ -662,11 +665,12 @@ namespace perlin {
             if (!in.ok || type.empty() || !java::ValidPositionLook({{position.x, position.y, position.z}}))
                 return false;
 
-            entities.AddEntity(eid, eid, std::string(type), position, pitch, yaw, head, 0, 1, 0, 0, 0, true);
+            game.entities.AddEntity(eid, eid, std::string(type), position, pitch, yaw, head, 0, 1, 0, 0, 0,
+                                    true);
             if (const auto* size = modern::DimensionsForEntity(typeId))
-                entities.SetBoundingBox(eid, size->width, size->height);
+                game.entities.SetBoundingBox(eid, size->width, size->height);
 
-            entities.SetMotion(eid, velocity);
+            game.entities.SetMotion(eid, velocity);
             return true;
         }
 
@@ -680,7 +684,7 @@ namespace perlin {
             if (!in.ok || !java::ValidPositionLook({{position.x, position.y, position.z}}))
                 return false;
 
-            entities.MoveJava(eid, position, false, true, yaw, pitch, ground);
+            game.entities.MoveJava(eid, position, false, true, yaw, pitch, ground);
             return true;
         }
 
@@ -690,31 +694,31 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            std::lock_guard lock(worldState.settingsMutex);
-            worldState.settings.difficulty = difficulty;
+            std::lock_guard lock(game.worldState.settingsMutex);
+            game.worldState.settings.difficulty = difficulty;
             return true;
         }
 
         case 0x19: {
-            std::unique_lock lock(javaPlay.chatMutex);
-            auto signature = javaPlay.chatHistory.Unpack(in);
+            std::unique_lock lock(game.javaPlay.chatMutex);
+            auto signature = game.javaPlay.chatHistory.Unpack(in);
             if (!in.ok || in.Remaining())
                 return false;
 
             if (!signature.empty()) {
-                javaPlay.chatHistory.Ignore(signature);
+                game.javaPlay.chatHistory.Ignore(signature);
                 lock.unlock();
                 java::RichChat remove;
                 remove.signature = std::move(signature);
                 remove.deleted = true;
-                PushRichChat(std::move(remove));
+                game.PushRichChat(std::move(remove));
             }
 
             return true;
         }
 
         case 0x35:
-            return ReadJavaPlayerChat(in);
+            return ReadPlayerChat(in);
 
         case 0x45: {
             in.String();
@@ -725,8 +729,8 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            std::lock_guard lock(javaPlay.chatMutex);
-            javaPlay.secureChat = secure;
+            std::lock_guard lock(game.javaPlay.chatMutex);
+            game.javaPlay.secureChat = secure;
             return true;
         }
 
@@ -738,10 +742,10 @@ namespace perlin {
                 return false;
 
             if (overlay) {
-                std::lock_guard lock(statusMutex);
-                serverUi.titleText.SetAction(line.text, TitleText::Clock::now());
+                std::lock_guard lock(game.statusMutex);
+                game.serverUi.titleText.SetAction(line.text, TitleTextState::Clock::now());
             } else {
-                PushRichChat(std::move(line));
+                game.PushRichChat(std::move(line));
             }
 
             return true;
@@ -760,7 +764,7 @@ namespace perlin {
             horse.U32(in.U32());
 
             java::Reader common{horse.bytes};
-            return in.ok && JavaWindowPacket(0x2d, common);
+            return in.ok && game.javaInventory.HandleWindowPacket(0x2d, common);
         }
 
         case 0x2a: {
@@ -769,9 +773,10 @@ namespace perlin {
             if (!modern::ReadOffers(in, trades))
                 return false;
 
-            std::lock_guard lock(statusMutex);
-            if (javaPlay.inventory.kind == java::WindowKind::Villager && window == javaPlay.inventory.window)
-                javaPlay.trades = std::move(trades);
+            std::lock_guard lock(game.statusMutex);
+            if (game.javaPlay.inventory.kind == java::WindowKind::Villager &&
+                window == game.javaPlay.inventory.window)
+                game.javaScreens.SetOffersLocked(std::move(trades));
 
             return true;
         }
@@ -781,8 +786,8 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            if (hand == 0 && JavaHeldStack().id == 387)
-                OpenHeldBook();
+            if (hand == 0 && game.javaInventory.HeldStack().id == 387)
+                game.OpenHeldBook();
 
             return true;
         }
@@ -793,8 +798,8 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            QueueSignEditor(modern::Signed(position >> 38, 26), modern::Signed(position, 12),
-                            modern::Signed(position >> 12, 26), front);
+            game.QueueSignEditor(modern::Signed(position >> 38, 26), modern::Signed(position, 12),
+                                 modern::Signed(position >> 12, 26), front);
             return true;
         }
 
@@ -809,7 +814,7 @@ namespace perlin {
             if (!layout) {
                 java::Writer close;
                 close.U8(window);
-                return JavaTransport()->Send(0x0c, close.bytes);
+                return game.javaPlay.Transport()->Send(0x0c, close.bytes);
             }
 
             java::Writer open;
@@ -819,7 +824,7 @@ namespace perlin {
             open.U8(layout->slots);
 
             java::Reader common{open.bytes};
-            return JavaWindowPacket(0x2d, common);
+            return game.javaInventory.HandleWindowPacket(0x2d, common);
         }
 
         case 0x39: {
@@ -832,12 +837,12 @@ namespace perlin {
             remove.Var(count);
             for (uint32_t i = 0; i < count; ++i) {
                 const auto uuid = ReadUuid(in);
-                javaPlay.chatPeers.erase(uuid);
+                game.javaPlay.chatPeers.erase(uuid);
                 remove.Raw(uuid);
             }
 
             java::Reader common{remove.bytes};
-            return DecodeJavaPacket(0x38, common) && !common.Remaining();
+            return Decode(0x38, common) && !common.Remaining();
         }
 
         case 0x3a: {
@@ -868,7 +873,7 @@ namespace perlin {
 
                 if (actions & 2) {
                     if (in.U8()) {
-                        JavaChatPeer peer;
+                        java::PlayState::JavaChatPeer peer;
                         peer.session = ReadUuid(in);
                         peer.expires = int64_t(in.U64());
                         const auto key = in.Array(8192);
@@ -878,9 +883,9 @@ namespace perlin {
                         if (!in.ok)
                             return false;
 
-                        javaPlay.chatPeers.insert_or_assign(uuid, std::move(peer));
+                        game.javaPlay.chatPeers.insert_or_assign(uuid, std::move(peer));
                     } else {
-                        javaPlay.chatPeers.erase(uuid);
+                        game.javaPlay.chatPeers.erase(uuid);
                     }
                 }
 
@@ -923,7 +928,7 @@ namespace perlin {
                     }
 
                     java::Reader common{entry.bytes};
-                    if (!DecodeJavaPacket(0x38, common))
+                    if (!Decode(0x38, common))
                         return false;
 
                     if (action == 0)
@@ -939,13 +944,13 @@ namespace perlin {
             std::vector<java::Metadata> fields;
 
             entity::Entity target;
-            const bool known = entities.Find(eid, target);
-            const bool player = eid == motionState.runtimeId || (known && target.isPlayer);
+            const bool known = game.entities.Find(eid, target);
+            const bool player = eid == game.motionState.runtimeId || (known && target.isPlayer);
             const std::string_view type = player ? std::string_view("minecraft:player") : target.type;
             if (!modern::MetadataFields(in, fields, type) || in.Remaining())
                 return false;
 
-            ApplyJavaMetadata(eid, fields);
+            game.javaWorld.ApplyMetadata(eid, fields);
             return true;
         }
 
@@ -960,13 +965,13 @@ namespace perlin {
                 if (!modern::ReadItem(in, item))
                     return false;
 
-                auto view = JavaItemView(item);
+                auto view = game.javaInventory.DescribeItem(item);
                 if (slot == 0)
-                    entities.SetHeld(eid, view.name, view.damage);
+                    game.entities.SetHeld(eid, view.name, view.damage);
                 else if (slot == 1)
-                    entities.SetOffHand(eid, view.name, view.damage);
+                    game.entities.SetOffHand(eid, view.name, view.damage);
                 else if (slot >= 2 && slot <= 5)
-                    entities.SetArmor(eid, 5 - slot, view.name, view.color, view.enchanted);
+                    game.entities.SetArmor(eid, 5 - slot, view.name, view.color, view.enchanted);
             } while (more);
 
             return true;
@@ -977,53 +982,53 @@ namespace perlin {
             if (!modern::ReadPackOffer(in, offer))
                 return false;
 
-            JavaResourcePack(offer.url, offer.hash, offer.required, offer.prompt);
+            game.javaScreens.OfferResourcePack(offer.url, offer.hash, offer.required, offer.prompt);
             return true;
         }
 
         // These payloads share a session handler with protocol 47.
         case 0x03:
-            return DecodeJavaPacket(0x0c, in);
+            return Decode(0x0c, in);
         case 0x04:
-            return DecodeJavaPacket(0x0b, in);
+            return Decode(0x0b, in);
         case 0x11:
-            return JavaWindowPacket(0x2e, in);
+            return game.javaInventory.HandleWindowPacket(0x2e, in);
         case 0x12:
-            return JavaWindowPacket(0x30, in);
+            return game.javaInventory.HandleWindowPacket(0x30, in);
         case 0x13:
-            return JavaWindowPacket(0x31, in);
+            return game.javaInventory.HandleWindowPacket(0x31, in);
         case 0x14:
-            return JavaWindowPacket(0x2f, in);
+            return game.javaInventory.HandleWindowPacket(0x2f, in);
         case 0x1a:
-            return DecodeJavaPacket(0x40, in);
+            return Decode(0x40, in);
         case 0x1f:
-            return DecodeJavaPacket(0x2b, in);
+            return Decode(0x2b, in);
         case 0x2b:
-            return DecodeJavaPacket(0x15, in);
+            return Decode(0x15, in);
         case 0x2c:
-            return DecodeJavaPacket(0x17, in);
+            return Decode(0x17, in);
         case 0x2d:
-            return DecodeJavaPacket(0x16, in);
+            return Decode(0x16, in);
         case 0x34:
-            return DecodeJavaPacket(0x39, in);
+            return Decode(0x39, in);
         case 0x3e:
-            return DecodeJavaPacket(0x13, in);
+            return Decode(0x13, in);
         case 0x42:
-            return DecodeJavaPacket(0x19, in);
+            return Decode(0x19, in);
         case 0x4c:
-            return DecodeJavaPacket(0x43, in);
+            return Decode(0x43, in);
         case 0x4d:
-            return DecodeJavaPacket(0x09, in);
+            return Decode(0x09, in);
         case 0x54:
-            return DecodeJavaPacket(0x12, in);
+            return Decode(0x12, in);
         case 0x56:
-            return DecodeJavaPacket(0x1f, in);
+            return Decode(0x1f, in);
         case 0x57:
-            return DecodeJavaPacket(0x06, in);
+            return Decode(0x06, in);
         case 0x5e:
-            return DecodeJavaPacket(0x03, in);
+            return Decode(0x03, in);
         case 0x65:
-            return DecodeJavaPacket(0x47, in);
+            return Decode(0x47, in);
 
         default:
             return false;

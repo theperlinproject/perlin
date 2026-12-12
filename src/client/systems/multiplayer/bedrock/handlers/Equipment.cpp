@@ -51,125 +51,129 @@ namespace perlin {
         }
     }
 
-    void GameSession::RegisterEquipmentHandlers() {
-        On<ClientStartItemCooldownPacket>([this](const ClientStartItemCooldownPacket& p) {
-            if (motionState.runtimeId == 0)
+    void bedrock::Handlers::BindEquipment(GameSession& game) {
+        game.On<ClientStartItemCooldownPacket>([&game](const ClientStartItemCooldownPacket& p) {
+            if (game.motionState.runtimeId == 0)
                 return;
-            std::lock_guard lock(statusMutex);
-            inventoryState.itemCooldowns.Start(p.category, p.duration);
-            ++inventoryState.itemCooldownRevisions[itemcooldown::CategoryKey(p.category)];
+            std::lock_guard lock(game.statusMutex);
+            game.inventoryState.itemCooldowns.Start(p.category, p.duration);
+            ++game.inventoryState.itemCooldownRevisions[itemcooldown::CategoryKey(p.category)];
         });
 
-        On<PlayerHotbarPacket>([this](const PlayerHotbarPacket& p) {
-            if (motionState.runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
+        game.On<PlayerHotbarPacket>([&game](const PlayerHotbarPacket& p) {
+            if (game.motionState.runtimeId == 0 || !p.selectSlot || p.selectedSlot > 8)
                 return;
-            std::lock_guard lock(statusMutex);
-            inventory.selected = static_cast<int>(p.selectedSlot);
+            std::lock_guard lock(game.statusMutex);
+            game.inventory.selected = static_cast<int>(p.selectedSlot);
         });
 
-        On<MobEquipmentPacket>([this](const MobEquipmentPacket& p) {
-            if (motionState.runtimeId == 0 || p.runtimeEntityId != motionState.runtimeId ||
+        game.On<MobEquipmentPacket>([&game](const MobEquipmentPacket& p) {
+            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId ||
                 p.windowId != WindowID::Inventory || p.selectedSlot > 8)
                 return;
-            std::lock_guard lock(statusMutex);
+            std::lock_guard lock(game.statusMutex);
             // The native local-player branch only selects the hotbar slot.
             // InventorySlot/Content own item replacement; equipment updates for
             // remote actors are handled separately by EntityStateHandlers.
-            inventory.selected = p.selectedSlot;
+            game.inventory.selected = p.selectedSlot;
         });
 
-        On<MobArmorEquipmentPacket>([this](const MobArmorEquipmentPacket& p) {
-            if (motionState.runtimeId != 0 && p.runtimeEntityId != motionState.runtimeId)
+        game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
+            if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
                 return;
-            std::lock_guard lock(statusMutex);
+            std::lock_guard lock(game.statusMutex);
             const ItemV4* items[]{&p.helmet, &p.chestplate, &p.leggings, &p.boots};
             for (int slot = 0; slot < 4; slot++) {
-                inventory.armor[slot] = ConvertItemStack(*items[slot]);
-                inventoryState.extraRaw[kInvArmor0 - 36 + slot] = *items[slot];
-                ++inventoryState.itemSlotRevisions[kInvArmor0 + slot];
+                game.inventory.armor[slot] = game.inventoryState.ConvertItemStack(*items[slot]);
+                game.inventoryState.extraRaw[inventory::kArmor0 - 36 + slot] = *items[slot];
+                ++game.inventoryState.itemSlotRevisions[inventory::kArmor0 + slot];
             }
         });
 
-        On<PlayerArmorDamagePacket>([this](const PlayerArmorDamagePacket& p) {
-            if (motionState.runtimeId == 0 || inventoryState.legacyInventory)
+        game.On<PlayerArmorDamagePacket>([&game](const PlayerArmorDamagePacket& p) {
+            auto& items = game.inventoryState;
+
+            if (game.motionState.runtimeId == 0 || items.legacyInventory)
                 return;
-            std::lock_guard lock(statusMutex);
+            std::lock_guard lock(game.statusMutex);
             for (const ArmorDamageEntry& entry : p.entries) {
                 const int slot = static_cast<int>(entry.armorSlot);
                 if (slot < 0 || slot >= 4)
                     continue;
-                ItemV4& raw = inventoryState.extraRaw[kInvArmor0 - 36 + slot];
+                ItemV4& raw = items.extraRaw[inventory::kArmor0 - 36 + slot];
                 if (SetItemDamage(raw, entry.damage)) {
-                    inventory.armor[slot] = ConvertItemStack(raw);
-                    ++inventoryState.itemSlotRevisions[kInvArmor0 + slot];
+                    game.inventory.armor[slot] = items.ConvertItemStack(raw);
+                    ++items.itemSlotRevisions[inventory::kArmor0 + slot];
                 }
             }
         });
 
-        On<UpdateAttributesPacket>([this](const UpdateAttributesPacket& p) {
-            if (motionState.runtimeId != 0 && p.runtimeEntityId != motionState.runtimeId)
+        game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {
+            if (game.motionState.runtimeId != 0 && p.runtimeEntityId != game.motionState.runtimeId)
                 return;
-            std::lock_guard lock(statusMutex);
+            std::lock_guard lock(game.statusMutex);
             for (const PlayerAttributesEntry& a : p.attributes) {
                 const std::string name = a.name.starts_with("minecraft:") ? a.name.substr(10) : a.name;
                 if (name == "health") {
-                    playerState.vitals.health = a.current;
-                    playerState.vitals.maxHealth = a.max > 0 ? a.max : 20.0f;
-                    playerState.vitals.known = true;
+                    game.playerState.vitals.health = a.current;
+                    game.playerState.vitals.maxHealth = a.max > 0 ? a.max : 20.0f;
+                    game.playerState.vitals.known = true;
                 } else if (name == "player.hunger") {
-                    playerState.vitals.hunger = a.current;
+                    game.playerState.vitals.hunger = a.current;
                 } else if (name == "player.saturation") {
-                    playerState.vitals.saturation = a.current;
+                    game.playerState.vitals.saturation = a.current;
                 } else if (name == "absorption") {
-                    playerState.vitals.absorption = a.current;
+                    game.playerState.vitals.absorption = a.current;
                 } else if (name == "player.level") {
-                    playerState.vitals.level = static_cast<int>(a.current);
+                    game.playerState.vitals.level = static_cast<int>(a.current);
                 } else if (name == "player.experience") {
-                    playerState.vitals.xpProgress = std::clamp(a.current, 0.0f, 1.0f);
+                    game.playerState.vitals.xpProgress = std::clamp(a.current, 0.0f, 1.0f);
                 }
             }
         });
 
-        On<MovementEffectPacket>([this](const MovementEffectPacket& p) {
-            if (motionState.runtimeId == 0 || p.runtimeId != motionState.runtimeId)
+        game.On<MovementEffectPacket>([&game](const MovementEffectPacket& p) {
+            if (game.motionState.runtimeId == 0 || p.runtimeId != game.motionState.runtimeId)
                 return;
 
             const auto type = static_cast<uint32_t>(p.effectType);
             if (type > 1)
                 return;
-            std::lock_guard lock(statusMutex);
-            playerState.pendingMovementEffects.push_back({type, p.effectDuration, p.tick});
+            std::lock_guard lock(game.statusMutex);
+            game.playerState.pendingMovementEffects.push_back({type, p.effectDuration, p.tick});
         });
 
-        On<MobEffectPacket>([this](const MobEffectPacket& p) {
-            if (motionState.runtimeId == 0 || p.runtimeEntityId != motionState.runtimeId)
+        game.On<MobEffectPacket>([&game](const MobEffectPacket& p) {
+            auto& player = game.playerState;
+
+            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId)
                 return;
             if (p.eventId != MobEffectPacketEventId::Add && p.eventId != MobEffectPacketEventId::Update &&
                 p.eventId != MobEffectPacketEventId::Remove)
                 return;
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
                 Log("effect", "id={} event={} duration={} serverTick={} afterAuthTick={}", p.effectId,
-                    static_cast<int>(p.eventId), p.duration, p.tick, LastAuthTick());
+                    static_cast<int>(p.eventId), p.duration, p.tick, game.motionState.LastAuthTick());
             const bool on = p.eventId != MobEffectPacketEventId::Remove;
-            std::lock_guard lock(statusMutex);
-            playerState.pendingEffectUpdates.push_back(
+            std::lock_guard lock(game.statusMutex);
+            player.pendingEffectUpdates.push_back(
                 {p.tick, p.effectId, p.amplifier, on, p.duration, p.ambient, p.particles});
-            auto existing = std::find_if(playerState.activeEffects.begin(), playerState.activeEffects.end(),
-                                         [&](const ActiveEffect& effect) {
+            auto existing = std::find_if(player.activeEffects.begin(), player.activeEffects.end(),
+                                         [&](const session::LocalPlayerState::ActiveEffect& effect) {
                                              return effect.id == p.effectId;
                                          });
             if (!on) {
-                if (existing != playerState.activeEffects.end())
-                    playerState.activeEffects.erase(existing);
+                if (existing != player.activeEffects.end())
+                    player.activeEffects.erase(existing);
                 return;
             }
 
-            const uint64_t now = LastAuthTick();
+            const uint64_t now = game.motionState.LastAuthTick();
             const uint64_t stamp = p.tick != 0 ? p.tick : now;
             physics::bds::StatusEffectValue value{p.amplifier,
                                                   physics::bds::StatusEffectTicksAt(p.duration, stamp, now),
                                                   p.ambient, p.particles};
-            if (existing != playerState.activeEffects.end()) {
+            if (existing != player.activeEffects.end()) {
                 const int32_t remaining =
                     physics::bds::StatusEffectTicksAt(existing->duration, existing->appliedTick, now);
                 if (remaining != 0)
@@ -180,63 +184,68 @@ namespace perlin {
             // The packet tick corrects history and shortens an already old
             // duration. Even a future-stamped effect begins its live countdown
             // immediately; the future timestamp is not an expiry-clock origin.
-            ActiveEffect effect;
+            session::LocalPlayerState::ActiveEffect effect;
             effect.id = p.effectId;
             effect.amplifier = value.amplifier;
             effect.duration = value.duration;
             effect.appliedTick = now;
             effect.ambient = value.ambient;
             effect.particles = value.particles;
-            if (existing != playerState.activeEffects.end())
+            if (existing != player.activeEffects.end())
                 *existing = effect;
             else
-                playerState.activeEffects.push_back(effect);
+                player.activeEffects.push_back(effect);
         });
 
-        On<SetEntityDataPacket>([this](const SetEntityDataPacket& p) {
-            if (motionState.runtimeId != 0 && p.runtimeEntityId != motionState.runtimeId)
+        game.On<SetEntityDataPacket>([&game](const SetEntityDataPacket& p) {
+            auto& motion = game.motionState;
+            auto& player = game.playerState;
+
+            if (motion.runtimeId != 0 && p.runtimeEntityId != motion.runtimeId)
                 return;
-            std::lock_guard lock(statusMutex);
+            std::lock_guard lock(game.statusMutex);
             for (const MetadataDictionaryEntry& e : p.metadata) {
                 int value = 0;
                 if (e.key == MetadataDictionaryEntryKey::Flags && IntegerOf(e, value)) {
-                    playerState.vitals.onFire = (value & 1) != 0;
-                    if (motionState.runtimeId != 0) {
-                        playerState.immobile = (value & (1 << 16)) != 0;
+                    player.vitals.onFire = (value & 1) != 0;
+                    if (motion.runtimeId != 0) {
+                        player.immobile = (value & (1 << 16)) != 0;
                         const bool usingItem = (value & (1 << 4)) != 0;
-                        const bool wasUsingItem = playerState.serverUsingItem.exchange(usingItem);
+                        const bool wasUsingItem = player.serverUsingItem.exchange(usingItem);
                         // Flag snapshots also arrive for unrelated actor updates.
                         if (usingItem || wasUsingItem)
-                            playerState.serverStoppedUsingItem = !usingItem;
+                            player.serverStoppedUsingItem = !usingItem;
                     }
                 } else if (e.key == MetadataDictionaryEntryKey::Air && IntegerOf(e, value))
-                    playerState.vitals.air = value;
+                    player.vitals.air = value;
                 else if (e.key == MetadataDictionaryEntryKey::MaxAirdataMaxAir && IntegerOf(e, value) &&
                          value > 0)
-                    playerState.vitals.maxAir = value;
+                    player.vitals.maxAir = value;
             }
         });
     }
 
-    void GameSession::RegisterHudHandlers() {
-        On<LocatorBarPacket>([this](const LocatorBarPacket& p) {
-            std::lock_guard lock(serverUi.locatorMutex);
+    void bedrock::Handlers::BindHud(GameSession& game) {
+        game.On<LocatorBarPacket>([&game](const LocatorBarPacket& p) {
+            auto& uiState = game.serverUi;
+
+            std::lock_guard lock(uiState.locatorMutex);
             for (const LocatorBarWaypoint& entry : p.waypoints) {
                 const auto it =
-                    std::ranges::find_if(serverUi.locatorWaypoints, [&](const LocatorWaypoint& w) {
+                    std::ranges::find_if(uiState.locatorWaypoints, [&](const session::LocatorWaypoint& w) {
                         return w.id == entry.groupHandle.bytes;
                     });
                 if (entry.action == LocatorBarWaypointAction::Remove) {
-                    if (it != serverUi.locatorWaypoints.end())
-                        serverUi.locatorWaypoints.erase(it);
+                    if (it != uiState.locatorWaypoints.end())
+                        uiState.locatorWaypoints.erase(it);
                     continue;
                 }
-                LocatorWaypoint* target = nullptr;
-                if (it != serverUi.locatorWaypoints.end()) {
+                session::LocatorWaypoint* target = nullptr;
+                if (it != uiState.locatorWaypoints.end()) {
                     target = &*it;
                 } else {
-                    serverUi.locatorWaypoints.push_back({});
-                    target = &serverUi.locatorWaypoints.back();
+                    uiState.locatorWaypoints.push_back({});
+                    target = &uiState.locatorWaypoints.back();
                     target->id = entry.groupHandle.bytes;
                 }
                 const Waypoint& w = entry.waypoint;
@@ -260,47 +269,49 @@ namespace perlin {
             }
         });
 
-        On<SetTitlePacket>([this](const SetTitlePacket& p) {
-            std::lock_guard lock(statusMutex);
+        game.On<SetTitlePacket>([&game](const SetTitlePacket& p) {
+            auto& uiState = game.serverUi;
+
+            std::lock_guard lock(game.statusMutex);
             const auto now = std::chrono::steady_clock::now();
             switch (p.type) {
             case SetTitlePacketType::Clear:
-                serverUi.titleText.Clear(now);
+                uiState.titleText.Clear(now);
                 break;
             case SetTitlePacketType::Reset:
-                serverUi.titleText.Reset(now);
+                uiState.titleText.Reset(now);
                 break;
             case SetTitlePacketType::SetTitle:
-                serverUi.titleText.SetTitle(p.text, now);
+                uiState.titleText.SetTitle(p.text, now);
                 break;
             case SetTitlePacketType::SetTitleJson:
-                serverUi.titleText.SetTitle(ui::FormatRawText(p.text), now);
+                uiState.titleText.SetTitle(ui::FormatRawText(p.text), now);
                 break;
             case SetTitlePacketType::SetSubtitle:
-                serverUi.titleText.SetSubtitle(p.text, now);
+                uiState.titleText.SetSubtitle(p.text, now);
                 break;
             case SetTitlePacketType::SetSubtitleJson:
-                serverUi.titleText.SetSubtitle(ui::FormatRawText(p.text), now);
+                uiState.titleText.SetSubtitle(ui::FormatRawText(p.text), now);
                 break;
             case SetTitlePacketType::ActionBarMessage:
-                serverUi.titleText.SetAction(p.text, now);
+                uiState.titleText.SetAction(p.text, now);
                 break;
             case SetTitlePacketType::ActionBarMessageJson:
-                serverUi.titleText.SetAction(ui::FormatRawText(p.text), now);
+                uiState.titleText.SetAction(ui::FormatRawText(p.text), now);
                 break;
             case SetTitlePacketType::SetDurations:
-                serverUi.titleText.Durations(p.fadeInTime, p.stayTime, p.fadeOutTime, now);
+                uiState.titleText.Durations(p.fadeInTime, p.stayTime, p.fadeOutTime, now);
                 break;
             default:
                 break;
             }
         });
 
-        OnPartial<TextPacket>([this](const TextPacket& t) {
+        game.OnPartial<TextPacket>([&game](const TextPacket& t) {
             if (t.type == TextPacketType::Popup || t.type == TextPacketType::Tip ||
                 t.type == TextPacketType::JukeboxPopup) {
-                std::lock_guard lock(statusMutex);
-                serverUi.titleText.SetAction(t.message, TitleText::Clock::now());
+                std::lock_guard lock(game.statusMutex);
+                game.serverUi.titleText.SetAction(t.message, TitleTextState::Clock::now());
             }
         });
     }

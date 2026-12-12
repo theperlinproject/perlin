@@ -109,7 +109,7 @@ namespace perlin::interaction {
                 nameAt(clicked[0] + kOff[f][0], clicked[1] + kOff[f][1], clicked[2] + kOff[f][2]), clicked,
                 useAim.face, holdsItem, holdsBlock, player.Sneaking());
             use = r.use;
-            if (use == blockuse::Use::Place && live && live->Adventure().immutableWorld)
+            if (use == blockuse::Use::Place && live && live->World().Adventure().immutableWorld)
                 use = blockuse::Use::Nothing;
             std::copy(r.dest, r.dest + 3, dest);
         }
@@ -157,7 +157,7 @@ namespace perlin::interaction {
                 entity::Entity target;
                 if (live->Entities().Find(useAim.entity, target) &&
                     (java ? !target.spectator : frame::IsInteractable(target.type)) &&
-                    !(live->InputLocks() & 128u) &&
+                    !(live->Player().InputLocks() & 128u) &&
                     !dispatchModInteract(abi::InteractKind::InteractEntity, 0, 0, 0, 0, useAim.entity)) {
 
                     const float click[3] = {static_cast<float>(useAim.point.x),
@@ -165,9 +165,9 @@ namespace perlin::interaction {
                                             static_cast<float>(useAim.point.z)};
                     if (!java) {
                         SwingHand();
-                        live->SendSwingArm("interact");
+                        live->Actions().SendSwingArm("interact");
                     }
-                    live->SendInteractEntity(useAim.entity, eyeF, click);
+                    live->Actions().SendInteractEntity(useAim.entity, eyeF, click);
                     interactedEntity = java || frame::InteractionTakesUse(target.type, ui::IsFood(held.name));
                 }
             }
@@ -182,8 +182,9 @@ namespace perlin::interaction {
                 if (live) {
                     float click[3];
                     clickOf(useAim, click);
-                    sent = live->SendUseItemOnBlock(useAim.bx, useAim.by, useAim.bz, useAim.face, click, eyeF,
-                                                    static_cast<int>(use), dest, !usePressed);
+                    sent = live->Actions().SendUseItemOnBlock(useAim.bx, useAim.by, useAim.bz, useAim.face,
+                                                              click, eyeF, static_cast<int>(use), dest,
+                                                              !usePressed);
                 }
                 if (use == blockuse::Use::Place && holdsBlock) {
                     lastBuildAt = useTime;
@@ -218,7 +219,7 @@ namespace perlin::interaction {
                         handRenderer.Swing(options.hand);
                     selfSwing++;
                     if (live)
-                        live->SendSwingArm(use == blockuse::Use::Place ? "build" : "interact");
+                        live->Actions().SendSwingArm(use == blockuse::Use::Place ? "build" : "interact");
                 }
                 if (sent && !overlapsPadded && use == blockuse::Use::Place && holdsBlock) {
                     if (placeRuntime == 0) {
@@ -226,9 +227,10 @@ namespace perlin::interaction {
                     } else if (live && bedrockBuild) {
                         float click[3];
                         clickOf(useAim, click);
-                        live->PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime, useAim.face, click);
+                        live->bedrockPlayer.PredictBridgePlace(dest[0], dest[1], dest[2], placeRuntime,
+                                                               useAim.face, click);
                     } else if (live && !java) {
-                        live->PredictPlace(dest[0], dest[1], dest[2], placeRuntime);
+                        live->bedrockPlayer.PredictPlace(dest[0], dest[1], dest[2], placeRuntime);
                     }
                     sounds.PlayBlockEvent(held.name, "place",
                                           glm::dvec3(dest[0] + 0.5, dest[1] + 0.5, dest[2] + 0.5));
@@ -245,7 +247,7 @@ namespace perlin::interaction {
                                      ((OffhandExperiment() && held.name == "minecraft:shield") ||
                                       held.name == "minecraft:crossbow" || HeldUseDuration(held, *live) > 0);
                 const bool onCooldown = live->HeldItemUseOnCooldown();
-                const bool sent = live->SendUseItemInAir(eyeF, heldUse);
+                const bool sent = live->Actions().SendUseItemInAir(eyeF, heldUse);
                 if (sent && !onCooldown && held.name == "minecraft:firework_rocket")
                     player.UseFirework();
                 usingItem = sent && heldUse && !onCooldown;
@@ -264,20 +266,20 @@ namespace perlin::interaction {
             }
         }
         if (!useHeld && live)
-            live->EndItemUseOn();
+            live->bedrockPlayer.EndItemUseOn();
         if (usingItem && !useHeld)
             ReleaseHeldItem(live, held, eyeF);
 
         if (live && inputManager.Pressed(Action::PickBlock)) {
             entity::Entity picked;
             if (aimHit.kind == AimHit::Kind::Block)
-                live->SendPickBlock(aimHit.bx, aimHit.by, aimHit.bz);
+                live->Actions().SendPickBlock(aimHit.bx, aimHit.by, aimHit.bz);
             else if (aimHit.kind == AimHit::Kind::Entity && live->Entities().Find(aimHit.entity, picked))
-                live->SendPickEntity(picked.runtimeId);
+                live->Actions().SendPickEntity(picked.runtimeId);
         }
 
         if (live && inputManager.Pressed(Action::SwapOffhand))
-            live->SwapOffhand();
+            live->Inventory().SwapOffhand();
 
         if (live && inputManager.Pressed(Action::Drop) && !held.Empty())
             DropSelected(*live, inputManager.IsDown(Action::Sprint));
@@ -299,7 +301,7 @@ namespace perlin::interaction {
             heldDestroy.Reset();
             heldBuild.Stop();
             if (live)
-                live->EndItemUseOn();
+                live->bedrockPlayer.EndItemUseOn();
             StopBreaking(live);
             return;
         }
@@ -326,7 +328,7 @@ namespace perlin::interaction {
             heldDestroy.Reset();
             heldBuild.Stop();
             if (live)
-                live->EndItemUseOn();
+                live->bedrockPlayer.EndItemUseOn();
             StopBreaking(live);
             return;
         }
@@ -384,7 +386,7 @@ namespace perlin::interaction {
             !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0)) {
             const float eye[3] = {static_cast<float>(camera.x), static_cast<float>(camera.y),
                                   static_cast<float>(camera.z)};
-            earlyItemUse = live.SendUseItemInAir(eye, true);
+            earlyItemUse = live.Actions().SendUseItemInAir(eye, true);
             usingItem = earlyItemUse && !live.HeldItemUseOnCooldown();
             if (usingItem)
                 BeginHeldItemUse(held, live);
@@ -518,7 +520,7 @@ namespace perlin::interaction {
     }
 
     bool Player::RainingOnPlayer(GameSession& live) const {
-        if (live.DimensionId() != 0)
+        if (live.World().DimensionId() != 0)
             return false;
         const float delta = rainLevel - previousRainLevel;
         if (!(delta + previousRainLevel > 0.2f) || !levelRenderer)
@@ -546,7 +548,7 @@ namespace perlin::interaction {
         StopHeldItemUse();
         if (!live)
             return;
-        live->SendReleaseItem(eye);
+        live->Actions().SendReleaseItem(eye);
         if (held.name == "minecraft:trident")
             player.ReleaseTrident(live->HeldItemEnchantLevel(30), RainingOnPlayer(*live));
     }

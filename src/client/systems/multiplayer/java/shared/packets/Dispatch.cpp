@@ -3,32 +3,38 @@
 #include "network/java/JavaWire.hpp"
 
 namespace perlin {
-    bool GameSession::SendJava1122(const java::v1122::Packet& packet) {
-        return IsJava1122() && javaSession->SendNative({static_cast<uint32_t>(packet.id), packet.body});
-    }
-    bool GameSession::SendJava(uint32_t id, const java::Writer& packet) {
-        if (javaPlay.modern)
-            return JavaTransport() && SendJava1201(id, packet);
+    java::PlayPackets::PlayPackets(GameSession& owner) : game(owner) {}
 
-        return javaSession && javaSession->SendShared(id, packet);
+    bool java::PlayPackets::Send1122(const java::v1122::Packet& packet) {
+        return game.IsJava1122() &&
+               game.javaSession->SendNative({static_cast<uint32_t>(packet.id), packet.body});
     }
-    bool GameSession::ReadJavaEntityMetadata(java::Reader& in, uint64_t eid, std::string_view type,
-                                             bool player, bool living, std::vector<java::Metadata>& out) {
-        return javaSession &&
-               javaSession->ReadMetadata(in, type, player, living || eid == motionState.runtimeId, out);
+
+    bool java::PlayPackets::Send(uint32_t id, const java::Writer& packet) {
+        if (game.javaPlay.modern)
+            return game.javaPlay.Transport() && Send1201(id, packet);
+
+        return game.javaSession && game.javaSession->SendShared(id, packet);
     }
-    bool GameSession::HandleJavaPacket(uint32_t id, java::Reader& in) {
-        if (!javaSession || !java::RegisteredPlay(javaSession->Protocol(), id, true))
+
+    bool java::PlayPackets::ReadEntityMetadata(java::Reader& in, uint64_t eid, std::string_view type,
+                                               bool player, bool living, std::vector<java::Metadata>& out) {
+        return game.javaSession && game.javaSession->ReadMetadata(
+                                       in, type, player, living || eid == game.motionState.runtimeId, out);
+    }
+
+    bool java::PlayPackets::Handle(uint32_t id, java::Reader& in) {
+        if (!game.javaSession || !java::RegisteredPlay(game.javaSession->Protocol(), id, true))
             return false;
-        if (javaPlay.modern)
-            return DecodeJava1201(id, in) && in.ok && !in.Remaining();
+        if (game.javaPlay.modern)
+            return Decode1201(id, in) && in.ok && !in.Remaining();
 
-        id = javaSession->IncomingHandler(id);
-        const bool handled =
-            id >= 0x100 ? IsJava1122() && DecodeJava1122Packet(id, in) : DecodeJavaPacket(id, in);
+        id = game.javaSession->IncomingHandler(id);
+        const bool handled = id >= 0x100 ? game.IsJava1122() && Decode1122(id, in) : Decode(id, in);
         return handled && in.ok && in.Remaining() == 0;
     }
-    bool GameSession::DecodeJavaPacket(uint32_t id, java::Reader& in) {
+
+    bool java::PlayPackets::Decode(uint32_t id, java::Reader& in) {
         switch (id) {
         case 0x00:
         case 0x01:
@@ -40,7 +46,7 @@ namespace perlin {
         case 0x08:
         case 0x09:
         case 0x04:
-            return DecodeJavaPlayerPacket(id, in);
+            return DecodePlayer(id, in);
         case 0x0a:
         case 0x0b:
         case 0x0c:
@@ -64,7 +70,7 @@ namespace perlin {
         case 0x1e:
         case 0x1f:
         case 0x20:
-            return DecodeJavaEntitiesPacket(id, in);
+            return DecodeEntities(id, in);
         case 0x21:
         case 0x22:
         case 0x23:
@@ -77,7 +83,7 @@ namespace perlin {
         case 0x2a:
         case 0x2b:
         case 0x2c:
-            return DecodeJavaWorldPacket(id, in);
+            return DecodeWorld(id, in);
         case 0x2d:
         case 0x2e:
         case 0x2f:
@@ -106,7 +112,7 @@ namespace perlin {
         case 0x41:
         case 0x42:
         case 0x49:
-            return DecodeJavaInterfacePacket(id, in);
+            return DecodeInterface(id, in);
         default:
             return false;
         }

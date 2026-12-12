@@ -164,7 +164,7 @@ namespace perlin {
         scope.Register(Op::ServerCommands, [this](CallContext&, abi::Reader&, abi::Writer& w) {
             if (!modLive)
                 return Status::Unavailable;
-            const auto list = modLive->Commands();
+            const auto list = modLive->ServerUi().Commands();
             w.put<uint32_t>(static_cast<uint32_t>(list.size()));
             for (const auto& c : list)
                 w.str(c.name);
@@ -198,7 +198,7 @@ namespace perlin {
             if (!modLive)
                 return Status::Unavailable;
             deps.handRenderer.Swing(deps.options.hand);
-            modLive->SendSwingArm("build");
+            modLive->Actions().SendSwingArm("build");
             return Status::Ok;
         });
 
@@ -206,7 +206,7 @@ namespace perlin {
             if (!modLive)
                 return Status::Unavailable;
             const float eye[3] = {deps.camera.x, deps.camera.y, deps.camera.z};
-            modLive->SendUseItemInAir(eye, false);
+            modLive->Actions().SendUseItemInAir(eye, false);
             return Status::Ok;
         });
 
@@ -234,8 +234,8 @@ namespace perlin {
             int dest[3];
             std::copy(use.dest, use.dest + 3, dest);
             deps.handRenderer.Swing(deps.options.hand);
-            modLive->SendSwingArm("build");
-            modLive->SendUseItemOnBlock(x, y, z, face, click, eye, static_cast<int>(use.use), dest);
+            modLive->Actions().SendSwingArm("build");
+            modLive->Actions().SendUseItemOnBlock(x, y, z, face, click, eye, static_cast<int>(use.use), dest);
             return Status::Ok;
         });
 
@@ -252,8 +252,8 @@ namespace perlin {
             const glm::vec3 point = ModEntityClick(e);
             const float click[3] = {point.x, point.y, point.z};
             deps.handRenderer.Swing(deps.options.hand);
-            modLive->SendSwingArm("attack");
-            modLive->SendAttackEntity(id, eye, click);
+            modLive->Actions().SendSwingArm("attack");
+            modLive->Actions().SendAttackEntity(id, eye, click);
             return Status::Ok;
         });
 
@@ -271,8 +271,8 @@ namespace perlin {
                            const glm::vec3 point = ModEntityClick(e);
                            const float click[3] = {point.x, point.y, point.z};
                            deps.handRenderer.Swing(deps.options.hand);
-                           modLive->SendSwingArm("interact");
-                           modLive->SendInteractEntity(id, eye, click);
+                           modLive->Actions().SendSwingArm("interact");
+                           modLive->Actions().SendInteractEntity(id, eye, click);
                            return Status::Ok;
                        });
 
@@ -284,10 +284,10 @@ namespace perlin {
             if (!modLive)
                 return Status::Unavailable;
             deps.handRenderer.Swing(deps.options.hand);
-            modLive->SendSwingArm("mine");
-            modLive->SendPlayerAuthInputBlockAction(0, x, y, z, face);
+            modLive->Actions().SendSwingArm("mine");
+            modLive->Actions().SendBreakAction(0, x, y, z, face);
             if (modLive->GameType() == 1)
-                modLive->SendPlayerAuthInputBlockAction(1, x, y, z, face);
+                modLive->Actions().SendBreakAction(1, x, y, z, face);
             return Status::Ok;
         });
 
@@ -303,7 +303,7 @@ namespace perlin {
         scope.Register(Op::Respawn, [this](CallContext&, abi::Reader&, abi::Writer&) {
             if (!modLive)
                 return Status::Unavailable;
-            modLive->RequestRespawn();
+            modLive->Actions().RequestRespawn();
             return Status::Ok;
         });
 

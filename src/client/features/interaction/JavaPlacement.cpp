@@ -149,7 +149,7 @@ namespace perlin::interaction {
                 return false;
             if (view.entities)
                 for (const entity::Entity& e : *view.entities) {
-                    if (e.runtimeId == live.GetRuntimeId() || !Blocks(e))
+                    if (e.runtimeId == live.Movement().RuntimeId() || !Blocks(e))
                         continue;
                     const auto hb = entityRenderer.HitBox(e);
                     const double w = hb.first * 0.5;
@@ -245,7 +245,7 @@ namespace perlin::interaction {
 
             if (view.entities)
                 for (const entity::Entity& e : *view.entities) {
-                    if (e.runtimeId == live.GetRuntimeId() || (!anyEntity && !Blocks(e)))
+                    if (e.runtimeId == live.Movement().RuntimeId() || (!anyEntity && !Blocks(e)))
                         continue;
                     const auto hb = entityRenderer.HitBox(e);
                     const double w = hb.first * 0.5;
@@ -256,11 +256,11 @@ namespace perlin::interaction {
             return true;
         };
         const auto place = [&](int px, int py, int pz, uint16_t state, const std::string& sound) {
-            live.PredictJavaPlace(px, py, pz, state);
+            live.javaWorld.PredictPlace(px, py, pz, state);
             if (!sound.empty())
                 sounds.PlayBlockEvent(sound, "place", glm::dvec3(px + 0.5, py + 0.5, pz + 0.5));
             if (!creative)
-                live.JavaAdjustHeld(-1, offhand);
+                live.javaInventory.AdjustHeldCount(-1, offhand);
         };
         const auto heldName = [&] {
             return offhand ? hudState.offhand.name
@@ -293,12 +293,12 @@ namespace perlin::interaction {
                         return false;
                 }
 
-                if (!live.PredictJavaBlockState(px, py, pz, result->state))
+                if (!live.javaWorld.PredictBlockState(px, py, pz, result->state))
                     return false;
 
                 sounds.PlayBlockEvent(slab, "place", glm::dvec3(px + 0.5, py + 0.5, pz + 0.5));
                 if (!creative)
-                    live.JavaAdjustHeld(-1, offhand);
+                    live.javaInventory.AdjustHeldCount(-1, offhand);
 
                 return true;
             }
@@ -411,10 +411,10 @@ namespace perlin::interaction {
                 return false;
             const int block = id == 324 ? 64 : id == 330 ? 71 : 193 + (id - 427);
             const int lower = (HorizontalFacing(player.JavaYaw()) + 1) & 3;
-            live.PredictJavaPlace(px, py, pz, static_cast<uint16_t>((block << 4) | lower));
-            live.PredictJavaPlace(px, py + 1, pz, static_cast<uint16_t>((block << 4) | 8));
+            live.javaWorld.PredictPlace(px, py, pz, static_cast<uint16_t>((block << 4) | lower));
+            live.javaWorld.PredictPlace(px, py + 1, pz, static_cast<uint16_t>((block << 4) | 8));
             if (!creative)
-                live.JavaAdjustHeld(-1, offhand);
+                live.javaInventory.AdjustHeldCount(-1, offhand);
             return true;
         }
         case 355:
@@ -437,7 +437,7 @@ namespace perlin::interaction {
             if (!mayEdit(px, py, pz, face) || !MaterialReplaceable(BlockId(get(px, py, pz))))
                 return false;
             if (!creative)
-                live.JavaAdjustHeld(-1, offhand);
+                live.javaInventory.AdjustHeldCount(-1, offhand);
             return true;
         }
         case 295:
@@ -467,11 +467,11 @@ namespace perlin::interaction {
                 return false;
             const int m = BlockMeta(clicked);
             if (cid == 2 || (cid == 3 && m == 0)) {
-                live.PredictJavaPlace(x, y, z, static_cast<uint16_t>(60 << 4));
+                live.javaWorld.PredictPlace(x, y, z, static_cast<uint16_t>(60 << 4));
                 return true;
             }
             if (cid == 3 && m == 1) {
-                live.PredictJavaPlace(x, y, z, static_cast<uint16_t>(3 << 4));
+                live.javaWorld.PredictPlace(x, y, z, static_cast<uint16_t>(3 << 4));
                 return true;
             }
             return false;
@@ -502,7 +502,7 @@ namespace perlin::interaction {
             if (!mayEdit(ox, oy, oz, face))
                 return false;
             if (RawAt(live, ox, oy, oz) == 0)
-                live.PredictJavaPlace(ox, oy, oz, static_cast<uint16_t>(51 << 4));
+                live.javaWorld.PredictPlace(ox, oy, oz, static_cast<uint16_t>(51 << 4));
             return true;
         case 385:
         case 383:
@@ -516,7 +516,7 @@ namespace perlin::interaction {
         case 422: // ItemMinecart on rails
             if (cid == 27 || cid == 28 || cid == 66 || cid == 157) {
                 if (!creative)
-                    live.JavaAdjustHeld(-1, offhand);
+                    live.javaInventory.AdjustHeldCount(-1, offhand);
                 return true;
             }
             return false;
@@ -539,7 +539,7 @@ namespace perlin::interaction {
             if (!clear(px, py, pz, BoxY{0, 0, 0, 1, 2, 1}, true))
                 return false; // getEntitiesWithinAABBExcludingEntity
             if (!creative)
-                live.JavaAdjustHeld(-1, offhand);
+                live.javaInventory.AdjustHeldCount(-1, offhand);
             return true;
         }
         case 321:
@@ -579,23 +579,23 @@ namespace perlin::interaction {
                             (item->IsNumber() && item->number == 0);
             }
             const bool bothHands = live.IsJava1122() || live.ServerProtocol() == 763;
-            const bool emptyHands =
-                bothHands ? java::Empty(live.JavaHeldStack()) && java::Empty(live.JavaInventoryStack(45))
-                          : java::Empty(held);
+            const bool emptyHands = bothHands ? java::Empty(live.javaInventory.HeldStack()) &&
+                                                    java::Empty(live.javaInventory.PlayerStack(45))
+                                              : java::Empty(held);
             const bool shulkerBox = live.IsJava1122() && BlockId(raw) >= 219 && BlockId(raw) <= 234;
             if ((!player.Sneaking() || emptyHands) &&
                 (shulkerBox ||
                  BlockActivates(raw, held.id, held.damage, allowEdit, type == 1, tile, potEmpty))) {
                 activated = true;
                 if (BlockId(raw) == 137)
-                    live.JavaOpenCommandBlock(x, y, z); // CommandBlockLogic.tryOpenEditCommandBlock
+                    live.javaScreens.OpenCommandBlock(x, y, z); // CommandBlockLogic.tryOpenEditCommandBlock
             }
             const bool modernSlab = live.ServerProtocol() == 763 && !SlabItemName(held).empty();
             if (!activated && !modernSlab && !java::Empty(held) && ItemBlockOf(held.id, live.IsJava1122()) &&
                 !JavaCanPlaceItemBlock(live, held, x, y, z, face))
                 return false;
         }
-        if (!live.SendJavaBlockPlacement(x, y, z, face, hx, hy, hz, offhand))
+        if (!live.javaPlayer.SendBlockPlacement(x, y, z, face, hx, hy, hz, offhand))
             return false;
         if (!activated && !spectator) {
             if (java::Empty(held))
@@ -623,7 +623,7 @@ namespace perlin::interaction {
     bool Player::JavaUseHeld1201(GameSession& live, const java::Slot& held, bool offhand) {
         const auto& state = player.State();
         const java::PositionLook pose{{state.x, state.y, state.z}, player.JavaYaw(), player.JavaPitch()};
-        if (!live.SendJavaUseItem(offhand, pose))
+        if (!live.javaPlayer.SendUseItem(offhand, pose))
             return false;
 
         const auto name = java::v763::SlotName(held);
@@ -635,7 +635,7 @@ namespace perlin::interaction {
         if (vitals.known)
             context.hunger = static_cast<int>(vitals.hunger);
 
-        context.invulnerable = live.JavaInvulnerable();
+        context.invulnerable = live.javaPlayer.Invulnerable();
         context.creative = live.GameType() == 1;
         context.gliding = state.gliding;
         if (name == "minecraft:trident")
@@ -643,7 +643,7 @@ namespace perlin::interaction {
 
         if (name == "minecraft:bow" || name == "minecraft:crossbow") {
             for (int index = 9; index <= 45; ++index) {
-                const auto stack = live.JavaInventoryStack(index);
+                const auto stack = live.javaInventory.PlayerStack(index);
                 if (java::Empty(stack))
                     continue;
 
@@ -655,7 +655,8 @@ namespace perlin::interaction {
                 }
             }
 
-            const auto otherHand = offhand ? live.JavaHeldStack() : live.JavaInventoryStack(45);
+            const auto otherHand =
+                offhand ? live.javaInventory.HeldStack() : live.javaInventory.PlayerStack(45);
             context.heldRocket =
                 !java::Empty(otherHand) && java::v763::SlotName(otherHand) == "minecraft:firework_rocket";
         }
@@ -669,11 +670,11 @@ namespace perlin::interaction {
 
         case UseResult::Start: {
             if (name == "minecraft:goat_horn") {
-                const int variant = live.JavaHornInstrument(details.instrument);
+                const int variant = live.javaPlayer.HornInstrument(details.instrument);
                 if (variant < 0)
                     return false;
 
-                live.SetJavaItemCooldown(name, java::v763::UseDuration(name, {}));
+                live.javaPlayer.SetItemCooldown(name, java::v763::UseDuration(name, {}));
                 sounds.PlayNamed("item.goat_horn.sound." + std::to_string(variant),
                                  {state.x, state.y, state.z}, 16.0f, 1.0f);
             }
@@ -684,7 +685,7 @@ namespace perlin::interaction {
 
         case UseResult::Throw:
             if (!context.creative)
-                live.JavaAdjustHeld(-1, offhand);
+                live.javaInventory.AdjustHeldCount(-1, offhand);
 
             [[fallthrough]];
 
@@ -712,21 +713,23 @@ namespace perlin::interaction {
         const auto& hud =
             offhand ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
 
-        if (!live.SendJavaUseItem(offhand))
+        if (!live.javaPlayer.SendUseItem(offhand))
             return false;
         if (live.IsJava1122() && live.ItemUseOnCooldown(hud.name))
             return false;
         const bool creative = live.GameType() == 1;
         bool arrow = false;
         for (int i = 9; i < (modern ? 46 : 45) && !arrow; ++i) {
-            const int id = live.JavaInventoryStack(i).id;
+            const int id = live.javaInventory.PlayerStack(i).id;
             arrow = id == 262 || (modern && (id == 439 || id == 440));
         }
         const auto vitals = live.GetVitals();
         const int hunger = vitals.known ? static_cast<int>(vitals.hunger) : 20;
         const bool starts =
-            modern ? physics::java1122::StartsUsing(held.id, hunger, live.JavaInvulnerable(), creative, arrow)
-                   : StartsUsing(held.id, held.damage, hunger, live.JavaInvulnerable(), creative, arrow);
+            modern
+                ? physics::java1122::StartsUsing(held.id, hunger, live.javaPlayer.Invulnerable(), creative,
+                                                 arrow)
+                : StartsUsing(held.id, held.damage, hunger, live.javaPlayer.Invulnerable(), creative, arrow);
         if (starts) {
             offhandUse = offhand;
             live.SetUseOffhand(offhand);
@@ -734,12 +737,12 @@ namespace perlin::interaction {
         }
         if (modern ? physics::java1122::ThrowsOnClient(held.id, creative)
                    : ThrowsOnClient(held.id, held.damage, creative))
-            live.JavaAdjustHeld(-1, offhand);
+            live.javaInventory.AdjustHeldCount(-1, offhand);
         if (held.id == 346)
             JavaSwing(live, offhand); // ItemFishingRod.onItemRightClick swings after casting or reeling.
         if (held.id == 386 && !offhand)
             live.OpenHeldBook(); // ItemWritableBook: EntityPlayerSP.displayGUIBook
-        return !modern || starts || physics::java1122::AirUseSucceeds(held.id, live.ServerGliding());
+        return !modern || starts || physics::java1122::AirUseSucceeds(held.id, live.Player().ServerGliding());
     }
 
     // Minecraft.rightClickMouse.
@@ -751,22 +754,24 @@ namespace perlin::interaction {
         for (int hand = 0; hand < (modern ? 2 : 1); ++hand) {
             const bool offhand = hand != 0;
             bool useItem = true;
-            const java::Slot held = offhand ? live.JavaInventoryStack(45) : live.JavaHeldStack();
+            const java::Slot held =
+                offhand ? live.javaInventory.PlayerStack(45) : live.javaInventory.HeldStack();
             const int type = live.GameType();
             if (aimHit.kind == AimHit::Kind::Entity) {
                 entity::Entity target;
                 if (live.Entities().Find(aimHit.entity, target) &&
                     !dispatchModInteract(abi::InteractKind::InteractEntity, 0, 0, 0, 0, aimHit.entity)) {
-                    live.SendJavaInteractAt(aimHit.entity, static_cast<float>(aimHit.point.x - target.pos.x),
-                                            static_cast<float>(aimHit.point.y - target.pos.y),
-                                            static_cast<float>(aimHit.point.z - target.pos.z), offhand);
+                    live.javaPlayer.SendInteractAt(
+                        aimHit.entity, static_cast<float>(aimHit.point.x - target.pos.x),
+                        static_cast<float>(aimHit.point.y - target.pos.y),
+                        static_cast<float>(aimHit.point.z - target.pos.z), offhand);
                     // EntityArmorStand.interactAt succeeds on the client unless it is a marker.
                     if (type != 6 && target.type == "minecraft:armor_stand" && target.boxWidth > 0.0f) {
                         useItem = false;
                     } else {
-                        live.SendJavaInteract(aimHit.entity, offhand);
+                        live.javaPlayer.SendInteract(aimHit.entity, offhand);
                         if (type == 1 && target.type == "minecraft:minecart" && target.variant == 6)
-                            live.JavaOpenCommandMinecart(
+                            live.javaScreens.OpenCommandMinecart(
                                 aimHit.entity); // EntityMinecartCommandBlock.interactFirst
                         const auto& hud = offhand ? hudState.offhand
                                                   : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
@@ -795,7 +800,8 @@ namespace perlin::interaction {
             }
             if (!useItem)
                 return;
-            const java::Slot current = offhand ? live.JavaInventoryStack(45) : live.JavaHeldStack();
+            const java::Slot current =
+                offhand ? live.javaInventory.PlayerStack(45) : live.javaInventory.HeldStack();
             if (!java::Empty(current) && !dispatchModInteract(abi::InteractKind::UseItem, 0, 0, 0, 0, 0) &&
                 JavaUseHeld(live, current, offhand))
                 return;

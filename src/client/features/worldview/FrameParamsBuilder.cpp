@@ -52,7 +52,7 @@ namespace perlin::worldview {
         envIn.rain = rain;
         envIn.thunder = thunder;
         if (live)
-            envIn.dimension = static_cast<Dimension>(std::clamp(live->DimensionId(), 0, 2));
+            envIn.dimension = static_cast<Dimension>(std::clamp(live->World().DimensionId(), 0, 2));
         dimension = envIn.dimension;
         env = SampleEnvironment(envIn);
         const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
@@ -135,7 +135,7 @@ namespace perlin::worldview {
         fogInput.cloudRangeChunks = graphics.cloudRange;
         fogInput.forward = camera.Direction();
         fogInput.cameraY = eye.y;
-        if (session && session->FlatWorld())
+        if (session && session->World().Flat())
             fogInput.voidDarknessOnsetRange = 1.0f;
         fogInput.rain = rain;
         fogInput.thunder = thunder;
@@ -196,8 +196,8 @@ namespace perlin::worldview {
                 }
                 if (m.color)
                     fog.color = glm::vec4(*m.color, fog.color.w);
-            } else if (live &&
-                       static_cast<Dimension>(std::clamp(live->DimensionId(), 0, 2)) == Dimension::Nether) {
+            } else if (live && static_cast<Dimension>(std::clamp(live->World().DimensionId(), 0, 2)) ==
+                                   Dimension::Nether) {
                 const std::string bn = eyeBiome.starts_with("minecraft:") ? eyeBiome.substr(10) : eyeBiome;
                 glm::vec3 tint(0.2f, 0.05f, 0.05f);
                 if (bn == "crimson_forest")
@@ -466,7 +466,7 @@ namespace perlin::worldview {
         std::copy_n(glm::value_ptr(env.sunriseColor), 4, params.sky.sunrise);
         params.sky.moonPhase = env.moonPhase;
         params.sky.darkDisc =
-            eye.y < (session && session->FlatWorld() ? frame::kFlatHorizonHeight : frame::kHorizonHeight);
+            eye.y < (session && session->World().Flat() ? frame::kFlatHorizonHeight : frame::kHorizonHeight);
         params.sky.customCount = 0;
         debugOverlay.state.customSky = !options.customSkies ? "off in options"
                                        : !levelRenderer || levelRenderer->CustomSky().Empty() ? "none loaded"
@@ -598,7 +598,7 @@ namespace perlin::worldview {
         {
             int64_t day = -1;
             int tick = -1;
-            if (sessionReady && session && session->GetWorldTime(day, tick)) {
+            if (sessionReady && session && session->World().GetTime(day, tick)) {
                 params.worldDay = static_cast<int>(day);
                 params.worldTick = tick;
             } else {
@@ -641,7 +641,7 @@ namespace perlin::worldview {
             BedrockLightingInputs inputs;
             inputs.dimension = f.dimension;
             inputs.worldTicks = f.worldTicks;
-            inputs.simulationTick = f.live ? f.live->LastAuthTick() : 0;
+            inputs.simulationTick = f.live ? f.live->Movement().LastAuthTick() : 0;
             inputs.rain = f.rain;
             inputs.thunder = f.thunder;
             inputs.brightness = options.gamma;

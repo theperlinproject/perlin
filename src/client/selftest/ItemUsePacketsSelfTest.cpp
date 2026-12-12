@@ -124,7 +124,7 @@ namespace {
             layer.enabled = enabled ? 1u << 11 : 0;
             packet.abilities.push_back(layer);
             Inject(packet);
-            check.Check(session.Instabuild() == enabled,
+            check.Check(session.Player().Instabuild() == enabled,
                         "the incoming layered ability supplies Instabuild to item use");
         }
     };
@@ -139,8 +139,8 @@ namespace perlin::selftest {
             rig.Slot(0, 4, Item(14, 1, 61));
             if (occupied)
                 rig.Slot(120, 2, Item(15, 1, 62));
-            rig.session.SelectHotbarSlot(4);
-            t.Check(rig.session.SendUseItemInAir(eye, false) && rig.transactions.size() == 1,
+            rig.session.Inventory().SelectHotbarSlot(4);
+            t.Check(rig.session.Actions().SendUseItemInAir(eye, false) && rig.transactions.size() == 1,
                     "right-click armor produces one use transaction");
             if (rig.transactions.empty())
                 continue;
@@ -178,8 +178,8 @@ namespace perlin::selftest {
         {
             Rig rig(t, kBedrockProtocol);
             rig.Slot(0, 4, Item(16, 3, 61));
-            rig.session.SelectHotbarSlot(4);
-            t.Check(rig.session.SendUseItemInAir(eye, false), "use a stacked wearable");
+            rig.session.Inventory().SelectHotbarSlot(4);
+            t.Check(rig.session.Actions().SendUseItemInAir(eye, false), "use a stacked wearable");
             const auto inventory = rig.session.GetInventory();
             t.Check(inventory.armor[0].name == "minecraft:player_head" && inventory.armor[0].count == 1 &&
                         inventory.hotbar[4].count == 2,
@@ -194,8 +194,8 @@ namespace perlin::selftest {
             data.insert(data.end(), tag.begin(), tag.end());
             data.insert(data.end(), {1, 0});
             rig.Slot(0, 4, locked);
-            rig.session.SelectHotbarSlot(4);
-            rig.session.SendUseItemInAir(eye, false);
+            rig.session.Inventory().SelectHotbarSlot(4);
+            rig.session.Actions().SendUseItemInAir(eye, false);
             t.Check(rig.transactions.size() == 1 && rig.transactions.back().actions.empty() &&
                         rig.session.GetInventory().armor[2].Empty(),
                     "a slot-locked wearable does not change armor or hotbar");
@@ -210,8 +210,8 @@ namespace perlin::selftest {
                 2,  0, 'i', 'd', 27, 0, 2,   3,   0,   'l', 'v', 'l', 1, 0, 0, 0};
             rig.Slot(120, 2, worn);
             rig.Slot(0, 4, Item(14, 1, 61));
-            rig.session.SelectHotbarSlot(4);
-            rig.session.SendUseItemInAir(eye, false);
+            rig.session.Inventory().SelectHotbarSlot(4);
+            rig.session.Actions().SendUseItemInAir(eye, false);
             t.Check(rig.transactions.size() == 1 &&
                         rig.transactions.back().actions.size() == (creative ? 2 : 0),
                     "Curse of Binding blocks the wearable swap in survival and allows it in creative");
@@ -219,11 +219,11 @@ namespace perlin::selftest {
         {
             Rig rig(t, kBedrockProtocol);
             rig.Slot(0, 4, Item(14, 1, 61));
-            rig.session.SelectHotbarSlot(4);
+            rig.session.Inventory().SelectHotbarSlot(4);
             rig.duringUseSend = [&] {
                 rig.Slot(120, 2, Item(15, 1, 62));
             };
-            rig.session.SendUseItemInAir(eye, false);
+            rig.session.Actions().SendUseItemInAir(eye, false);
             const auto inventory = rig.session.GetInventory();
             t.Check(inventory.armor[2].name == "minecraft:iron_leggings" &&
                         inventory.hotbar[4].name == "minecraft:chainmail_leggings",
@@ -241,9 +241,9 @@ namespace perlin::selftest {
                     rig.Instabuild(instabuild);
                     const auto before = Item(itemId, count, 61);
                     rig.Slot(offhand ? 119 : 0, offhand ? 0 : 4, before);
-                    rig.session.SelectHotbarSlot(4);
+                    rig.session.Inventory().SelectHotbarSlot(4);
                     rig.session.SetUseOffhand(offhand);
-                    t.Check(rig.session.SendUseItemInAir(eye, false),
+                    t.Check(rig.session.Actions().SendUseItemInAir(eye, false),
                             "immediate throwable air use sends its inventory transaction");
                     t.Check(rig.transactions.size() == 1,
                             "an immediate use produces one complex transaction");
@@ -299,7 +299,7 @@ namespace perlin::selftest {
                                 (*legacy)[0].changedSlots[0].slotId == (offhand ? 0 : 4),
                             "a surviving predicted stack records its negative-even legacy ID and exact changed slot");
                         if (offhand)
-                            rig.session.InvClick(GameSession::kInvOffhand, false);
+                            rig.session.Inventory().ClickSlot(perlin::inventory::kOffhand, false);
                         else
                             rig.session.DropInventorySlot(4, false);
                         t.Check(
@@ -320,19 +320,21 @@ namespace perlin::selftest {
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(t, protocol);
             rig.Slot(0, 0, Item(13, 4, 41));
-            t.Check(rig.session.SendUseItemInAir(eye, false), "initial pearl use starts prediction");
+            t.Check(rig.session.Actions().SendUseItemInAir(eye, false),
+                    "initial pearl use starts prediction");
             const int32_t firstId = rig.transactions.back().legacy.legacyRequestId;
-            t.Check(rig.session.SendUseItemInAir(eye, false) && rig.transactions.back().actions.empty() &&
+            t.Check(rig.session.Actions().SendUseItemInAir(eye, false) &&
+                        rig.transactions.back().actions.empty() &&
                         rig.transactions.back().legacy.legacyRequestId == 0 &&
                         rig.session.GetInventory().hotbar[0].count == 3 &&
                         rig.session.ItemCooldownTicks("minecraft:ender_pearl") == 20,
                     "a cooldown-blocked attempt is still sent but neither consumes nor resets cooldown");
             rig.Slot(0, 1, Item(10, 1, 42));
-            rig.session.SelectHotbarSlot(1);
-            rig.session.SendUseItemInAir(eye, false);
+            rig.session.Inventory().SelectHotbarSlot(1);
+            rig.session.Actions().SendUseItemInAir(eye, false);
             rig.Inject(proto::ClientStartItemCooldownPacket{"ender_pearl", 0});
-            rig.session.SelectHotbarSlot(0);
-            rig.session.SendUseItemInAir(eye, false);
+            rig.session.Inventory().SelectHotbarSlot(0);
+            rig.session.Actions().SendUseItemInAir(eye, false);
             t.Check(
                 rig.transactions.back().legacy.legacyRequestId == firstId - 6,
                 "blocked and non-consuming ordinary air calls both advance the process-wide legacy scope counter");
@@ -346,7 +348,7 @@ namespace perlin::selftest {
             rig.Inject(start);
             rig.Slot(0, 0, Item(13, 3, 61));
             t.Check(
-                rig.session.SendUseItemInAir(eye, false) && !rig.transactions.empty() &&
+                rig.session.Actions().SendUseItemInAir(eye, false) && !rig.transactions.empty() &&
                     rig.transactions.back().actions.size() == 1 &&
                     rig.transactions.back().legacy.legacyRequestId < 0 &&
                     rig.transactions.back().legacy.legacyRequestId % 2 == 0,
@@ -356,7 +358,7 @@ namespace perlin::selftest {
             Rig rig(t, 2193);
             const auto original = Item(13, 3, 51);
             rig.Slot(0, 4, original);
-            rig.session.SelectHotbarSlot(4);
+            rig.session.Inventory().SelectHotbarSlot(4);
             rig.duringUseSend = [&] {
                 switch (correction) {
                 case 0:
@@ -379,7 +381,7 @@ namespace perlin::selftest {
                     break;
                 }
             };
-            t.Check(rig.session.SendUseItemInAir(eye, false),
+            t.Check(rig.session.Actions().SendUseItemInAir(eye, false),
                     "use can receive an authoritative update during its send callback");
             rig.duringUseSend = {};
             const int expectedCount = correction == 0 ? 5 : correction == 1 || correction == 5 ? 3 : 2;
@@ -393,7 +395,7 @@ namespace perlin::selftest {
             Rig rig(t, 2193);
             rig.Slot(0, 0, Item(13, 3, 81));
             MovementProtocolTestAccess::ReplayTransport(rig.session, false);
-            t.Check(!rig.session.SendUseItemInAir(eye, false) &&
+            t.Check(!rig.session.Actions().SendUseItemInAir(eye, false) &&
                         rig.session.GetInventory().hotbar[0].count == 3 &&
                         rig.session.ItemCooldownTicks("minecraft:ender_pearl") == 0,
                     "a failed send does not commit a throwable decrement or cooldown");
@@ -432,7 +434,8 @@ namespace perlin::selftest {
             t.Check(rig.session.GetInventory().horse[0].count == 1 &&
                         rig.session.GetInventory().hotbar[0].count == 3,
                     "horse equipment and held stack are present before drop prediction");
-            t.Check(rig.session.SendDropSelected(1), "dropping a selected nonempty stack sends a request");
+            t.Check(rig.session.Actions().DropSelected(1),
+                    "dropping a selected nonempty stack sends a request");
             rig.AckLatest(proto::ItemStackResponsesEntryStatus::Error);
             t.Check(rig.requests.size() == 1,
                     "a rejected drop is not automatically retried against an unknown stack ID");
@@ -440,15 +443,15 @@ namespace perlin::selftest {
                         rig.session.GetInventory().horse[0].count == 1,
                     "rejected drops restore the selected stack and preserve visible horse equipment");
             const size_t before = rig.requests.size();
-            rig.session.InvClick(GameSession::kInvHorse0, false);
+            rig.session.Inventory().ClickSlot(perlin::inventory::kHorse0, false);
             t.Check(rig.requests.size() == before + 1 && !rig.requests.back().actions.empty() &&
                         rig.requests.back().actions[0].source.stackId == 51,
                     "rejected drops preserve the horse's raw item and stack ID for its next real request");
             rig.AckLatest();
-            rig.session.InvClick(0, false);
+            rig.session.Inventory().ClickSlot(0, false);
             rig.AckLatest();
             const float eye[3] = {0, 2, 0};
-            t.Check(rig.session.SendUseItemInAir(eye, false),
+            t.Check(rig.session.Actions().SendUseItemInAir(eye, false),
                     "the restored horse item can be inspected on the use wire path");
             const proto::TransactionUseItem* use =
                 rig.transactions.empty()
@@ -465,8 +468,8 @@ namespace perlin::selftest {
             Rig rig(t, protocol);
             rig.Slot(0, 0, Item(12, 40, 71));
             rig.Slot(0, 1, Item(12, 30, 72));
-            rig.session.InvClick(0, false);
-            rig.session.InvClick(1, false);
+            rig.session.Inventory().ClickSlot(0, false);
+            rig.session.Inventory().ClickSlot(1, false);
             t.Check(rig.requests.size() == 1, "dependent inventory click waits for the first response");
             rig.AckLatest();
             const auto view = rig.session.GetInventory();
@@ -480,7 +483,7 @@ namespace perlin::selftest {
                     "wind-charge merge sends the exact count and original source/destination stack IDs");
             rig.AckLatest();
             rig.Slot(0, 1, Item(12, 32, 99));
-            rig.session.InvClick(1, true);
+            rig.session.Inventory().ClickSlot(1, true);
             t.Check(
                 rig.session.GetInventory().hotbar[1].count == 33 &&
                     rig.session.GetInventory().cursor.count == 5 && rig.requests.size() == 3 &&
@@ -491,14 +494,14 @@ namespace perlin::selftest {
             Rig rig(t, kBedrockProtocol);
             rig.Slot(0, 0, Item(12, 40, 71));
             rig.Slot(0, 1, Item(12, 30, 72));
-            rig.session.InvClick(0, false);
-            rig.session.InvClick(1, false);
+            rig.session.Inventory().ClickSlot(0, false);
+            rig.session.Inventory().ClickSlot(1, false);
             rig.Slot(0, 1, Item(12, 12, 99));
             rig.Slot(0, 0, Item(12, 8, 100));
             rig.AckLatest(proto::ItemStackResponsesEntryStatus::Error);
             const auto v = rig.session.GetInventory();
             t.Check(v.hotbar[0].count == 8 && v.hotbar[1].count == 12 && v.cursor.Empty() &&
-                        rig.requests.size() == 1 && !rig.session.InvBusy(),
+                        rig.requests.size() == 1 && !rig.session.Inventory().Busy(),
                     "rejected request does not overwrite newer server corrections or send dependent clicks");
         }
         {

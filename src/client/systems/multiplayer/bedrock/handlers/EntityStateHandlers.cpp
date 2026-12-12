@@ -9,81 +9,82 @@ namespace perlin {
     using namespace proto;
     using namespace handlers;
 
-    void GameSession::RegisterEntityStateHandlers() {
-        On<PlayerListPacket>([this](const PlayerListPacket& p) {
+    void bedrock::Handlers::BindEntityState(GameSession& game) {
+        game.On<PlayerListPacket>([&game](const PlayerListPacket& p) {
+            auto& uiState = game.serverUi;
+
             for (const PlayerRecord& r : p.records) {
                 const std::string key = UuidKey(r.uuid);
                 if (r.type == PlayerRecordType::Add) {
                     auto skin = ConvertSkin(r.skinData);
-                    entities.SetSkin(key, skin);
-                    std::lock_guard<std::mutex> lk(serverUi.tabMutex);
+                    game.entities.SetSkin(key, skin);
+                    std::lock_guard<std::mutex> lk(uiState.tabMutex);
                     bool found = false;
-                    for (TabPlayer& t : serverUi.tabPlayers)
+                    for (session::TabPlayer& t : uiState.tabPlayers)
                         if (t.uuid == key) {
                             t.name = r.username;
                             t.skin = skin;
                             found = true;
                         }
                     if (!found) {
-                        TabPlayer tp{key, r.username, skin};
+                        session::TabPlayer tp{key, r.username, skin};
                         tp.uid = r.entityUniqueId;
-                        serverUi.tabPlayers.push_back(std::move(tp));
+                        uiState.tabPlayers.push_back(std::move(tp));
                     }
-                    for (TabPlayer& t : serverUi.tabPlayers)
+                    for (session::TabPlayer& t : uiState.tabPlayers)
                         if (t.uuid == key) {
                             t.uid = r.entityUniqueId;
-                            if (const auto pm = serverUi.permByUid.find(t.uid);
-                                pm != serverUi.permByUid.end())
+                            if (const auto pm = uiState.permByUid.find(t.uid); pm != uiState.permByUid.end())
                                 t.perm = pm->second;
                         }
                 } else {
-                    entities.RemoveSkin(key);
-                    std::lock_guard<std::mutex> lk(serverUi.tabMutex);
-                    serverUi.tabPlayers.erase(std::remove_if(serverUi.tabPlayers.begin(),
-                                                             serverUi.tabPlayers.end(),
-                                                             [&](const TabPlayer& t) {
-                                                                 return t.uuid == key;
-                                                             }),
-                                              serverUi.tabPlayers.end());
+                    game.entities.RemoveSkin(key);
+                    std::lock_guard<std::mutex> lk(uiState.tabMutex);
+                    uiState.tabPlayers.erase(std::remove_if(uiState.tabPlayers.begin(),
+                                                            uiState.tabPlayers.end(),
+                                                            [&](const session::TabPlayer& t) {
+                                                                return t.uuid == key;
+                                                            }),
+                                             uiState.tabPlayers.end());
                 }
             }
         });
 
-        On<PlayerSkinPacket>([this](const PlayerSkinPacket& p) {
+        game.On<PlayerSkinPacket>([&game](const PlayerSkinPacket& p) {
             const std::string key = UuidKey(p.uuid);
             auto skin = ConvertSkin(p.skin);
-            entities.SetSkin(key, skin, false);
-            std::lock_guard<std::mutex> lk(serverUi.tabMutex);
-            for (TabPlayer& t : serverUi.tabPlayers)
+            game.entities.SetSkin(key, skin, false);
+            std::lock_guard<std::mutex> lk(game.serverUi.tabMutex);
+            for (session::TabPlayer& t : game.serverUi.tabPlayers)
                 if (t.uuid == key)
                     t.skin = skin;
         });
 
-        On<MobEquipmentPacket>([this](const MobEquipmentPacket& p) {
-            if (motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId)
+        game.On<MobEquipmentPacket>([&game](const MobEquipmentPacket& p) {
+            if (game.motionState.runtimeId != 0 && p.runtimeEntityId == game.motionState.runtimeId)
                 return;
             std::string name;
-            if (const auto it = inventoryState.itemNames.find(p.item.networkId);
-                p.item.networkId != 0 && it != inventoryState.itemNames.end())
+            if (const auto it = game.inventoryState.itemNames.find(p.item.networkId);
+                p.item.networkId != 0 && it != game.inventoryState.itemNames.end())
                 name = it->second;
             if (static_cast<int>(p.windowId) == 119)
-                entities.SetOffHand(p.runtimeEntityId, name, static_cast<int>(p.item.metadata));
+                game.entities.SetOffHand(p.runtimeEntityId, name, static_cast<int>(p.item.metadata));
             else
-                entities.SetHeld(p.runtimeEntityId, name, static_cast<int>(p.item.metadata));
+                game.entities.SetHeld(p.runtimeEntityId, name, static_cast<int>(p.item.metadata));
         });
 
-        On<MobArmorEquipmentPacket>([this](const MobArmorEquipmentPacket& p) {
-            if (motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId)
+        game.On<MobArmorEquipmentPacket>([&game](const MobArmorEquipmentPacket& p) {
+            if (game.motionState.runtimeId != 0 && p.runtimeEntityId == game.motionState.runtimeId)
                 return;
             const ItemV4* items[] = {&p.helmet, &p.chestplate, &p.leggings, &p.boots};
             for (int slot = 0; slot < 4; ++slot) {
-                const auto item = ConvertItemStack(*items[slot]);
+                const auto item = game.inventoryState.ConvertItemStack(*items[slot]);
                 const int64_t color = item.hasColor ? static_cast<int64_t>(item.color & 0xFFFFFFu) : -1;
-                entities.SetArmor(p.runtimeEntityId, slot, item.name, color, item.enchanted);
+                game.entities.SetArmor(p.runtimeEntityId, slot, item.name, color, item.enchanted);
             }
         });
 
-        On<AnimateEntityPacket>([this](const AnimateEntityPacket& p) {
+        game.On<AnimateEntityPacket>([&game](const AnimateEntityPacket& p) {
             constexpr size_t maxIdentifier = 256;
             constexpr size_t maxExpression = 1024;
             if (p.animation.empty() || p.animation.size() > maxIdentifier ||
@@ -103,102 +104,112 @@ namespace perlin {
                     return;
                 animation->stop = std::move(expression);
             }
-            entities.PlayServerAnimation(p.runtimeEntityIds, motionState.runtimeId, animation);
+            game.entities.PlayServerAnimation(p.runtimeEntityIds, game.motionState.runtimeId, animation);
         });
 
-        On<AnimatePacket>([this](const AnimatePacket& p) {
+        game.On<AnimatePacket>([&game](const AnimatePacket& p) {
             if (p.actionId == AnimatePacketActionId::SwingArm &&
-                !(motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId))
-                entities.Swing(p.runtimeEntityId);
+                !(game.motionState.runtimeId != 0 && p.runtimeEntityId == game.motionState.runtimeId))
+                game.entities.Swing(p.runtimeEntityId);
             if (p.actionId == AnimatePacketActionId::CriticalHit ||
                 p.actionId == AnimatePacketActionId::MagicCriticalHit) {
                 entity::Entity e;
-                if (!entities.Find(p.runtimeEntityId, e))
+                if (!game.entities.Find(p.runtimeEntityId, e))
                     return;
-                ParticleEvent pe;
+                session::ParticleEvent pe;
                 pe.name = p.actionId == AnimatePacketActionId::CriticalHit
                               ? "minecraft:critical_hit_emitter"
                               : "minecraft:magic_critical_hit_emitter";
                 pe.x = e.pos.x;
                 pe.y = e.pos.y + 1.0;
                 pe.z = e.pos.z;
-                PushParticle(std::move(pe));
+                game.PushParticle(std::move(pe));
             }
         });
 
-        On<EntityEventPacket>([this](const EntityEventPacket& p) {
+        game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
+            auto& entities = game.entities;
+            auto& motion = game.motionState;
+
             if (p.eventId == EntityEventPacketEventId::ArrowShake)
                 entities.ArrowShake(p.runtimeEntityId);
             if (p.eventId == EntityEventPacketEventId::HurtAnimation &&
-                !(motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId))
+                !(motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId))
                 entities.Hurt(p.runtimeEntityId);
             if (p.eventId == EntityEventPacketEventId::DeathAnimation &&
-                !(motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId))
+                !(motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId))
                 entities.Die(p.runtimeEntityId);
 
             if (p.eventId == EntityEventPacketEventId::ArmSwing &&
-                !(motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId))
+                !(motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId))
                 entities.Swing(p.runtimeEntityId);
         });
 
-        On<UpdateAttributesPacket>([this](const UpdateAttributesPacket& p) {
-            if (motionState.runtimeId == 0 || p.runtimeEntityId != motionState.runtimeId) {
+        game.On<UpdateAttributesPacket>([&game](const UpdateAttributesPacket& p) {
+            auto& player = game.playerState;
+
+            if (game.motionState.runtimeId == 0 || p.runtimeEntityId != game.motionState.runtimeId) {
                 for (const PlayerAttributesEntry& a : p.attributes) {
-                    entities.SetAttribute(p.runtimeEntityId, a.name, a.min, a.current, a.max);
+                    game.entities.SetAttribute(p.runtimeEntityId, a.name, a.min, a.current, a.max);
                     if (a.name == "minecraft:health")
-                        entities.SetHealth(p.runtimeEntityId, a.current);
+                        game.entities.SetHealth(p.runtimeEntityId, a.current);
                 }
                 return;
             }
             {
-                std::lock_guard lk(playerState.attrMutex);
+                std::lock_guard lk(player.attrMutex);
                 if (!p.attributes.empty())
-                    playerState.pendingAttributeUpdates.push_back({p.tick, p.attributes});
+                    player.pendingAttributeUpdates.push_back({p.tick, p.attributes});
                 for (const PlayerAttributesEntry& a : p.attributes) {
                     // The movement consumer compares stamped values with its
                     // saved frame before deciding whether live prediction
                     // should be replaced. Health and other actor data remain
                     // immediately available to their existing consumers.
-                    if (!IsMovementAttribute(a.name))
-                        playerState.ownAttributes[a.name] = a.current;
+                    if (!game.IsMovementAttribute(a.name))
+                        player.ownAttributes[a.name] = a.current;
                 }
             }
             for (const PlayerAttributesEntry& a : p.attributes) {
                 if (a.name == "minecraft:health") {
-                    const bool recent = std::chrono::steady_clock::now() - playerState.lastHurtAt <
-                                        std::chrono::milliseconds(250);
-                    if (playerState.lastHealth >= 0.0f && a.current < playerState.lastHealth - 0.01f &&
+                    const bool recent =
+                        std::chrono::steady_clock::now() - player.lastHurtAt < std::chrono::milliseconds(250);
+                    if (player.lastHealth >= 0.0f && a.current < player.lastHealth - 0.01f &&
                         a.current > 0.0f && !recent)
-                        NoteHurt();
-                    playerState.lastHealth = a.current;
-                    std::lock_guard<std::mutex> lk(playerState.deathMutex);
-                    if (a.current > 0.0f && playerState.deathPending) {
-                        playerState.deathPending = false;
-                        playerState.deathCause.clear();
+                        game.NoteHurt();
+                    player.lastHealth = a.current;
+                    std::lock_guard<std::mutex> lk(player.deathMutex);
+                    if (a.current > 0.0f && player.deathPending) {
+                        player.deathPending = false;
+                        player.deathCause.clear();
                     } else if (a.current <= 0.0f) {
-                        playerState.deathPending = true;
+                        player.deathPending = true;
                     }
                 }
             }
         });
 
-        On<EntityEventPacket>([this](const EntityEventPacket& p) {
-            if (motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId &&
+        game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
+            auto& motion = game.motionState;
+            auto& player = game.playerState;
+
+            if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
                 p.eventId == EntityEventPacketEventId::ChargedItem)
-                playerState.chargedItemUseReset = true;
-            if (motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId &&
+                player.chargedItemUseReset = true;
+            if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
                 p.eventId == EntityEventPacketEventId::HurtAnimation)
-                NoteHurt();
-            if (motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId &&
+                game.NoteHurt();
+            if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId &&
                 p.eventId == EntityEventPacketEventId::DeathAnimation) {
                 Log("bedrock", "own death animation");
-                std::lock_guard<std::mutex> lk(playerState.deathMutex);
-                if (playerState.lastHealth <= 0.01f)
-                    playerState.deathPending = true;
+                std::lock_guard<std::mutex> lk(player.deathMutex);
+                if (player.lastHealth <= 0.01f)
+                    player.deathPending = true;
             }
         });
 
-        On<EntityEventPacket>([this](const EntityEventPacket& p) {
+        game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
+            auto& motion = game.motionState;
+
             const char* event = nullptr;
             const char* direct = nullptr;
             switch (p.eventId) {
@@ -231,18 +242,18 @@ namespace perlin {
             }
             if (!event && !direct)
                 return;
-            SoundRequest r;
-            const bool self = motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId;
+            session::SoundRequest r;
+            const bool self = motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId;
             if (self && (p.eventId == EntityEventPacketEventId::EatingItem))
                 return;
             if (self) {
                 r.entityType = "minecraft:player";
-                r.x = motionState.pose.x;
-                r.y = motionState.pose.y;
-                r.z = motionState.pose.z;
+                r.x = motion.pose.x;
+                r.y = motion.pose.y;
+                r.z = motion.pose.z;
             } else {
                 entity::Entity e;
-                if (!entities.Find(p.runtimeEntityId, e))
+                if (!game.entities.Find(p.runtimeEntityId, e))
                     return;
                 r.entityType = e.type;
                 r.x = static_cast<float>(e.pos.x);
@@ -251,56 +262,60 @@ namespace perlin {
                 r.baby = e.Has(entity::flag::Baby);
             }
             if (direct) {
-                r.kind = SoundRequest::Kind::Named;
+                r.kind = session::SoundRequest::Kind::Named;
                 r.name = direct;
                 r.entityType.clear();
             } else {
-                r.kind = SoundRequest::Kind::Level;
+                r.kind = session::SoundRequest::Kind::Level;
                 r.name = event;
             }
-            PushSound(std::move(r));
+            game.PushSound(std::move(r));
         });
 
-        On<SpawnParticleEffectPacket>([this](const SpawnParticleEffectPacket& p) {
-            ParticleEvent pe;
+        game.On<SpawnParticleEffectPacket>([&game](const SpawnParticleEffectPacket& p) {
+            session::ParticleEvent pe;
             pe.name = p.particleName;
             if (p.molangVariables)
                 pe.molang = *p.molangVariables;
             pe.x = p.position.x;
             pe.y = p.position.y;
             pe.z = p.position.z;
-            PushParticle(std::move(pe));
+            game.PushParticle(std::move(pe));
         });
 
-        On<EntityEventPacket>([this](const EntityEventPacket& p) {
+        game.On<EntityEventPacket>([&game](const EntityEventPacket& p) {
+            auto& motion = game.motionState;
+
             if (p.eventId != EntityEventPacketEventId::ConsumeTotem)
                 return;
-            glm::dvec3 at{motionState.pose.x, motionState.pose.y - 0.72,
-                          motionState.pose.z}; // local pose is eye position
-            if (motionState.runtimeId != 0 && p.runtimeEntityId == motionState.runtimeId) {
-                std::lock_guard<std::mutex> lk(worldState.settingsMutex);
-                worldState.screenAnimation = {kTotemScreenAnimation, std::chrono::steady_clock::now()};
+            glm::dvec3 at{motion.pose.x, motion.pose.y - 0.72, motion.pose.z}; // local pose is eye position
+            if (motion.runtimeId != 0 && p.runtimeEntityId == motion.runtimeId) {
+                std::lock_guard<std::mutex> lk(game.worldState.settingsMutex);
+                game.worldState.screenAnimation = {GameSession::kTotemScreenAnimation,
+                                                   std::chrono::steady_clock::now()};
             } else {
                 entity::Entity e;
-                if (!entities.Find(p.runtimeEntityId, e))
+                if (!game.entities.Find(p.runtimeEntityId, e))
                     return;
                 at = {e.pos.x, e.pos.y + 0.9, e.pos.z};
             }
-            ParticleEvent pe;
+            session::ParticleEvent pe;
             pe.event = 20065;
             pe.x = at.x;
             pe.y = at.y;
             pe.z = at.z;
-            PushParticle(std::move(pe));
+            game.PushParticle(std::move(pe));
         });
 
-        On<SetEntityLinkPacket>([this](const SetEntityLinkPacket& p) {
+        game.On<SetEntityLinkPacket>([&game](const SetEntityLinkPacket& p) {
+            auto& motion = game.motionState;
+
             const int64_t rider =
-                p.link.riderEntityId == 0 ? static_cast<int64_t>(motionState.uniqueId) : p.link.riderEntityId;
-            entities.SetVehicle(rider, p.link.type == 0 ? 0 : p.link.riddenEntityId);
-            if (rider == static_cast<int64_t>(motionState.uniqueId)) {
-                motionState.ridingUid = p.link.type == 0 ? 0 : p.link.riddenEntityId;
-                motionState.ridingDriver = p.link.type == 1;
+                p.link.riderEntityId == 0 ? static_cast<int64_t>(motion.uniqueId) : p.link.riderEntityId;
+            game.entities.SetVehicle(rider, p.link.type == 0 ? 0 : p.link.riddenEntityId);
+            if (rider == static_cast<int64_t>(motion.uniqueId)) {
+                motion.ridingUid = p.link.type == 0 ? 0 : p.link.riddenEntityId;
+                motion.ridingDriver = p.link.type == 1;
             }
             if (PERLIN_ENV("PERLIN_NETWORK_DEBUG"))
                 Log("bedrock", "link rider={} vehicle={} type={}", rider, p.link.riddenEntityId,

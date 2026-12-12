@@ -86,4 +86,6 @@ namespace perlin::diagnostics {
     inline const ProfileSettings& Profile() {
         return ProfileStorage();
     }
+
+    void ConfigureLaunchProfiling(const ProfileRequest& request);
 }

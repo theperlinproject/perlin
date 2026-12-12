@@ -164,7 +164,7 @@ namespace perlin::selftest {
                 Camera camera;
                 MovementProtocolTestAccess::ReplayTransport(rig.session, false);
                 MovementProtocolTestAccess::Tick(rig.player, rig.session, controls, camera, world);
-                t.Check(rig.session.LastAuthTick() == 109 &&
+                t.Check(rig.session.Movement().LastAuthTick() == 109 &&
                             MovementProtocolTestAccess::PendingEffects(rig.player) == 1,
                         "a failed send retains an unrecorded effect event while simulation time advances");
                 MovementProtocolTestAccess::ReplayTransport(rig.session, true);

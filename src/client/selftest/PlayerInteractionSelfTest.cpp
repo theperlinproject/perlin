@@ -382,8 +382,8 @@ namespace perlin::selftest {
             sent.clear();
             const float eye[3] = {1, 2, 3};
             session.SetUseOffhand(true);
-            session.SendUseItemInAir(eye, true);
-            session.SendReleaseItem(eye);
+            session.Actions().SendUseItemInAir(eye, true);
+            session.Actions().SendReleaseItem(eye);
             t.Check(use(0) && use(0)->hotbarSlot == 0 &&
                         use(0)->hand == proto::TransactionUseItemHand::OffHand,
                     "an off-hand click in the air reports hotbar slot 0");

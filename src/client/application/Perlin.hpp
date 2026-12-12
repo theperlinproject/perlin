@@ -830,7 +830,7 @@ namespace perlin {
                 loading.done = false;
                 loading.startAt = {};
                 loading.readyArmed = false;
-                loading.chunkBase = session->ChunksReceived();
+                loading.chunkBase = session->Loading().ChunksReceived();
             }}};
         worldview::GameTick gameTick{worldview::GameTick::Deps{
             modHost, input, inputManager, hudState, handRenderer, sounds, camera, player, blockLight,

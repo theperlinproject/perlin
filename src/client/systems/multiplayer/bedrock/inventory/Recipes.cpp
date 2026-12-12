@@ -43,41 +43,35 @@ namespace perlin {
         }
 
     }
-    namespace {
-        struct Ing {
-            bool empty = true;
-            std::string name, tag;
-            int meta = 0;
-        };
-        bool IngMatches(const Ing& ing, const GameSession::ItemStackInfo& it) {
-            if (ing.empty)
-                return it.Empty();
-            if (it.Empty())
-                return false;
-            if (ing.name.empty() && !ing.tag.empty())
-                return TagMatches(ing.tag, it.name);
-            if (ing.name != it.name)
-                return false;
-            return ing.meta == 0x7fff || ing.meta < 0 || ing.meta == it.aux || it.aux == 0;
-        }
+
+    bool bedrock::InventoryState::RecipeIngredientInfo::Matches(const session::ItemStackInfo& item) const {
+        if (empty)
+            return item.Empty();
+        if (item.Empty())
+            return false;
+        if (name.empty() && !tag.empty())
+            return TagMatches(tag, item.name);
+        if (name != item.name)
+            return false;
+        return meta == 0x7fff || meta < 0 || meta == item.aux || item.aux == 0;
     }
 
-    void GameSession::InvRecomputeOutputLocked() {
-        inventoryState.craftedRecipe = -1;
-        inventory.output = ItemStackInfo{};
-        inventoryState.extraRaw[kInvOutput - 36] = ItemV4{};
-        const int side = inventoryState.workbenchOpen ? 3 : 2;
+    void bedrock::InventoryState::RecomputeOutputLocked() {
+        craftedRecipe = -1;
+        game.inventory.output = session::ItemStackInfo{};
+        extraRaw[inventory::kOutput - 36] = ItemV4{};
+        const int side = game.inventoryWindow.workbenchOpen ? 3 : 2;
         const int cells = side * side;
-        const auto cell = [&](int i) -> const ItemStackInfo& {
-            return inventoryState.workbenchOpen ? inventory.work[i] : inventory.craft[i];
+        const auto cell = [&](int i) -> const session::ItemStackInfo& {
+            return game.inventoryWindow.workbenchOpen ? game.inventory.work[i] : game.inventory.craft[i];
         };
         int filled = 0;
         for (int i = 0; i < cells; i++)
             filled += cell(i).Empty() ? 0 : 1;
         if (filled == 0)
             return;
-        for (size_t ri = 0; ri < inventoryState.recipes.size(); ri++) {
-            const RecipeInfo& r = inventoryState.recipes[ri];
+        for (size_t ri = 0; ri < recipes.size(); ri++) {
+            const RecipeInfo& r = recipes[ri];
             bool ok = false;
             if (r.shaped) {
                 if (r.w > side || r.h > side)
@@ -102,16 +96,15 @@ namespace perlin {
                                 break;
                             }
                             const auto& src = r.in[idx];
-                            Ing ing{src.empty, src.name, src.tag, src.meta};
-                            good = IngMatches(ing, cell((y0 + y) * side + (x0 + x)));
+                            good = src.Matches(cell((y0 + y) * side + (x0 + x)));
                         }
                     ok = good;
                 }
             } else {
-                std::vector<Ing> need;
+                std::vector<const RecipeIngredientInfo*> need;
                 for (const auto& i : r.in)
                     if (!i.empty)
-                        need.push_back(Ing{i.empty, i.name, i.tag, i.meta});
+                        need.push_back(&i);
                 if (static_cast<int>(need.size()) != filled)
                     continue;
                 std::array<bool, 9> used{};
@@ -119,7 +112,7 @@ namespace perlin {
                     if (k == need.size())
                         return true;
                     for (int c = 0; c < cells; c++) {
-                        if (used[static_cast<size_t>(c)] || cell(c).Empty() || !IngMatches(need[k], cell(c)))
+                        if (used[static_cast<size_t>(c)] || cell(c).Empty() || !need[k]->Matches(cell(c)))
                             continue;
                         used[static_cast<size_t>(c)] = true;
                         if (place(k + 1))
@@ -131,119 +124,54 @@ namespace perlin {
                 ok = place(0);
             }
             if (ok) {
-                inventoryState.craftedRecipe = static_cast<int>(ri);
-                inventory.output = r.outInfo;
-                inventoryState.extraRaw[kInvOutput - 36] = r.out;
+                craftedRecipe = static_cast<int>(ri);
+                game.inventory.output = r.outInfo;
+                extraRaw[inventory::kOutput - 36] = r.out;
                 return;
             }
         }
     }
 
-    bool GameSession::RecipeBookUsesUnlocks() const {
-        const WorldSettings settings = World();
-        const int rawMode = playerState.gameType.load();
+    bool bedrock::InventoryState::RecipeBookUsesUnlocks() const {
+        const session::WorldSettings settings = game.worldState.Settings();
+        const int rawMode = game.playerState.gameType.load();
         const int mode = rawMode == 5 ? settings.worldGameMode : rawMode;
         const auto rule = settings.rules.find("recipesunlock");
         return mode != 1 && mode != 6 && (rule == settings.rules.end() || rule->second != 0);
     }
 
-    bool GameSession::RecipeOutputUnlockedLocked(const RecipeInfo& recipe) const {
-        return std::ranges::any_of(inventoryState.recipes, [&](const RecipeInfo& candidate) {
+    bool bedrock::InventoryState::RecipeOutputUnlockedLocked(const RecipeInfo& recipe) const {
+        return std::ranges::any_of(recipes, [&](const RecipeInfo& candidate) {
             return candidate.outInfo.name == recipe.outInfo.name &&
                    candidate.outInfo.aux == recipe.outInfo.aux &&
                    candidate.outInfo.blockRuntimeId == recipe.outInfo.blockRuntimeId &&
                    candidate.outInfo.count == recipe.outInfo.count &&
-                   inventoryState.recipeUnlocks.Allows(candidate.id, candidate.alwaysUnlocked);
+                   recipeUnlocks.Allows(candidate.id, candidate.alwaysUnlocked);
         });
     }
 
-    std::vector<GameSession::RecipeEntry> GameSession::GetRecipes(int side) const {
-        if (javaPlay.modern)
-            return JavaRecipes(side);
-
-        const bool filterLocked = RecipeBookUsesUnlocks();
-        std::lock_guard lock(statusMutex);
-        std::vector<RecipeEntry> out;
-        std::vector<bool> unlocked;
-        std::map<std::string, size_t> byKey;
-        for (size_t ri = 0; ri < inventoryState.recipes.size(); ri++) {
-            const RecipeInfo& r = inventoryState.recipes[ri];
-            if (r.shaped ? (r.w > side || r.h > side) : (static_cast<int>(r.in.size()) > side * side))
-                continue;
-            int counts[36];
-            for (int i = 0; i < 36; i++)
-                counts[i] = (i < 9 ? inventory.hotbar[i] : inventory.main[i - 9]).count;
-            bool craftable = true;
-            for (const auto& src : r.in) {
-                if (src.empty)
-                    continue;
-                const Ing ing{src.empty, src.name, src.tag, src.meta};
-                bool found = false;
-                for (int i = 0; i < 36 && !found; i++) {
-                    const ItemStackInfo& it = i < 9 ? inventory.hotbar[i] : inventory.main[i - 9];
-                    if (counts[i] > 0 && !it.Empty() && IngMatches(ing, it)) {
-                        counts[i]--;
-                        found = true;
-                    }
-                }
-                if (!found) {
-                    craftable = false;
-                    break;
-                }
-            }
-            const std::string key = r.outInfo.name + ";" + std::to_string(r.outInfo.aux) + ";" +
-                                    std::to_string(r.outInfo.blockRuntimeId) + ";" +
-                                    std::to_string(r.outInfo.count);
-            if (const auto seen = byKey.find(key); seen != byKey.end()) {
-                unlocked[seen->second] =
-                    unlocked[seen->second] || inventoryState.recipeUnlocks.Allows(r.id, r.alwaysUnlocked);
-                RecipeEntry& prev = out[seen->second];
-                if (craftable && !prev.craftable) {
-                    prev.craftable = true;
-                    prev.index = static_cast<int>(ri);
-                }
-                continue;
-            }
-            byKey[key] = out.size();
-            RecipeEntry e;
-            e.index = static_cast<int>(ri);
-            e.craftable = craftable;
-            e.out = r.outInfo;
-            out.push_back(std::move(e));
-            unlocked.push_back(inventoryState.recipeUnlocks.Allows(r.id, r.alwaysUnlocked));
-        }
-        if (filterLocked) {
-            std::vector<RecipeEntry> visible;
-            for (size_t i = 0; i < out.size(); i++)
-                if (unlocked[i])
-                    visible.push_back(std::move(out[i]));
-            return visible;
-        }
-        return out;
-    }
-
-    void GameSession::BedrockInvFillRecipe(int index) {
+    void bedrock::InventoryState::FillRecipe(int index) {
         const bool filterLocked = RecipeBookUsesUnlocks();
         bool big;
         RecipeInfo recipe;
         {
-            std::lock_guard lock(statusMutex);
-            if (index < 0 || index >= static_cast<int>(inventoryState.recipes.size()))
+            std::lock_guard lock(game.statusMutex);
+            if (index < 0 || index >= static_cast<int>(recipes.size()))
                 return;
-            recipe = inventoryState.recipes[static_cast<size_t>(index)];
+            recipe = recipes[static_cast<size_t>(index)];
             if (filterLocked && !RecipeOutputUnlockedLocked(recipe))
                 return;
-            big = inventoryState.workbenchOpen;
+            big = game.inventoryWindow.workbenchOpen;
         }
         const int side = big ? 3 : 2;
         for (int c = 0; c < side * side; c++) {
-            const int addr = big ? kInvWork0 + c : kInvCraft0 + c;
-            InvEnqueue([this, addr](ItemStackRequest& r) {
+            const int addr = big ? inventory::kWork0 + c : inventory::kCraft0 + c;
+            Enqueue([this, addr](ItemStackRequest& r) {
                 InventoryMover mover{*this, r};
-                if (InvInfoLocked(addr).Empty())
+                if (InfoLocked(addr).Empty())
                     return false;
                 const bool ok = mover.QuickMove(addr, {{0, 8}, {9, 35}});
-                InvRecomputeOutputLocked();
+                RecomputeOutputLocked();
                 return ok;
             });
         }
@@ -255,16 +183,15 @@ namespace perlin {
                 continue;
             const int cx = recipe.shaped ? static_cast<int>(k) % w : static_cast<int>(k) % side;
             const int cy = recipe.shaped ? static_cast<int>(k) / w : static_cast<int>(k) / side;
-            const int addr = big ? kInvWork0 + cy * side + cx : kInvCraft0 + cy * side + cx;
-            InvEnqueue([this, src, addr](ItemStackRequest& r) {
+            const int addr = big ? inventory::kWork0 + cy * side + cx : inventory::kCraft0 + cy * side + cx;
+            Enqueue([this, src, addr](ItemStackRequest& r) {
                 InventoryMover mover{*this, r};
-                const Ing ing{src.empty, src.name, src.tag, src.meta};
                 for (int i = 0; i < 36; i++) {
-                    const ItemStackInfo& it = InvInfoLocked(i);
-                    if (it.Empty() || !IngMatches(ing, it))
+                    const session::ItemStackInfo& it = InfoLocked(i);
+                    if (it.Empty() || !src.Matches(it))
                         continue;
                     mover.Move(i, addr, 1);
-                    InvRecomputeOutputLocked();
+                    RecomputeOutputLocked();
                     return true;
                 }
                 return false;
@@ -272,5 +199,3 @@ namespace perlin {
         }
     }
 }
-
-namespace perlin {}

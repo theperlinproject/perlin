@@ -248,26 +248,27 @@ namespace perlin::screen {
                             creative.expandedGroups.insert(*header);
                         creative.signature.clear();
                     } else if (!v.cursor.Empty())
-                        live->InvDestroyCursor();
+                        live->Inventory().DestroyCursor();
                     else if (entry[static_cast<size_t>(n)] != 0)
-                        live->InvCreativeTake(entry[static_cast<size_t>(n)],
-                                              host.input.IsKeyDown(Key::Shift) ? 2 : (rightEdge ? 1 : 0));
+                        live->Inventory().CreativeTake(
+                            entry[static_cast<size_t>(n)],
+                            host.input.IsKeyDown(Key::Shift) ? 2 : (rightEdge ? 1 : 0));
                 }
             } else if (hoverId == "del") {
-                live->InvDestroyCursor();
+                live->Inventory().DestroyCursor();
             } else if (this->hoverAddr >= 0) {
                 if (host.dispatchSlotClick(this->hoverAddr, rightEdge, host.input.IsKeyDown(Key::Shift))) {
                 } else if (host.input.IsKeyDown(Key::Shift))
-                    live->InvShiftClick(this->hoverAddr);
+                    live->Inventory().ShiftClick(this->hoverAddr);
                 else if (!v.cursor.Empty() && this->hoverAddr != ui::kInvAddrOutput &&
                          this->dragButton == 0) {
                     this->dragButton = leftEdge ? 1 : 2;
                     this->dragSlots.assign(1, this->hoverAddr);
                 } else
-                    live->InvClick(this->hoverAddr, rightEdge);
+                    live->Inventory().ClickSlot(this->hoverAddr, rightEdge);
             } else if (v.cursor.Empty() == false && (gx < px - 30 || gx > px + ui::kCreativeW + 30 ||
                                                      gy < py - 30 || gy > py + ui::kCreativeH + 30)) {
-                live->InvDropCursor(!rightEdge);
+                live->Inventory().DropCursor(!rightEdge);
             }
         }
         bool needRefresh = leftEdge || rightEdge || (!left && this->dragButton != 0);
@@ -279,18 +280,18 @@ namespace perlin::screen {
                 if (!hoverId.empty() && hoverId[0] == 'g') {
                     const int n = std::atoi(hoverId.c_str() + 1);
                     if (n >= 0 && n < 45 && entry[static_cast<size_t>(n)] != 0 && v.cursor.Empty())
-                        live->InvCreativeTake(entry[static_cast<size_t>(n)], 0);
+                        live->Inventory().CreativeTake(entry[static_cast<size_t>(n)], 0);
                 } else if (slotTarget) {
                     if (v.cursor.Empty())
-                        live->InvCreativeClone(this->hoverAddr);
+                        live->Inventory().CreativeClone(this->hoverAddr);
                     else
-                        live->InvCreativePlace(this->hoverAddr);
+                        live->Inventory().CreativePlace(this->hoverAddr);
                     this->dragSlots.assign(1, this->hoverAddr);
                 }
             } else if (middle && slotTarget && !v.cursor.Empty() &&
                        std::ranges::find(this->dragSlots, this->hoverAddr) == this->dragSlots.end()) {
                 this->dragSlots.push_back(this->hoverAddr);
-                live->InvCreativePlace(this->hoverAddr);
+                live->Inventory().CreativePlace(this->hoverAddr);
             }
             if (!middle && this->dragButton == 0)
                 this->dragSlots.clear();
@@ -302,9 +303,9 @@ namespace perlin::screen {
                         this->dragSlots.push_back(this->hoverAddr);
                 } else {
                     if (this->dragSlots.size() >= 2)
-                        live->InvSpread(this->dragSlots, this->dragButton == 2 ? 1 : 0);
+                        live->Inventory().Spread(this->dragSlots, this->dragButton == 2 ? 1 : 0);
                     else if (this->dragSlots.size() == 1)
-                        live->InvClick(this->dragSlots[0], this->dragButton == 2);
+                        live->Inventory().ClickSlot(this->dragSlots[0], this->dragButton == 2);
                     this->dragButton = 0;
                     this->dragSlots.clear();
                 }

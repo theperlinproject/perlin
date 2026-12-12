@@ -113,17 +113,17 @@ namespace perlin {
             p.selectedSlot = deps.hudState.selectedSlot;
             if (modLive) {
                 const GameSession::Vitals v = modLive->GetVitals();
-                p.runtimeId = modLive->GetRuntimeId();
+                p.runtimeId = modLive->Movement().RuntimeId();
                 p.name = modLive->PlayerName();
-                p.flying = modLive->IsFlying();
-                p.mayFly = modLive->MayFly();
+                p.flying = modLive->Player().IsFlying();
+                p.mayFly = modLive->Player().MayFly();
                 p.spectator = modLive->Spectator();
-                p.riding = modLive->RidingUid() != 0;
+                p.riding = modLive->Movement().RidingUid() != 0;
                 p.connected = modLive->GetState() == GameSession::State::InGame;
                 p.gameMode = static_cast<abi::GameMode>(modLive->GameType());
-                p.dimension = static_cast<abi::Dimension>(modLive->DimensionId());
+                p.dimension = static_cast<abi::Dimension>(modLive->World().DimensionId());
                 p.permission = static_cast<abi::PermissionLevel>(modLive->OwnPermission());
-                p.walkSpeed = modLive->WalkSpeed();
+                p.walkSpeed = modLive->Player().WalkSpeed();
                 p.health = v.health;
                 p.maxHealth = v.maxHealth;
                 p.absorption = v.absorption;
@@ -228,7 +228,7 @@ namespace perlin {
             if (!modLive)
                 return Status::Unavailable;
             deps.hudState.selectedSlot = slot;
-            modLive->SelectHotbarSlot(slot);
+            modLive->Inventory().SelectHotbarSlot(slot);
             return Status::Ok;
         });
 
@@ -238,17 +238,18 @@ namespace perlin {
                 return Status::BadArguments;
             if (!modLive)
                 return Status::Unavailable;
-            modLive->SendDropSelected(count);
+            modLive->Actions().DropSelected(count);
             return Status::Ok;
         });
 
         scope.Register(Op::InventorySwap, [this](CallContext&, abi::Reader& r, abi::Writer&) {
             const int32_t a = r.get<int32_t>(), b = r.get<int32_t>();
-            if (!r.Ok() || a < 0 || b < 0 || a >= GameSession::kInvSlots || b >= GameSession::kInvSlots)
+            if (!r.Ok() || a < 0 || b < 0 || a >= perlin::inventory::kPlayerSlots ||
+                b >= perlin::inventory::kPlayerSlots)
                 return Status::BadArguments;
             if (!modLive)
                 return Status::Unavailable;
-            modLive->SwapInventorySlots(a, b);
+            modLive->Inventory().SwapSlots(a, b);
             return Status::Ok;
         });
 
@@ -256,27 +257,27 @@ namespace perlin {
             const int32_t slot = r.get<int32_t>();
             const bool right = r.boolean();
             const bool shift = r.boolean();
-            if (!r.Ok() || slot < 0 || slot >= GameSession::kInvSlots)
+            if (!r.Ok() || slot < 0 || slot >= perlin::inventory::kPlayerSlots)
                 return Status::BadArguments;
             if (!modLive)
                 return Status::Unavailable;
             if (shift)
-                modLive->InvShiftClick(slot);
+                modLive->Inventory().ShiftClick(slot);
             else
-                modLive->InvClick(slot, right);
+                modLive->Inventory().ClickSlot(slot, right);
             return Status::Ok;
         });
 
         scope.Register(Op::InventoryOpen, [this](CallContext&, abi::Reader&, abi::Writer&) {
             if (!modLive)
                 return Status::Unavailable;
-            return modLive->OpenInventory() ? Status::Ok : Status::Failed;
+            return modLive->Inventory().Open() ? Status::Ok : Status::Failed;
         });
 
         scope.Register(Op::InventoryClose, [this](CallContext&, abi::Reader&, abi::Writer&) {
             if (!modLive)
                 return Status::Unavailable;
-            return modLive->CloseInventory() ? Status::Ok : Status::Failed;
+            return modLive->Inventory().Close() ? Status::Ok : Status::Failed;
         });
     }
 

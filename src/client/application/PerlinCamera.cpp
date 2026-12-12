@@ -37,7 +37,7 @@ namespace perlin {
         }
         inputManager.SetServerLocks(sessionReady && session &&
                                             session->GetState() == GameSession::State::InGame
-                                        ? session->InputLocks()
+                                        ? session->Player().InputLocks()
                                         : 0u);
         const LookDelta look =
             zoom.Update(dt, inputManager.IsDown(Action::Zoom), inputManager.Scroll(), inputManager.Look());
@@ -212,7 +212,7 @@ namespace perlin {
             wanted = PerspectiveMode::ThirdPersonFront;
         std::optional<CameraPose> javaView;
         if (session->IsJava())
-            if (auto eid = session->JavaCameraEntity()) {
+            if (auto eid = session->javaWorld.CameraEntity()) {
                 TrackedEntity e;
                 if (lookup(static_cast<int64_t>(eid), e))
                     javaView = CameraPose{e.eye, e.yaw, e.pitch};
@@ -253,8 +253,8 @@ namespace perlin {
         auto& lastHurtSerial = loop->lastHurtSerial;
         auto& hurtSession = loop->hurtSession;
         if (sessionReady && session) {
-            const uint32_t hurts = session->HurtCount();
-            const auto source = session->LatestHurtSource();
+            const uint32_t hurts = session->Player().HurtCount();
+            const auto source = session->Player().LatestHurtSource();
             if (hurtSession != session.get()) {
                 hurtSession = session.get();
                 lastHurtCount = hurts;

@@ -143,7 +143,7 @@ namespace perlin::screen {
                 }
             }
         }
-        if (live && ddui && !live->DduiScreenIsOpen(ddui->formId)) {
+        if (live && ddui && !live->ServerUi().DduiScreenIsOpen(ddui->formId)) {
             if (IsOpen())
                 CloseOverlay(host, hud, *this);
             ddui.reset();
@@ -185,7 +185,7 @@ namespace perlin::screen {
                 json::Value root;
                 dduiRevision = UINT64_MAX;
                 model = {};
-                if (!live->ReadDduiScreen(incoming, root, dduiRevision) ||
+                if (!live->ServerUi().ReadDduiScreen(incoming, root, dduiRevision) ||
                     !ui::ParseDdui(incoming, root, model)) {
                     live->CloseDduiScreen(incoming.formId, "InvalidForm");
                     return;
@@ -250,7 +250,7 @@ namespace perlin::screen {
         if (live && ddui) {
             json::Value root;
             const uint64_t before = dduiRevision;
-            if (!live->ReadDduiScreen(*ddui, root, dduiRevision)) {
+            if (!live->ServerUi().ReadDduiScreen(*ddui, root, dduiRevision)) {
                 live->CloseDduiScreen(ddui->formId, "InvalidForm");
                 ddui.reset();
                 CloseOverlay(host, hud, *this);

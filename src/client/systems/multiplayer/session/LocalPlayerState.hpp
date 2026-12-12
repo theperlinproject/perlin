@@ -11,6 +11,38 @@
 
 namespace perlin::session {
     struct LocalPlayerState {
+        float MovementSpeedAttribute() const;
+        MovementAttributeState CaptureMovementAttribute() const;
+        std::array<bool, 4> MovementAttributePresence() const;
+        std::optional<proto::PlayerAttributesEntry> MovementAttribute() const;
+        bool ServerSprinting() const;
+        bool ServerSwimming() const;
+        std::array<float, 2> ActorSize() const;
+        float Scale() const;
+        float UnderwaterMovementSpeedAttribute() const;
+        float LavaMovementSpeedAttribute() const;
+        std::optional<float> AirDragAttribute() const;
+        bool MayFly() const;
+        bool Instabuild() const;
+        bool MayMine() const;
+        bool IsFlying() const;
+        uint32_t AbilitiesSeq() const;
+        bool Invisible() const;
+        bool Sleeping() const;
+        bool ServerGliding() const;
+        bool PushTowardsClosestSpace() const;
+        std::array<uint64_t, 2> ActorFlags() const;
+        float FlySpeed() const;
+        float VFlySpeed() const;
+        float WalkSpeed() const;
+        bool DeathPending() const;
+        std::string DeathCause() const;
+        uint32_t HurtCount() const;
+        HurtSource LatestHurtSource() const;
+        uint32_t InputLocks() const;
+        bool IsImmobile() const;
+        std::string NameTag() const;
+
         void ResetAbilities();
         void ResetAttributesLocked();
 

@@ -1,7 +1,6 @@
 #pragma once
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
-#include "client/systems/multiplayer/PackDownloader.hpp"
 #include "network/FriendWorld.hpp"
 #include "network/XboxAuth.hpp"
 #include <atomic>
@@ -17,9 +16,7 @@ namespace perlin::session {
     struct ConnectionState {
         session::OutdatedSide loginRejection = session::OutdatedSide::None;
 
-        PackDownloader packs;
         std::future<std::pair<bool, std::string>> authTask;
-        size_t packsExpected = 0;
         std::atomic<bool> cancelled{false};
         std::atomic<bool> transferring{false};
         std::atomic<bool> transferRequested{false};

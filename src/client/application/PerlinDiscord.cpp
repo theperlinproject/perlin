@@ -41,9 +41,9 @@ namespace perlin {
         s.connectGeneration = connectGeneration.load();
         { s.realmAddress = serverBrowser.RealmAddress(); }
         if (session) {
-            s.worldName = session->WorldName();
+            s.worldName = session->World().Name();
             s.playerName = session->PlayerName();
-            s.playerCount = static_cast<int>(session->PlayerList().size());
+            s.playerCount = static_cast<int>(session->ServerUi().PlayerList().size());
         }
         if (const auto& lease = serverBrowser.FriendLease())
             s.friendWorldName = lease->worldName;

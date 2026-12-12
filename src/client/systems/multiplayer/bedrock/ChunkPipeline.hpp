@@ -21,8 +21,29 @@
 #include <string>
 #include <vector>
 
+namespace perlin {
+    class GameSession;
+    struct SubChunkData;
+    struct MovementProtocolTestAccess;
+    struct ChunkPipelineTestAccess;
+}
+
 namespace perlin::bedrock {
     struct ChunkPipeline {
+        explicit ChunkPipeline(GameSession& game);
+        void Reload();
+        void PumpRequests(int budget);
+        int PendingSubChunkRequests() const;
+
+    private:
+        friend class perlin::GameSession;
+        friend struct perlin::MovementProtocolTestAccess;
+        friend struct perlin::ChunkPipelineTestAccess;
+        friend class Interactions;
+        friend class Handlers;
+        friend class Session;
+
+        void PruneChunks(int centerChunkX, int centerChunkZ, int radiusChunks);
         struct DeferredChunkChanges {
             struct CellEdit {
                 uint64_t revision = 0;
@@ -159,5 +180,43 @@ namespace perlin::bedrock {
             bool requireLatest = false;
             const std::vector<uint8_t>& Bytes() const;
         };
+
+        void ParseBlockEntities(const uint8_t* data, size_t size, bool scan,
+                                const ChunkLoadContext* context = nullptr);
+        void HandleLevelChunk(const proto::LevelChunkPacket& packet,
+                              std::optional<ChunkLoadContext> resumed = std::nullopt);
+        void HandleSubChunk(const proto::SubchunkPacket& packet);
+        void QueueSubChunkRequests(int dim, int cx, int cz, int firstSubY, int count, bool distant = false);
+        void UpdateColumnLod();
+        void FillUnstreamedColumns();
+        bool PrepareSubChunk(int cx, int cz, int absSubY, const SubChunkData& sc, PreparedSubChunk& prepared);
+        bool ChunkContextCurrent(const ChunkLoadContext& context, bool requireSlot) const;
+        bool ChunkInputCurrent() const;
+        void RecordChunkCellUpdate(int x, int y, int z, unsigned layer, uint16_t value);
+        void RecordChunkBlockEntityUpdate(int x, int y, int z);
+        std::shared_ptr<DeferredChunkChanges> ActiveChunkChanges(int x, int y, int z);
+        void ApplyPendingChunkChanges(const ChunkLoadContext& context, PreparedSubChunk& prepared) const;
+        bool HasNewerChunkBlockEntity(const ChunkLoadContext& context, int x, int y, int z) const;
+        void ApplyBiomeColumn(int cx, int cz, const std::vector<uint8_t>& payload);
+        void Run();
+        void Start();
+        void Stop();
+        void ResetTracking();
+        void ForgetColumnRequestsIf(const std::function<bool(const ChunkPos&)>& discard,
+                                    bool forgetLoadOrder = true);
+        void CompleteRequest(const std::tuple<int, int, int, int>& key, bool retry);
+        void DropSlot(const std::tuple<int, int, int, int>& key, std::vector<std::pair<int, int>>& completed);
+        void FinishColumns(const std::vector<std::pair<int, int>>& columns);
+        void LogChunkStats();
+        bool LoadBlobs(BlobWait& wait, std::vector<uint64_t>& missing, std::vector<uint64_t>& have);
+        void SendBlobStatus(const std::vector<uint64_t>& missing, const std::vector<uint64_t>& have);
+        void HandleCachedColumn(const proto::LevelChunkPacket& packet, const ChunkLoadContext& context);
+        void HandleCacheMiss(const proto::ClientCacheMissResponsePacket& packet);
+        std::vector<uint8_t> JoinBlobs(BlobWait& wait);
+        void DecodeSubChunkBodies(const std::vector<SubChunkBody>& bodies);
+        void RetryBlobWaits();
+
+    private:
+        GameSession& game;
     };
 }

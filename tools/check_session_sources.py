@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Check direct logging dependencies of the split Java session sources.
-
-These translation units must not rely on an unrelated header to declare Log.
-This inexpensive preflight complements (and does not replace) compiling them.
-"""
+"""Check multiplayer source ownership and direct logging dependencies."""
 
 import re
 import sys
@@ -15,6 +11,27 @@ LOG_INCLUDE = re.compile(r'^\s*#\s*include\s+"util/Log\.hpp"\s*$', re.M)
 COMMENTS_AND_LITERALS = re.compile(
     r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S
 )
+
+
+SESSION_DEFINITION = re.compile(
+    r"\bGameSession::(?:~?\w+|operator=)\s*\([^;{}]*\)\s*"
+    r"(?:const\s*)?(?:noexcept\s*)?(?::[^;{}]+)?\{"
+)
+
+
+def defines_game_session(source: str) -> bool:
+    code = COMMENTS_AND_LITERALS.sub(" ", source)
+    return bool(SESSION_DEFINITION.search(code))
+
+
+def misplaced_definitions(root: Path) -> list[str]:
+    directory = root / "src/client/systems/multiplayer"
+    return [
+        str(path.relative_to(root))
+        for edition in ("bedrock", "java")
+        for path in sorted((directory / edition).rglob("*.cpp"))
+        if defines_game_session(path.read_text(encoding="utf-8"))
+    ]
 
 
 def missing_log_include(source: str) -> bool:
@@ -41,6 +58,9 @@ if __name__ == "__main__":
     failures = check(root)
     for source in failures:
         print(f'{source}: Log requires a direct #include "util/Log.hpp"')
-    if not failures:
-        print("Session logging dependencies verified")
-    sys.exit(bool(failures))
+    misplaced = misplaced_definitions(root)
+    for source in misplaced:
+        print(f"{source}: put GameSession definitions in GameSession.cpp or session/")
+    if not failures and not misplaced:
+        print("Session ownership and logging dependencies verified")
+    sys.exit(bool(failures or misplaced))

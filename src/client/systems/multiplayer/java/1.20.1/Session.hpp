@@ -4,6 +4,9 @@
 
 namespace perlin::java::session::v1201 {
     Packet EncodeUse(const BlockHit& hit, bool offhand, uint32_t sequence);
+    Packet EncodeBookEdit(uint32_t slot, const std::vector<std::string>& pages,
+                          std::optional<std::string_view> title);
+    std::optional<Packet> EncodeSignEdit(int x, int y, int z, bool front, std::string_view text);
 
     class Session final : public session::Session {
     public:

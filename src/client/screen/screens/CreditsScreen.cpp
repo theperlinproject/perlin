@@ -242,6 +242,6 @@ namespace perlin::screen {
         if (!host.chat.IsOpen())
             host.input.SetTextMode(false);
         if (live)
-            live->SendCreditsFinished();
+            live->Actions().SendCreditsFinished();
     }
 }

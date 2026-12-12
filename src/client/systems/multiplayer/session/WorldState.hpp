@@ -8,6 +8,23 @@
 
 namespace perlin::session {
     struct WorldState {
+        std::string Name() const;
+        bool HasSpawn() const;
+        void GetSpawn(int out[3]) const;
+        bool IsEmbeddedPaused() const;
+        AdventureSettings Adventure() const;
+        WorldSettings Settings() const;
+        int DimensionId() const;
+        bool DimensionChanging() const;
+        float RainTarget() const;
+        float ThunderTarget() const;
+        bool Flat() const;
+        // A new StartGame always creates a new serial, including transfers.
+        uint64_t Serial() const;
+        bool Hardcore() const;
+        bool GetTicks(double& outTicks) const;
+        bool GetTime(int64_t& outDay, int& outTicksOfDay) const;
+
         bool clientGen = false;
         bool flatWorld = false;
         std::atomic<uint64_t> serial{0};

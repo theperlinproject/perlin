@@ -144,7 +144,8 @@ namespace perlin::selftest {
             test.Check(rig.Ammo("minecraft:bow"),
                        "authoritative offhand arrows permit bow draw even before HUD sync");
             const float bowEye[]{0, 65, 0};
-            test.Check(rig.session.SendReleaseItem(bowEye) && rig.decoded && rig.sentReleases.size() == 1,
+            test.Check(rig.session.Actions().SendReleaseItem(bowEye) && rig.decoded &&
+                           rig.sentReleases.size() == 1,
                        "bow release is an encoded item-release transaction");
             if (!rig.sentReleases.empty()) {
                 const auto& release = rig.sentReleases.back();
@@ -179,7 +180,7 @@ namespace perlin::selftest {
                            "a loaded crossbow fires without beginning another held charge");
                 const float eye[]{0, 65, 0};
                 const size_t before = rig.sentUses.size();
-                test.Check(rig.session.SendUseItemInAir(eye, false) && rig.decoded &&
+                test.Check(rig.session.Actions().SendUseItemInAir(eye, false) && rig.decoded &&
                                rig.sentUses.size() == before + 1,
                            "loaded crossbow use reaches a fully encoded inventory transaction");
                 if (rig.sentUses.size() == before + 1) {

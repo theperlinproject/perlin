@@ -158,6 +158,6 @@ namespace perlin {
             Accounts().HasBedrockAccount() ? Accounts().BedrockAuthPath() : Accounts().ActiveAuthPath();
         const std::shared_ptr<services::AccountService::Login> login = Accounts().OpenLogin(path);
         if (login->HasSavedLogin())
-            GameSession::PrewarmLogin(login->Native(), path);
+            bedrock::Session::PrewarmLogin(login->Native(), path);
     }
 }

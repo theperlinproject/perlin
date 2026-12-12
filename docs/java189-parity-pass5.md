@@ -11,7 +11,7 @@ client's own `Bootstrap.register()` and reading the results).
 ## Server resource packs (S48 / C19)
 
 `NetHandlerPlayClient.handleResourcePack` and `ResourcePackRepository.downloadResourcePack`
-(`JavaScreens.cpp`):
+(`java/shared/Forms.cpp`):
 
 - `level://` URLs load `saves/<name>` from the data folder: C19 ACCEPTED (3) when the file
   exists, otherwise FAILED_DOWNLOAD (2).

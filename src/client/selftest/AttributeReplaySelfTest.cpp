@@ -221,7 +221,7 @@ namespace perlin::selftest {
                     rig.Frame(7).speed, .4f,
                     "removing a predicted sprint modifier retains the recomputed base, not packet current");
                 t.Equal(
-                    rig.session.CaptureMovementAttribute().value, .6f,
+                    rig.session.Player().CaptureMovementAttribute().value, .6f,
                     "historical modifier evaluation does not overwrite the separately updated live model");
             }
             {
@@ -239,18 +239,18 @@ namespace perlin::selftest {
                 modifier.serializable = true;
                 acknowledgment.modifiers.push_back(modifier);
                 rig.Update({acknowledgment}, 101);
-                t.Check(rig.session.CaptureMovementAttribute().value == .4f &&
-                            rig.session.CaptureMovementAttribute().base[2] == .4f &&
-                            rig.session.CaptureMovementAttribute().modifiers.empty(),
+                t.Check(rig.session.Player().CaptureMovementAttribute().value == .4f &&
+                            rig.session.Player().CaptureMovementAttribute().base[2] == .4f &&
+                            rig.session.Player().CaptureMovementAttribute().modifiers.empty(),
                         "an equal historical current value preserves newer live values and modifiers");
                 t.Check(rig.Frame(1).speed == .1f && rig.Frame(7).speed == .4f &&
                             MovementProtocolTestAccess::AttributeEvents(rig.player, 1) == 0,
                         "a matching acknowledgment does not create a history correction");
                 rig.Update({acknowledgment, Attribute("minecraft:air_drag_modifier", .7f)}, 101);
                 const auto& saved = MovementProtocolTestAccess::FrameMovementAttribute(rig.player, 1);
-                t.Check(rig.session.CaptureMovementAttribute().value == .4f &&
-                            rig.session.CaptureMovementAttribute().base[2] == .4f &&
-                            rig.session.AirDragAttribute() == .7f,
+                t.Check(rig.session.Player().CaptureMovementAttribute().value == .4f &&
+                            rig.session.Player().CaptureMovementAttribute().base[2] == .4f &&
+                            rig.session.Player().AirDragAttribute() == .7f,
                         "mixed acknowledgments update only differing live attributes");
                 t.Check(saved.base[2] == .8f && saved.modifiers.size() == 1 &&
                             saved.modifiers[0].id == modifier.id && saved.modifiers[0].amount == .15f,
@@ -265,8 +265,8 @@ namespace perlin::selftest {
                 rig.Update({Attribute("minecraft:movement", .2f)}, 103, 7, false);
                 rig.Update({Attribute("minecraft:movement", .1f, .7f)}, 101, 7, false);
                 MovementProtocolTestAccess::Attributes(rig.player, rig.session);
-                t.Check(rig.session.CaptureMovementAttribute().value == .1f &&
-                            rig.session.CaptureMovementAttribute().base[2] == .7f,
+                t.Check(rig.session.Player().CaptureMovementAttribute().value == .1f &&
+                            rig.session.Player().CaptureMovementAttribute().base[2] == .7f,
                         "a pending attribute rewind suppresses the equal-value shortcut for later arrivals");
                 t.Check(MovementProtocolTestAccess::AttributeEvents(rig.player, 1) == 1 &&
                             rig.Frame(1).speed == .1f && rig.Frame(3).speed == .2f,
@@ -278,15 +278,16 @@ namespace perlin::selftest {
                 constexpr std::array<float, 8> freeze{.5f, .5f, .5f, .5f, .5f, .5f, .5f, .5f};
                 rig.Frames({}, freeze);
                 const float used = rig.Frame(7).speed;
-                t.Check(used != rig.session.CaptureMovementAttribute().value,
+                t.Check(used != rig.session.Player().CaptureMovementAttribute().value,
                         "latest-frame acknowledgment fixture separates evaluated and raw movement values");
                 rig.Update({Attribute("minecraft:movement", used, .8f)}, 108);
-                t.Check(rig.session.CaptureMovementAttribute().value == .1f &&
-                            rig.session.CaptureMovementAttribute().base[2] == .1f &&
+                t.Check(rig.session.Player().CaptureMovementAttribute().value == .1f &&
+                            rig.session.Player().CaptureMovementAttribute().base[2] == .1f &&
                             MovementProtocolTestAccess::PendingAttributes(rig.player) == 0,
                         "a latest-stamp acknowledgment compares the evaluated live value including freeze");
                 rig.Update({Attribute("minecraft:movement", .2f)}, 108);
-                t.Check(rig.Frame(7).speed == used && rig.session.CaptureMovementAttribute().value == .2f &&
+                t.Check(rig.Frame(7).speed == used &&
+                            rig.session.Player().CaptureMovementAttribute().value == .2f &&
                             MovementProtocolTestAccess::PendingAttributes(rig.player) == 1,
                         "a changed latest-stamp value updates live state and queues the following frame");
                 rig.Tick();
@@ -299,10 +300,12 @@ namespace perlin::selftest {
                 rig.Seed();
                 rig.Frames();
                 rig.Update({Attribute("minecraft:movement", .9f)}, 104, 8);
-                t.Check(rig.Frame(7).speed == .1f && rig.session.CaptureMovementAttribute().value == .1f,
+                t.Check(rig.Frame(7).speed == .1f &&
+                            rig.session.Player().CaptureMovementAttribute().value == .1f,
                         "another actor's attributes do not alter local movement or replay history");
                 rig.Update({Attribute("minecraft:movement", .5f)}, 0);
-                t.Check(rig.Frame(7).speed == .1f && rig.session.CaptureMovementAttribute().value == .5f &&
+                t.Check(rig.Frame(7).speed == .1f &&
+                            rig.session.Player().CaptureMovementAttribute().value == .5f &&
                             MovementProtocolTestAccess::PendingAttributes(rig.player) == 1,
                         "an unstamped update applies live and records a future boundary without rewinding");
                 MovementProtocolTestAccess::ReplayTransport(rig.session, false);
@@ -327,7 +330,7 @@ namespace perlin::selftest {
                 rig.Update({Attribute("minecraft:movement", .2f)}, 100);
                 rig.Update({Attribute("minecraft:movement", .3f)}, 200);
                 t.Check(rig.Frame(0).speed == .1f && rig.Frame(7).speed == .1f &&
-                            rig.session.CaptureMovementAttribute().value == .3f &&
+                            rig.session.Player().CaptureMovementAttribute().value == .3f &&
                             MovementProtocolTestAccess::PendingAttributes(rig.player) == 2,
                         "out-of-window stamps update the live state without inventing retained frames");
             }
@@ -335,8 +338,8 @@ namespace perlin::selftest {
                 Rig rig(protocol);
                 rig.Frames();
                 rig.Update({Attribute("minecraft:movement", .1f, .7f)}, 101);
-                t.Check(rig.session.CaptureMovementAttribute().known &&
-                            rig.session.CaptureMovementAttribute().base[2] == .7f &&
+                t.Check(rig.session.Player().CaptureMovementAttribute().known &&
+                            rig.session.Player().CaptureMovementAttribute().base[2] == .7f &&
                             MovementProtocolTestAccess::AttributeEvents(rig.player, 1) == 1,
                         "a substituted default value is not mistaken for a present matching attribute");
             }

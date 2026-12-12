@@ -124,6 +124,8 @@ target_compile_features(camera_effects_selftest PRIVATE cxx_std_23)
 add_test(NAME camera_effects_selftest COMMAND camera_effects_selftest)
 add_test(NAME protocol_audit_selftest
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/protocol_audit_selftest.py")
+add_test(NAME bedrock_update_selftest
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/bedrock_update_selftest.py")
 
 add_executable(touch_input_selftest tests/touch_input_selftest.cpp
     src/client/systems/input/TouchControls.cpp src/client/systems/input/Input.cpp

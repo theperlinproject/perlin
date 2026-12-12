@@ -633,50 +633,50 @@ namespace perlin {
         }
     }
 
-    void GameSession::RegisterProtocolExtras() {
-        On<ClientboundUpdateSoundDataPacket>([this](const ClientboundUpdateSoundDataPacket& p) {
-            SoundRequest request;
-            request.kind = SoundRequest::Kind::Control;
+    void bedrock::Handlers::BindProtocolExtras(GameSession& game) {
+        game.On<ClientboundUpdateSoundDataPacket>([&game](const ClientboundUpdateSoundDataPacket& p) {
+            session::SoundRequest request;
+            request.kind = session::SoundRequest::Kind::Control;
             request.handle = p.serverSoundHandle;
             switch (p.update.type) {
             case SoundDataUpdateType::Stop:
-                request.control = SoundRequest::Control::Stop;
+                request.control = session::SoundRequest::Control::Stop;
                 break;
             case SoundDataUpdateType::SetVolume:
-                request.control = SoundRequest::Control::Volume;
+                request.control = session::SoundRequest::Control::Volume;
                 request.controlValue = p.update.volume;
                 break;
             case SoundDataUpdateType::SetPitch:
-                request.control = SoundRequest::Control::Pitch;
+                request.control = session::SoundRequest::Control::Pitch;
                 request.controlValue = p.update.pitch;
                 break;
             case SoundDataUpdateType::Fade:
-                request.control = SoundRequest::Control::Fade;
+                request.control = session::SoundRequest::Control::Fade;
                 request.controlValue = p.update.targetVolume;
                 request.controlDuration = p.update.duration;
                 break;
             case SoundDataUpdateType::SeekTo:
-                request.control = SoundRequest::Control::Seek;
+                request.control = session::SoundRequest::Control::Seek;
                 request.controlValue = p.update.seconds;
                 break;
             case SoundDataUpdateType::Pause:
-                request.control = SoundRequest::Control::Pause;
+                request.control = session::SoundRequest::Control::Pause;
                 break;
             case SoundDataUpdateType::Resume:
-                request.control = SoundRequest::Control::Resume;
+                request.control = session::SoundRequest::Control::Resume;
                 break;
             default:
                 return;
             }
-            PushSound(std::move(request));
+            game.PushSound(std::move(request));
         });
 
-        On<LevelSoundEventOldPacket>([this](const LevelSoundEventOldPacket& p) {
+        game.On<LevelSoundEventOldPacket>([&game](const LevelSoundEventOldPacket& p) {
             const std::string name = LegacySoundName(p.soundId);
             if (name.empty())
                 return;
-            SoundRequest r;
-            r.kind = SoundRequest::Kind::Level;
+            session::SoundRequest r;
+            r.kind = session::SoundRequest::Kind::Level;
             r.name = name;
             r.x = p.position.x;
             r.y = p.position.y;
@@ -684,15 +684,15 @@ namespace perlin {
             r.extra = p.blockId;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            PushSound(std::move(r));
+            game.PushSound(std::move(r));
         });
 
-        On<LevelSoundEventV2Packet>([this](const LevelSoundEventV2Packet& p) {
+        game.On<LevelSoundEventV2Packet>([&game](const LevelSoundEventV2Packet& p) {
             const std::string name = LegacySoundName(p.soundId);
             if (name.empty())
                 return;
-            SoundRequest r;
-            r.kind = SoundRequest::Kind::Level;
+            session::SoundRequest r;
+            r.kind = session::SoundRequest::Kind::Level;
             r.name = name;
             r.x = p.position.x;
             r.y = p.position.y;
@@ -701,12 +701,14 @@ namespace perlin {
             r.entityType = p.entityType;
             r.baby = p.isBabyMob;
             r.global = p.isGlobal;
-            PushSound(std::move(r));
+            game.PushSound(std::move(r));
         });
 
-        On<UpdateSoftEnumPacket>([this](const UpdateSoftEnumPacket& p) {
-            std::lock_guard lock(serverUi.commandMutex);
-            for (ui::CommandInfo& command : serverUi.commands)
+        game.On<UpdateSoftEnumPacket>([&game](const UpdateSoftEnumPacket& p) {
+            auto& uiState = game.serverUi;
+
+            std::lock_guard lock(uiState.commandMutex);
+            for (ui::CommandInfo& command : uiState.commands)
                 for (auto& overload : command.overloads)
                     for (ui::CommandParam& param : overload) {
                         if (param.softEnum != p.enumType)
@@ -723,34 +725,34 @@ namespace perlin {
                                                    param.values.end());
                         }
                     }
-            serverUi.commandVersion++;
+            uiState.commandVersion++;
         });
 
-        On<BlockEventPacket>([this](const BlockEventPacket& p) {
+        game.On<BlockEventPacket>([&game](const BlockEventPacket& p) {
             if (p.type == BlockEventPacketType::ChangeState)
-                blockEntities.SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
+                game.blockEntities.SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
         });
-        On<MotionPredictionHintsPacket>([this](const MotionPredictionHintsPacket& p) {
-            if (motionState.runtimeId != 0 && p.entityRuntimeId == motionState.runtimeId) {
-                NoteKnockback(p.velocity.x, p.velocity.z);
+        game.On<MotionPredictionHintsPacket>([&game](const MotionPredictionHintsPacket& p) {
+            auto& motion = game.motionState;
+
+            if (motion.runtimeId != 0 && p.entityRuntimeId == motion.runtimeId) {
+                game.NoteKnockback(p.velocity.x, p.velocity.z);
                 return;
             }
-            if (p.entityRuntimeId != motionState.predictedVehicleRuntime.load())
-                entities.SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z}, p.onGround);
+            if (p.entityRuntimeId != motion.predictedVehicleRuntime.load())
+                game.entities.SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z},
+                                        p.onGround);
         });
     }
 
-    void GameSession::RegisterIgnoredHandlers() {
+    void bedrock::Handlers::BindIgnored(GameSession& game) {
         // Kept for the mod host (the Perlin mod channel); only "perlin:" messages, and a bounded
         // number, so a server flooding them costs nothing.
-        On<ScriptMessagePacket>([this](const ScriptMessagePacket& p) {
-            if (!p.messageId.starts_with("perlin:"))
-                return;
-            std::lock_guard<std::mutex> lk(scriptMutex);
-            scriptMessages.Push(p.messageId, p.data);
+        game.On<ScriptMessagePacket>([&game](const ScriptMessagePacket& p) {
+            game.scriptMessages.Push(p.messageId, p.data);
         });
-        auto accept = [this]<class... T>() {
-            (On<T>([](const T&) {}), ...);
+        auto accept = [&game]<class... T>() {
+            (game.On<T>([](const T&) {}), ...);
         };
         accept.template
         operator()<EmotePacket, HurtArmorPacket, LevelEventGenericPacket, ServerPostMovePacket,

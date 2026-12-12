@@ -46,10 +46,10 @@ namespace perlin {
     bool LocalPlayer::TickVehicle(GameSession& session, float forward, float strafe, bool jump,
                                   float riderPitch, const physics::World& world) {
         rideSeatKnown = false;
-        const int64_t uid = session.RidingUid();
+        const int64_t uid = session.Movement().RidingUid();
         entity::Entity vehicle;
         const bool riding = rideLock && uid != 0 && session.Entities().FindUnique(uid, vehicle);
-        const bool driver = riding && session.RidingAsDriver();
+        const bool driver = riding && session.Movement().RidingAsDriver();
 
         const bool drivingBoat = driver && vehicle.type.contains("boat");
 
@@ -292,11 +292,11 @@ namespace perlin {
 
     void LocalPlayer::Update(GameSession& session, InputManager& input, Camera& camera,
                              const BlockLibrary& blocks, float dt, const BeforeTick& beforeTick) {
-        GameSession::PlayerPose pose = session.GetPose();
+        GameSession::PlayerPose pose = session.Movement().Pose();
         if (!pose.known)
             return;
 
-        if (const uint64_t world = session.WorldSerial(); world != worldSeen) {
+        if (const uint64_t world = session.World().Serial(); world != worldSeen) {
             worldSeen = world;
             initialised = false;
             tickTravelDistance = 0.0;
@@ -316,7 +316,7 @@ namespace perlin {
             state.y = pose.y;
             state.z = pose.z;
             if (session.IsJava()) {
-                auto position = session.JavaPosition();
+                auto position = session.javaPlayer.Position();
                 state.x = position[0];
                 state.y = position[1];
                 state.z = position[2];
@@ -326,7 +326,7 @@ namespace perlin {
             }
             previous = state;
             initialised = true;
-            flying = session.IsFlying();
+            flying = session.Player().IsFlying();
         }
         blocksPtr = &blocks;
         if (sneakToggle) {
@@ -341,7 +341,8 @@ namespace perlin {
         } else {
             sprintLatch = false;
         }
-        if (session.Sleeping() || (replayDimension && *replayDimension != session.DimensionId()))
+        if (session.Player().Sleeping() ||
+            (replayDimension && *replayDimension != session.World().DimensionId()))
             history.clear();
         if (rideLock) {
             history.clear();
@@ -375,21 +376,22 @@ namespace perlin {
                 flying = true;
                 // Java spectators are already flying (GameType.configurePlayerCapabilities);
                 // EntityPlayerSP only sends abilities when that flag was clear.
-                sendStartFlying = !session.IsJava() || !session.IsFlying();
+                sendStartFlying = !session.IsJava() || !session.Player().IsFlying();
             }
-        } else if (flying && !session.MayFly() && !session.IsJava()) {
+        } else if (flying && !session.Player().MayFly() && !session.IsJava()) {
             flying = false;
             sendStopFlying = true;
         }
         if (flyPending &&
-            (session.IsFlying() == flying || now - flyPendingAt > std::chrono::milliseconds(750)))
+            (session.Player().IsFlying() == flying || now - flyPendingAt > std::chrono::milliseconds(750)))
             flyPending = false;
 
-        const bool abilitiesSent = session.AbilitiesSeq() != abilitiesSeq;
-        abilitiesSeq = session.AbilitiesSeq();
-        if ((session.IsJava() || !flyPending) && (abilitiesSent || session.IsFlying() != serverFlying)) {
-            serverFlying = session.IsFlying();
-            if (serverFlying && session.MayFly() && !flying) {
+        const bool abilitiesSent = session.Player().AbilitiesSeq() != abilitiesSeq;
+        abilitiesSeq = session.Player().AbilitiesSeq();
+        if ((session.IsJava() || !flyPending) &&
+            (abilitiesSent || session.Player().IsFlying() != serverFlying)) {
+            serverFlying = session.Player().IsFlying();
+            if (serverFlying && session.Player().MayFly() && !flying) {
                 flying = true;
             } else if (!serverFlying && flying && !spectator) {
                 flying = false;
@@ -398,7 +400,7 @@ namespace perlin {
         LevelCollision world(session.NetLevel(), &blocks);
         int javaTicks = 0;
         const bool javaMode = session.IsJava();
-        if (!session.Initialized()) {
+        if (!session.Loading().Initialized()) {
             accumulator = 0.0;
             previous = state;
         } else if (javaMode) {
@@ -433,12 +435,12 @@ namespace perlin {
             const float targetEye =
                 rideLock ? (rideSeatKnown ? standEye : 1.2f)
                 : session.IsJava1122()
-                    ? physics::java1122::EyeHeight(state, sneaking, session.Sleeping(), gliding)
+                    ? physics::java1122::EyeHeight(state, sneaking, session.Player().Sleeping(), gliding)
                 : (crawling || gliding || swimming || state.spinAttack)
                     ? static_cast<float>(physics::kCrawlEye)
                 : sneaking ? static_cast<float>(session.IsJava() ? javaSneakEye : physics::kSneakEye)
-                : session.Sleeping() ? static_cast<float>(physics::kSleepEye)
-                                     : standEye;
+                : session.Player().Sleeping() ? static_cast<float>(physics::kSleepEye)
+                                              : standEye;
             eyeDropPrevious = eyeDrop;
             eyeDrop =
                 session.IsJava() ? standEye - targetEye : (standEye - targetEye - eyeDrop) * 0.5f + eyeDrop;

@@ -142,7 +142,7 @@ namespace perlin::debug {
         d.renderDistance = options.renderDistance;
         d.effectiveRenderDistance =
             levelRenderer ? levelRenderer->EffectiveDistance() : options.renderDistance;
-        d.serverRenderDistance = live ? live->GrantedRadius() : 0;
+        d.serverRenderDistance = live ? live->Loading().GrantedRadius() : 0;
         d.simulationDistance = options.renderDistance;
         if (levelRenderer) {
             d.chunksRendered = static_cast<int>(levelRenderer->MeshedChunks());
@@ -159,7 +159,7 @@ namespace perlin::debug {
         static const char* kDimensions[] = {"minecraft:overworld", "minecraft:the_nether",
                                             "minecraft:the_end"};
         if (live)
-            d.dimension = kDimensions[std::clamp(live->DimensionId(), 0, 2)];
+            d.dimension = kDimensions[std::clamp(live->World().DimensionId(), 0, 2)];
 
         const glm::vec3 eye = camera.EyePosition();
         d.x = camera.x;
@@ -249,14 +249,14 @@ namespace perlin::debug {
             return std::string(b);
         };
         const float feetY = camera.y - 1.62f;
-        const std::string dimName = live ? (live->DimensionId() == 1   ? "minecraft:the_nether"
-                                            : live->DimensionId() == 2 ? "minecraft:the_end"
-                                                                       : "minecraft:overworld")
+        const std::string dimName = live ? (live->World().DimensionId() == 1   ? "minecraft:the_nether"
+                                            : live->World().DimensionId() == 2 ? "minecraft:the_end"
+                                                                               : "minecraft:overworld")
                                          : "minecraft:overworld";
         (void)dimName;
         if (edge('A')) {
             if (live)
-                live->ReloadChunks();
+                live->chunkPipeline.Reload();
             else if (levelRenderer)
                 levelRenderer->RemeshAll();
             say(i18n::Tr("perlin.state.reload_chunks"));

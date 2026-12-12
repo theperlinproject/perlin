@@ -63,8 +63,8 @@ namespace perlin::worldview {
         if (live || !firstPerson || PERLIN_ENV("PERLIN_PREVIEW_SELF"))
             entities.push_back(BuildSelfEntity(f));
         FilterEntitiesForReplay(entities);
-        if (live && live->IsJava() && cameraDetached && live->JavaCameraEntity()) {
-            auto eid = live->JavaCameraEntity();
+        if (live && live->IsJava() && cameraDetached && live->javaWorld.CameraEntity()) {
+            auto eid = live->javaWorld.CameraEntity();
             std::erase_if(entities, [eid](const auto& e) {
                 return e.runtimeId == eid;
             });
@@ -147,13 +147,13 @@ namespace perlin::worldview {
         self.javaEdition = live && live->IsJava();
         self.name = live ? live->PlayerName() : std::string("Perlin");
         if (live) {
-            const auto actorFlags = live->OwnActorFlags();
+            const auto actorFlags = live->Player().ActorFlags();
             self.flags = actorFlags[0];
             self.flagsExtended = actorFlags[1];
-            self.sleeping = live->Sleeping();
+            self.sleeping = live->Player().Sleeping();
             self.spectator = ui::GameModeFromProtocol(live->GameType()) == ui::GameMode::Spectator;
             self.onGround = player.State().onGround;
-            self.nameTag = live->OwnNameTag();
+            self.nameTag = live->Player().NameTag();
             self.serverAnimations = live->Entities().LocalServerAnimations();
         }
         glm::vec3 selfEye(camera.x, camera.y, camera.z);
@@ -174,7 +174,7 @@ namespace perlin::worldview {
         }
         self.moveSerial = 1;
         self.swingSerial = interaction.selfSwing;
-        self.hurtSerial = live ? live->HurtCount() : 0;
+        self.hurtSerial = live ? live->Player().HurtCount() : 0;
         self.mainHand = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].name;
         self.mainHandAux = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].aux;
         for (int i = 0; i < 4; i++) {
@@ -223,7 +223,7 @@ namespace perlin::worldview {
         }
         if (replayCtl.Playing() && live) {
             const std::string& rn = replayCtl.Meta().playerName;
-            for (const auto& tp : live->PlayerList())
+            for (const auto& tp : live->ServerUi().PlayerList())
                 if (tp.skin && !tp.skin->skinRgba.empty() &&
                     (tp.name == rn || tp.uid == static_cast<int64_t>(replayCtl.Meta().localRuntimeId))) {
                     self.skin = tp.skin;
@@ -232,14 +232,14 @@ namespace perlin::worldview {
                 }
         }
         fpSelf = self;
-        if (live && live->RidingUid() != 0) {
-            self.vehicleUid = live->RidingUid();
+        if (live && live->Movement().RidingUid() != 0) {
+            self.vehicleUid = live->Movement().RidingUid();
             self.flags |= entity::flag::Riding;
         }
         dollSelf = self;
         if (live) {
-            self.scale = live->OwnScale();
-            self.dying = !self.spectator && live->DeathPending();
+            self.scale = live->Player().Scale();
+            self.dying = !self.spectator && live->Player().DeathPending();
         }
         if (live && self.sleeping)
             ApplyBedPose(blockPalette, live->NetLevel(), self);
@@ -301,7 +301,7 @@ namespace perlin::worldview {
         if (f.live && f.live->IsJava()) {
             ein.javaNameTag = [live = f.live](const entity::Entity& e, bool pointed, bool withinScoreRange,
                                               bool ridden) {
-                return live->JavaNameTag(e, pointed, withinScoreRange, ridden);
+                return live->javaWorld.NameTag(e, pointed, withinScoreRange, ridden);
             };
             if (interaction.aimHit.kind == AimHit::Kind::Entity)
                 ein.javaPointedEntity = interaction.aimHit.entity;
@@ -333,7 +333,7 @@ namespace perlin::worldview {
         }
         ein.worldTicks = worldTicks;
         if (f.live && f.live->IsJava()) {
-            const auto border = f.live->JavaBorder();
+            const auto border = f.live->javaWorld.Border();
             if (border.active)
                 ein.javaBorder = std::array<double, 4>{border.minX, border.minZ, border.maxX, border.maxZ};
         }
@@ -585,8 +585,8 @@ namespace perlin::worldview {
         if (live && live->IsJava() &&
             live->ServerProtocol() == static_cast<int>(java::Version::Release1201)) {
             pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
-                if (id == live->GetRuntimeId()) {
-                    const auto pos = live->JavaPosition();
+                if (id == live->Movement().RuntimeId()) {
+                    const auto pos = live->javaPlayer.Position();
                     return glm::dvec3(pos[0], pos[1], pos[2]);
                 }
 
@@ -634,7 +634,7 @@ namespace perlin::worldview {
                 if (pe.javaCriticalTarget) {
                     const auto id = *pe.javaCriticalTarget;
                     entity::Entity target;
-                    if (id == live->GetRuntimeId()) {
+                    if (id == live->Movement().RuntimeId()) {
                         const auto& state = player.State();
                         particles.AddJavaCrit(id, {state.x, state.y, state.z}, 0.6f, state.collisionHeight,
                                               pe.data == 5);

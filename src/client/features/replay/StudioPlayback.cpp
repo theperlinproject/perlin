@@ -309,7 +309,7 @@ namespace perlin::replay {
             camera.pitch = std::clamp(-rec.pitch, -89.0f, 89.0f);
             replayUi.camInit = true;
         } else if ((!replayUi.camInit || follow) && !rec.known && !replayCtl.SeekPending()) {
-            const auto pose = s->GetPose();
+            const auto pose = s->Movement().Pose();
             if (pose.known) {
                 camera.x = pose.x;
                 camera.y = pose.y + kPlayerEyeHeight;
@@ -655,8 +655,8 @@ namespace perlin::replay {
             info.gameVersion = session->GameVersion();
             info.playerName = session->PlayerName();
             info.protocol = session->ServerProtocol();
-            info.runtimeId = session->GetRuntimeId();
-            const auto pose = session->GetPose();
+            info.runtimeId = session->Movement().RuntimeId();
+            const auto pose = session->Movement().Pose();
             info.pose = {pose.x, pose.y, pose.z, pose.yaw, pose.pitch, pose.known};
             for (const auto& pf : session->ServerPackFiles())
                 info.packs.push_back({pf.path, pf.fileName, pf.uuid, pf.key});

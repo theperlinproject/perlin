@@ -142,6 +142,7 @@ perlin_selftest(pack_texture_util_selftest
     src/client/systems/javashaders/PackTextureUtil.cpp)
 
 perlin_selftest(general_performance_selftest tests/general_performance_selftest.cpp
+    src/client/systems/multiplayer/ModChannelQueue.cpp
     src/client/systems/renderer/gpu/PostEffects.cpp)
 add_test(NAME renderer_startup_options_selftest COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/renderer_startup_options_selftest.py")
 

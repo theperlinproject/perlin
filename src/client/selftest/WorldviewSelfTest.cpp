@@ -198,7 +198,7 @@ namespace perlin::selftest {
             proto::LevelEventPacket rain;
             rain.event = proto::LevelEventPacketEvent::StartRain;
             Inject(*r.session, rain);
-            c.Check(r.session->RainTarget() == 1.0f, "rain target follows the start rain event");
+            c.Check(r.session->World().RainTarget() == 1.0f, "rain target follows the start rain event");
             FrameContext f = r.Frame(0.05f, true);
             r.tick.TickGame(f);
             c.Check(r.rainLevel > 0.0099f && r.rainLevel < 0.0101f, "rain rises by one hundredth per tick");

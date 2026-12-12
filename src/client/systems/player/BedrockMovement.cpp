@@ -44,11 +44,11 @@ namespace perlin {
             return;
         }
         session.TickItemCooldowns();
-        const bool asleep = session.Sleeping();
-        const int dimension = session.DimensionId();
+        const bool asleep = session.Player().Sleeping();
+        const int dimension = session.World().DimensionId();
         const bool dimensionChanged = replayDimension && *replayDimension != dimension;
         replayDimension = dimension;
-        const bool dimensionChanging = session.DimensionChanging();
+        const bool dimensionChanging = session.World().DimensionChanging();
         const bool savePrediction = !asleep && !rideLock && !dimensionChanged && !dimensionChanging;
         if (!savePrediction)
             history.clear();
@@ -60,7 +60,7 @@ namespace perlin {
             camera.pitch = 0.0f;
             forcedPitch = camera.pitch;
         }
-        const uint64_t nextTick = session.LastAuthTick() + 1;
+        const uint64_t nextTick = session.Movement().LastAuthTick() + 1;
         std::optional<GameSession::ServerMotion> tickTeleport;
         for (auto it = futureTeleports.begin(); it != futureTeleports.end();) {
             if (it->tick < nextTick) {
@@ -89,8 +89,8 @@ namespace perlin {
         const bool jump = !asleep && input.IsDown(Action::Jump);
         const bool sneakHeldKey = input.IsDown(Action::Sneak);
         const bool sneakKey = sneakToggle ? sneakLatch : sneakHeldKey;
-        if (rideLock && sneakKey && !sneakHeld && !(session.InputLocks() & 256u))
-            session.SendLeaveVehicle();
+        if (rideLock && sneakKey && !sneakHeld && !(session.Player().InputLocks() & 256u))
+            session.Actions().SendLeaveVehicle();
         const bool sprintHeldKey = input.IsDown(Action::Sprint);
         const bool sprintKey =
             sprintToggle ? (sprintLatch || input.InjectedDown(Action::Sprint)) : sprintHeldKey;
@@ -153,7 +153,7 @@ namespace perlin {
         sneakSpeed = physics::SneakSpeed(session.SwiftSneakEnchant(), sneaking);
 
         const GameSession::Vitals vitals = session.GetVitals();
-        tooHungryToSprint = vitals.known && vitals.hunger <= 6.0f && !session.MayFly();
+        tooHungryToSprint = vitals.known && vitals.hunger <= 6.0f && !session.Player().MayFly();
         bool blind = false;
         for (const auto& effect : effects)
             if (effect.id == 15)
@@ -215,7 +215,8 @@ namespace perlin {
             --flyTapTicks;
 
         const bool flyingTravel = flying;
-        if (session.MayFly() && !session.NoClip() && !session.Spectator() && !rideLock && jump && !jumpHeld) {
+        if (session.Player().MayFly() && !session.NoClip() && !session.Spectator() && !rideLock && jump &&
+            !jumpHeld) {
             if (flyTapTicks > 0) {
                 flying = !flying;
                 (flying ? sendStartFlying : sendStopFlying) = true;
@@ -320,7 +321,7 @@ namespace perlin {
             gliding = true;
 
         if (gliding) {
-            const auto glideFlags = session.OwnActorFlags();
+            const auto glideFlags = session.Player().ActorFlags();
             const auto glideFeet = world.Query(static_cast<int>(std::floor(state.x)),
                                                static_cast<int>(std::floor(static_cast<float>(state.y))),
                                                static_cast<int>(std::floor(state.z)));
@@ -331,12 +332,12 @@ namespace perlin {
                                   ((glideFlags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0 &&
                                    (glideFeet.climbable || (glideFeet.powderSnow && leatherBoots)));
             if (!hasElytra || state.onGround || state.inWater || flying || rideLock || climbing ||
-                (jump && !jumpHeld && !session.Instabuild() && fallFlyTicks > 10))
+                (jump && !jumpHeld && !session.Player().Instabuild() && fallFlyTicks > 10))
                 gliding = false;
         }
         {
             const auto glideNow = std::chrono::steady_clock::now();
-            const bool serverGlide = session.ServerGliding();
+            const bool serverGlide = session.Player().ServerGliding();
             if (serverGlide)
                 glideReported = true;
             if (gliding != glideLocal) {
@@ -357,10 +358,10 @@ namespace perlin {
             }
         }
 
-        const bool glideLift = gliding && jump && session.Instabuild() && fallFlyTicks >= 11;
+        const bool glideLift = gliding && jump && session.Player().Instabuild() && fallFlyTicks >= 11;
         fallFlyTicks = gliding ? fallFlyTicks + 1 : 0;
         physics::Input in;
-        in.immobile = session.IsImmobile();
+        in.immobile = session.Player().IsImmobile();
         in.gliding = gliding;
         in.glideLift = glideLift;
         in.crawl = crawling;
@@ -387,9 +388,9 @@ namespace perlin {
         in.flyUp = flying && jump;
         in.flyDown = flying && sneakKey;
         in.noClip = flying && (session.NoClip() || session.Spectator());
-        in.creativeFlight =
-            session.GameType() == 1 || (session.GameType() == 5 && session.World().worldGameMode == 1);
-        const auto actorFlags = session.OwnActorFlags();
+        in.creativeFlight = session.GameType() == 1 ||
+                            (session.GameType() == 5 && session.World().Settings().worldGameMode == 1);
+        const auto actorFlags = session.Player().ActorFlags();
         in.canClimb = (actorFlags[0] & proto::FlagsMetadataFlags1::CanClimb) != 0;
         in.wallClimbing = (actorFlags[0] & proto::FlagsMetadataFlags1::Wallclimbing) != 0;
         in.actorMovementFlags = static_cast<uint8_t>(actorFlags[0]);
@@ -427,20 +428,20 @@ namespace perlin {
             leatherArmor |= !piece.Empty() && (name == "leather_helmet" || name == "leather_chestplate" ||
                                                name == "leather_leggings" || name == "leather_boots");
         }
-        const bool spectatorMode =
-            session.GameType() == 6 || (session.GameType() == 5 && session.World().worldGameMode == 6);
+        const bool spectatorMode = session.GameType() == 6 ||
+                                   (session.GameType() == 5 && session.World().Settings().worldGameMode == 6);
 
         physics::Attributes attributes;
         GameSession::MovementAttributeState movementAttribute;
         attributes.speed =
             session.PredictedMovementSpeed(sprinting, freezeStrength, movementAttribute, effects);
-        attributes.flySpeed = session.FlySpeed();
-        attributes.verticalFlySpeed = session.VFlySpeed();
-        attributes.airDrag = session.AirDragAttribute();
+        attributes.flySpeed = session.Player().FlySpeed();
+        attributes.verticalFlySpeed = session.Player().VFlySpeed();
+        attributes.airDrag = session.Player().AirDragAttribute();
         attributes.waterWalkSpeedEnchant = session.WaterWalkSpeedEnchant();
         attributes.soulSpeed = session.SoulSpeedEnchant() > 0;
-        attributes.underwaterSpeed = session.UnderwaterMovementSpeedAttribute();
-        attributes.lavaSpeed = session.LavaMovementSpeedAttribute();
+        attributes.underwaterSpeed = session.Player().UnderwaterMovementSpeedAttribute();
+        attributes.lavaSpeed = session.Player().LavaMovementSpeedAttribute();
         for (const auto& effect : effects) {
             if (effect.id == 8)
                 attributes.jumpBoost = effect.amplifier + 1;
@@ -467,7 +468,7 @@ namespace perlin {
         rec.input = in;
         rec.attributes = attributes;
         rec.movementAttribute = std::move(movementAttribute);
-        rec.attributePresence = session.MovementAttributePresence();
+        rec.attributePresence = session.Player().MovementAttributePresence();
         const size_t recordedAttributeCount = futureAttributeUpdates.size();
         rec.attributeUpdates = futureAttributeUpdates;
         rec.effects = effects;
@@ -526,7 +527,7 @@ namespace perlin {
         const int bowTicks = fovBow ? static_cast<int>(std::min<uint64_t>(
                                           tickCounter >= itemUseStart ? tickCounter - itemUseStart : 0, 20))
                                     : -1;
-        fov.Tick(JavaMovementFovTarget(attributes.speed, session.WalkSpeed(), flying, bowTicks,
+        fov.Tick(JavaMovementFovTarget(attributes.speed, session.Player().WalkSpeed(), flying, bowTicks,
                                        fovScope && cameraIn.mode == PerspectiveMode::FirstPerson,
                                        fovEffectsEnabled ? 1.0f : 0.0f));
 
@@ -678,7 +679,7 @@ namespace perlin {
             packet.vehicleRotation = std::array<float, 2>{horse.pitch, horse.yaw};
             packet.predictedVehicle = horseUid;
         }
-        if (session.SendMoveInput(packet)) {
+        if (session.Actions().SendMove(packet)) {
             futureAttributeUpdates.erase(futureAttributeUpdates.begin(),
                                          futureAttributeUpdates.begin() +
                                              std::min(recordedAttributeCount, futureAttributeUpdates.size()));
@@ -686,10 +687,10 @@ namespace perlin {
                                       futureEffectUpdates.begin() +
                                           std::min(recordedEffectCount, futureEffectUpdates.size()));
             if (drivingVehicle && boatActive && !boatHistory.empty())
-                boatHistory.back().tick = session.LastAuthTick();
+                boatHistory.back().tick = session.Movement().LastAuthTick();
             if (drivingVehicle && horseActive && !horseHistory.empty())
-                horseHistory.back().tick = session.LastAuthTick();
-            rec.tick = session.LastAuthTick();
+                horseHistory.back().tick = session.Movement().LastAuthTick();
+            rec.tick = session.Movement().LastAuthTick();
             rec.after = state;
             if (tickObserver)
                 tickObserver(rec.tick, state, rec.input);

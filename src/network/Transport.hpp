@@ -9,6 +9,8 @@ namespace perlin {
 
     constexpr int kBedrockProtocol = 2259;
     constexpr const char* kBedrockVersion = "1.26.70";
+    constexpr int kPreviousBedrockProtocol = 2225;
+    constexpr const char* kPreviousBedrockVersion = "1.26.60";
     constexpr int kOldestBedrockProtocol = 944;
 
     struct NetherNetServerInfo {

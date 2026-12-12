@@ -11,6 +11,16 @@
 
 namespace perlin::session {
     struct MovementState {
+        uint64_t CurrentServerTick() const;
+        int64_t RidingUid() const;
+        int64_t SelfUid() const;
+        bool GetSpawnPosition(float out[3]) const;
+        PlayerPose Pose() const;
+        uint64_t RuntimeId() const;
+        bool RidingAsDriver() const;
+        uint64_t LastAuthTick() const;
+        uint64_t CorrectionCount() const;
+
         void DismountJava();
 
         PlayerPose pose;

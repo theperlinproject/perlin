@@ -206,7 +206,8 @@ int main() {
     CHECK(empty.advertisedProtocol == 0 && empty.advertisedVersion.empty());
     CHECK(!IsInformativeAdvertisement(empty.advertisedProtocol, empty.advertisedVersion));
     CHECK(empty.protocol == latest && empty.version == perlin::kBedrockVersion);
-    CHECK(JoinRegistrationPath(empty, 42) == "/v1/join?version=1.26.70&protocol=2259&platform=1&id=42");
+    CHECK(JoinRegistrationPath(empty, 42) == std::string("/v1/join?version=") + perlin::kBedrockVersion +
+                                                 "&protocol=" + std::to_string(latest) + "&platform=1&id=42");
     CHECK(!SelectLoginRetry(empty, 0, OutdatedSide::Client, true));
     const auto rejected =
         DecidePlayStatus(PlayStatusKind::FailedSpawn, 2, Phase::WaitingNetworkSettings, false);
@@ -216,9 +217,12 @@ int main() {
     if (fallback) {
         perlin::NetherNetServerInfo next;
         CHECK(ApplyJoinProfile(next, *fallback));
-        CHECK(next.protocol == 2225 && next.version == "1.26.60");
+        CHECK(next.protocol == perlin::kPreviousBedrockProtocol &&
+              next.version == perlin::kPreviousBedrockVersion);
         CHECK(next.advertisedProtocol == 0 && next.advertisedVersion.empty());
-        CHECK(JoinRegistrationPath(next, 42) == "/v1/join?version=1.26.60&protocol=2225&platform=1&id=42");
+        CHECK(JoinRegistrationPath(next, 42) ==
+              std::string("/v1/join?version=") + perlin::kPreviousBedrockVersion +
+                  "&protocol=" + std::to_string(perlin::kPreviousBedrockProtocol) + "&platform=1&id=42");
         CHECK(!SelectLoginRetry(next, 0, rejected.loginRejection, true));
     }
     CHECK(!SelectLoginRetry(empty, latest, rejected.loginRejection, true));

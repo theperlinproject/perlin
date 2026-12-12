@@ -1,59 +1,21 @@
-#include "client/systems/resources/Brand.hpp"
-#include "util/Paths.hpp"
-#include "util/Env.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/SessionPolicy.hpp"
-
-#include "client/systems/mods/ModManager.hpp"
-#include "util/SimClock.hpp"
-#include "util/GamePerformance.hpp"
-#include "util/SystemInfo.hpp"
-#include "client/systems/multiplayer/NbtJson.hpp"
-#include "client/systems/multiplayer/PacketLog.hpp"
-#include "client/systems/multiplayer/BlobCache.hpp"
-#include "client/systems/multiplayer/DeviceProfile.hpp"
-#include "client/systems/multiplayer/DefaultSkinGeometry.hpp"
-
-#include "network/bedrock/ClientIdentity.hpp"
-
-#include <openssl/ec.h>
-#include "network/NetherNet.hpp"
-#include "util/VarInt.hpp"
-#include "network/bedrock/LoginClaims.hpp"
-#include "network/bedrock/LoginBuilder.hpp"
-#include "network/Uuid.hpp"
 #include "network/bedrock/PacketHeader.hpp"
-#include "protocol/Packets.hpp"
-#include "util/Json.hpp"
-#include "world/level/block/BlockPalette.hpp"
-#include "world/level/chunk/ChunkCodec.hpp"
-#include "client/systems/config/Options.hpp"
-#include "client/systems/resources/ServerBlocks.hpp"
-
-#include "network/bedrock/BatchCodec.hpp"
-
-#include <algorithm>
-#include <unordered_set>
-#include <chrono>
-#include <cctype>
-#include <cmath>
-#include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <ctime>
-#include <iostream>
-#include <mutex>
-#include <random>
-#include <set>
-#include <streambuf>
-#include <thread>
+#include "client/systems/multiplayer/PacketLog.hpp"
 #include "util/Log.hpp"
 
-namespace perlin {
-    using namespace batchcodec;
+#include <algorithm>
+#include <set>
+#include <chrono>
+#include <mutex>
+#include <utility>
 
-    bool GameSession::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
-        if (IsJava() || packetId > wire::PacketHeader::kIdMask)
+namespace perlin {
+
+    bool bedrock::Session::Transmit(uint32_t packetId, const std::vector<uint8_t>& body, bool reliable) {
+        auto& observers = game.observers;
+        auto& stats = game.networkStats;
+
+        if (game.IsJava() || packetId > wire::PacketHeader::kIdMask)
             return false;
         // Every caller binds the settings for these bytes. Keep that snapshot
         // through taps and logging even if a reconnect changes the session.
@@ -77,47 +39,45 @@ namespace perlin {
                 return true;
         }
         const auto started = NetworkClock::now();
-        std::lock_guard<std::mutex> txLock(bedrockSession.txMutex);
-        const auto result = bedrockSession.SendLocked(packetId, body, reliable);
+        std::lock_guard<std::mutex> txLock(txMutex);
+        const auto result = SendLocked(packetId, body, reliable);
         if (result == bedrock::Session::SendResult::CipherError) {
-            state = State::Failed;
+            game.state = GameSession::State::Failed;
             return false;
         }
         const bool sent = result == bedrock::Session::SendResult::Sent;
         if (sent) {
-            networkStats.txPackets++;
-            networkStats.txBytes += body.size();
+            stats.txPackets++;
+            stats.txBytes += body.size();
         }
-        networkStats.transmitLatency.Add(
+        stats.transmitLatency.Add(
             std::chrono::duration<double, std::milli>(NetworkClock::now() - started).count());
         return sent;
     }
 
-    void GameSession::StartBatchPipeline() {
-        if (!observers.replayMode && bedrockSession.StartReceive())
+    void bedrock::Session::StartBatchPipeline() {
+        if (!game.observers.replayMode && StartReceive())
             Log("net", "ordered asynchronous receive codec enabled");
         else
-            bedrockSession.batchPipelineAttempted = true;
+            batchPipelineAttempted = true;
     }
 
-    void GameSession::StopBatchPipeline() {
-        bedrockSession.StopReceive();
-        networkStats.transportPingMs = -1.0f;
+    void bedrock::Session::StopBatchPipeline() {
+        StopReceive();
+        game.networkStats.transportPingMs = -1.0f;
     }
 
-    bool GameSession::NextBatch(PreparedBatch& out) {
-        return bedrockSession.Receive(out);
-    }
+    void bedrock::Session::HandleBatch(PreparedBatch batch) {
+        auto& stats = game.networkStats;
 
-    void GameSession::HandleBatch(PreparedBatch batch) {
-        if (Cancelled())
+        if (game.Cancelled())
             return;
         const auto dispatchStarted = NetworkClock::now();
         if (batch.received != NetworkClock::time_point{})
-            networkStats.receiveLatency.Add(
+            stats.receiveLatency.Add(
                 std::chrono::duration<double, std::milli>(dispatchStarted - batch.received).count());
         if (batch.decoding != NetworkClock::time_point{} && batch.ready >= batch.decoding)
-            networkStats.codecLatency.Add(
+            stats.codecLatency.Add(
                 std::chrono::duration<double, std::milli>(batch.ready - batch.decoding).count());
         struct DispatchTimer {
             LatencySamples& samples;
@@ -125,13 +85,13 @@ namespace perlin {
             ~DispatchTimer() {
                 samples.Add(std::chrono::duration<double, std::milli>(NetworkClock::now() - start).count());
             }
-        } timer{networkStats.dispatchLatency, dispatchStarted};
+        } timer{stats.dispatchLatency, dispatchStarted};
         if (!batch.error.empty()) {
-            lastError = std::move(batch.error);
-            state = State::Failed;
+            game.lastError = std::move(batch.error);
+            game.state = GameSession::State::Failed;
             return;
         }
-        networkStats.rxWireBytes += batch.wireBytes;
+        stats.rxWireBytes += batch.wireBytes;
         if (batch.bytes.size() == batch.offset)
             return;
         wire::Reader r(batch.bytes.data() + batch.offset, batch.bytes.size() - batch.offset);
@@ -141,21 +101,111 @@ namespace perlin {
             if (result == wire::PacketReadResult::End)
                 return;
             if (result != wire::PacketReadResult::Packet) {
-                lastError = result == wire::PacketReadResult::TruncatedBatch ? "truncated batch"
-                                                                             : "truncated packet header";
-                state = State::Failed;
+                game.lastError = result == wire::PacketReadResult::TruncatedBatch ? "truncated batch"
+                                                                                  : "truncated packet header";
+                game.state = GameSession::State::Failed;
                 return;
             }
             if (!packet.header.ForPrimaryClient()) {
-                ++networkStats.otherSubClientPackets;
+                ++stats.otherSubClientPackets;
                 continue;
             }
             const std::vector<uint8_t> body(packet.body.begin(), packet.body.end());
-            if (Cancelled())
+            if (game.Cancelled())
                 return;
-            OnGamePacket(packet.header.id, body);
-            if (Cancelled() || state == State::Failed)
+            DispatchPacket(packet.header.id, body);
+            if (game.Cancelled() || game.state == GameSession::State::Failed)
                 return;
         }
+    }
+
+    void bedrock::Session::DispatchPacket(uint32_t id, const std::vector<uint8_t>& body, bool injected) {
+        if (game.Cancelled())
+            return;
+        const net::context::Settings codec = game.PacketCodecSettings();
+        const net::context::ScopedSettings codecScope(codec);
+        game.networkStats.ReceivedBedrockPacket(id, body.size());
+        if (game.observers.onPacket)
+            game.observers.onPacket(id, body);
+        if (game.observers.tapActive.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> tl(game.observers.tapMutex);
+            if (game.observers.recordTap)
+                game.observers.recordTap(injected ? 2 : 0, id, body);
+        }
+        if (game.observers.dropActive.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> lk(game.observers.dropMutex);
+            if (std::ranges::find(game.observers.dropped, id) != game.observers.dropped.end())
+                return;
+        }
+        {
+            static std::atomic<unsigned> dumped{0};
+            const unsigned number = dumped.load(std::memory_order_relaxed);
+            if (number < 12 && dumped.fetch_add(1, std::memory_order_relaxed) < 12) {
+                static const char* hx = "0123456789abcdef";
+                std::string h;
+                for (size_t i = 0; i < body.size() && i < 64; i++) {
+                    h += hx[body[i] >> 4];
+                    h += hx[body[i] & 15];
+                }
+                Log("net", "packet #{} id {} len {} hex {}", number + 1, id, body.size(), h);
+            }
+        }
+        {
+            static std::set<uint32_t> seen;
+            static std::mutex seenMutex;
+            std::lock_guard lock(seenMutex);
+            if (seen.insert(id).second)
+                Log("net", "first {} (id {}, {} bytes)", proto::PacketName(id), id, body.size());
+        }
+
+        packetlog::Record(false, id, body.data(), body.size());
+        if (id == proto::LevelChunkPacket::kId || id == proto::SubchunkPacket::kId ||
+            id == proto::ClientCacheMissResponsePacket::kId || id == proto::UpdateBlockPacket::kId ||
+            id == proto::UpdateBlockSyncedPacket::kId || id == proto::UpdateSubchunkBlocksPacket::kId ||
+            id == proto::BlockEntityDataPacket::kId) {
+            game.chunkPipeline.Enqueue(game.netLevel, id, body, codec);
+            return;
+        }
+        bool worldRead = id == proto::ContainerOpenPacket::kId || id == proto::OpenSignPacket::kId;
+        if (id == proto::LevelEventPacket::kId) {
+            proto::LevelEventPacket event;
+            net::ReadStream stream(body.data(), body.size());
+            if (proto::Read(stream, event))
+                worldRead = event.event == proto::LevelEventPacketEvent::BlockStartBreak ||
+                            event.event == proto::LevelEventPacketEvent::BlockBreakSpeed ||
+                            event.event == proto::LevelEventPacketEvent::BlockStopBreak;
+        }
+        if (worldRead) {
+            const uint64_t generation = game.chunkPipeline.ReceivedGeneration(game.netLevel);
+            const auto barrier = game.chunkPipeline.WaitForEarlierWork(game.netLevel, generation);
+            if (barrier == bedrock::ChunkPipeline::BarrierResult::Cancelled)
+                return;
+            if (barrier == bedrock::ChunkPipeline::BarrierResult::Reentrant) {
+                Log("chunk", "cancelled reentrant world-reading packet {} from the chunk worker",
+                    proto::PacketName(id));
+                return;
+            }
+            std::lock_guard commitLock(game.chunkPipeline.commitMutex);
+            if (generation != game.netLevel.IngestGeneration())
+                return;
+            game.dispatcher.Dispatch(id, body.data(), body.size());
+            return;
+        }
+        game.dispatcher.Dispatch(id, body.data(), body.size());
+    }
+
+    bool bedrock::Session::SendLatencyReply(uint64_t timestamp) {
+        proto::NetworkStackLatencyPacket p;
+        // The native reader converts milliseconds to nanoseconds in an unsigned
+        // 64-bit value. The reply writes that value and keeps the server flag.
+        p.timestamp = timestamp * uint64_t{1'000'000};
+        p.needsResponse = 1;
+        ++game.networkStats.latencyRequests;
+        if (game.Send(p)) {
+            ++game.networkStats.latencyReplies;
+            return true;
+        }
+        ++game.networkStats.latencyReplyFailures;
+        return false;
     }
 }

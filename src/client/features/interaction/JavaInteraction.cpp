@@ -57,7 +57,8 @@ namespace perlin::interaction {
             const auto primary = CombatBox(target);
             for (const auto& candidate : live.Entities().Snapshot()) {
                 if (!candidate.javaEdition || candidate.isSelf || candidate.spectator ||
-                    candidate.runtimeId == target.runtimeId || candidate.runtimeId == live.GetRuntimeId())
+                    candidate.runtimeId == target.runtimeId ||
+                    candidate.runtimeId == live.Movement().RuntimeId())
                     continue;
 
                 const bool living = candidate.isPlayer || candidate.health >= 0 ||
@@ -69,7 +70,7 @@ namespace perlin::interaction {
                 if (!physics::java1201::WithinSweep(state, primary, CombatBox(candidate)))
                     continue;
 
-                if (!live.JavaAllied(candidate.isPlayer ? candidate.name : candidate.uuid))
+                if (!live.javaWorld.Allied(candidate.isPlayer ? candidate.name : candidate.uuid))
                     PredictImpulse(live, candidate, state.yaw, 0, true);
             }
         }
@@ -78,7 +79,7 @@ namespace perlin::interaction {
 
     namespace targeting {
         bool BorderContains(GameSession& live, int x, int z) {
-            const auto b = live.JavaBorder();
+            const auto b = live.javaWorld.Border();
             if (!b.active)
                 return true;
             // WorldBorder.contains(BlockPos)
@@ -107,7 +108,7 @@ namespace perlin::interaction {
         else
             SwingHand();
 
-        live.SendJavaSwing(offhand);
+        live.javaPlayer.SendSwing(offhand);
     }
 
     std::string Player::JavaBlockName(GameSession& live, int x, int y, int z) const {
@@ -153,14 +154,15 @@ namespace perlin::interaction {
                                     ((above && above->fluid == 1) || eye < py + block->fluidHeight);
                 }
 
-                return live.JavaMiningProgress(wire, c);
+                return live.javaWorld.MiningProgress(wire, c);
             }
         }
 
         const double eye =
-            state.y + (live.IsJava1122() ? physics::java1122::EyeHeight(state, player.Sneaking(),
-                                                                        live.Sleeping(), state.gliding)
-                                         : (player.Sneaking() ? kSneakEyeHeight : kEyeHeight));
+            state.y + (live.IsJava1122()
+                           ? physics::java1122::EyeHeight(state, player.Sneaking(), live.Player().Sleeping(),
+                                                          state.gliding)
+                           : (player.Sneaking() ? kSneakEyeHeight : kEyeHeight));
         const int ey = Floor(eye);
         c.headInWater = EyeInWater(RawAt(live, Floor(state.x), ey, Floor(state.z)), eye - ey);
         const auto data = destroy::Lookup(name);
@@ -194,7 +196,7 @@ namespace perlin::interaction {
     // PlayerControllerMP.isHittingPosition: same block and the same held item (metadata is
     // ignored for damageable items).
     bool Player::JavaHittingPosition(GameSession& live, int x, int y, int z) const {
-        const java::Slot held = live.JavaHeldStack();
+        const java::Slot held = live.javaInventory.HeldStack();
         const auto& was = javaCtl.item;
         bool same = java::Empty(was) && java::Empty(held);
         if (!java::Empty(was) && !java::Empty(held))
@@ -226,7 +228,7 @@ namespace perlin::interaction {
     // PlayerControllerMP.onPlayerDestroyBlock.
     bool Player::JavaDestroyBlock(GameSession& live, int x, int y, int z) {
         const int type = live.GameType();
-        if (type == 1 && Sword(live.JavaHeldStack().id))
+        if (type == 1 && Sword(live.javaInventory.HeldStack().id))
             return false;
         const uint16_t raw = RawAt(live, x, y, z);
         if (!JavaMayEdit(live, x, y, z) || raw == 0)
@@ -240,7 +242,7 @@ namespace perlin::interaction {
     void Player::JavaClickBlockCreative(GameSession& live, int x, int y, int z, int face) {
         const int fx = x + kFaceOffset[face][0], fy = y + kFaceOffset[face][1], fz = z + kFaceOffset[face][2];
         if (BlockId(RawAt(live, fx, fy, fz)) == 51) {
-            live.PredictJavaBreak(fx, fy, fz);
+            live.javaWorld.PredictBreak(fx, fy, fz);
             sounds.PlayBlockEvent("minecraft:fire", "break", glm::dvec3(fx + 0.5, fy + 0.5, fz + 0.5));
             return;
         }
@@ -257,13 +259,13 @@ namespace perlin::interaction {
         if (dispatchModInteract(abi::InteractKind::StartBreak, x, y, z, face, 0))
             return false;
         if (live.GameType() == 1) {
-            live.SendJavaDigging(0, x, y, z, face);
+            live.javaPlayer.SendDigging(0, x, y, z, face);
             JavaClickBlockCreative(live, x, y, z, face);
             javaCtl.hitDelay = 5;
         } else if (!javaCtl.hitting || !JavaHittingPosition(live, x, y, z)) {
             if (javaCtl.hitting)
-                live.SendJavaDigging(1, javaCtl.x, javaCtl.y, javaCtl.z, face);
-            live.SendJavaDigging(0, x, y, z, face);
+                live.javaPlayer.SendDigging(1, javaCtl.x, javaCtl.y, javaCtl.z, face);
+            live.javaPlayer.SendDigging(0, x, y, z, face);
             const bool solid = raw != 0;
             if (solid && JavaRelativeHardness(live, x, y, z, raw) >= 1.0f) {
                 JavaDestroyBlock(live, x, y, z);
@@ -272,7 +274,7 @@ namespace perlin::interaction {
                 javaCtl.x = x;
                 javaCtl.y = y;
                 javaCtl.z = z;
-                javaCtl.item = live.JavaHeldStack();
+                javaCtl.item = live.javaInventory.HeldStack();
                 javaCtl.damage = 0.0f;
                 javaCtl.stepSound = 0.0f;
                 localCrack.active = false;
@@ -283,14 +285,14 @@ namespace perlin::interaction {
 
     // PlayerControllerMP.onPlayerDamageBlock.
     bool Player::JavaDamageBlock(GameSession& live, int x, int y, int z, int face) {
-        live.JavaSyncHeldItem();
+        live.javaPlayer.SyncHeldItem();
         if (javaCtl.hitDelay > 0) {
             --javaCtl.hitDelay;
             return true;
         }
         if (live.GameType() == 1 && BorderContains(live, x, z)) {
             javaCtl.hitDelay = 5;
-            live.SendJavaDigging(0, x, y, z, face);
+            live.javaPlayer.SendDigging(0, x, y, z, face);
             JavaClickBlockCreative(live, x, y, z, face);
             return true;
         }
@@ -308,7 +310,7 @@ namespace perlin::interaction {
         ++javaCtl.stepSound;
         if (javaCtl.damage >= 1.0f) {
             javaCtl.hitting = false;
-            live.SendJavaDigging(2, x, y, z, face);
+            live.javaPlayer.SendDigging(2, x, y, z, face);
             JavaDestroyBlock(live, x, y, z);
             javaCtl.damage = 0.0f;
             javaCtl.stepSound = 0.0f;
@@ -323,7 +325,7 @@ namespace perlin::interaction {
     void Player::JavaResetBlockRemoving(GameSession& live) {
         if (!javaCtl.hitting)
             return;
-        live.SendJavaDigging(1, javaCtl.x, javaCtl.y, javaCtl.z, 0);
+        live.javaPlayer.SendDigging(1, javaCtl.x, javaCtl.y, javaCtl.z, 0);
         live.ClearCrack(javaCtl.x, javaCtl.y, javaCtl.z);
         javaCtl.hitting = false;
         javaCtl.damage = 0.0f;
@@ -352,13 +354,13 @@ namespace perlin::interaction {
     }
 
     void Player::JavaAttack1201(GameSession& live, const entity::Entity& target, bool charged) {
-        const auto held = live.JavaHeldStack();
+        const auto held = live.javaInventory.HeldStack();
         const auto item = held.id == 403 ? java::v763::ItemDetails{} : java::v763::DescribeItem(held);
         physics::java1201::AttackInput input;
         input.charged = charged;
         input.sprinting = player.Sprinting();
-        input.speed = live.JavaMovementSpeed();
-        input.riding = live.RidingUid() != 0;
+        input.speed = live.javaPlayer.MovementSpeed();
+        input.riding = live.Movement().RidingUid() != 0;
         input.sword = java::v763::SlotName(held).ends_with("_sword");
         for (const auto& effect : live.GetEffects()) {
             if (effect.id == 15)
@@ -406,10 +408,10 @@ namespace perlin::interaction {
                 return;
             entity::Entity target;
             const bool known = live.Entities().Find(aimHit.entity, target);
-            live.SendJavaAttack(aimHit.entity);
+            live.javaPlayer.SendAttack(aimHit.entity);
 
-            const bool strong = live.JavaSprintAttackBonus();
-            live.JavaResetAttackCooldown();
+            const bool strong = live.javaPlayer.SprintAttackBonus();
+            live.javaPlayer.ResetAttackCooldown();
             if (modern) {
                 if (known && live.GameType() != 6)
                     JavaAttack1201(live, target, strong);
@@ -444,7 +446,7 @@ namespace perlin::interaction {
             javaCtl.leftClickCounter = 10;
 
         if (modern || live.IsJava1122()) {
-            live.JavaResetAttackCooldown();
+            live.javaPlayer.ResetAttackCooldown();
             JavaSwing(live);
         }
     }
@@ -453,9 +455,9 @@ namespace perlin::interaction {
         heldDestroy.Reset();
         heldBuild.Stop();
         if (aimHit.kind == AimHit::Kind::Block)
-            live.SetJavaLookBlock(std::array<int, 3>{aimHit.bx, aimHit.by, aimHit.bz});
+            live.javaPlayer.SetLookBlock(std::array<int, 3>{aimHit.bx, aimHit.by, aimHit.bz});
         else
-            live.SetJavaLookBlock(std::nullopt);
+            live.javaPlayer.SetLookBlock(std::nullopt);
         const auto queue = [](int& n) {
             n = std::min(n + 1, 8);
         };
@@ -534,10 +536,10 @@ namespace perlin::interaction {
             --javaCtl.leftClickCounter;
         for (; javaCtl.swapPresses > 0; --javaCtl.swapPresses)
             if ((live.IsJava1122() || live.ServerProtocol() == 763) && live.GameType() != 6)
-                live.SwapOffhand();
+                live.Inventory().SwapOffhand();
         for (; javaCtl.dropPresses > 0; --javaCtl.dropPresses)
             if (live.GameType() != 6)
-                live.SendDropSelected(javaCtl.dropAll ? 0 : 1);
+                live.Actions().DropSelected(javaCtl.dropAll ? 0 : 1);
         const bool useDown = inputManager.IsDown(Action::Use);
         if (usingItem) {
             if (!useDown) {
@@ -556,9 +558,9 @@ namespace perlin::interaction {
                 JavaRightClickMouse(live);
             for (; javaCtl.pickPresses > 0; --javaCtl.pickPresses) {
                 if (aimHit.kind == AimHit::Kind::Block)
-                    live.SendPickBlock(aimHit.bx, aimHit.by, aimHit.bz);
+                    live.Actions().SendPickBlock(aimHit.bx, aimHit.by, aimHit.bz);
                 else if (aimHit.kind == AimHit::Kind::Entity)
-                    live.SendPickEntity(aimHit.entity);
+                    live.Actions().SendPickEntity(aimHit.entity);
             }
         }
         if (useDown && javaCtl.rightClickDelay == 0 && !usingItem)

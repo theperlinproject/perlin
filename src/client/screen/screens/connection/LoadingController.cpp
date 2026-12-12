@@ -98,7 +98,7 @@ namespace perlin::screen {
         bool show = true;
         if (!loading.startAt.time_since_epoch().count())
             loading.startAt = now;
-        const int chunks = session->ChunksReceived();
+        const int chunks = session->Loading().ChunksReceived();
         const int freshChunks = chunks - loading.chunkBase;
 
         if (levelRenderer)
@@ -107,13 +107,13 @@ namespace perlin::screen {
             levelRenderer && levelRenderer->Blocks().Complete() && levelRenderer->TexturesLoaded() &&
             !levelRenderer->AssetsBusy() &&
             (levelRenderer->ServerBlocksSettled() || now - loading.startAt > std::chrono::seconds(90));
-        const bool placed = session->Initialized();
-        if (session->IsJava() && session::JavaWorldReady(assets, placed, session->GetPose().known)) {
+        const bool placed = session->Loading().Initialized();
+        if (session->IsJava() && session::JavaWorldReady(assets, placed, session->Movement().Pose().known)) {
             loading.done = true;
             return false;
         }
         if (ports.InSingleplayer() && assets && placed && freshChunks > 0) {
-            const auto pose = session->GetPose();
+            const auto pose = session->Movement().Pose();
             if (pose.known && perlin::session::TerrainFootprintReady(pose.x, pose.z, 0.5, [&](int x, int z) {
                     return levelRenderer->HasUploadedChunk(session->NetLevel(), ChunkPos{x, z});
                 })) {
@@ -156,7 +156,7 @@ namespace perlin::screen {
                 t.detail = status.detail;
                 t.progress = status.progress;
             }
-        } else if (!placed || (session->IsJava() && !session->GetPose().known) || freshChunks == 0) {
+        } else if (!placed || (session->IsJava() && !session->Movement().Pose().known) || freshChunks == 0) {
             t.message = tr("perlin.loading.world", "Waiting for the world");
             if (waited > std::chrono::seconds(20))
                 t.detail = tr("perlin.loading.worldSlow", "The server has not sent any terrain yet (%1 s)",

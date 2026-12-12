@@ -149,9 +149,9 @@ namespace perlin::selftest {
             Check(rig.session.GetInventory().armor[1].damage == 35,
                   "another actor's equipment does not replace local armor");
 
-            rig.session.InvClick(GameSession::kInvArmor0 + 1, false);
+            rig.session.Inventory().ClickSlot(perlin::inventory::kArmor0 + 1, false);
             rig.AckLatest();
-            rig.session.InvClick(0, false);
+            rig.session.Inventory().ClickSlot(0, false);
             rig.AckLatest();
             Check(rig.requests.size() == 2 && rig.requests[0].actions.size() == 1 &&
                       rig.requests[0].actions[0].source.slotType.containerId ==
@@ -160,7 +160,7 @@ namespace perlin::selftest {
                       rig.requests[0].actions[0].source.stackId == 102,
                   "moving equipment uses the raw network stack installed by MobArmorEquipment");
             const float eye[]{0, 65, 0};
-            Check(rig.session.SendUseItemInAir(eye, false),
+            Check(rig.session.Actions().SendUseItemInAir(eye, false),
                   "moved armor can participate in a later transaction");
             Check(rig.uses.size() == 1, "later item-use transaction is captured");
             if (rig.uses.size() == 1) {
@@ -191,7 +191,7 @@ namespace perlin::selftest {
             rig.Damage(0, 5);
             Check(rig.session.GetInventory().armor[0].Empty(),
                   "damage does not populate an empty armor slot");
-            rig.session.InvClick(GameSession::kInvArmor0, false);
+            rig.session.Inventory().ClickSlot(perlin::inventory::kArmor0, false);
             Check(rig.requests.empty(), "clearing equipment clears its raw inventory stack too");
         }
         {

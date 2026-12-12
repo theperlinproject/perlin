@@ -303,7 +303,7 @@ namespace perlin {
             if (!showSelf && modLive) {
                 entity::EntityRenderer::FrameIn::ModStyle style;
                 style.hidden = true;
-                modFrameStyles[modLive->GetRuntimeId()] = std::move(style);
+                modFrameStyles[modLive->Movement().RuntimeId()] = std::move(style);
             }
         }
     }
@@ -447,7 +447,7 @@ namespace perlin {
                 set.bones.push_back(std::move(m));
             }
             uint64_t entity = d.entity;
-            if (modLive && entity == modLive->GetRuntimeId())
+            if (modLive && entity == modLive->Movement().RuntimeId())
                 entity = 0;
             std::lock_guard lock(modRev2.mutex);
             const auto key = std::make_pair(ctx.plugin, entity);
@@ -461,7 +461,7 @@ namespace perlin {
             uint64_t entity = r.get<uint64_t>();
             if (!r.Ok())
                 return Status::BadArguments;
-            if (modLive && entity == modLive->GetRuntimeId())
+            if (modLive && entity == modLive->Movement().RuntimeId())
                 entity = 0;
             std::lock_guard lock(modRev2.mutex);
             modRev2.bones.erase(std::make_pair(ctx.plugin, entity));

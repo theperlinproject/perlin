@@ -106,7 +106,7 @@ namespace perlin {
         TouchState touchState;
         touchState.flying = player.Flying();
         touchState.inWater = player.InWater() && !player.State().onGround;
-        touchState.riding = live && live->RidingUid() != 0;
+        touchState.riding = live && live->Movement().RidingUid() != 0;
         touchState.editing =
             pause.optionsUi.touchEditing || PERLIN_ENV("PERLIN_PREVIEW_TOUCH_EDIT") != nullptr;
         touchState.hudScale = hud ? hud->Scale() : 0;

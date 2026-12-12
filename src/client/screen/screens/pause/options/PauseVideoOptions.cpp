@@ -81,8 +81,9 @@ namespace perlin::screen {
             };
             m.Slider(i18n::TrOr("options.renderDistance", "Render Distance"),
                      std::to_string(options.renderDistance) + " " + i18n::TrOr("options.chunks", "chunks") +
-                         (live && live->GrantedRadius() > 0 && live->GrantedRadius() < options.renderDistance
-                              ? " (server: " + std::to_string(live->GrantedRadius()) + ")"
+                         (live && live->Loading().GrantedRadius() > 0 &&
+                                  live->Loading().GrantedRadius() < options.renderDistance
+                              ? " (server: " + std::to_string(live->Loading().GrantedRadius()) + ")"
                               : ""),
                      distanceToSlider(options.renderDistance), [&options, live, maxDistance](float f) {
                          f = std::clamp(f, 0.0f, 1.0f);

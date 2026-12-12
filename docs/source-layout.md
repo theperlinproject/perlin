@@ -14,15 +14,29 @@ Start at [main.cpp](../src/main.cpp) for startup and [client/application](../src
 | [cmake](../cmake/) | Build dependencies, target setup, source groups, compiler flags and test registration. |
 | [docs](./) | Design notes, platform instructions, protocol audits and contributor guides. |
 
+## Startup
+
+[main.cpp](../src/main.cpp) handles help and self-tests before opening the log. It registers resources before running standalone benchmarks. For a normal launch, follow these files in [client/platform](../src/client/platform/).
+
+- `Startup.cpp` prepares the process and data directory. `StartupLog.cpp` captures the previous log, redirects output and installs the SDL log callback. Native crash handlers live in `crash/` for Android, glibc and desktop Windows.
+- `LaunchArgs.cpp` parses the command line and validates replay and headless options. [ProfileSettings.cpp](../src/client/systems/diagnostics/ProfileSettings.cpp) combines profiling arguments with the environment.
+- `Startup.cpp` starts services after argument validation. `sdl/RunApplication.cpp` owns the native event loop and shutdown sequence. On the Web, browser callbacks keep the SDL platform alive after the entry point returns.
+
 ## Sessions and protocol versions
 
-[GameSession](../src/client/systems/multiplayer/GameSession.hpp) is the common interface used by screens, gameplay, replay and the mod host. Its implementation in [GameSession.cpp](../src/client/systems/multiplayer/GameSession.cpp) connects, updates and retires a session. The directories below are relative to `src/client/systems/multiplayer`.
+[GameSession](../src/client/systems/multiplayer/GameSession.hpp) connects, updates and retires a session. Its definitions belong in [GameSession.cpp](../src/client/systems/multiplayer/GameSession.cpp) and the shared `session/` directory. The Java and Bedrock directories implement their own classes. Run `python3 tools/check_session_sources.py` to check this boundary and the direct logging dependencies.
 
-- `session/` contains the views, state and operations used across editions. Start with `Views.hpp` for records returned to consumers, `ConnectionState.hpp` for connection lifetime, `World.cpp` for world transfer and rewind, `PlayerReset.cpp` for reset rules and `NetworkStats.cpp` for packet accounting. `Inventory.cpp` and `Interaction.cpp` select the edition for user actions.
-- `bedrock/Session.cpp` owns transport and batch processing. `Login.cpp`, `Transfer.cpp`, `Update.cpp` and `Spawn.cpp` handle transitions. Incoming packets pass through `ChunkWorker.cpp` or the registrations in `bedrock/handlers/`. The chunk pipeline owns its queue, ordering and cancellation. `ChunkRequests.cpp` schedules columns and `Chunks.cpp` decodes and publishes them.
-- `bedrock/inventory/` contains request tracking, moves, clicks, recipes, creative actions and container updates. Read `Requests.cpp` when changing prediction, rollback or acknowledgement order.
-- `java/Session.cpp` selects the version. `java/1.8.9/` handles protocol 47, `java/1.12.2/` handles protocol 340 and `java/1.20.1/` handles protocol 763. Look in the version's `Session.cpp` for hand, placement, interaction and movement encoding. `java/1.12.2/Play.cpp` applies packets unique to that protocol.
-- `java/shared/JavaSession.cpp` owns connection and update flow. `PlayState.cpp` resets connection and world state. Start incoming play packets at `java/shared/packets/Dispatch.cpp`, then follow the player, entity, world and interface handlers. `JavaSessionInventory.cpp` synchronizes windows. `JavaSessionMovement.cpp`, `JavaSessionWorld.cpp`, `JavaSessionEntities.cpp` and `JavaSessionSkins.cpp` adapt the corresponding game state.
+To trace a change, start with the operation or state that the caller uses. Paths below are relative to [multiplayer](../src/client/systems/multiplayer/).
+
+| Starting point | Where to follow it |
+| --- | --- |
+| `Actions()` | `session/PlayerActions.hpp` defines the common actions. Movement, block breaking and respawn go to `bedrock/Movement.cpp` or `java/shared/PlayerActions.cpp`. Item use and entity interaction on Bedrock live in `bedrock/Interaction.cpp`. |
+| `Inventory()` | `session/Inventory.cpp` selects the implementation. The window state shared by screens lives in `session/InventoryActions.hpp`. Bedrock slot data, requests and rollback belong to `bedrock/inventory/`. Java window synchronization lives in `java/shared/InventoryActions.cpp`. |
+| `Player()`, `World()`, `Movement()`, `ServerUi()`, `Loading()` | These return read-only references to session state. Look in `session/Views.hpp` for the records, `session/Player.cpp` for resets, `session/World.cpp` for transfer and rewind, and `session/ServerUi.cpp` for forms, books and the scoreboard. |
+| Bedrock login and packets | Start at `bedrock/Session.hpp`. Follow `Login.cpp`, `Update.cpp`, `Spawn.cpp` and `Transfer.cpp` for transitions. `Transport.cpp` dispatches packets. `handlers/SessionHandlers.cpp` negotiates packs and advertises the cache. |
+| Bedrock chunk work | `bedrock/ChunkPipeline.cpp` owns queue lifetime and cancellation. `ChunkWorker.cpp` processes incoming work, `ChunkRequests.cpp` schedules columns and `Chunks.cpp` decodes and publishes them. |
+| Java connection and packets | `java/Session.cpp` selects 1.8.9 (47), 1.12.2 (340) or 1.20.1 (763). Each version's `Session.cpp` encodes its actions. `java/shared/PlayState.cpp` owns connection and update flow. Follow incoming play packets from `java/shared/packets/Dispatch.cpp` to the domain handlers or version-specific handlers in `java/1.12.2/Play.cpp` and `java/1.20.1/JavaSession1201*.cpp`. |
+| Java world and screens | `java/shared/WorldActions.cpp` owns world updates and prediction. `Screens.cpp` and `Forms.cpp` implement inventory screens, local forms and resource pack prompts. |
 
 Wire codecs live under `src/network/bedrock` and `src/network/java`. Use the version directories under `src/network/java`, `src/world/movement/java` and `tests/java` for rules and fixtures specific to 1.8.9, 1.12.2 or 1.20.1. See [Java 1.20.1 coverage](java1201.md) for registry generation and differential tests. Bedrock movement regressions live under `tests/bedrock/movement`. Shared simulation is in `src/world/movement`. The local player selects `JavaMovement.cpp` or `BedrockMovement.cpp` under `src/client/systems/player`.
 

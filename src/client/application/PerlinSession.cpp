@@ -47,7 +47,8 @@ namespace perlin {
         live = sessionReady && session && !session->Transferring() ? session.get() : nullptr;
         if (live) {
             const physics::State& viewerState = player.State();
-            live->Entities().SetViewer(live->GetRuntimeId(), {viewerState.x, viewerState.y, viewerState.z});
+            live->Entities().SetViewer(live->Movement().RuntimeId(),
+                                       {viewerState.x, viewerState.y, viewerState.z});
             if (live->IsJava())
                 frameLocals.collisionActors.clear();
             else
@@ -62,7 +63,7 @@ namespace perlin {
         if (!live)
             return;
         live->Update();
-        live->PumpRequests(256);
+        live->chunkPipeline.PumpRequests(256);
         if (f.localPaused) {
             // Drain network/terrain updates without advancing player physics.
             live->Entities().Snapshot(frameEntities);
@@ -99,7 +100,7 @@ namespace perlin {
     }
 
     void Perlin::UpdateRiding(GameSession& live, const std::vector<entity::CollisionActor>& frameEntities) {
-        const int64_t rideUid = live.RidingUid();
+        const int64_t rideUid = live.Movement().RidingUid();
         std::vector<physics::Box> solid;
         entity::Entity seatVehicle;
         bool seated = false;
@@ -125,7 +126,7 @@ namespace perlin {
         const double feetY = player.State().y;
         std::vector<physics::Box> mobs;
         for (const entity::CollisionActor& e : frameEntities) {
-            if (e.runtimeId == live.GetRuntimeId() || (seated && e.uniqueId == rideUid))
+            if (e.runtimeId == live.Movement().RuntimeId() || (seated && e.uniqueId == rideUid))
                 continue;
 
             if (e.mob) {
@@ -208,12 +209,12 @@ namespace perlin {
                                     : options.glass == "connectedClear" ? 2
                                     : options.glass == "clear"          ? 3
                                                                         : 0);
-        if (live && live->RequestedRadius() != options.renderDistance) {
+        if (live && live->Loading().RequestedRadius() != options.renderDistance) {
             live->SetChunkRadius(options.renderDistance);
             live->SetMaxViewDistance(std::max(32, options.renderDistance));
             live->RequestChunkRadiusNow();
         }
-        levelRenderer->SetServerRadius(live ? live->GrantedRadius() : 0);
+        levelRenderer->SetServerRadius(live ? live->Loading().GrantedRadius() : 0);
         levelRenderer->ReloadAssetsIfNeeded();
         packManager.PollJavaPack(live);
         packManager.PollJavaServerPack(live);
@@ -226,7 +227,7 @@ namespace perlin {
         chat.SetLocalPlayer(live ? std::string_view(live->PlayerName()) : std::string_view{});
         chat.UseServerCompletion(live && live->IsJava());
         if (live && live->IsJava())
-            if (auto completion = live->TakeJavaCompletion())
+            if (auto completion = live->javaScreens.TakeCompletion())
                 chat.ApplyServerCompletion(completion->first, std::move(completion->second));
         if (live)
             for (auto& line : live->TakeChat())
@@ -240,7 +241,7 @@ namespace perlin {
         if (live) {
             if (chat.IsOpen() && Clock::now() - playersAt > std::chrono::seconds(1)) {
                 playersAt = Clock::now();
-                chat.SetPlayers(live->PlayerNames());
+                chat.SetPlayers(live->ServerUi().PlayerNames());
             }
         }
         if ((live || preview) && !replayCtl.Playing()) {
@@ -249,7 +250,7 @@ namespace perlin {
                     // Refresh before opening: no stale names from a previous server or one-frame delay.
                     std::vector<std::string> names;
                     if (live)
-                        names = live->PlayerNames();
+                        names = live->ServerUi().PlayerNames();
                     chat.SetPlayers(std::move(names));
                     playersAt = Clock::now();
                     chat.Open(inputManager.Pressed(Action::Chat) ? "" : "/", detail::MsNow());
@@ -267,7 +268,7 @@ namespace perlin {
                                 typed.end());
                 const ui::ChatLog::Result r = chat.Type(typed, inputManager.Scroll());
                 if (live && !r.completion.empty())
-                    live->RequestJavaCompletion(r.completion);
+                    live->javaScreens.RequestCompletion(r.completion);
                 if (r.send && modHost.InterceptOutgoing(live, r.text)) {
                 } else if (r.send) {
                     if (live && r.text[0] == '/')

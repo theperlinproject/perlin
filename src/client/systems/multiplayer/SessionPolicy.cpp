@@ -48,9 +48,10 @@ namespace perlin::session {
 
         // An empty discovery response gives no target version. Only a rejection
         // before NetworkSettings warrants trying the preceding implemented codec.
-        if (rejection == OutdatedSide::Server && joinOlderServers && attempt.protocol == 2259 &&
+        if (rejection == OutdatedSide::Server && joinOlderServers && attempt.protocol == kBedrockProtocol &&
             attempt.advertisedProtocol == 0 && attempt.advertisedVersion.empty())
-            return nethernet::JoinPreference{.overrideProtocol = 2225, .overrideVersion = "1.26.60"};
+            return nethernet::JoinPreference{.overrideProtocol = kPreviousBedrockProtocol,
+                                             .overrideVersion = kPreviousBedrockVersion};
         return std::nullopt;
     }
 

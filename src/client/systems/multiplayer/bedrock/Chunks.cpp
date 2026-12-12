@@ -91,49 +91,44 @@ namespace perlin {
         }
     }
 
-    void GameSession::NoteModChunk(bool loaded, int x, int z) const {
-        auto& mm = mods::ModManager::Instance();
-        const abi::Event event = loaded ? abi::Event::ChunkLoaded : abi::Event::ChunkUnloaded;
-        if (!mm.Wants(event))
-            return;
-        abi::Writer w;
-        w.write(abi::EventChunk{x, z, static_cast<abi::Dimension>(worldState.dimensionId.load())});
-        mm.Queue(event, std::move(w));
-    }
+    void bedrock::ChunkPipeline::HandleLevelChunk(const LevelChunkPacket& pkt,
+                                                  std::optional<ChunkLoadContext> resumed) {
+        auto& loading = game.loadProgress;
+        auto& level = game.netLevel;
+        auto& palette = game.blockPalette;
 
-    void GameSession::HandleLevelChunk(const LevelChunkPacket& pkt, std::optional<ChunkLoadContext> resumed) {
-        const uint64_t generation = chunkPipeline.ReceivedGeneration(netLevel);
+        const uint64_t generation = ReceivedGeneration(game.netLevel);
         const bool requestMode = IsRequestMode(pkt);
-        const bool distant = requestMode && std::max(std::abs(pkt.x - loadProgress.viewCenterChunk[0]),
-                                                     std::abs(pkt.z - loadProgress.viewCenterChunk[1])) >
-                                                chunkPipeline.nearRadius;
+        const bool distant =
+            requestMode && std::max(std::abs(pkt.x - loading.viewCenterChunk[0]),
+                                    std::abs(pkt.z - loading.viewCenterChunk[1])) > nearRadius;
         ChunkLoadContext context;
         {
-            std::lock_guard commitLock(chunkPipeline.commitMutex);
-            if (generation != netLevel.IngestGeneration() || pkt.dimension != worldState.dimensionId)
+            std::lock_guard commitLock(commitMutex);
+            if (generation != level.IngestGeneration() || pkt.dimension != game.worldState.dimensionId)
                 return;
-            chunkPipeline.loadOrder.Synchronize(generation);
+            loadOrder.Synchronize(generation);
             if (resumed) {
                 context = *resumed;
                 if (!ChunkContextCurrent(context, false))
                     return;
             } else {
-                NoteModChunk(true, pkt.x, pkt.z);
-                if (netLevel.HasChunk(pkt.x, pkt.z)) {
-                    netLevel.RemoveChunk(pkt.x, pkt.z);
-                    blockEntities.RemoveChunk(pkt.x, pkt.z);
+                game.NoteModChunk(true, pkt.x, pkt.z);
+                if (level.HasChunk(pkt.x, pkt.z)) {
+                    level.RemoveChunk(pkt.x, pkt.z);
+                    game.blockEntities.RemoveChunk(pkt.x, pkt.z);
                 }
-                netLevel.EnsureChunk(pkt.x, pkt.z, true, distant);
-                context.order = chunkPipeline.loadOrder.BeginColumn(pkt.x, pkt.z);
-                chunkPipeline.changes.erase({pkt.x, pkt.z});
-                context.target = netLevel.CaptureChunkWriteTarget(pkt.x, pkt.z);
+                level.EnsureChunk(pkt.x, pkt.z, true, distant);
+                context.order = loadOrder.BeginColumn(pkt.x, pkt.z);
+                changes.erase({pkt.x, pkt.z});
+                context.target = level.CaptureChunkWriteTarget(pkt.x, pkt.z);
                 {
-                    std::lock_guard lock(loadProgress.reqMutex);
-                    loadProgress.seenColumns.insert({pkt.x, pkt.z});
+                    std::lock_guard lock(loading.reqMutex);
+                    loading.seenColumns.insert({pkt.x, pkt.z});
                 }
-                loadProgress.chunksReceived++;
-                loadProgress.statLevelChunks++;
-                loadProgress.lastColumnMs = static_cast<int64_t>(Level::NowMs());
+                loading.chunksReceived++;
+                loading.statLevelChunks++;
+                loading.lastColumnMs = static_cast<int64_t>(Level::NowMs());
             }
         }
         static int logged = 0;
@@ -162,12 +157,12 @@ namespace perlin {
             if (!ChunkCodec::ParseColumn(p, left, pkt.subChunkCount, dim.MinSubChunk(), dim.slots, parsed,
                                          used, &why)) {
                 LogHex("inline column", why ? why : "?", pkt.payload);
-                std::lock_guard commitLock(chunkPipeline.commitMutex);
+                std::lock_guard commitLock(commitMutex);
                 if (!ChunkContextCurrent(context, false))
                     return;
                 {
-                    std::lock_guard lock(loadProgress.reqMutex);
-                    ColumnInfo& c = chunkPipeline.columns[ChunkPos{pkt.x, pkt.z}];
+                    std::lock_guard lock(loading.reqMutex);
+                    ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
                     c.dim = pkt.dimension;
                     c.firstSubY = dim.MinSubChunk();
                     c.slots = dim.slots;
@@ -178,27 +173,26 @@ namespace perlin {
             p += used;
             left -= used;
             {
-                std::lock_guard commitLock(chunkPipeline.commitMutex);
+                std::lock_guard commitLock(commitMutex);
                 if (!ChunkContextCurrent(context, false))
                     return;
-                if (blockPalette.Sequential() && !parsed.empty()) {
+                if (palette.Sequential() && !parsed.empty()) {
                     const auto top = std::ranges::max_element(parsed, [](const auto& a, const auto& b) {
                         return a.first < b.first;
                     });
                     if (!top->second.storages.empty() && !top->second.storages[0].persistent &&
                         top->second.storages[0].palette.size() == 1) {
                         const int32_t seen = top->second.storages[0].palette[0];
-                        if (!blockPalette.SequenceVerified() && blockPalette.SequenceLoaded()) {
-                            if (!blockPalette.CalibrateSequence(seen) &&
-                                blockPalette.SequentialAir() != seen) {
-                                blockPalette.SetSequentialAir(seen);
+                        if (!palette.SequenceVerified() && palette.SequenceLoaded()) {
+                            if (!palette.CalibrateSequence(seen) && palette.SequentialAir() != seen) {
+                                palette.SetSequentialAir(seen);
                                 Log("block",
                                     "server uses sequential block ids but its air id {} does not match our "
                                     "table; treating it as air (table says '{}')",
-                                    seen, blockPalette.Name(blockPalette.InternRuntime(seen)));
+                                    seen, palette.Name(palette.InternRuntime(seen)));
                             }
-                        } else if (blockPalette.SequentialAir() < 0) {
-                            blockPalette.SetSequentialAir(seen);
+                        } else if (palette.SequentialAir() < 0) {
+                            palette.SetSequentialAir(seen);
                         }
                     }
                 }
@@ -212,37 +206,36 @@ namespace perlin {
                 prepared[i].valid =
                     PrepareSubChunk(pkt.x, pkt.z, parsed[i].first, parsed[i].second, prepared[i].chunk);
             };
-            if (parsed.size() >= 4 && chunkPipeline.decodePool)
-                chunkPipeline.decodePool->ParallelFor(parsed.size(), prepare);
+            if (parsed.size() >= 4 && decodePool)
+                decodePool->ParallelFor(parsed.size(), prepare);
             else
                 for (size_t i = 0; i < parsed.size(); ++i)
                     prepare(i);
-            std::lock_guard commitLock(chunkPipeline.commitMutex);
+            std::lock_guard commitLock(commitMutex);
             if (!ChunkContextCurrent(context, false))
                 return;
             for (auto& result : prepared) {
-                if (!result.valid ||
-                    !chunkPipeline.loadOrder.MayWriteSection(context.order, result.chunk.absY))
+                if (!result.valid || !loadOrder.MayWriteSection(context.order, result.chunk.absY))
                     continue;
                 ApplyPendingChunkChanges(context, result.chunk);
-                if (netLevel.SetPreparedSubChunk(pkt.x, pkt.z, result.chunk.absY,
-                                                 std::move(result.chunk.storage), context.target)) {
-                    chunkPipeline.loadOrder.RecordSectionWrite(context.order, result.chunk.absY);
-                    loadProgress.statSubChunksApplied++;
+                if (level.SetPreparedSubChunk(pkt.x, pkt.z, result.chunk.absY,
+                                              std::move(result.chunk.storage), context.target)) {
+                    loadOrder.RecordSectionWrite(context.order, result.chunk.absY);
+                    loading.statSubChunksApplied++;
                 }
             }
             if (left > 0)
                 ParseBlockEntities(p, left, true, &context);
-            netLevel.MarkComplete(pkt.x, pkt.z);
+            level.MarkComplete(pkt.x, pkt.z);
         } else {
-            std::lock_guard commitLock(chunkPipeline.commitMutex);
+            std::lock_guard commitLock(commitMutex);
             if (!ChunkContextCurrent(context, false))
                 return;
             ApplyBiomeColumn(pkt.x, pkt.z, pkt.payload);
             const int slots = RequestSlots(pkt, dim.slots);
             {
-                std::lock_guard lock(loadProgress.reqMutex);
-                ColumnInfo& c = chunkPipeline.columns[ChunkPos{pkt.x, pkt.z}];
+                std::lock_guard lock(loading.reqMutex);
+                ColumnInfo& c = columns[ChunkPos{pkt.x, pkt.z}];
                 c.dim = pkt.dimension;
                 c.firstSubY = dim.MinSubChunk();
                 c.slots = slots;
@@ -259,8 +252,8 @@ namespace perlin {
         }
     }
 
-    void GameSession::ParseBlockEntities(const uint8_t* data, size_t size, bool scan,
-                                         const ChunkLoadContext* context) {
+    void bedrock::ChunkPipeline::ParseBlockEntities(const uint8_t* data, size_t size, bool scan,
+                                                    const ChunkLoadContext* context) {
         size_t at = 0;
         while (at + 3 <= size) {
             if (scan && !(data[at] == 0x0A && data[at + 1] == 0x00)) {
@@ -282,16 +275,16 @@ namespace perlin {
                 const int bx = static_cast<int>(x->number), by = static_cast<int>(y->number),
                           bz = static_cast<int>(z->number);
                 if (!context || ((bx >> 4) == context->order.x && (bz >> 4) == context->order.z &&
-                                 chunkPipeline.loadOrder.MayWriteSection(context->order, by >> 4) &&
+                                 loadOrder.MayWriteSection(context->order, by >> 4) &&
                                  !HasNewerChunkBlockEntity(*context, bx, by, bz)))
-                    blockEntities.Set(bx, by, bz, nbt);
+                    game.blockEntities.Set(bx, by, bz, nbt);
             }
             at += used;
         }
     }
 
-    void GameSession::ApplyBiomeColumn(int cx, int cz, const std::vector<uint8_t>& payload) {
-        const DimensionInfo& dim = ChunkCodec::Dimension(worldState.dimensionId);
+    void bedrock::ChunkPipeline::ApplyBiomeColumn(int cx, int cz, const std::vector<uint8_t>& payload) {
+        const DimensionInfo& dim = ChunkCodec::Dimension(game.worldState.dimensionId);
         size_t off = 0;
         int parsed = 0;
         for (int i = 0; i < dim.slots; i++) {
@@ -364,7 +357,7 @@ namespace perlin {
                     b = 1;
                 cells[static_cast<size_t>(c)] = static_cast<uint8_t>(b);
             }
-            netLevel.SetBiomeSubChunk(cx, cz, dim.MinSubChunk() + i, cells.data());
+            game.netLevel.SetBiomeSubChunk(cx, cz, dim.MinSubChunk() + i, cells.data());
             parsed++;
         }
         static int logged = 0;
@@ -374,15 +367,17 @@ namespace perlin {
         }
     }
 
-    void GameSession::HandleSubChunk(const SubchunkPacket& pkt) {
-        const uint64_t generation = chunkPipeline.ReceivedGeneration(netLevel);
+    void bedrock::ChunkPipeline::HandleSubChunk(const SubchunkPacket& pkt) {
+        auto& level = game.netLevel;
+
+        const uint64_t generation = ReceivedGeneration(game.netLevel);
         {
-            std::lock_guard commitLock(chunkPipeline.commitMutex);
-            if (generation != netLevel.IngestGeneration() || pkt.dimension != worldState.dimensionId)
+            std::lock_guard commitLock(commitMutex);
+            if (generation != level.IngestGeneration() || pkt.dimension != game.worldState.dimensionId)
                 return;
-            chunkPipeline.loadOrder.Synchronize(generation);
+            loadOrder.Synchronize(generation);
         }
-        loadProgress.statSubChunkReplies++;
+        game.loadProgress.statSubChunkReplies++;
         std::vector<SubChunkBody> bodies;
         bodies.reserve(pkt.entries.size());
         std::vector<uint64_t> missing, have;
@@ -391,19 +386,19 @@ namespace perlin {
             SubChunkBody body;
             body.key = std::make_tuple(pkt.dimension, cx, absY, cz);
             {
-                std::lock_guard commitLock(chunkPipeline.commitMutex);
-                if (generation != netLevel.IngestGeneration())
+                std::lock_guard commitLock(commitMutex);
+                if (generation != level.IngestGeneration())
                     return;
-                body.context.target = netLevel.CaptureChunkWriteTarget(cx, cz);
+                body.context.target = level.CaptureChunkWriteTarget(cx, cz);
                 if (!body.context.target.incarnation && !pkt.cacheEnabled)
                     continue;
-                body.context.order = chunkPipeline.loadOrder.BeginSlot(cx, absY, cz);
+                body.context.order = loadOrder.BeginSlot(cx, absY, cz);
             }
             // Only packet-owned payloads are borrowed. A missing payload uses
             // this job's empty owned vector and never refers to a loop temporary.
             body.borrowed = e.payload ? &*e.payload : nullptr;
             const unsigned resultId = static_cast<unsigned>(e.result);
-            loadProgress.statResult[resultId < 7 ? resultId : 7]++;
+            game.loadProgress.statResult[resultId < 7 ? resultId : 7]++;
             {
                 static int shown = 0;
                 if (shown++ < 12)
@@ -441,7 +436,7 @@ namespace perlin {
         DecodeSubChunkBodies(bodies);
     }
 
-    void GameSession::DecodeSubChunkBodies(const std::vector<SubChunkBody>& bodies) {
+    void bedrock::ChunkPipeline::DecodeSubChunkBodies(const std::vector<SubChunkBody>& bodies) {
         struct Preparation {
             PreparedSubChunk chunk;
             size_t consumed = 0;
@@ -468,16 +463,16 @@ namespace perlin {
             }
             result.valid = PrepareSubChunk(cx, cz, absY, sc, result.chunk);
         };
-        if (bodies.size() >= 4 && chunkPipeline.decodePool)
-            chunkPipeline.decodePool->ParallelFor(bodies.size(), decode);
+        if (bodies.size() >= 4 && decodePool)
+            decodePool->ParallelFor(bodies.size(), decode);
         else
             for (size_t i = 0; i < bodies.size(); ++i)
                 decode(i);
 
         // Preparation can finish in any order. Publication follows the original
         // entry order, including all-air and failure entries, under one reset guard.
-        std::lock_guard commitLock(chunkPipeline.commitMutex);
-        chunkPipeline.loadOrder.Synchronize(netLevel.IngestGeneration());
+        std::lock_guard commitLock(commitMutex);
+        loadOrder.Synchronize(game.netLevel.IngestGeneration());
         for (size_t i = 0; i < bodies.size(); ++i) {
             const auto& body = bodies[i];
             auto& result = prepared[i];
@@ -491,20 +486,19 @@ namespace perlin {
                 CompleteRequest(body.key, true);
                 continue;
             }
-            if (body.requireLatest &&
-                !chunkPipeline.loadOrder.MayWriteSection(body.context.order, result.chunk.absY)) {
+            if (body.requireLatest && !loadOrder.MayWriteSection(body.context.order, result.chunk.absY)) {
                 CompleteRequest(body.key, false);
                 continue;
             }
             ApplyPendingChunkChanges(body.context, result.chunk);
-            const bool installed =
-                netLevel.SetPreparedSubChunk(std::get<1>(body.key), std::get<3>(body.key), result.chunk.absY,
-                                             std::move(result.chunk.storage), body.context.target);
+            const bool installed = game.netLevel.SetPreparedSubChunk(
+                std::get<1>(body.key), std::get<3>(body.key), result.chunk.absY,
+                std::move(result.chunk.storage), body.context.target);
             if (!installed)
                 continue;
-            chunkPipeline.loadOrder.RecordSectionWrite(body.context.order, result.chunk.absY);
+            loadOrder.RecordSectionWrite(body.context.order, result.chunk.absY);
             if (!body.allAir)
-                loadProgress.statSubChunksApplied++;
+                game.loadProgress.statSubChunksApplied++;
             CompleteRequest(body.key, false);
             const auto& bytes = body.Bytes();
             if (!body.allAir && result.consumed < bytes.size())
@@ -513,7 +507,8 @@ namespace perlin {
         }
     }
 
-    bool GameSession::LoadBlobs(BlobWait& wait, std::vector<uint64_t>& missing, std::vector<uint64_t>& have) {
+    bool bedrock::ChunkPipeline::LoadBlobs(BlobWait& wait, std::vector<uint64_t>& missing,
+                                           std::vector<uint64_t>& have) {
         wait.parts.assign(wait.hashes.size(), {});
         wait.filled.assign(wait.hashes.size(), false);
         wait.missing = 0;
@@ -525,15 +520,15 @@ namespace perlin {
                 wait.missing++;
             }
         }
-        chunkPipeline.statBlobHit += wait.hashes.size() - wait.missing;
-        chunkPipeline.statBlobMiss += wait.missing;
+        statBlobHit += wait.hashes.size() - wait.missing;
+        statBlobMiss += wait.missing;
         if (wait.missing == 0)
             return true;
-        std::lock_guard commitLock(chunkPipeline.commitMutex);
-        chunkPipeline.loadOrder.Synchronize(netLevel.IngestGeneration());
+        std::lock_guard commitLock(commitMutex);
+        loadOrder.Synchronize(game.netLevel.IngestGeneration());
         if (!ChunkContextCurrent(wait.context, !wait.column.has_value()))
             return false;
-        auto& weakChanges = chunkPipeline.changes[{wait.context.order.x, wait.context.order.z}];
+        auto& weakChanges = changes[{wait.context.order.x, wait.context.order.z}];
         wait.context.changes = weakChanges.lock();
         if (!wait.context.changes ||
             wait.context.changes->target.generation != wait.context.target.generation ||
@@ -542,22 +537,22 @@ namespace perlin {
             wait.context.changes->target = wait.context.target;
             weakChanges = wait.context.changes;
         }
-        std::lock_guard<std::mutex> lk(chunkPipeline.blobMutex);
-        const uint64_t id = chunkPipeline.nextBlobWait++;
+        std::lock_guard<std::mutex> lk(blobMutex);
+        const uint64_t id = nextBlobWait++;
         for (size_t i = 0; i < wait.hashes.size(); i++) {
             if (wait.filled[i])
                 continue;
-            auto& waiters = chunkPipeline.blobWaiters[wait.hashes[i]];
+            auto& waiters = blobWaiters[wait.hashes[i]];
             if (waiters.empty())
                 missing.push_back(wait.hashes[i]);
             waiters.push_back(id);
         }
         wait.askedAt = std::chrono::steady_clock::now();
-        chunkPipeline.blobWaits.emplace(id, std::move(wait));
+        blobWaits.emplace(id, std::move(wait));
         return false;
     }
 
-    std::vector<uint8_t> GameSession::JoinBlobs(BlobWait& wait) {
+    std::vector<uint8_t> bedrock::ChunkPipeline::JoinBlobs(BlobWait& wait) {
         size_t total = wait.tail.size();
         for (const auto& part : wait.parts)
             total += part.size();
@@ -569,8 +564,8 @@ namespace perlin {
         return out;
     }
 
-    void GameSession::SendBlobStatus(const std::vector<uint64_t>& missing,
-                                     const std::vector<uint64_t>& have) {
+    void bedrock::ChunkPipeline::SendBlobStatus(const std::vector<uint64_t>& missing,
+                                                const std::vector<uint64_t>& have) {
         constexpr size_t kMaxPerList = 0xFFF;
         size_t m = 0, h = 0;
         while (m < missing.size() || h < have.size()) {
@@ -583,11 +578,12 @@ namespace perlin {
                                have.begin() + static_cast<std::ptrdiff_t>(h + hn));
             m += mn;
             h += hn;
-            Send(status);
+            game.Send(status);
         }
     }
 
-    void GameSession::HandleCachedColumn(const LevelChunkPacket& pkt, const ChunkLoadContext& context) {
+    void bedrock::ChunkPipeline::HandleCachedColumn(const LevelChunkPacket& pkt,
+                                                    const ChunkLoadContext& context) {
         BlobWait wait;
         wait.hashes = pkt.blobs;
         wait.tail = pkt.payload;
@@ -606,27 +602,27 @@ namespace perlin {
         HandleLevelChunk(full, context);
     }
 
-    void GameSession::HandleCacheMiss(const ClientCacheMissResponsePacket& pkt) {
-        const uint64_t generation = chunkPipeline.ReceivedGeneration(netLevel);
-        if (generation != netLevel.IngestGeneration())
+    void bedrock::ChunkPipeline::HandleCacheMiss(const ClientCacheMissResponsePacket& pkt) {
+        const uint64_t generation = ReceivedGeneration(game.netLevel);
+        if (generation != game.netLevel.IngestGeneration())
             return;
         std::vector<BlobWait> ready;
         for (const Blob& blob : pkt.blobs)
             BlobCache::Instance().Put(blob.hash, blob.payload.data(), blob.payload.size());
         BlobCache::Instance().Flush();
         {
-            std::lock_guard commitLock(chunkPipeline.commitMutex);
-            if (generation != netLevel.IngestGeneration())
+            std::lock_guard commitLock(commitMutex);
+            if (generation != game.netLevel.IngestGeneration())
                 return;
-            chunkPipeline.loadOrder.Synchronize(generation);
-            std::lock_guard lock(chunkPipeline.blobMutex);
+            loadOrder.Synchronize(generation);
+            std::lock_guard lock(blobMutex);
             for (const Blob& blob : pkt.blobs) {
-                const auto waiters = chunkPipeline.blobWaiters.find(blob.hash);
-                if (waiters == chunkPipeline.blobWaiters.end())
+                const auto waiters = blobWaiters.find(blob.hash);
+                if (waiters == blobWaiters.end())
                     continue;
                 for (const uint64_t id : waiters->second) {
-                    const auto it = chunkPipeline.blobWaits.find(id);
-                    if (it == chunkPipeline.blobWaits.end())
+                    const auto it = blobWaits.find(id);
+                    if (it == blobWaits.end())
                         continue;
                     BlobWait& wait = it->second;
                     for (size_t i = 0; i < wait.hashes.size(); i++) {
@@ -639,10 +635,10 @@ namespace perlin {
                     if (wait.missing == 0) {
                         if (ChunkContextCurrent(wait.context, !wait.column.has_value()))
                             ready.push_back(std::move(wait));
-                        chunkPipeline.blobWaits.erase(it);
+                        blobWaits.erase(it);
                     }
                 }
-                chunkPipeline.blobWaiters.erase(waiters);
+                blobWaiters.erase(waiters);
             }
         }
         std::vector<SubChunkBody> bodies;
@@ -663,19 +659,19 @@ namespace perlin {
         DecodeSubChunkBodies(bodies);
     }
 
-    void GameSession::RetryBlobWaits() {
+    void bedrock::ChunkPipeline::RetryBlobWaits() {
         constexpr auto kAskAgain = std::chrono::seconds(3);
         constexpr int kMaxAsks = 3;
         const auto now = std::chrono::steady_clock::now();
         std::vector<uint64_t> missing;
         {
-            std::lock_guard commitLock(chunkPipeline.commitMutex);
-            chunkPipeline.loadOrder.Synchronize(netLevel.IngestGeneration());
+            std::lock_guard commitLock(commitMutex);
+            loadOrder.Synchronize(game.netLevel.IngestGeneration());
             std::vector<std::tuple<int, int, int, int>> dropped;
             std::vector<std::pair<ChunkLoadContext, int>> droppedColumns;
             {
-                std::lock_guard lock(chunkPipeline.blobMutex);
-                for (auto it = chunkPipeline.blobWaits.begin(); it != chunkPipeline.blobWaits.end();) {
+                std::lock_guard lock(blobMutex);
+                for (auto it = blobWaits.begin(); it != blobWaits.end();) {
                     BlobWait& wait = it->second;
                     const bool current = ChunkContextCurrent(wait.context, !wait.column.has_value());
                     if (current && now - wait.askedAt < kAskAgain) {
@@ -691,12 +687,12 @@ namespace perlin {
                         continue;
                     }
                     for (size_t i = 0; i < wait.hashes.size(); i++) {
-                        const auto waiters = chunkPipeline.blobWaiters.find(wait.hashes[i]);
-                        if (waiters == chunkPipeline.blobWaiters.end())
+                        const auto waiters = blobWaiters.find(wait.hashes[i]);
+                        if (waiters == blobWaiters.end())
                             continue;
                         std::erase(waiters->second, it->first);
                         if (waiters->second.empty())
-                            chunkPipeline.blobWaiters.erase(waiters);
+                            blobWaiters.erase(waiters);
                     }
                     if (current) {
                         if (wait.column)
@@ -704,10 +700,10 @@ namespace perlin {
                         else
                             dropped.push_back(wait.slot);
                     }
-                    it = chunkPipeline.blobWaits.erase(it);
+                    it = blobWaits.erase(it);
                 }
             }
-            std::erase_if(chunkPipeline.changes, [](const auto& entry) {
+            std::erase_if(changes, [](const auto& entry) {
                 return entry.second.expired();
             });
             for (const auto& key : dropped)
@@ -717,15 +713,15 @@ namespace perlin {
             for (const auto& [context, dimension] : droppedColumns) {
                 const DimensionInfo info = ChunkCodec::Dimension(dimension);
                 {
-                    std::lock_guard lock(loadProgress.reqMutex);
-                    ColumnInfo& column = chunkPipeline.columns[{context.order.x, context.order.z}];
+                    std::lock_guard lock(game.loadProgress.reqMutex);
+                    ColumnInfo& column = columns[{context.order.x, context.order.z}];
                     column.dim = dimension;
                     column.firstSubY = info.MinSubChunk();
                     column.slots = info.slots;
                 }
                 for (int i = 0; i < info.slots; ++i) {
                     const int y = info.MinSubChunk() + i;
-                    if (!netLevel.HasSectionAt(context.order.x * 16, y * 16, context.order.z * 16))
+                    if (!game.netLevel.HasSectionAt(context.order.x * 16, y * 16, context.order.z * 16))
                         QueueSubChunkRequests(dimension, context.order.x, context.order.z, y, 1);
                 }
             }
@@ -735,8 +731,8 @@ namespace perlin {
         SendBlobStatus(missing, {});
     }
 
-    bool GameSession::PrepareSubChunk(int cx, int cz, int absSubY, const SubChunkData& sc,
-                                      PreparedSubChunk& prepared) {
+    bool bedrock::ChunkPipeline::PrepareSubChunk(int cx, int cz, int absSubY, const SubChunkData& sc,
+                                                 PreparedSubChunk& prepared) {
         prepared.absY = absSubY;
         if (sc.storages.empty()) {
             prepared.storage = Chunk::PreparedSection{};
@@ -761,13 +757,13 @@ namespace perlin {
         }
         std::vector<uint16_t> local(st.palette.size());
         for (size_t i = 0; i < local.size(); i++) {
-            local[i] = st.persistent ? blockPalette.Intern(st.palette[i])
-                       : (st.palette[i] == 0 && !blockPalette.Sequential())
+            local[i] = st.persistent ? game.blockPalette.Intern(st.palette[i])
+                       : (st.palette[i] == 0 && !game.blockPalette.Sequential())
                            ? uint16_t(0)
-                           : blockPalette.InternRuntime(st.palette[i]);
+                           : game.blockPalette.InternRuntime(st.palette[i]);
             static std::atomic<int> unknownLogged{0};
-            if (local[i] != 0 && unknownLogged < 20 && blockPalette.NamesLoaded() &&
-                blockPalette.Name(local[i]).empty()) {
+            if (local[i] != 0 && unknownLogged < 20 && game.blockPalette.NamesLoaded() &&
+                game.blockPalette.Name(local[i]).empty()) {
                 unknownLogged++;
                 Log("chunk", "unknown block state hash {} in sub-chunk ({},{},{})", st.palette[i], cx,
                     absSubY, cz);
@@ -784,8 +780,8 @@ namespace perlin {
             if (ChunkCodec::ExpandIndices(ls, lidx)) {
                 std::vector<uint16_t> llocal(ls.palette.size());
                 for (size_t i = 0; i < llocal.size(); i++)
-                    llocal[i] = ls.persistent ? blockPalette.Intern(ls.palette[i])
-                                              : blockPalette.InternRuntime(ls.palette[i]);
+                    llocal[i] = ls.persistent ? game.blockPalette.Intern(ls.palette[i])
+                                              : game.blockPalette.InternRuntime(ls.palette[i]);
                 bool any = false;
                 for (int i = 0; i < ChunkCodec::kCells; i++) {
                     liquid[static_cast<size_t>(i)] = llocal[lidx[static_cast<size_t>(i)]];
@@ -805,55 +801,56 @@ namespace perlin {
         return true;
     }
 
-    bool GameSession::ChunkContextCurrent(const ChunkLoadContext& context, bool requireSlot) const {
-        const auto current = netLevel.CaptureChunkWriteTarget(context.order.x, context.order.z);
+    bool bedrock::ChunkPipeline::ChunkContextCurrent(const ChunkLoadContext& context,
+                                                     bool requireSlot) const {
+        const auto current = game.netLevel.CaptureChunkWriteTarget(context.order.x, context.order.z);
         if (!context.target.incarnation || current.generation != context.target.generation ||
             current.generation != context.order.generation ||
             current.incarnation != context.target.incarnation)
             return false;
-        return requireSlot ? chunkPipeline.loadOrder.CurrentSlot(context.order)
-                           : chunkPipeline.loadOrder.CurrentColumn(context.order);
+        return requireSlot ? loadOrder.CurrentSlot(context.order) : loadOrder.CurrentColumn(context.order);
     }
 
-    bool GameSession::ChunkInputCurrent() const {
-        return chunkPipeline.ReceivedGeneration(netLevel) == netLevel.IngestGeneration();
+    bool bedrock::ChunkPipeline::ChunkInputCurrent() const {
+        return ReceivedGeneration(game.netLevel) == game.netLevel.IngestGeneration();
     }
 
-    std::shared_ptr<GameSession::DeferredChunkChanges> GameSession::ActiveChunkChanges(int x, int y, int z) {
+    std::shared_ptr<bedrock::ChunkPipeline::DeferredChunkChanges>
+    bedrock::ChunkPipeline::ActiveChunkChanges(int x, int y, int z) {
         if (y < Chunk::MIN_Y || y >= Chunk::MIN_Y + Chunk::HEIGHT)
             return {};
-        const auto found = chunkPipeline.changes.find({x >> 4, z >> 4});
-        if (found == chunkPipeline.changes.end())
+        const auto found = changes.find({x >> 4, z >> 4});
+        if (found == changes.end())
             return {};
-        auto changes = found->second.lock();
-        const auto target = netLevel.CaptureChunkWriteTarget(x >> 4, z >> 4);
-        if (!changes || changes->target.generation != target.generation ||
-            changes->target.incarnation != target.incarnation || !target.incarnation) {
-            chunkPipeline.changes.erase(found);
+        auto pending = found->second.lock();
+        const auto target = game.netLevel.CaptureChunkWriteTarget(x >> 4, z >> 4);
+        if (!pending || pending->target.generation != target.generation ||
+            pending->target.incarnation != target.incarnation || !target.incarnation) {
+            changes.erase(found);
             return {};
         }
-        return changes;
+        return pending;
     }
 
-    void GameSession::RecordChunkCellUpdate(int x, int y, int z, unsigned layer, uint16_t value) {
+    void bedrock::ChunkPipeline::RecordChunkCellUpdate(int x, int y, int z, unsigned layer, uint16_t value) {
         if (layer > 1)
             return;
         if (auto changes = ActiveChunkChanges(x, y, z)) {
             const unsigned cell = static_cast<unsigned>(((y & 15) * 16 + (z & 15)) * 16 + (x & 15));
             const uint16_t key = static_cast<uint16_t>(cell * 2 + layer);
-            changes->sections[y >> 4].cells[key] = {chunkPipeline.loadOrder.NextEditRevision(), value};
+            changes->sections[y >> 4].cells[key] = {loadOrder.NextEditRevision(), value};
         }
     }
 
-    void GameSession::RecordChunkBlockEntityUpdate(int x, int y, int z) {
+    void bedrock::ChunkPipeline::RecordChunkBlockEntityUpdate(int x, int y, int z) {
         if (auto changes = ActiveChunkChanges(x, y, z)) {
             const uint16_t cell = static_cast<uint16_t>(((y & 15) * 16 + (z & 15)) * 16 + (x & 15));
-            changes->sections[y >> 4].blockEntities[cell] = chunkPipeline.loadOrder.NextEditRevision();
+            changes->sections[y >> 4].blockEntities[cell] = loadOrder.NextEditRevision();
         }
     }
 
-    void GameSession::ApplyPendingChunkChanges(const ChunkLoadContext& context,
-                                               PreparedSubChunk& prepared) const {
+    void bedrock::ChunkPipeline::ApplyPendingChunkChanges(const ChunkLoadContext& context,
+                                                          PreparedSubChunk& prepared) const {
         if (!context.changes)
             return;
         const auto section = context.changes->sections.find(prepared.absY);
@@ -870,7 +867,8 @@ namespace perlin {
         }
     }
 
-    bool GameSession::HasNewerChunkBlockEntity(const ChunkLoadContext& context, int x, int y, int z) const {
+    bool bedrock::ChunkPipeline::HasNewerChunkBlockEntity(const ChunkLoadContext& context, int x, int y,
+                                                          int z) const {
         if (!context.changes)
             return false;
         const auto section = context.changes->sections.find(y >> 4);
