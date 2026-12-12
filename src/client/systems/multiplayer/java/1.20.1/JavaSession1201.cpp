@@ -2,6 +2,7 @@
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
 
 #include "network/JavaWire.hpp"
+#include "network/Java1201Traits.hpp"
 
 #include <cmath>
 
@@ -19,6 +20,7 @@ namespace perlin {
     }
 
     bool GameSession::ReadJavaPlayerChat(java::Reader& in) {
+        std::unique_lock lock(javaChatMutex);
         java::v763::ChatMessage message;
         message.sender = ReadUuid(in);
         message.index = in.Var();
@@ -86,8 +88,11 @@ namespace perlin {
             javaChatHistory.WriteOffset(ack);
             if (!JavaTransport()->Send(0x03, ack.bytes))
                 return false;
+
+            javaChatHistory.CommitOffset();
         }
 
+        lock.unlock();
         if (visible) {
             line.text = "<" + sender + "> " + content;
             PushJavaChat(std::move(line));
@@ -148,7 +153,7 @@ namespace perlin {
 
             for (const auto& [position, block] : javaPredictions.Acknowledge(sequence)) {
                 const auto [x, y, z] = position;
-                netLevel.SetJavaBlock(x, y, z, block.local, block.raw);
+                netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
                 if (!block.raw)
                     blockEntities.Remove(x, y, z);
             }
@@ -606,13 +611,14 @@ namespace perlin {
                                       : modern::Signed(position >> 12, 26);
 
                 const auto [local, raw] = Java1201Block(stateId);
-                if (javaPredictions.Update({x, y, z}, {local, raw}))
+                const auto wireState = static_cast<uint16_t>(stateId);
+                if (javaPredictions.Update({x, y, z}, {local, raw, wireState}))
                     continue;
 
                 if (!raw)
                     blockEntities.Remove(x, y, z);
 
-                netLevel.SetJavaBlock(x, y, z, local, raw);
+                netLevel.SetJavaBlock(x, y, z, local, raw, wireState);
             }
 
             return true;
@@ -621,7 +627,8 @@ namespace perlin {
         case 0x01: {
             const auto eid = in.Var();
             in.Raw(16);
-            const auto type = modern::EntityName(in.Var());
+            const auto typeId = in.Var();
+            const auto type = modern::EntityName(typeId);
             glm::dvec3 position{in.F64(), in.F64(), in.F64()};
             const auto pitch = Rotation(in.U8());
             const auto yaw = Rotation(in.U8());
@@ -634,6 +641,9 @@ namespace perlin {
                 return false;
 
             entities.AddEntity(eid, eid, std::string(type), position, pitch, yaw, head, 0, 1, 0, 0, 0, true);
+            if (const auto* size = modern::DimensionsForEntity(typeId))
+                entities.SetBoundingBox(eid, size->width, size->height);
+
             entities.SetMotion(eid, velocity);
             return true;
         }
@@ -664,12 +674,14 @@ namespace perlin {
         }
 
         case 0x19: {
+            std::unique_lock lock(javaChatMutex);
             auto signature = javaChatHistory.Unpack(in);
             if (!in.ok || in.Remaining())
                 return false;
 
             if (!signature.empty()) {
                 javaChatHistory.Ignore(signature);
+                lock.unlock();
                 java::RichChat remove;
                 remove.signature = std::move(signature);
                 remove.deleted = true;
@@ -687,8 +699,13 @@ namespace perlin {
             if (in.U8())
                 in.Array(java::kMaxPacket);
 
-            javaSecureChat = in.U8() != 0;
-            return in.ok;
+            const bool secure = in.U8() != 0;
+            if (!in.ok || in.Remaining())
+                return false;
+
+            std::lock_guard lock(javaChatMutex);
+            javaSecureChat = secure;
+            return true;
         }
 
         case 0x46:

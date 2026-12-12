@@ -84,69 +84,9 @@ namespace perlin::java {
             return 5;
         return -1;
     }
-    inline int StackLimit(int id) {
-        if ((id >= 256 && id <= 259) || (id >= 267 && id <= 279) || (id >= 283 && id <= 286) ||
-            (id >= 290 && id <= 294) || (id >= 298 && id <= 317) || (id >= 219 && id <= 234) ||
-            (id >= 2256 && id <= 2267))
-            return 1;
-        switch (id) {
-        case 261:
-        case 282:
-        case 326:
-        case 327:
-        case 328:
-        case 329:
-        case 333:
-        case 335:
-        case 342:
-        case 343:
-        case 346:
-        case 354:
-        case 355:
-        case 359:
-        case 373:
-        case 386:
-        case 398:
-        case 403:
-        case 407:
-        case 408:
-        case 413:
-        case 417:
-        case 418:
-        case 419:
-        case 422:
-        case 436:
-        case 438:
-        case 441:
-        case 442:
-        case 443:
-        case 444:
-        case 445:
-        case 446:
-        case 447:
-        case 448:
-        case 449:
-        case 453:
-            return 1;
-        case 323:
-        case 325:
-        case 332:
-        case 344:
-        case 368:
-        case 387:
-        case 416:
-        case 425:
-            return 16;
-        default:
-            return 64;
-        }
-    }
-    // Items with a maximum damage: their metadata is durability, not a subtype.
-    inline bool Damageable(int id) {
-        return (id >= 256 && id <= 259) || id == 261 || (id >= 267 && id <= 279) ||
-               (id >= 283 && id <= 286) || (id >= 290 && id <= 294) || (id >= 298 && id <= 317) ||
-               id == 346 || id == 359 || id == 398 || id == 442 || id == 443;
-    }
+    int StackLimit(int id);
+    bool Damageable(int id);
+
     // ItemStack.isStackable.
     inline bool Stackable(const Slot& s) {
         return StackLimit(s.id) > 1 && (!Damageable(s.id) || s.damage == 0);

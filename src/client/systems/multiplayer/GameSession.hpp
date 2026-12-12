@@ -158,6 +158,8 @@ namespace perlin {
         void SelectJavaVersion(java::Version version);
         bool IsJava1122() const { return javaSession && javaSession->Protocol() == java::Version::Release1122; }
         bool IsJava() const { return static_cast<bool>(javaSession); }
+        java::v763::Dimension JavaDimension() const;
+        float JavaMiningProgress(uint16_t state, const physics::java189::MiningConditions& input) const;
         void SetJavaBiomeName(uint8_t id, const std::string& name);
         void SetJavaProfileId(std::string uuid);
         void PrepareJavaChat(const std::string& token);
@@ -194,7 +196,6 @@ namespace perlin {
                                     bool offhand = false);
         bool SendJavaUseItem(bool offhand = false);
         bool SendJavaSwing(bool offhand = false);
-        double JavaAttackSpeed() const;
         bool SendJavaReleaseItem();
         bool SendJavaHorseJump(int power);
         bool SendJavaStartElytra();
@@ -1222,6 +1223,8 @@ namespace perlin {
             ItemStackInfo out;
         };
         std::vector<RecipeEntry> GetRecipes(int side) const;
+        std::vector<ItemStackInfo> JavaRecipePreview(size_t cycle);
+        void JavaSetRecipeBookOpen(bool open);
         void InvFillRecipe(int index);
         void InvSpread(const std::vector<int>& slots, int mode);
         void InvCreativeClone(int addr);
@@ -1280,6 +1283,8 @@ namespace perlin {
         bool RequestJavaCompletion(const std::string& text);
         std::optional<std::pair<std::string, std::vector<std::string>>> TakeJavaCompletion();
         bool RequestJavaStatistics();
+        std::vector<std::pair<std::string, std::string>> JavaAdvancements() const;
+        void SetJavaAdvancementsOpen(bool open);
         Level& NetLevel() { return netLevel; }
         BlockEntityStore& BlockEntities() { return blockEntities; }
         const BlockEntityStore& BlockEntities() const { return blockEntities; }
@@ -1508,6 +1513,7 @@ namespace perlin {
         std::string javaWorldKey;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> javaModernBlocks;
         java::v763::BlockPredictions javaPredictions;
+        std::mutex javaChatMutex;
         java::v763::ChatHistory javaChatHistory;
         java::v763::ChatSigner javaChatSigner;
         java::v763::PlayState javaPlay;
@@ -1532,7 +1538,7 @@ namespace perlin {
         std::map<java::v763::Uuid, JavaChatPeer> javaChatPeers;
         bool javaSecureChat = false;
         uint32_t javaSequence = 0;
-        double javaAttackSpeed = 4.0;
+        java::v763::AttackCooldown javaAttack1201;
         uint32_t javaMenuState = 0, javaPlayerState = 0;
         bool ReadJavaPlayerChat(java::Reader& in);
         bool DecodeJava1201(uint32_t id, java::Reader& in);

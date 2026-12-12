@@ -8,6 +8,9 @@ namespace perlin::physics::java1201 {
         bool glide = false;
         bool slowFalling = false;
         bool dolphinsGrace = false;
+        bool ultraWarm = false;
+        bool leatherBoots = false;
+        int minimumY = -64;
         int levitation = 0;
     };
 
@@ -23,12 +26,15 @@ namespace perlin::physics::java1201 {
         bool riding = false;
     };
 
+    BlockShape Collision(uint16_t state, int x, int z);
+    std::vector<Box> Selection(uint16_t state, int x, int z);
+
     bool Underwater(const State& state, const World& world);
     bool UpdateSprint(const State& state, const SprintInput& input, bool& sprinting, int& tapTicks);
 
     void TickBoat(State& boat, float& turn, const World& world, float forward, float strafe);
 
-    float AttackStrength(uint64_t ticks, double speed);
+    float AttackStrength(uint64_t ticks, double speed, float partial = 0.5f);
 
     void Tick(State& state, const java189::Controls& controls, const TravelInput& input, const World& world);
 }

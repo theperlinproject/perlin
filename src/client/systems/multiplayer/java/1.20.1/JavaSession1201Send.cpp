@@ -26,6 +26,7 @@ namespace perlin {
             if (!in.ok || text.empty() || in.Remaining())
                 return false;
 
+            std::lock_guard lock(javaChatMutex);
             const bool command = text.starts_with('/');
             if (javaSecureChat && !javaChatSigner.Active() && !command)
                 return false;
@@ -43,12 +44,13 @@ namespace perlin {
             out.U64(message.timestamp);
             out.U64(message.salt);
 
+            auto signer = javaChatSigner;
             java::Bytes signature;
             if (command) {
                 const auto [name, argument] = javaPlay.commands.SignedArgument(message.text);
                 if (javaChatSigner.Active() && !name.empty()) {
                     message.text = argument;
-                    if (!javaChatSigner.Sign(message, signature))
+                    if (!signer.Sign(message, signature))
                         return false;
 
                     out.Var(1);
@@ -58,7 +60,7 @@ namespace perlin {
                     out.Var(0);
                 }
             } else {
-                if (javaChatSigner.Active() && !javaChatSigner.Sign(message, signature))
+                if (javaChatSigner.Active() && !signer.Sign(message, signature))
                     return false;
 
                 out.U8(!signature.empty());
@@ -66,7 +68,12 @@ namespace perlin {
             }
 
             javaChatHistory.WriteUpdate(out);
-            return JavaTransport()->Send(command ? 0x04 : 0x05, out.bytes);
+            if (!JavaTransport()->Send(command ? 0x04 : 0x05, out.bytes))
+                return false;
+
+            javaChatSigner = std::move(signer);
+            javaChatHistory.CommitUpdate();
+            return true;
         }
 
         case 0x02: {

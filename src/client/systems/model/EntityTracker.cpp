@@ -964,15 +964,23 @@ namespace perlin::entity {
         out.resize(i);
     }
 
-    void EntityTracker::SnapshotJavaCollisionBoxes(int64_t ridingUid, std::vector<physics::Box>& out) const {
+    void EntityTracker::SnapshotJavaCollisionBoxes(int64_t ridingUid, std::vector<physics::Box>& out,
+                                                    bool modern) const {
         std::lock_guard lock(mutex);
         out.clear();
         for (const auto& [rid, e] : entities) {
             if (!e.javaEdition || e.dying || e.localOnly || rid == selfRuntime ||
                 (ridingUid != 0 && e.uniqueId == ridingUid))
                 continue;
-            if (auto box = physics::java189::SolidEntityBox(e.type, e.pos.x, e.pos.y, e.pos.z))
+            const bool solid = e.type == "minecraft:boat" || e.type == "minecraft:chest_boat" ||
+                               e.type == "minecraft:shulker";
+            if (modern && e.boxSent && solid) {
+                const double radius = e.boxWidth * 0.5;
+                out.push_back({e.pos.x - radius, e.pos.y, e.pos.z - radius,
+                               e.pos.x + radius, e.pos.y + e.boxHeight, e.pos.z + radius});
+            } else if (auto box = physics::java189::SolidEntityBox(e.type, e.pos.x, e.pos.y, e.pos.z)) {
                 out.push_back(*box);
+            }
         }
     }
 

@@ -6,11 +6,11 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
 #include "world/movement/Java189Physics.hpp"
-#include "world/movement/Java1201Physics.hpp"
 #include "world/movement/Java189Interact.hpp"
 #include "world/movement/Java189Mining.hpp"
 #include "world/movement/java/1.12.2/Interaction.hpp"
 #include "network/JavaWindows.hpp"
+#include "network/Java1201Traits.hpp"
 #include "util/JsonValue.hpp"
 
 #include <algorithm>
@@ -98,6 +98,27 @@ namespace perlin::interaction {
             if (fx.id == 4) c.fatigue = std::max(c.fatigue, fx.amplifier + 1);
         }
         const auto& state = player.State();
+        if (live.ServerProtocol() == 763) {
+            const auto states = live.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
+            const auto wire = states ? states->WireState(x, y, z) : UINT16_MAX;
+            if (wire != UINT16_MAX) {
+                const auto px = Floor(state.x);
+                const auto pz = Floor(state.z);
+                const auto column = live.NetLevel().JavaStatesSnapshot(px >> 4, pz >> 4);
+                const float height = state.HorizontalPose() ? 0.4f : player.Sneaking() ? 1.27f : 1.62f;
+                const double eye = state.y + height - 0.1111111119389534;
+                const int py = Floor(eye);
+                if (column) {
+                    const auto* block = java::v763::Properties(column->WireState(px, py, pz));
+                    const auto* above = java::v763::Properties(column->WireState(px, py + 1, pz));
+                    c.headInWater = block && block->fluid == 1 &&
+                                    ((above && above->fluid == 1) || eye < py + block->fluidHeight);
+                }
+
+                return live.JavaMiningProgress(wire, c);
+            }
+        }
+
         const double eye = state.y + (player.Sneaking() ? kSneakEyeHeight : kEyeHeight);
         const int ey = Floor(eye);
         c.headInWater = EyeInWater(RawAt(live, Floor(state.x), ey, Floor(state.z)), eye - ey);
@@ -284,14 +305,10 @@ namespace perlin::interaction {
             const bool known = live.Entities().Find(aimHit.entity, target);
             live.SendJavaAttack(aimHit.entity);
 
-            bool strong = live.JavaSprintAttackBonus();
+            const bool strong = live.JavaSprintAttackBonus();
             live.JavaResetAttackCooldown();
-            if (modern) {
-                const auto ticks = player.TickCount() - javaCtl.attackStart;
-                strong = physics::java1201::AttackStrength(ticks, live.JavaAttackSpeed()) > 0.9f;
-                javaCtl.attackStart = player.TickCount();
+            if (modern)
                 JavaSwing(live);
-            }
 
             // attackTargetEntityWithCurrentItem runs on the client outside spectator mode.
             if (known && live.GameType() != 6 && AttackKnocksBack(target.type, target.isPlayer)) {
@@ -312,14 +329,10 @@ namespace perlin::interaction {
             return;
         }
 
-        if (modern) {
-            javaCtl.attackStart = player.TickCount();
-            JavaSwing(live);
-        }
-
         if (!creative)
             javaCtl.leftClickCounter = 10;
-        if (live.IsJava1122()) {
+
+        if (modern || live.IsJava1122()) {
             live.JavaResetAttackCooldown();
             JavaSwing(live);
         }
@@ -752,14 +765,6 @@ namespace perlin::interaction {
 
     // The input part of Minecraft.runTick for a Java session; runs before the player's tick.
     void Player::TickJavaInput(GameSession& live) {
-        if (live.ServerProtocol() == 763) {
-            const int item = live.JavaHeldStack().id;
-            if (item != javaCtl.lastAttackItem) {
-                javaCtl.lastAttackItem = item;
-                javaCtl.attackStart = player.TickCount();
-            }
-        }
-
         if (javaCtl.rightClickDelay > 0)
             --javaCtl.rightClickDelay;
         const bool focused = input.Captured() && !input.TextMode() && !replayPlaying();

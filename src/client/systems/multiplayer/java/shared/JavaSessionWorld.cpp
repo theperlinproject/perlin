@@ -88,12 +88,14 @@ namespace perlin {
 
     void GameSession::PredictJavaPlace(int x, int y, int z, uint16_t state) {
         if (javaModern) {
-            const auto original = netLevel.GetJavaBlock(x, y, z);
-            if (!original || !javaSequence)
+            const auto states = netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+            if (!states || !javaSequence)
                 return;
 
-            javaPredictions.Predict({x, y, z}, javaSequence, {netLevel.GetBlock(x, y, z), *original});
-            netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state);
+            const java::v763::VerifiedBlock original{
+                netLevel.GetBlock(x, y, z), states->Get(x, y, z), states->WireState(x, y, z)};
+            javaPredictions.Predict({x, y, z}, javaSequence, original);
+            netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state, state == 0 ? 0 : UINT16_MAX);
             return;
         }
 

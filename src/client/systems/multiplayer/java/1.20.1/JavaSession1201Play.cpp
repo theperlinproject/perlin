@@ -15,6 +15,39 @@ namespace perlin {
         return names;
     }
 
+    std::vector<std::pair<std::string, std::string>> GameSession::JavaAdvancements() const {
+        std::lock_guard lock(worldExtraMutex);
+        std::vector<std::pair<std::string, std::string>> rows;
+        for (const auto& [id, entry] : javaPlay.advancements) {
+            if (entry.title.empty() || (entry.hidden && !entry.Complete()))
+                continue;
+
+            auto title = entry.title;
+            if (!entry.requirements.empty()) {
+                title += " (" + std::to_string(entry.CompletedGroups()) + "/" +
+                         std::to_string(entry.requirements.size()) + ")";
+            }
+
+            rows.emplace_back(std::move(title), entry.description);
+        }
+
+        return rows;
+    }
+
+    void GameSession::SetJavaAdvancementsOpen(bool open) {
+        if (!javaModern || !Initialized() || !JavaTransport())
+            return;
+
+        java::Writer packet;
+        {
+            std::lock_guard lock(worldExtraMutex);
+            if (!javaPlay.WriteAdvancementTab(packet, open))
+                return;
+        }
+
+        JavaTransport()->Send(0x25, packet.bytes);
+    }
+
     std::vector<GameSession::RecipeEntry> GameSession::JavaRecipes(int side) const {
         std::lock_guard lock(statusMutex);
         std::vector<RecipeEntry> entries;
@@ -45,6 +78,40 @@ namespace perlin {
         return entries;
     }
 
+    std::vector<GameSession::ItemStackInfo> GameSession::JavaRecipePreview(size_t cycle) {
+        std::lock_guard lock(statusMutex);
+        const auto& book = javaPlay.book;
+        if (book.ghost.empty() || (javaInventory.window && javaInventory.kind != java::WindowKind::Workbench))
+            return {};
+
+        const auto recipe = std::ranges::find(book.recipes, book.ghost, &java::v763::Recipe::id);
+        if (recipe == book.recipes.end())
+            return {};
+
+        const unsigned side = javaInventory.window ? 3 : 2;
+        const auto slots = recipe->Preview(side, cycle);
+        std::vector<ItemStackInfo> preview;
+        preview.reserve(1 + side * side);
+        for (unsigned i = 0; i <= side * side; ++i)
+            preview.push_back(JavaItemView(slots[i]));
+
+        return preview;
+    }
+
+    void GameSession::JavaSetRecipeBookOpen(bool open) {
+        std::lock_guard lock(statusMutex);
+        if (!javaModern || !JavaTransport())
+            return;
+
+        auto& settings = javaPlay.book.settings;
+        java::Writer packet;
+        packet.Var(0); // Crafting book.
+        packet.U8(open);
+        packet.U8(settings[1]);
+        if (JavaTransport()->Send(0x21, packet.bytes))
+            settings[0] = open;
+    }
+
     void GameSession::JavaFillRecipe(int index) {
         std::lock_guard lock(statusMutex);
         auto& book = javaPlay.book;
@@ -58,17 +125,19 @@ namespace perlin {
         if (!recipe.Fits(javaInventory.window ? 3 : 2) || !book.unlocked.contains(recipe.id))
             return;
 
-        if (book.highlighted.erase(recipe.id)) {
+        if (book.highlighted.contains(recipe.id)) {
             java::Writer seen;
             seen.String(recipe.id);
-            JavaTransport()->Send(0x22, seen.bytes);
+            if (JavaTransport()->Send(0x22, seen.bytes))
+                book.highlighted.erase(recipe.id);
         }
 
         java::Writer request;
         request.U8(javaInventory.window);
         request.String(recipe.id);
         request.U8(0);
-        JavaTransport()->Send(0x1b, request.bytes);
+        if (JavaTransport()->Send(0x1b, request.bytes))
+            book.ghost.clear();
     }
 
     bool GameSession::DecodeJavaPlayState(uint32_t id, java::Reader& in) {
@@ -87,8 +156,10 @@ namespace perlin {
             return true;
         }
 
-        case 0x10:
+        case 0x10: {
+            std::lock_guard lock(javaChatMutex);
             return javaPlay.commands.Read(in);
+        }
 
         case 0x15: {
             const auto name = modern::ItemName(in.Var());
@@ -162,16 +233,39 @@ namespace perlin {
             return true;
 
         case 0x3d: {
-            std::lock_guard lock(statusMutex);
-            return javaPlay.book.Update(in);
+            bool open;
+            bool filtering;
+            {
+                std::lock_guard lock(statusMutex);
+                if (!javaPlay.book.Update(in))
+                    return false;
+
+                open = javaPlay.book.settings[0] != 0;
+                filtering = javaPlay.book.settings[1] != 0;
+            }
+
+            std::lock_guard lock(serverUiMutex);
+            inventoryUiOptions.layout = open ? 2 : 1;
+            inventoryUiOptions.craftingLayout = inventoryUiOptions.layout;
+            inventoryUiOptions.filtering = filtering;
+            ++inventoryUiOptions.serial;
+            return true;
         }
 
-        case 0x44:
-            javaPlay.advancementTab = in.U8() ? in.String() : std::string{};
-            return in.ok;
+        case 0x44: {
+            auto tab = in.U8() ? in.String() : std::string{};
+            if (!in.ok || in.Remaining())
+                return false;
 
-        case 0x69:
+            std::lock_guard lock(worldExtraMutex);
+            javaPlay.advancementTab = std::move(tab);
+            return true;
+        }
+
+        case 0x69: {
+            std::lock_guard lock(worldExtraMutex);
             return javaPlay.ReadAdvancements(in);
+        }
 
         case 0x6b:
             return modern::ReadNames(in, javaPlay.features);
@@ -199,8 +293,10 @@ namespace perlin {
             return true;
         }
 
-        case 0x6e:
+        case 0x6e: {
+            std::lock_guard lock(worldExtraMutex);
             return javaPlay.ReadTags(in);
+        }
 
         default:
             return false;

@@ -59,8 +59,6 @@ namespace perlin::interaction {
         java::Slot item;                   // currentItemHittingBlock
         int attackPresses = 0, usePresses = 0, pickPresses = 0, dropPresses = 0, swapPresses = 0;
         bool dropAll = false;
-        int lastAttackItem = -1;
-        uint64_t attackStart = 0;
     };
 
     struct RecentBreak {

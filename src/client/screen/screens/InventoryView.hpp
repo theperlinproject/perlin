@@ -44,6 +44,8 @@ namespace perlin::ui {
         bool advancedTooltips = false;
         bool javaEdition = false;
         bool java1122 = false;
+        bool java1201 = false;
+        std::array<HudItem, 10> recipePreview;
         // A Java 1.8.9 container drawn with its own layout (java::WindowKind), or -1.
         int javaKind = -1;
         GameSession::JavaScreenView java;

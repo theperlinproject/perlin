@@ -137,26 +137,37 @@ namespace perlin {
             JavaSendClientSettings();
     }
     void GameSession::JavaTickAttackCooldown() {
-        if (!IsJava1122()) return;
+        if (!javaModern && !IsJava1122())
+            return;
+
         const auto held = JavaHeldStack();
         std::lock_guard lock(attrMutex);
-        javaAttackCooldown.Tick(held);
+        if (javaModern)
+            javaAttack1201.Tick(held);
+        else
+            javaAttackCooldown.Tick(held);
     }
+
     void GameSession::JavaResetAttackCooldown() {
-        if (!IsJava1122()) return;
         std::lock_guard lock(attrMutex);
-        javaAttackCooldown.Reset();
+        if (javaModern)
+            javaAttack1201.ticks = 0;
+        else if (IsJava1122())
+            javaAttackCooldown.Reset();
     }
+
     bool GameSession::JavaSprintAttackBonus() const {
-        if (!IsJava1122()) return true;
-        std::lock_guard lock(attrMutex);
-        return javaAttackCooldown.SprintBonus();
+        return JavaAttackStrength(0.5f) > 0.9f;
     }
+
     float GameSession::JavaAttackStrength(float partial) const {
-        if (!IsJava1122()) return 1.0f;
         std::lock_guard lock(attrMutex);
-        return javaAttackCooldown.Strength(partial);
+        if (javaModern)
+            return physics::java1201::AttackStrength(javaAttack1201.ticks, javaAttack1201.speed, partial);
+
+        return IsJava1122() ? javaAttackCooldown.Strength(partial) : 1.0f;
     }
+
     size_t GameSession::JavaAttachedRocketCount() const {
         if (!IsJava1122()) return 0;
         std::lock_guard lock(worldExtraMutex);
@@ -179,10 +190,6 @@ namespace perlin {
 
         if (SendJava(0x15, settings))
             javaSentViewDistance = distance;
-    }
-    double GameSession::JavaAttackSpeed() const {
-        std::lock_guard lock(attrMutex);
-        return javaAttackSpeed;
     }
 
     bool GameSession::SendJavaAttack(uint64_t target) {
@@ -324,7 +331,7 @@ namespace perlin {
         boat.yaw = vehicle.yaw;
 
         std::vector<physics::Box> boxes;
-        entities.SnapshotJavaCollisionBoxes(uid, boxes);
+        entities.SnapshotJavaCollisionBoxes(uid, boxes, true);
         physics::java189::BorderedWorld bounded(world, JavaBorder(), boat, boxes);
         physics::java1201::TickBoat(boat, javaBoatTurn, bounded, forward, strafe);
 

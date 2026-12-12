@@ -701,6 +701,7 @@ foreach(PERLIN_PHYSICS_SOURCE IN ITEMS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.12.2/Session.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.12.2/Play.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/network/Java1201.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/network/Java1201Traits.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/Session.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/JavaSession1201.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/JavaSession1201Play.cpp"
@@ -1028,6 +1029,10 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_include_directories(java1122_wire_selftest PRIVATE src)
     target_compile_features(java1122_wire_selftest PRIVATE cxx_std_23)
     add_test(NAME java1122_wire_selftest COMMAND java1122_wire_selftest)
+    add_library(java1201_test_traits OBJECT src/network/Java1201Traits.cpp)
+    target_include_directories(java1201_test_traits PRIVATE src)
+    target_compile_features(java1201_test_traits PRIVATE cxx_std_23)
+
     add_executable(java1122_session_selftest tests/java1122_session_selftest.cpp src/network/JavaInventory.cpp)
     target_include_directories(java1122_session_selftest PRIVATE src)
     target_compile_features(java1122_session_selftest PRIVATE cxx_std_23)
@@ -1179,6 +1184,11 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     add_test(NAME java1122_connection_selftest COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/java1122_connection_fixture.py" "$<TARGET_FILE:java1122_connection_selftest>")
     set_tests_properties(java1122_connection_selftest PROPERTIES TIMEOUT 30)
+    foreach(java_test IN ITEMS java1122_session_selftest java189_movement_selftest
+            java189_inventory_selftest java189_controller_selftest java189_screens_selftest
+            java1201_selftest java_version_session_selftest java189_connection_selftest java1122_connection_selftest)
+        target_sources(${java_test} PRIVATE $<TARGET_OBJECTS:java1201_test_traits>)
+    endforeach()
     add_executable(utc_time_selftest tests/utc_time_selftest.cpp)
     target_include_directories(utc_time_selftest PRIVATE src)
     target_compile_features(utc_time_selftest PRIVATE cxx_std_23)

@@ -8,7 +8,20 @@
 #include <set>
 #include <unordered_map>
 
+namespace perlin::physics::java189 {
+    struct MiningConditions;
+}
+
 namespace perlin::java::v763 {
+    struct AttackCooldown {
+        double speed = 4.0;
+        uint64_t ticks = 0;
+        int item = -1;
+        int variant = 0;
+
+        void Tick(const Slot& held);
+    };
+
     struct Recipe {
         std::string id;
         std::string type;
@@ -23,6 +36,7 @@ namespace perlin::java::v763 {
         bool notification = false;
 
         bool Fits(unsigned side) const;
+        std::array<Slot, 10> Preview(unsigned side, size_t cycle) const;
         bool Craftable(std::span<const Slot> stacks) const;
     };
 
@@ -62,6 +76,8 @@ namespace perlin::java::v763 {
         std::vector<std::vector<std::string>> requirements;
         std::map<std::string, int64_t> progress;
         bool toast = false;
+        bool hidden = false;
+        size_t CompletedGroups() const;
         bool Complete() const;
     };
 
@@ -83,9 +99,11 @@ namespace perlin::java::v763 {
 
         bool ReadTags(Reader& in);
         bool ReadAdvancements(Reader& in);
+        bool WriteAdvancementTab(Writer& out, bool open) const;
     };
 
     bool ReadParticleOptions(Reader& in, uint32_t type, ParticleBurst& burst, uint32_t& blockState);
+    float MiningProgress(uint16_t state, const Tags& tags, const physics::java189::MiningConditions& input);
     bool ReadParticle(Reader& in, ParticleBurst& burst, uint32_t& blockState);
     bool ReadStatistics(Reader& in, std::map<std::string, int32_t>& stats);
     bool ReadNames(Reader& in, std::set<std::string>& names);

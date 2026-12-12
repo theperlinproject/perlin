@@ -19,6 +19,7 @@ SOURCES = (
     "src/client/systems/multiplayer/java/1.12.2/Play.cpp",
     "src/world/movement/Java1201Physics.cpp",
     "src/network/Java1201.cpp",
+    "src/network/Java1201Traits.cpp",
     "src/client/systems/multiplayer/java/1.20.1/Session.cpp",
     "src/client/systems/multiplayer/java/1.20.1/JavaSession1201.cpp",
     "src/client/systems/multiplayer/java/1.20.1/JavaSession1201Play.cpp",

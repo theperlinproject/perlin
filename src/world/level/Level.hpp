@@ -57,7 +57,10 @@ namespace perlin {
         using Section = std::array<uint16_t, 4096>;
         int bottom = 0;
         std::array<std::shared_ptr<const Section>, 24> sections{};
+        std::array<std::shared_ptr<const Section>, 24> wireSections{};
+
         uint16_t Get(int x, int y, int z) const;
+        uint16_t WireState(int x, int y, int z) const;
     };
 
     struct JavaChunkLight {
@@ -215,7 +218,8 @@ namespace perlin {
         void SetLiquid(int x, int y, int z, uint16_t id);
         uint8_t GetBiome(int x, int y, int z) const;
         void SetBlock(int x, int y, int z, uint16_t id);
-        void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw);
+        void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw,
+                          uint16_t wireState = UINT16_MAX);
         void SetJavaAppearance(int x, int y, int z, uint16_t id);
         std::shared_ptr<const JavaChunkStates> JavaStatesSnapshot(int cx, int cz) const;
         std::optional<uint16_t> GetJavaBlock(int x, int y, int z) const;
@@ -283,7 +287,8 @@ namespace perlin {
             }
         }
         void TouchNeighbors(int cx, int cz);
-        void SetBlockLocked(int x, int y, int z, uint16_t id, std::optional<uint16_t> raw);
+        void SetBlockLocked(int x, int y, int z, uint16_t id, std::optional<uint16_t> raw,
+                            uint16_t wireState = UINT16_MAX);
 
     public:
         int FindBlockBelow(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept) const;

@@ -130,6 +130,9 @@ namespace perlin::screen {
                         optionsUi.signature.clear();
                         hud.Overlay().ClearOverlay();
                     } else if (this->view != 0) {
+                        if (this->view == 7 && live)
+                            live->SetJavaAdvancementsOpen(false);
+
                         services.options.Save();
                         this->view = 0;
                         optionsUi.signature.clear();
@@ -188,7 +191,7 @@ namespace perlin::screen {
             return UpdateKeybindPage(f);
         if (this->view == 5)
             return UpdateWardrobe(f);
-        if (this->view == 6)
+        if (this->view == 6 || this->view == 7)
             return UpdateJavaStatistics(f);
         if (this->view != 1 || optionsUi.page != 13) {
             storageUi.initialized = false;
@@ -230,7 +233,8 @@ namespace perlin::screen {
                      : i18n::Tr("menu.disconnect");
         t.advancements = i18n::TrOr("gui.advancements", "Advancements");
         t.stats = i18n::TrOr("gui.stats", "Statistics");
-        t.showJavaStats = false;
+        t.showJavaStats = !preview && live && live->IsJava() &&
+                          live->ServerProtocol() == static_cast<int>(java::Version::Release1201);
         t.feedback = i18n::TrOr("menu.sendFeedback", "Give Feedback");
         t.bugs = i18n::TrOr("menu.reportBugs", "Report Bugs");
         t.lan = i18n::TrOr("menu.shareToLan", "Open to LAN");
@@ -284,11 +288,15 @@ namespace perlin::screen {
                 this->signature.clear();
             } else if (hover == ui::kPauseQuitId && !preview) {
                 services.leaveToServerList(hud);
-            } else if (hover == "javastats" && t.showJavaStats) {
-                this->view = 6;
+            } else if (t.showJavaStats && (hover == "javastats" || hover == "javaadvancements")) {
+                this->view = hover == "javastats" ? 6 : 7;
                 javaStatsScroll = 0;
                 javaStatsDrag.Reset();
-                live->RequestJavaStatistics();
+                if (this->view == 6)
+                    live->RequestJavaStatistics();
+                else
+                    live->SetJavaAdvancementsOpen(true);
+
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
             } else if (hover == ui::kPauseFeedbackId) {
@@ -328,15 +336,28 @@ namespace perlin::screen {
             return;
         }
         std::vector<ui::ListRow> rows;
-        for (const auto& [key, value] : live->JavaStatistics()) {
-            ui::ListRow r;
-            r.label = i18n::Tr(key);
-            r.sub = std::to_string(value);
-            rows.push_back(std::move(r));
+        const bool advancements = view == 7;
+        const auto title = advancements ? i18n::TrOr("gui.advancements", "Advancements")
+                                        : i18n::TrOr("gui.stats", "Statistics");
+
+        if (advancements) {
+            for (const auto& [name, description] : live->JavaAdvancements()) {
+                auto& row = rows.emplace_back();
+                row.label = name;
+                row.sub = description;
+            }
+        } else {
+            for (const auto& [key, value] : live->JavaStatistics()) {
+                auto& row = rows.emplace_back();
+                row.label = i18n::TrOr(key.c_str(), key.c_str());
+                row.sub = std::to_string(value);
+            }
         }
+
         if (rows.empty()) {
             ui::ListRow r;
-            r.label = "Waiting for server statistics...";
+            r.label = advancements ? i18n::TrOr("advancements.empty", "No advancements available")
+                                   : "Waiting for server statistics...";
             rows.push_back(std::move(r));
         }
         const auto layout = ui::ComputeListLayout(static_cast<int>(rows.size()), guiW, guiH);
@@ -354,7 +375,7 @@ namespace perlin::screen {
         if (sig != signature || !hud.Overlay().HasOverlay()) {
             signature = std::move(sig);
             std::string error;
-            hud.Overlay().SetOverlay(ui::BuildListScreen(rows, i18n::TrOr("gui.stats", "Statistics"),
+            hud.Overlay().SetOverlay(ui::BuildListScreen(rows, title,
                                                          i18n::TrOr("gui.done", "Done"), javaStatsScroll,
                                                          guiW, guiH),
                                      error);
@@ -362,6 +383,9 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(mx / float(scale), my / float(scale));
         hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
         if (!dragged && !down && leftDown && clickReady && hud.Overlay().OverlayHover() == "listdone") {
+            if (advancements)
+                live->SetJavaAdvancementsOpen(false);
+
             view = 0;
             signature.clear();
             hud.Overlay().ClearOverlay();

@@ -2,8 +2,109 @@
 #include "network/Java1201.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaInventory.hpp"
+#include "network/Java1201Traits.hpp"
+#include "world/movement/Java189Mining.hpp"
 
 namespace perlin::java::v763 {
+    namespace {
+        struct Tool {
+            std::string_view suffix;
+            std::string_view tag;
+        };
+
+        struct Material {
+            std::string_view name;
+            int tier;
+            float speed;
+        };
+
+        bool Tagged(const Tags& tags, std::string_view tag, uint32_t block) {
+            const auto group = tags.find("minecraft:block");
+            if (group == tags.end())
+                return false;
+
+            const auto entry = group->second.find(std::string(tag));
+            return entry != group->second.end() &&
+                   std::ranges::find(entry->second, block) != entry->second.end();
+        }
+    }
+
+    float MiningProgress(uint16_t state, const Tags& tags, const physics::java189::MiningConditions& input) {
+        const auto* traits = Properties(state);
+        if (!traits || traits->hardness < 0)
+            return 0;
+        if (traits->hardness == 0)
+            return 1;
+
+        const auto block = BlockIdForState(state);
+        auto item = input.item;
+        if (item.starts_with("minecraft:"))
+            item.remove_prefix(10);
+
+        constexpr Tool tools[] = {
+            {"pickaxe", "minecraft:mineable/pickaxe"},
+            {"axe", "minecraft:mineable/axe"},
+            {"shovel", "minecraft:mineable/shovel"},
+            {"hoe", "minecraft:mineable/hoe"},
+        };
+
+        constexpr Material materials[] = {
+            {"wooden", 0, 2}, {"golden", 0, 12}, {"stone", 1, 4},
+            {"iron", 2, 6},   {"diamond", 3, 8}, {"netherite", 4, 9},
+        };
+
+        float speed = 1;
+        bool harvest = !traits->requiresTool;
+        const auto name = BlockName(state);
+        const auto separator = item.find('_');
+        if (item == "shears") {
+            if (name == "minecraft:cobweb" || Tagged(tags, "minecraft:leaves", block))
+                speed = 15;
+            else if (Tagged(tags, "minecraft:wool", block))
+                speed = 5;
+            else if (name == "minecraft:vine" || name == "minecraft:glow_lichen")
+                speed = 2;
+
+            harvest |= name == "minecraft:cobweb" || name == "minecraft:redstone_wire" ||
+                       name == "minecraft:tripwire";
+        } else if (item.ends_with("_sword")) {
+            if (name == "minecraft:cobweb") {
+                speed = 15;
+                harvest = true;
+            } else if (Tagged(tags, "minecraft:sword_efficient", block)) {
+                speed = 1.5f;
+            }
+        } else if (separator != std::string_view::npos) {
+            const auto material = std::ranges::find(materials, item.substr(0, separator), &Material::name);
+            const auto tool = std::ranges::find(tools, item.substr(separator + 1), &Tool::suffix);
+            if (material != std::end(materials) && tool != std::end(tools) &&
+                Tagged(tags, tool->tag, block)) {
+                speed = material->speed;
+                const int tier = material->tier;
+                harvest |= (tier >= 3 || !Tagged(tags, "minecraft:needs_diamond_tool", block)) &&
+                           (tier >= 2 || !Tagged(tags, "minecraft:needs_iron_tool", block)) &&
+                           (tier >= 1 || !Tagged(tags, "minecraft:needs_stone_tool", block));
+            }
+        }
+
+        if (speed > 1 && input.efficiency > 0) {
+            const float level = float(input.efficiency);
+            speed += level * level + 1;
+        }
+        if (input.haste > 0)
+            speed *= 1 + 0.2f * input.haste;
+        if (input.fatigue > 0) {
+            constexpr float factors[] = {0.3f, 0.09f, 0.0027f, 0.00081f};
+            speed *= factors[std::min(input.fatigue, 4) - 1];
+        }
+        if (input.headInWater && !input.aquaAffinity)
+            speed /= 5;
+        if (!input.onGround)
+            speed /= 5;
+
+        return speed / traits->hardness / (harvest ? 30.f : 100.f);
+    }
+
     bool ReadParticle(Reader& in, ParticleBurst& burst, uint32_t& blockState) {
         const auto id = in.Var();
         burst = {};
@@ -103,24 +204,39 @@ namespace perlin::java::v763 {
                     return false;
             }
 
-            if (type == "dust_color_transition")
-                in.Raw(12);
+            if (type == "dust_color_transition") {
+                burst.endTint = std::array{in.F32(), in.F32(), in.F32()};
+                for (float channel : *burst.endTint) {
+                    if (!std::isfinite(channel))
+                        return false;
+                }
+            }
         } else if (type == "sculk_charge") {
             in.F32();
         } else if (type == "shriek") {
             in.Var();
         } else if (type == "vibration") {
+            VibrationTarget target;
             const auto source = in.String();
             if (source == "minecraft:block") {
-                in.U64();
+                const auto packed = in.U64();
+                target.position = {Signed(packed >> 38, 26) + 0.5, Signed(packed, 12) + 0.5,
+                                   Signed(packed >> 12, 26) + 0.5};
             } else if (source == "minecraft:entity") {
-                in.Var();
-                in.F32();
+                target.entity = in.Var();
+                target.offset = in.F32();
+                if (!std::isfinite(target.offset))
+                    return false;
             } else {
                 return false;
             }
 
-            in.Var();
+            const auto ticks = in.Var();
+            if (!in.ok || ticks >= INT32_MAX)
+                return false;
+
+            target.ticks = static_cast<int>(ticks);
+            burst.vibration = target;
         }
 
         return in.ok;
@@ -236,11 +352,51 @@ namespace perlin::java::v763 {
         }
     }
 
+    void AttackCooldown::Tick(const Slot& held) {
+        const int next = Empty(held) ? -1 : held.id;
+        // The legacy adapter stores distinct item types (e.g. wool colours) in damage.
+        // Actual 1.20.1 durability is in NBT and does not change item identity.
+        const int nextVariant = next < 0 || Damageable(next) ? 0 : held.damage;
+        if (item != next || variant != nextVariant) {
+            item = next;
+            variant = nextVariant;
+            ticks = 0;
+        } else {
+            ++ticks;
+        }
+    }
+
     bool Recipe::Fits(unsigned side) const {
         if (type == "minecraft:crafting_shaped")
             return width <= side && height <= side;
 
         return type == "minecraft:crafting_shapeless" && ingredients.size() <= side * side;
+    }
+
+    std::array<Slot, 10> Recipe::Preview(unsigned side, size_t cycle) const {
+        std::array<Slot, 10> slots{};
+        if ((side != 2 && side != 3) || !Fits(side))
+            return slots;
+
+        const bool shaped = type == "minecraft:crafting_shaped";
+        const unsigned columns = shaped ? width : side;
+        const unsigned rows = shaped ? height : side;
+        if (!columns || !rows || ingredients.size() > columns * rows)
+            return slots;
+
+        const unsigned left = (side - columns) / 2;
+        const unsigned top = (side - rows) / 2;
+        slots[0] = result;
+        for (size_t i = 0; i < ingredients.size(); ++i) {
+            const auto& choices = ingredients[i];
+            if (choices.empty())
+                continue;
+
+            const size_t slot = 1 + (top + i / columns) * side + left + i % columns;
+            slots[slot] = choices[cycle % choices.size()];
+        }
+
+        return slots;
     }
 
     bool Recipe::Craftable(std::span<const Slot> stacks) const {
@@ -313,6 +469,8 @@ namespace perlin::java::v763 {
             for (const auto& entry : entries) {
                 unlocked.erase(entry);
                 highlighted.erase(entry);
+                if (ghost == entry)
+                    ghost.clear();
             }
         }
 
@@ -506,6 +664,7 @@ namespace perlin::java::v763 {
                 in.Var();
                 const auto flags = in.U32();
                 entry.toast = (flags & 2) != 0;
+                entry.hidden = (flags & 4) != 0;
                 if (flags & 1)
                     in.String();
 
@@ -536,21 +695,43 @@ namespace perlin::java::v763 {
         }
     }
 
-    bool Advancement::Complete() const {
+    size_t Advancement::CompletedGroups() const {
+        size_t completed = 0;
         for (const auto& group : requirements) {
-            bool met = false;
             for (const auto& criterion : group) {
                 if (progress.contains(criterion)) {
-                    met = true;
+                    ++completed;
                     break;
                 }
             }
-
-            if (!met)
-                return false;
         }
 
-        return !requirements.empty();
+        return completed;
+    }
+
+    bool Advancement::Complete() const {
+        return !requirements.empty() && CompletedGroups() == requirements.size();
+    }
+
+    bool PlayState::WriteAdvancementTab(Writer& out, bool open) const {
+        if (!open) {
+            out.Var(1);
+            return true;
+        }
+
+        auto root = advancements.find(advancementTab);
+        if (root == advancements.end() || !root->second.parent.empty() || root->second.title.empty()) {
+            root = std::ranges::find_if(advancements, [](const auto& entry) {
+                return entry.second.parent.empty() && !entry.second.title.empty();
+            });
+        }
+
+        if (root == advancements.end())
+            return false;
+
+        out.Var(0);
+        out.String(root->first);
+        return true;
     }
 
     bool PlayState::ReadAdvancements(Reader& in) {

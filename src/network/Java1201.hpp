@@ -21,6 +21,7 @@ namespace perlin::java::v763 {
     struct VerifiedBlock {
         uint16_t local = 0;
         uint16_t raw = 0;
+        uint16_t wireState = UINT16_MAX;
     };
 
     using BlockLocation = std::array<int, 3>;
@@ -45,12 +46,14 @@ namespace perlin::java::v763 {
     class ChatHistory {
     public:
         bool Track(std::span<const uint8_t> signature, bool visible);
-        void WriteOffset(Writer& out);
+        void WriteOffset(Writer& out) const;
+        void CommitOffset();
         std::vector<Bytes> Seen() const;
         Bytes Unpack(Reader& in) const;
         void Remember(const std::vector<Bytes>& seen, const Bytes& signature);
         void Ignore(const Bytes& signature);
-        void WriteUpdate(Writer& out);
+        void WriteUpdate(Writer& out) const;
+        void CommitUpdate();
 
     private:
         Bytes previous;
@@ -64,6 +67,7 @@ namespace perlin::java::v763 {
     void WriteUseItem(Writer& out, bool offhand, uint32_t sequence);
     void WriteAction(Writer& out, uint8_t action, int x, int y, int z, uint8_t face, uint32_t sequence);
 
+    uint32_t BlockIdForState(uint32_t state);
     std::string_view BlockName(uint32_t state);
     uint16_t CollisionState(uint32_t state, uint16_t base);
     std::string_view EntityName(uint32_t id);
@@ -92,6 +96,7 @@ namespace perlin::java::v763 {
     struct Dimension {
         int bottom = 0, sections = 0;
         bool sky = false;
+        bool ultraWarm = false;
     };
     using Dimensions = std::unordered_map<std::string, Dimension>;
     using Biomes = std::unordered_map<uint16_t, std::string>;

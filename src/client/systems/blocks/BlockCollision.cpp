@@ -1,6 +1,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/VoxelShapes.hpp"
 #include "world/movement/Java189Collision.hpp"
+#include "world/movement/Java1201Physics.hpp"
 #include "world/movement/java/1.12.2/Collision.hpp"
 #include "network/JavaVersions.hpp"
 #include "world/movement/BambooShape.hpp"
@@ -461,6 +462,16 @@ namespace perlin {
 
     bool LevelCollision::Selection(int x, int y, int z, std::vector<physics::Box>& out) const {
         out.clear();
+        if (level.JavaProtocol() == static_cast<uint32_t>(java::Version::Release1201)) {
+            if (const auto states = level.JavaStatesSnapshot(x >> 4, z >> 4)) {
+                const auto state = states->WireState(x, y, z);
+                if (state != UINT16_MAX) {
+                    out = physics::java1201::Selection(state, x, z);
+                    return !out.empty();
+                }
+            }
+        }
+
         if (const auto raw = level.GetJavaBlock(x, y, z)) {
             using namespace physics::java189;
             const int legacy = BlockId(*raw), meta = Meta(*raw);
@@ -1052,28 +1063,13 @@ namespace perlin {
             if (version == java::Version::Release1122)
                 return physics::java1122::Collision(raw, x, y, z, get);
 
-            auto shape = physics::java189::LegacyCollision(raw, x, y, z, get);
-            if (version != java::Version::Release1201)
-                return shape;
-
-            if ((raw >> 4) == 60) {
-                shape.boxes = {{0, 0, 0, 1, 15.0 / 16, 1}};
-                shape.javaNormalCube = false;
-            } else if (raw == 16) {
-                const auto name = BlockPalette::Instance().Name(level.GetBlock(x, y, z));
-                if (name == "minecraft:honey_block") {
-                    shape.boxes = {{1.0 / 16, 0, 1.0 / 16, 15.0 / 16, 15.0 / 16, 15.0 / 16}};
-                    shape.honey = true;
-                    shape.javaNormalCube = false;
-                } else if (name == "minecraft:powder_snow") {
-                    shape.boxes.clear();
-                    shape.powderSnow = true;
-                    shape.javaNormalCube = false;
-                    shape.javaMaterialSolid = false;
-                }
+            if (version == java::Version::Release1201) {
+                const auto state = states->WireState(x, y, z);
+                if (state != UINT16_MAX)
+                    return physics::java1201::Collision(state, x, z);
             }
 
-            return shape;
+            return physics::java189::LegacyCollision(raw, x, y, z, get);
         }
         if (y < Chunk::MIN_Y)
             return {};

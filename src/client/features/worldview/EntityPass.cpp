@@ -571,6 +571,21 @@ namespace perlin::worldview {
         }
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
+        if (live && live->IsJava() && live->ServerProtocol() == static_cast<int>(java::Version::Release1201)) {
+            pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
+                if (id == live->GetRuntimeId()) {
+                    const auto pos = live->JavaPosition();
+                    return glm::dvec3(pos[0], pos[1], pos[2]);
+                }
+
+                entity::Entity target;
+                if (live->Entities().Find(id, target))
+                    return target.pos;
+
+                return std::nullopt;
+            };
+        }
+
         pw.block = [&](int x, int y, int z) -> uint16_t {
             bool loaded = false;
             const uint16_t id = entityLevel.GetBlock(x, y, z, loaded);

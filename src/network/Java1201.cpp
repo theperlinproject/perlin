@@ -132,14 +132,21 @@ namespace perlin::java::v763 {
         }
     }
 
-    void ChatHistory::WriteOffset(Writer& out) {
+    void ChatHistory::WriteOffset(Writer& out) const {
         out.Var(offset);
+    }
+
+    void ChatHistory::CommitOffset() {
         offset = 0;
     }
 
-    void ChatHistory::WriteUpdate(Writer& out) {
-        WriteOffset(out);
+    void ChatHistory::CommitUpdate() {
+        CommitOffset();
         pending = 0;
+    }
+
+    void ChatHistory::WriteUpdate(Writer& out) const {
+        WriteOffset(out);
 
         // Java BitSet stores the oldest entry at bit zero in little-endian order.
         for (int shift = 0; shift < 20; shift += 8)
@@ -201,6 +208,11 @@ namespace perlin::java::v763 {
         }
 
         return in.ok && !in.Remaining();
+    }
+
+    uint32_t BlockIdForState(uint32_t state) {
+        const auto it = std::ranges::upper_bound(blocks, state, {}, &BlockRange::end);
+        return it == std::end(blocks) ? UINT32_MAX : static_cast<uint32_t>(it - std::begin(blocks));
     }
 
     std::string_view BlockName(uint32_t state) {
@@ -364,6 +376,8 @@ namespace perlin::java::v763 {
             dim.bottom = int(bottom) / 16;
             dim.sections = int(size) / 16;
             dim.sky = sky->NumberOr(0) != 0;
+            if (const auto* warm = element->Find("ultrawarm"))
+                dim.ultraWarm = warm->NumberOr(0) != 0;
 
             if (!dimensions.emplace(name->string, dim).second)
                 return false;
@@ -552,6 +566,9 @@ namespace perlin::java::v763 {
 
         if (name == "minecraft:merchant")
             return Menu{"minecraft:villager", 3};
+
+        if (name == "minecraft:brewing_stand")
+            return Menu{name, 5};
 
         if (name == "minecraft:hopper")
             return Menu{name, 5};

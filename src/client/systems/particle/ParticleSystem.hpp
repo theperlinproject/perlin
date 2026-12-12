@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -46,6 +47,7 @@ namespace perlin::particle {
         std::function<std::string(uint16_t)> blockName;
 
         std::function<glm::ivec2(const glm::dvec3&)> lightLevels;
+        std::function<std::optional<glm::dvec3>(uint32_t)> entityPosition;
     };
 
     struct TileChoice {
@@ -81,6 +83,8 @@ namespace perlin::particle {
             float gravity = 0, friction = 0.98f;
             bool physics = true, onGround = false;
             glm::vec3 colour{1.0f};
+            std::optional<glm::vec3> endColour;
+            std::optional<java::VibrationTarget> vibration;
             float alpha = 1.0f;
             int tile = -1;
             float u = 0, v = 0;

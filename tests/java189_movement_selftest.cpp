@@ -35,10 +35,17 @@ struct Terrain : World {
             return 16;
         return 0;
     }
-    BlockShape Query(int x, int y, int z) const override {
-        return LegacyCollision(Raw(x, y, z), x, y, z, [&](int a, int b, int c) { return Raw(a, b, c); });
-    }
+    std::map<std::array<int, 3>, uint16_t> modernStates;
+    BlockShape Query(int x, int y, int z) const override;
 };
+
+BlockShape Terrain::Query(int x, int y, int z) const {
+    if (const auto it = modernStates.find({x, y, z}); it != modernStates.end())
+        return java1201::Collision(it->second, x, z);
+
+    return LegacyCollision(Raw(x, y, z), x, y, z, [&](int a, int b, int c) { return Raw(a, b, c); });
+}
+
 static State Player(double x = .5, double y = 1, double z = .5) {
     State s;
     s.x = x;
@@ -190,7 +197,116 @@ static void TestModernSprint() {
     Check(!sprinting, "hunger blocks sprint");
 }
 
+static void TestModernBlockShapes() {
+    const auto slab = java1201::Collision(11021, 0, 0);
+    Check(slab.fluid == 1 && slab.fluidLevel == 8.f / 9.f && slab.boxes.size() == 1,
+          "waterlogged slab keeps liquid and collision");
+    Check(slab.boxes.front().y0 == 0.5 && !java1201::Collision(11022, 0, 0).fluid, "dry slab variant");
+    Check(java1201::Collision(5772, 0, 0).Empty(), "thin snow has no collision");
+    Check(java1201::Selection(5772, 0, 0).front().y1 == 0.125, "thin snow has an outline");
+    Check(java1201::Collision(5817, 0, 0).boxes.front().y1 == 1.5, "fence collision");
+    Check(java1201::Collision(12800, 0, 0).friction == 0.989f, "blue ice friction");
+    Check(java1201::Collision(19304, 0, 0).speedFactor == 0.4f, "honey slowdown");
+    Check(java1201::Collision(12804, 0, 0).boxes.front().x0 == 0.15625, "bamboo origin offset");
+    Check(java1201::Collision(12804, 17, -2).boxes.front().x0 != 0.15625, "bamboo position offset");
+}
+
+static void TestModernContacts() {
+    Terrain world;
+    world.ground = false;
+    auto& block = world.modernStates[{0, 0, 0}];
+    block = 20943;
+    java1201::TravelInput travel;
+    auto state = Player();
+    java1201::Tick(state, {}, travel, world);
+    Check(state.y < 1 && state.stuckY == 1.5f, "powder snow without boots");
+
+    travel.leatherBoots = true;
+    state = Player();
+    java1201::Tick(state, {}, travel, world);
+    Check(state.y == 1 && state.onGround, "leather boots support player on powder snow");
+
+    Controls sneak;
+    sneak.sneak = true;
+    java1201::Tick(state, sneak, travel, world);
+    Check(state.y < 1 && !state.onGround, "sneak to enter powder snow");
+
+    state = Player();
+    state.fallDistance = 3;
+    state.onGround = false;
+    state.vy = -0.5;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.y == double(0.9f) && state.onGround, "powder snow cushions a long fall");
+
+    block = 18232;
+    state = Player();
+    java1201::Tick(state, {}, {}, world);
+    Check(state.y == 1 && state.onGround, "scaffolding supports player from above");
+    java1201::Tick(state, sneak, {}, world);
+    Check(state.y < 1 && !state.onGround, "descend through scaffolding");
+    const double inside = state.y;
+    java1201::Tick(state, sneak, {}, world);
+    Check(state.y < inside, "sneak on scaffolding differs from ladder");
+
+    block = 19304;
+    state = Player(1.25, 0.8, 0.5);
+    state.onGround = false;
+    state.vy = -0.25;
+    state.vz = 0.1;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.fallDistance == 0 && state.vy == (-0.05 - 0.08) * 0.98f, "honey side slide");
+    Check(state.vz == (0.1 * 0.2) * 0.91f, "honey horizontal slide");
+
+    for (const auto& [id, factor] : std::array{std::pair{18434, 0.8f}, std::pair{2004, 0.25f}}) {
+        block = id;
+        state = Player(0.5, 0.5, 0.5);
+        state.onGround = false;
+        java1201::Tick(state, {}, {}, world);
+        state.vx = 0.1;
+        java1201::Tick(state, {}, {}, world);
+        Check(state.x == 0.5 + 0.1 * factor && state.vx == 0, "delayed bush or web slowdown");
+    }
+}
+
+static void TestModernFlightAndLava() {
+    Terrain world;
+    world.ground = false;
+    auto state = Player(0.5, 3, 0.5);
+    state.onGround = false;
+    state.vy = 0;
+
+    Controls controls;
+    controls.jump = true;
+    controls.forward = 1;
+    controls.flying = true;
+    controls.sprint = true;
+    java1201::Tick(state, controls, {}, world);
+    Check(state.y == 3 + double(3.f * controls.flySpeed), "flight ascent");
+    Check(state.vy == double(3.f * controls.flySpeed) * 0.6, "flight vertical drag");
+    Check(state.z == 0.5 + double(0.98f) * double(0.1f), "sprint flight speed");
+
+    world.blocks[{0, 3, 1}] = 16;
+    controls.noClip = true;
+    state.vz = 1;
+    java1201::Tick(state, controls, {}, world);
+    Check(state.z > 1 && !state.collision, "spectator passes through wall");
+
+    world.blocks.clear();
+    world.blocks[{0, 3, 0}] = 11 << 4;
+    state = Player(0.5, 3, 0.5);
+    state.vy = 0;
+    state.onGround = false;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.inLava && state.vy == -0.02, "deep lava gravity");
+    state.y = 3.75;
+    state.hasBox = false;
+    state.vy = 0;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.inLava && state.vy == -0.025, "shallow lava gravity");
+}
+
 static void TestModernTravel() {
+    Check(java1201::AttackStrength(4, 4.0, 0.0f) == 0.8f, "attack indicator at tick start");
     Check(java1201::AttackStrength(4, 4.0) == 0.9f, "sprint attack threshold");
     Check(java1201::AttackStrength(5, 4.0) == 1.0f, "full attack strength");
     Check(java1201::AttackStrength(5, 0.0) == 0.0f, "zero attack speed");
@@ -251,6 +367,9 @@ int main() {
     TestModernInputVectors();
     TestModernCorners();
     TestModernSprint();
+    TestModernBlockShapes();
+    TestModernContacts();
+    TestModernFlightAndLava();
     TestModernTravel();
 
     {

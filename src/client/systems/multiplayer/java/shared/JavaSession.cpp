@@ -281,7 +281,7 @@ namespace perlin {
         {
             std::lock_guard lock(attrMutex);
             javaMovementAttribute = {};
-            javaAttackSpeed = 4.0;
+            javaAttack1201 = {};
             javaAttackCooldown = {};
             ownFlagWords[0] &= ~(uint64_t(entity::flag::Gliding) | uint64_t(entity::flag::UsingItem));
             serverUsingItem = false;
@@ -587,7 +587,7 @@ namespace perlin {
             std::lock_guard lock(attrMutex);
             ownAttributes["minecraft:movement"] = 0.1f;
             javaMovementAttribute = {};
-            javaAttackSpeed = 4.0;
+            javaAttack1201 = {};
             javaAttackCooldown = {};
             ownFlagWords[0] &= ~(uint64_t(entity::flag::Gliding) | uint64_t(entity::flag::UsingItem));
             serverUsingItem = false;
@@ -1225,7 +1225,7 @@ namespace perlin {
                     }
                 } else if (javaModern && eid == runtimeId && name == "minecraft:generic.attack_speed") {
                     std::lock_guard lock(attrMutex);
-                    javaAttackSpeed = std::clamp(value, 0.0, 1024.0);
+                    javaAttack1201.speed = std::clamp(value, 0.0, 1024.0);
                 } else if (IsJava1122() && eid == runtimeId && name == "generic.attackSpeed") {
                     std::lock_guard lock(attrMutex);
                     javaAttackCooldown.speed = std::clamp(value, 0.0, 1024.0);

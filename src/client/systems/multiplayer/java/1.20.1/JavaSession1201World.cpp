@@ -38,6 +38,17 @@ namespace perlin {
         return javaModernBlocks.emplace(state, std::pair{local, raw}).first->second;
     }
 
+    java::v763::Dimension GameSession::JavaDimension() const {
+        std::lock_guard lock(worldMutex);
+        return javaDimension;
+    }
+
+    float GameSession::JavaMiningProgress(uint16_t state,
+                                          const physics::java189::MiningConditions& input) const {
+        std::lock_guard lock(worldExtraMutex);
+        return java::v763::MiningProgress(state, javaPlay.tags, input);
+    }
+
     void GameSession::SetJavaBiomeName(uint8_t id, const std::string& name) {
         javaLocalBiomes.try_emplace(name, id);
     }
@@ -119,7 +130,11 @@ namespace perlin {
 
         javaPredictions = {};
         javaWorldKey = std::move(key);
-        javaDimension = dim;
+        {
+            std::lock_guard lock(worldMutex);
+            javaDimension = dim;
+        }
+
         javaSkyLight = dim.sky;
         return true;
     }
@@ -375,6 +390,7 @@ namespace perlin {
                 }
 
                 states.sections[y - states.bottom] = std::move(raw);
+                states.wireSections[y - states.bottom] = std::make_shared<JavaChunkStates::Section>(cells);
                 ApplyJavaBiomes(x, z, y, sections[i].biomes);
                 netLevel.SetSubChunk(x, z, y, mapped.data());
             }

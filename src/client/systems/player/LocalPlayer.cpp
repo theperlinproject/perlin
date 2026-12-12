@@ -780,6 +780,12 @@ namespace perlin {
         const bool java1201 = session.ServerProtocol() == 763;
         physics::java1201::TravelInput travel;
         travel.pitch = javaPitch;
+        if (java1201) {
+            const auto dimension = session.JavaDimension();
+            travel.minimumY = dimension.bottom * 16;
+            travel.ultraWarm = dimension.ultraWarm;
+            travel.leatherBoots = session.GetArmorItem(3).name == "minecraft:leather_boots";
+        }
 
         bool blind = false;
         int jumpBoost = 0, levitation = 0;
@@ -924,7 +930,7 @@ namespace perlin {
             // vehicle boxes, not the previous render-frame's Bedrock snapshot.
             std::vector<physics::Box> entityBoxes;
             if (!controls.noClip)
-                session.Entities().SnapshotJavaCollisionBoxes(session.RidingUid(), entityBoxes);
+                session.Entities().SnapshotJavaCollisionBoxes(session.RidingUid(), entityBoxes, java1201);
             physics::java189::BorderedWorld bounded(world, session.JavaBorder(), state, entityBoxes);
             if (java1201) {
                 physics::java1201::Tick(state, controls, travel, bounded);

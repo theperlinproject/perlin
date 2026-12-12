@@ -166,7 +166,17 @@ int main() {
     JavaBlockSnapshotReader newReader(level);
     Check(newReader.Get(-3, 23, 36) == Raw(53, 6) && oldReader.Get(-3, 23, 36) == Raw(53, 1),
           "new scoped reader observes COW update");
+    level.SetJavaBlock(-3, 23, 36, 0, Raw(53, 6), 2874);
+    const auto firstShape = level.JavaStatesSnapshot(-1, 2);
+    level.SetJavaBlock(-3, 23, 36, 0, Raw(53, 6), 2875);
+    const auto secondShape = level.JavaStatesSnapshot(-1, 2);
+    Check(firstShape->WireState(-3, 23, 36) == 2874 && secondShape->WireState(-3, 23, 36) == 2875,
+          "wire state updates survive identical render and legacy IDs");
+    Check(firstShape->sections[1] == secondShape->sections[1], "unchanged legacy section is shared");
+    Check(secondShape->WireState(-4, 23, 36) == UINT16_MAX, "unspecified state is distinct from air");
+
     level.SetJavaStates(-1, 2, {}, 4, false);
+    Check(level.JavaStatesSnapshot(-1, 2)->WireState(-3, 23, 36) == 2875, "partial keeps wire section");
     Check(level.GetJavaBlock(-3, 23, 36) == Raw(53, 6), "partial section retains prior data");
     level.SetJavaStates(-1, 2, {}, 0, true);
     Check(level.GetJavaBlock(-3, 23, 36) == 0, "full section clears prior data");

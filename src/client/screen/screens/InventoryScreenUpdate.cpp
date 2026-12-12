@@ -186,6 +186,7 @@ namespace perlin::screen {
         int chestSlotCount = 0;
         v.javaEdition = live && live->IsJava();
         v.java1122 = live && live->IsJava1122();
+        v.java1201 = v.javaEdition && live->ServerProtocol() == static_cast<int>(java::Version::Release1201);
         v.advancedTooltips = host.advancedTooltips;
         if (live) {
             const auto inv = live->GetInventory();
@@ -314,6 +315,13 @@ namespace perlin::screen {
         v.workbench = this->workbench;
         const bool bookAllowed = ui::SupportsCraftingBook(v);
         v.bookOpen = bookAllowed && this->book;
+        if (v.java1201 && bookAllowed) {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - openedAt);
+            const auto previewItems = live->JavaRecipePreview(static_cast<size_t>(elapsed.count() / 1500));
+            for (size_t i = 0; i < previewItems.size(); ++i)
+                v.recipePreview[i] = ToHudItem(previewItems[i]);
+        }
+
         if (v.bookOpen && now - this->recipeAt > std::chrono::milliseconds(300)) {
             this->recipeAt = now;
             std::vector<GameSession::RecipeEntry> all;
@@ -406,6 +414,12 @@ namespace perlin::screen {
             sig(it);
         for (const auto& it : v.armor)
             sig(it);
+        if (v.java1201) {
+            signature += "763";
+            for (const auto& item : v.recipePreview)
+                sig(item);
+        }
+
         for (const auto& it : v.craft)
             sig(it);
         for (const auto& it : v.work)
@@ -604,6 +618,9 @@ namespace perlin::screen {
                             this->hoverId == "bc" || this->hoverId == "bx")) {
                 } else if (bookAllowed && this->hoverId == "rb") {
                     this->book = !this->book;
+                    if (v.java1201)
+                        live->JavaSetRecipeBookOpen(this->book);
+
                     this->recipeAt = {};
                 } else if (v.bookOpen && this->hoverId == "rp") {
                     this->bookPage--;

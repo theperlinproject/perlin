@@ -399,6 +399,9 @@ namespace perlin {
     }
     void GameSession::ResetJavaWindowLocked() {
         javaInventory.Close();
+        if (javaModern)
+            javaPlay.book.ghost.clear();
+
         javaClicks.clear();
         javaPendingClicks.clear();
         javaAwaitWindowSync = javaAwaitCursorSync = false;
@@ -506,6 +509,8 @@ namespace perlin {
                     return;
 
                 javaInventory = std::move(predicted);
+                if (click.slot >= 0 && click.slot <= (javaInventory.window ? 9 : 4))
+                    javaPlay.book.ghost.clear();
                 changed = true;
                 continue;
             }
@@ -541,7 +546,7 @@ namespace perlin {
                 horse = static_cast<int32_t>(in.U32());
             if (!in.ok)
                 return false;
-            auto spec = java::DescribeWindow(type, count, IsJava1122());
+            auto spec = java::DescribeWindow(type, count, javaModern || IsJava1122());
             if (spec && horse >= 0) {
                 entity::Entity e;
                 if (!entities.Find(static_cast<uint64_t>(horse), e) || e.type != "minecraft:horse")
@@ -591,8 +596,11 @@ namespace perlin {
             if (!(javaModern ? java::v763::ReadItem(in, item) : java::ReadSlot(in, item)))
                 return false;
             std::lock_guard lock(statusMutex);
-            if (javaModern && window == javaInventory.window)
+            if (javaModern && window == javaInventory.window) {
                 (window ? javaMenuState : javaPlayerState) = revision;
+                if (slot >= 0 && slot <= (window ? 9 : 4))
+                    javaPlay.book.ghost.clear();
+            }
 
             bool changed = false;
             if ((javaModern && (window == -2 || window == 0)) || (window == -2 && IsJava1122())) {
@@ -636,6 +644,7 @@ namespace perlin {
             if (javaModern && window == javaInventory.window) {
                 (window ? javaMenuState : javaPlayerState) = revision;
                 javaInventory.cursor = std::move(cursor);
+                javaPlay.book.ghost.clear();
             }
 
             if (window == 0) {

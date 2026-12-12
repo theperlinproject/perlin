@@ -207,6 +207,10 @@ namespace perlin {
         size_t n = sizeof(Chunk);
         if (javaStates) {
             n += sizeof(JavaChunkStates);
+            for (const auto& section : javaStates->wireSections)
+                if (section)
+                    n += sizeof(JavaChunkStates::Section);
+
             for (const auto& section : javaStates->sections)
                 if (section)
                     n += sizeof(JavaChunkStates::Section);
@@ -681,7 +685,15 @@ namespace perlin {
         return section ? (*section)[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] : 0;
     }
 
-    void Level::SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw) {
+    uint16_t JavaChunkStates::WireState(int x, int y, int z) const {
+        const int index = (y >> 4) - bottom;
+        if (index < 0 || index >= static_cast<int>(wireSections.size()) || !wireSections[index])
+            return UINT16_MAX;
+
+        return (*wireSections[index])[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
+    }
+
+    void Level::SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw, uint16_t wireState) {
         if (y < Chunk::MIN_Y || y >= Chunk::MIN_Y + Chunk::HEIGHT)
             return;
         std::lock_guard lock(mutex);
@@ -690,7 +702,7 @@ namespace perlin {
             if (it == chunks.end() || !it->second.javaStates || it->second.javaStates->bottom != -4)
                 return;
         }
-        SetBlockLocked(x, y, z, id, raw);
+        SetBlockLocked(x, y, z, id, raw, wireState);
     }
 
     void Level::SetJavaAppearance(int x, int y, int z, uint16_t id) {
@@ -749,26 +761,51 @@ namespace perlin {
             return;
         if (!full && it->second.javaStates)
             for (int i = 0; i < 16; i++)
-                if (!(mask & (1u << i)))
+                if (!(mask & (1u << i))) {
                     states.sections[i] = it->second.javaStates->sections[i];
+                    states.wireSections[i] = it->second.javaStates->wireSections[i];
+                }
         LogBefore(it->first);
         it->second.javaStates = std::make_shared<const JavaChunkStates>(std::move(states));
         javaStateEnabled.store(true, std::memory_order_release);
     }
 
-    void Level::SetBlockLocked(int x, int y, int z, uint16_t id, std::optional<uint16_t> raw) {
+    void Level::SetBlockLocked(int x, int y, int z, uint16_t id, std::optional<uint16_t> raw,
+                               uint16_t wireState) {
         const auto it = chunks.find({x >> 4, z >> 4});
         if (it == chunks.end())
             return;
-        if (raw && (!it->second.javaStates || it->second.javaStates->Get(x, y, z) != *raw)) {
+        const auto& previous = it->second.javaStates;
+        if (raw && (!previous || previous->Get(x, y, z) != *raw ||
+                    previous->WireState(x, y, z) != wireState)) {
             LogBefore(it->first);
             auto states = it->second.javaStates ? std::make_shared<JavaChunkStates>(*it->second.javaStates)
                                                 : std::make_shared<JavaChunkStates>();
-            auto& old = states->sections[(y >> 4) - states->bottom];
-            auto section = old ? std::make_shared<JavaChunkStates::Section>(*old)
-                               : std::make_shared<JavaChunkStates::Section>();
-            (*section)[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = *raw;
-            old = std::move(section);
+            const int index = (y >> 4) - states->bottom;
+            if (index < 0 || index >= static_cast<int>(states->sections.size()))
+                return;
+
+            const int cell = ((y & 15) * 16 + (z & 15)) * 16 + (x & 15);
+            auto& old = states->sections[index];
+            if (!old || (*old)[cell] != *raw) {
+                auto section = old ? std::make_shared<JavaChunkStates::Section>(*old)
+                                   : std::make_shared<JavaChunkStates::Section>();
+                (*section)[cell] = *raw;
+                old = std::move(section);
+            }
+
+            auto& wire = states->wireSections[index];
+            if (wire || wireState != UINT16_MAX) {
+                auto section = std::make_shared<JavaChunkStates::Section>();
+                if (wire)
+                    *section = *wire;
+                else
+                    section->fill(UINT16_MAX);
+
+                (*section)[cell] = wireState;
+                wire = std::move(section);
+            }
+
             it->second.javaStates = std::move(states);
             javaStateEnabled.store(true, std::memory_order_release);
         }

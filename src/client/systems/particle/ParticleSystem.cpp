@@ -447,8 +447,25 @@ namespace perlin::particle {
                 particle.u = Rand() * 3.f;
                 particle.v = Rand() * 3.f;
                 particles.push_back(particle);
-            } else
+            } else {
+                const auto before = particles.size();
                 Spawn(kind, pos, vel, scale, tint);
+                if (particles.size() == before)
+                    continue;
+
+                auto& particle = particles.back();
+                if (p.endTint) {
+                    const auto& end = *p.endTint;
+                    particle.endColour = glm::vec3(end[0], end[1], end[2]);
+                }
+
+                if (p.vibration) {
+                    particle.vibration = p.vibration;
+                    particle.lifetime = p.vibration->ticks;
+                    particle.fullbright = true;
+                    particle.physics = false;
+                }
+            }
         }
         return count;
     }
@@ -613,6 +630,27 @@ namespace perlin::particle {
             p.age = p.lifetime + 1;
             return;
         }
+
+        if (p.vibration) {
+            const auto& signal = *p.vibration;
+            const auto& pos = signal.position;
+            glm::dvec3 target(pos[0], pos[1], pos[2]);
+            if (signal.entity) {
+                auto entity = world.entityPosition ? world.entityPosition(*signal.entity) : std::nullopt;
+                if (!entity) {
+                    p.age = p.lifetime + 1;
+                    return;
+                }
+
+                target = *entity;
+                target.y += signal.offset;
+            }
+
+            const double remaining = std::max(1, p.lifetime - p.age);
+            p.pos += (target - p.pos) / remaining;
+            return;
+        }
+
         if (p.kind == Kind::Lava) {
             if (Rand() > static_cast<float>(p.age) / static_cast<float>(p.lifetime))
                 pendingSmoke.emplace_back(p.pos, p.vel);
@@ -821,7 +859,13 @@ namespace perlin::particle {
             } else if (!p.fullbright && world.light) {
                 lit = world.light(q.centre);
             }
-            q.abgr = Pack(p.colour * lit, p.alpha);
+            auto colour = p.colour;
+            if (p.endColour) {
+                const float progress = (float(p.age) + partial) / (float(p.lifetime) + 1.0f);
+                colour = glm::mix(colour, *p.endColour, progress);
+            }
+
+            q.abgr = Pack(colour * lit, p.alpha);
             if (p.kind == Kind::Terrain) {
                 q.terrainTile = p.tile;
                 const float cu = std::floor(p.u) / 4.0f, cv = std::floor(p.v) / 4.0f;

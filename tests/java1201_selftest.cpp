@@ -1,4 +1,6 @@
 #include "network/Java1201.hpp"
+#include "network/Java1201Traits.hpp"
+#include "world/movement/Java189Mining.hpp"
 #include "network/Java1201Chat.hpp"
 #include "network/JavaChat.hpp"
 #include "network/Java1201Play.hpp"
@@ -122,8 +124,32 @@ namespace {
         history.Track(signature, true);
         Writer offset;
         history.WriteOffset(offset);
+        history.CommitOffset();
         history.Ignore(signature);
         Check(history.Seen().empty(), "delete pending signature after standalone acknowledgement");
+    }
+
+    void TestAttackCooldown() {
+        v763::AttackCooldown cooldown;
+        Slot held;
+        held.id = 276;
+        held.count = 1;
+        cooldown.Tick(held);
+        held.damage = 10;
+        held.encoded = {1, 2, 3};
+        cooldown.Tick(held);
+        Check(cooldown.ticks == 1, "durability changes preserve attack charge");
+
+        held.id = 35;
+        held.damage = 0;
+        cooldown.Tick(held);
+        Check(cooldown.ticks == 0, "changing item resets attack charge");
+        held.count = 2;
+        cooldown.Tick(held);
+        Check(cooldown.ticks == 1, "stack count preserves attack charge");
+        held.damage = 1;
+        cooldown.Tick(held);
+        Check(cooldown.ticks == 0, "different wool colours are distinct items");
     }
 
     void TestRecipeBook() {
@@ -147,6 +173,18 @@ namespace {
         Check(recipe.Fits(2) && !recipe.Fits(1) && recipe.result.count == 3, "recipe grid and output");
         Check(recipe.Craftable(recipe.ingredients.front()), "reassign flexible ingredient");
         Check(!recipe.Craftable(recipe.ingredients.back()), "do not reuse one item twice");
+
+        const auto preview = recipe.Preview(2, 1);
+        Check(preview[0] == recipe.result && preview[1] == recipe.ingredients.front().back() &&
+                  preview[2] == recipe.ingredients.back().front() && Empty(preview[3]),
+              "shapeless preview cycles alternatives");
+        auto shaped = recipe;
+        shaped.type = "minecraft:crafting_shaped";
+        shaped.width = 1;
+        shaped.height = 2;
+        const auto table = shaped.Preview(3, 0);
+        Check(Empty(table[1]) && !Empty(table[2]) && Empty(table[3]) && !Empty(table[5]),
+              "narrow recipe centred on workbench");
 
         packet.bytes.pop_back();
         Reader partial{packet.bytes};
@@ -218,6 +256,22 @@ namespace {
         Check(play.ReadAdvancements(advancements) && play.advancements.at("test:goal").Complete(),
               "advancement criterion");
 
+        Writer tabs;
+        Check(!play.WriteAdvancementTab(tabs, true) && tabs.bytes.empty(), "skip roots without display");
+        auto& root = play.advancements.at("test:goal");
+        root.title = "Goal";
+        root.requirements.push_back({"apple", "pear"});
+        Check(!root.Complete() && root.CompletedGroups() == 1, "partial advancement");
+        root.progress.emplace("pear", 123);
+        Check(root.Complete() && root.CompletedGroups() == 2, "alternative advancement criterion");
+
+        play.advancementTab = "test:removed";
+        Check(play.WriteAdvancementTab(tabs, true), "fallback root tab");
+        Reader opened{tabs.bytes};
+        Check(opened.Var() == 0 && opened.String() == "test:goal" && !opened.Remaining(), "open tab packet");
+        Writer closed;
+        Check(play.WriteAdvancementTab(closed, false) && closed.bytes == Bytes{1}, "close tab packet");
+
         const Bytes samples{6, 0, 3, 0, 0, 4, 0};
         Reader biomes{samples};
         std::vector<std::array<uint16_t, 64>> sections;
@@ -247,6 +301,19 @@ namespace {
                   (*burst.tint)[1] == 0.5f && burst.scale == 2,
               "colored dust");
 
+        packet.bytes[0] = 15;
+        packet.F32(0);
+        packet.F32(0.25f);
+        packet.F32(1);
+        Reader transition{packet.bytes};
+        Check(v763::ReadParticle(transition, burst, block) && !transition.Remaining() && burst.endTint &&
+                  (*burst.endTint)[1] == 0.25f && (*burst.endTint)[2] == 1,
+              "dust transition");
+
+        packet.bytes.pop_back();
+        Reader shortColour{packet.bytes};
+        Check(!v763::ReadParticle(shortColour, burst, block), "truncated end colour");
+
         packet.bytes.resize(header);
         packet.bytes[0] = 2;
         packet.Var(1);
@@ -264,6 +331,26 @@ namespace {
         packet.bytes[0] = 41;
         Reader truncated{packet.bytes};
         Check(!v763::ReadParticle(truncated, burst, block), "truncated vibration target");
+
+        packet.bytes.resize(header);
+        packet.String("minecraft:block");
+        packet.U64(v763::Position(-1, -60, 38));
+        packet.Var(19);
+        Reader signal{packet.bytes};
+        Check(v763::ReadParticle(signal, burst, block) && !signal.Remaining() && burst.vibration &&
+                  burst.vibration->position == std::array{-0.5, -59.5, 38.5} && burst.vibration->ticks == 19,
+              "vibration block centre");
+
+        packet.bytes.resize(header);
+        packet.String("minecraft:entity");
+        packet.Var(514);
+        packet.F32(1.25f);
+        packet.Var(9);
+        Reader moving{packet.bytes};
+        Check(v763::ReadParticle(moving, burst, block) && !moving.Remaining() && burst.vibration &&
+                  burst.vibration->entity == 514 && burst.vibration->offset == 1.25f &&
+                  burst.vibration->ticks == 9,
+              "vibration entity target");
     }
 
     void TestMovement() {
@@ -433,10 +520,13 @@ namespace {
         const auto restored = pending.Acknowledge(2);
         Check(restored.size() == 1 && restored.front().second.local == 12, "restore original state");
         Check(!pending.Update(first, {}), "released position");
-        Check(pending.Update(second, {23, 48}), "defer server correction");
+        Check(pending.Update(second, {23, 48, 2874}), "defer server correction");
 
         const auto corrected = pending.Acknowledge(3);
         Check(corrected.size() == 1 && corrected.front().second.raw == 48, "apply server correction");
+
+        Check(corrected.front().second.wireState == 2874,
+              "keep server collision state until acknowledgement");
 
         pending.Predict(first, 4, {12, 16});
         pending.Forget(-1, 0);
@@ -523,6 +613,11 @@ namespace {
         history.WriteUpdate(update);
         Check(update.bytes == Bytes{3, 0, 0, 0x0a}, "reference chat acknowledgement");
 
+        Writer retry;
+        history.WriteUpdate(retry);
+        Check(retry.bytes == update.bytes, "failed send retains pending acknowledgements");
+        history.CommitUpdate();
+
         Writer unchanged;
         history.WriteUpdate(unchanged);
         Check(unchanged.bytes == Bytes{0, 0, 0, 0x0a}, "acknowledgement retained after offset reset");
@@ -533,6 +628,36 @@ namespace {
         Writer ack;
         history.WriteOffset(ack);
         Check(ack.bytes == Bytes{0x41}, "standalone chat acknowledgement");
+    }
+
+    void TestRegistryTraits() {
+        for (uint32_t state = 0; state < 24135; ++state) {
+            const auto* entry = v763::Properties(state);
+            Check(entry && !v763::BlockName(state).empty(), "matching state registry");
+            Check(v763::Boxes(entry->collision).size() == entry->collision.count, "collision range");
+            Check(v763::Boxes(entry->outline).size() == entry->outline.count, "outline range");
+            Check(entry->fluid <= 2 && entry->fluidHeight >= 0 && entry->fluidHeight <= 1, "fluid range");
+        }
+
+        Check(!v763::Properties(24135), "unregistered state");
+        Check(!v763::ItemProperties(1255), "unregistered item");
+        Check(!v763::DimensionsForEntity(124), "unregistered entity");
+        Check(v763::DimensionsForEntity(13)->width == 1.375f, "chest boat width");
+        Check(v763::DimensionsForEntity(49)->height == 1.6f, "horse height");
+        Check(StackLimit(4096 + 746) == 1 && StackLimit(4096 + 1173) == 16, "boat and honey bottle limits");
+        Check(Damageable(4096 + 804) && v763::ItemProperties(804)->durability == 2031, "netherite tool");
+        Check(!Damageable(4096 + 1152), "unstackable item without durability");
+
+        v763::Tags tags;
+        const auto id = v763::BlockIdForState(1);
+        tags["minecraft:block"]["minecraft:mineable/pickaxe"] = {id};
+        perlin::physics::java189::MiningConditions input;
+        input.item = "minecraft:netherite_pickaxe";
+        Check(v763::MiningProgress(1, tags, input) == 9.f / 1.5f / 30.f, "modern tool speed");
+        input.item = "minecraft:wooden_pickaxe";
+        tags["minecraft:block"]["minecraft:needs_stone_tool"] = {id};
+        Check(v763::MiningProgress(1, tags, input) == 2.f / 1.5f / 100.f, "insufficient tool tier");
+        Check(v763::MiningProgress(1, {}, input) == 1.f / 1.5f / 100.f, "removed mining tag");
     }
 
     void TestBlockStates() {
@@ -602,6 +727,8 @@ namespace {
 
         Check(v763::MenuLayout(5)->slots == 54, "double chest");
         Check(v763::MenuLayout(9)->type == "minecraft:furnace", "blast furnace");
+        Check(v763::MenuLayout(10)->slots == 5 && v763::MenuLayout(10)->type == "minecraft:brewing_stand",
+              "brewing stand with fuel");
         Check(v763::MenuLayout(15)->slots == 5, "hopper");
         Check(!v763::MenuLayout(999), "unknown menu");
         Check(v763::SoundName(1) == "minecraft:entity.allay.ambient_without_item", "sound registry");
@@ -663,6 +790,7 @@ int main(int argc, char** argv) {
     Check(v763::ReadItem(in, slot) && v763::WriteItem(out, slot) && out.bytes == item, "item round trip");
 
     TestSignedChat();
+    TestAttackCooldown();
     TestRecipeBook();
     TestPlayData();
     TestParticles();
@@ -670,6 +798,7 @@ int main(int argc, char** argv) {
     TestRegistry();
     TestInventory();
     TestTeams();
+    TestRegistryTraits();
     TestBlockStates();
     TestActions();
     TestScreens();

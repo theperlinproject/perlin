@@ -471,7 +471,9 @@ namespace perlin::screen {
         if (!live)
             return;
         FillHudVitals(s, *live);
-        if (live->IsJava1122() && s.visible && s.mode != ui::GameMode::Spectator &&
+        const bool attackIndicator = live->IsJava1122() ||
+            (live->IsJava() && live->ServerProtocol() == static_cast<int>(java::Version::Release1201));
+        if (attackIndicator && s.visible && s.mode != ui::GameMode::Spectator &&
             camera.mode == PerspectiveMode::FirstPerson && !screens.AnyCoveringOpen() &&
             !replayCtl.Playing() && !inputManager.Raw().TouchInteract()) {
             const float strength = live->JavaAttackStrength(.5f);
