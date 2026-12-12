@@ -221,10 +221,18 @@ namespace perlin {
                     ridingUid = 0;
                     ridingDriver = false;
                     javaPassengerIndex = javaPassengerCount = 0;
-                    javaControlledVehicle = 0;
                 }
 
-                javaPassengers.erase(eid);
+                if (const auto vehicle = javaPassengers.find(eid); vehicle != javaPassengers.end()) {
+                    for (const auto rider : vehicle->second) {
+                        entity::Entity passenger;
+                        if (entities.Find(rider, passenger) && passenger.vehicleUid == eid)
+                            entities.SetVehicle(rider, 0);
+                    }
+
+                    javaPassengers.erase(vehicle);
+                }
+
                 if (IsJava1122() || javaModern) {
                     std::lock_guard lock(worldExtraMutex);
                     javaAttachedRockets.erase(eid);

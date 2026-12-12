@@ -139,11 +139,12 @@ namespace {
               "player pose, active hand and skin layers");
 
         fields.clear();
-        const Bytes boat{11, 1, 8, 12, 8, 1, 13, 8, 0, 255};
+        const Bytes boat{11, 1, 8, 12, 8, 1, 13, 8, 0, 5, 8, 1, 255};
         Reader vehicle{boat};
-        Check(v763::MetadataFields(vehicle, fields, "minecraft:chest_boat") && fields.size() == 3 &&
-                  fields[0].integer == 8 && fields[1].integer == 1 && fields[2].integer == 0,
-              "bamboo chest raft and paddles");
+        Check(v763::MetadataFields(vehicle, fields, "minecraft:chest_boat") && fields.size() == 4 &&
+                  fields[0].integer == 8 && fields[1].integer == 1 && fields[2].integer == 0 &&
+                  fields[3].index == 5 && fields[3].type == 8 && fields[3].integer == 1,
+              "bamboo chest raft, paddles and disabled gravity");
 
         fields.clear();
         Reader unrelated{boat};
@@ -379,6 +380,18 @@ namespace {
                   burst.vibration->entity == 514 && burst.vibration->offset == 1.25f &&
                   burst.vibration->ticks == 9,
               "vibration entity target");
+    }
+
+    void TestBoatPackets() {
+        Writer paddles;
+        v763::WritePaddles(paddles, {true, false});
+        Check(paddles.bytes == Bytes{1, 0}, "independent paddle flags");
+
+        Writer position;
+        v763::WriteVehicle(position, {{1.25, -2.5, 10.0}, 12.25f, 0.f});
+        const Bytes expected{0x3f, 0xf4, 0, 0, 0, 0, 0, 0, 0xc0, 0x04, 0, 0, 0, 0, 0, 0,
+                             0x40, 0x24, 0, 0, 0, 0, 0, 0, 0x41, 0x44, 0, 0, 0, 0, 0, 0};
+        Check(position.bytes == expected, "vehicle position and rotation from the 1.20.1 serializer");
     }
 
     void TestMovement() {
@@ -1024,6 +1037,7 @@ int main(int argc, char** argv) {
     TestRecipeBook();
     TestPlayData();
     TestParticles();
+    TestBoatPackets();
     TestMovement();
     TestRegistry();
     TestItemDetails();

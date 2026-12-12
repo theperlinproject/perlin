@@ -612,7 +612,8 @@ namespace perlin::physics::java1201 {
             state.fallDistance = 0;
         }
 
-        double FluidContact(State& state, const World& world, uint8_t fluid, double strength) {
+        double FluidContact(State& state, const World& world, uint8_t fluid, double strength,
+                            bool normalize = false) {
             const auto body = java189::Body(state);
             const auto minX = java189::Floor(body.x0 + 0.001);
             const auto minY = java189::Floor(body.y0 + 0.001);
@@ -651,16 +652,29 @@ namespace perlin::physics::java1201 {
             if (!samples)
                 return 0;
 
-            double scale = strength / samples;
+            const double average = 1.0 / samples;
+            current.x *= average;
+            current.y *= average;
+            current.z *= average;
+            if (normalize)
+                current = Unit(current);
+
+            current.x *= strength;
+            current.y *= strength;
+            current.z *= strength;
+            constexpr double minimum = 0.0045000000000000005;
             const double length =
                 std::sqrt(current.x * current.x + current.y * current.y + current.z * current.z);
-            if (std::abs(state.vx) < 0.003 && std::abs(state.vz) < 0.003 && length > 0 &&
-                length * scale < 0.0045)
-                scale = 0.0045 / length;
+            if (std::abs(state.vx) < 0.003 && std::abs(state.vz) < 0.003 && length < minimum) {
+                current = Unit(current);
+                current.x *= minimum;
+                current.y *= minimum;
+                current.z *= minimum;
+            }
 
-            state.vx += current.x * scale;
-            state.vy += current.y * scale;
-            state.vz += current.z * scale;
+            state.vx += current.x;
+            state.vy += current.y;
+            state.vz += current.z;
             if (fluid == 1)
                 state.fallDistance = 0;
 
@@ -764,6 +778,7 @@ namespace perlin::physics::java1201 {
         shape.javaMaterialSolid = block->solid;
         shape.javaFenceSupport = block->contact == Contact::Fence;
         shape.javaIceMaterial = block->contact == Contact::Ice;
+        shape.javaLilyPad = block->contact == Contact::LilyPad;
         shape.isAir = block->contact == Contact::Air;
         // Only a suspended bottom section provides the low platform while descending.
         if (block->contact == Contact::Scaffolding || block->contact == Contact::ScaffoldingBase)
@@ -860,91 +875,228 @@ namespace perlin::physics::java1201 {
                 -double(distance) * java189::JavaSin(angle)};
     }
 
-    void TickBoat(State& boat, float& turn, const World& world, float forward, float strafe) {
-        constexpr double radius = 1.375 / 2;
-        constexpr double height = 0.5625;
-        const Box hull{boat.x - radius, boat.y,          boat.z - radius,
-                       boat.x + radius, boat.y + height, boat.z + radius};
-        double water = hull.y0;
-        bool flowing = false;
-        float friction = 0;
-        int contacts = 0;
+    float BoatRiderYaw(float riderYaw, float boatYaw) {
+        float difference = std::fmod(riderYaw - boatYaw, 360.f);
+        if (difference >= 180.f)
+            difference -= 360.f;
 
-        for (int x = java189::Floor(hull.x0); x < std::ceil(hull.x1); ++x) {
-            for (int z = java189::Floor(hull.z0); z < std::ceil(hull.z1); ++z) {
-                for (int y = java189::Floor(hull.y0 - 0.001); y <= java189::Floor(hull.y1 + 0.001); ++y) {
-                    const auto block = world.Query(x, y, z);
-                    if (block.fluid == 1) {
-                        const double surface = y + block.fluidLevel;
-                        water = std::max(water, surface);
-                        if (surface > hull.y1 + 0.001 && block.fluidDepth)
-                            flowing = true;
-                    }
+        if (difference < -180.f)
+            difference += 360.f;
 
-                    for (const auto& box : block.boxes) {
-                        const auto obstacle = java189::Offset(box, x, y, z);
-                        if (obstacle.y1 <= hull.y0 && obstacle.y1 > hull.y0 - 0.001 &&
-                            java189::Intersects(java189::Offset(hull, 0, -0.001, 0), obstacle)) {
-                            friction += block.friction;
-                            ++contacts;
-                            break;
+        return riderYaw + std::clamp(difference, -105.f, 105.f) - difference;
+    }
+
+    namespace {
+        constexpr double boatRadius = 1.375 / 2;
+        constexpr float boatHeight = 0.5625f;
+
+        struct BoatContact {
+            BoatMedium medium = BoatMedium::Air;
+            double surface = 0;
+            float friction = 0;
+        };
+
+        Box BoatHull(const State& boat) {
+            return {boat.x - boatRadius, boat.y,
+                    boat.z - boatRadius, boat.x + boatRadius,
+                    boat.y + boatHeight, boat.z + boatRadius};
+        }
+
+        float WaterHeight(const World& world, const BlockShape& block, int x, int y, int z) {
+            if (block.fluid != 1)
+                return 0;
+
+            return world.Query(x, y + 1, z).fluid == 1 ? 1.f : block.fluidLevel;
+        }
+
+        BoatContact BoatWater(const World& world, const Box& hull, bool top) {
+            const double level = top ? hull.y1 : hull.y0;
+            const double limit = level + 0.001;
+            BoatContact contact;
+            contact.surface = level;
+
+            for (int x = java189::Floor(hull.x0); x < std::ceil(hull.x1); ++x) {
+                for (int y = java189::Floor(level); y < std::ceil(limit); ++y) {
+                    for (int z = java189::Floor(hull.z0); z < std::ceil(hull.z1); ++z) {
+                        const auto block = world.Query(x, y, z);
+                        if (block.fluid != 1)
+                            continue;
+
+                        // The client adds the cell coordinate in single precision.
+                        const float water = float(y) + WaterHeight(world, block, x, y, z);
+                        if (top) {
+                            if (water <= limit)
+                                continue;
+
+                            if (block.fluidDepth != 0)
+                                return {BoatMedium::Flowing, hull.y1};
+
+                            contact.medium = BoatMedium::Submerged;
+                        } else if (water > contact.surface) {
+                            contact.medium = BoatMedium::Water;
+                            contact.surface = water;
                         }
                     }
                 }
             }
+
+            return contact;
         }
 
-        float drag = 0.9f;
-        double gravity = -0.04f;
-        double buoyancy = 0;
-        if (water > hull.y1 + 0.001) {
-            if (flowing) {
+        BoatContact SenseBoat(const World& world, const Box& hull) {
+            const auto upper = BoatWater(world, hull, true);
+            if (upper.medium != BoatMedium::Air)
+                return upper;
+
+            const auto lower = BoatWater(world, hull, false);
+            if (lower.medium != BoatMedium::Air)
+                return lower;
+
+            const Box floor{hull.x0, hull.y0 - 0.001, hull.z0, hull.x1, hull.y0, hull.z1};
+            float friction = 0;
+            int contacts = 0;
+            for (int x = java189::Floor(floor.x0) - 1; x <= std::ceil(floor.x1); ++x) {
+                for (int z = java189::Floor(floor.z0) - 1; z <= std::ceil(floor.z1); ++z) {
+                    for (int y = java189::Floor(floor.y0) - 1; y <= std::ceil(floor.y1); ++y) {
+                        const auto block = world.Query(x, y, z);
+                        if (block.javaLilyPad)
+                            continue;
+
+                        for (const auto& box : block.boxes) {
+                            if (java189::Intersects(floor, box.Offset(x, y, z))) {
+                                friction += block.friction;
+                                ++contacts;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (contacts && friction > 0)
+                return {BoatMedium::Land, 0, friction / contacts};
+
+            return {};
+        }
+
+        float EntrySurface(const World& world, const Box& hull, double previousVerticalSpeed) {
+            const int end = static_cast<int>(std::ceil(hull.y1 - previousVerticalSpeed));
+            for (int y = java189::Floor(hull.y1); y < end; ++y) {
+                float height = 0;
+                for (int x = java189::Floor(hull.x0); x < std::ceil(hull.x1) && height < 1.f; ++x) {
+                    for (int z = java189::Floor(hull.z0); z < std::ceil(hull.z1); ++z) {
+                        const auto block = world.Query(x, y, z);
+                        height = std::max(height, WaterHeight(world, block, x, y, z));
+                        if (height == 1.f)
+                            break;
+                    }
+                }
+
+                if (height < 1.f)
+                    return float(y) + height;
+            }
+
+            return float(end + 1);
+        }
+
+        void FloatBoat(State& boat, BoatMotion& motion, const BoatContact& contact, bool noGravity) {
+            float drag = 0.9f;
+            double gravity = noGravity ? 0.0 : -0.04f;
+            double buoyancy = 0;
+
+            switch (contact.medium) {
+            case BoatMedium::Water:
+                buoyancy = (contact.surface - boat.y) / boatHeight;
+                break;
+            case BoatMedium::Flowing:
                 gravity = -0.0007;
-            } else {
+                break;
+            case BoatMedium::Submerged:
                 drag = 0.45f;
                 buoyancy = 0.01f;
+                break;
+            case BoatMedium::Land:
+                drag = contact.friction;
+                break;
+            case BoatMedium::Air:
+            case BoatMedium::Unknown:
+                break;
             }
-        } else if (water > hull.y0) {
-            buoyancy = (water - hull.y0) / height;
-        } else if (contacts) {
-            drag = friction / contacts;
+
+            boat.vx *= drag;
+            boat.vz *= drag;
+            boat.vy += gravity;
+            motion.turn *= drag;
+            if (buoyancy > 0)
+                boat.vy = (boat.vy + buoyancy * 0.06153846016296973) * 0.75;
         }
 
-        boat.vx *= drag;
-        boat.vz *= drag;
-        boat.vy += gravity;
-        if (buoyancy > 0)
-            boat.vy = (boat.vy + buoyancy * 0.06153846016296973) * 0.75;
+        void Row(State& boat, BoatMotion& motion, const BoatControls& input) {
+            if (input.left)
+                motion.turn -= 1.f;
 
-        turn *= drag;
-        if (strafe != 0)
-            turn += std::copysign(1.f, strafe);
+            if (input.right)
+                motion.turn += 1.f;
 
-        boat.yaw += turn;
-        float thrust = 0;
-        if (forward > 0)
-            thrust = 0.04f;
-        else if (forward < 0)
-            thrust = -0.005f;
-        else if (strafe != 0)
-            thrust = 0.005f;
+            boat.yaw += motion.turn;
 
-        boat.vx += java189::JavaSin(-boat.yaw * 0.017453292f) * thrust;
-        boat.vz += java189::JavaCos(boat.yaw * 0.017453292f) * thrust;
+            float thrust = 0;
+            if (input.left != input.right && !input.forward && !input.back)
+                thrust += 0.005f;
 
-        // Boats have no player step-up. Clip the complete hull against the swept volume.
-        const auto travel = Sweep(world, hull, boat.vx, boat.vy, boat.vz);
-        boat.x += travel.x;
-        boat.y += travel.y;
-        boat.z += travel.z;
+            if (input.forward)
+                thrust += 0.04f;
+
+            if (input.back)
+                thrust -= 0.005f;
+
+            boat.vx += java189::JavaSin(-boat.yaw * 0.017453292f) * thrust;
+            boat.vz += java189::JavaCos(boat.yaw * 0.017453292f) * thrust;
+        }
+    }
+
+    std::array<bool, 2> BoatControls::Paddles() const {
+        return {forward || (right && !left), forward || (left && !right)};
+    }
+
+    void TickBoat(State& boat, BoatMotion& motion, const World& world, const BoatControls& input) {
+        boat.box = BoatHull(boat);
+        boat.hasBox = true;
+        const auto contact = SenseBoat(world, boat.box);
+        const auto previous = motion.medium;
+        motion.medium = contact.medium;
+
+        FluidContact(boat, world, 1, 0.014, true);
+        if (previous == BoatMedium::Air && contact.medium != BoatMedium::Air &&
+            contact.medium != BoatMedium::Land) {
+            const float surface = EntrySurface(world, boat.box, motion.previousVerticalSpeed);
+            boat.y = double(surface - boatHeight) + 0.101;
+            boat.vy = 0;
+            boat.box = BoatHull(boat);
+            motion.medium = BoatMedium::Water;
+        } else {
+            FloatBoat(boat, motion, contact, input.noGravity);
+        }
+
+        Row(boat, motion, input);
+        motion.previousVerticalSpeed = boat.vy;
+
+        const auto travel = Sweep(world, boat.box, boat.vx, boat.vy, boat.vz);
+        if (HorizontalDistanceSquared(travel) + travel.y * travel.y > 1e-7) {
+            boat.x += travel.x;
+            boat.y += travel.y;
+            boat.z += travel.z;
+            boat.box = BoatHull(boat);
+        }
+
         boat.onGround = boat.vy < 0 && boat.vy != travel.y;
-        if (boat.vx != travel.x)
+        if (std::abs(boat.vx - travel.x) >= 1e-5f)
             boat.vx = 0;
 
         if (boat.vy != travel.y)
             boat.vy = 0;
 
-        if (boat.vz != travel.z)
+        if (std::abs(boat.vz - travel.z) >= 1e-5f)
             boat.vz = 0;
     }
 

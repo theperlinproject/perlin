@@ -616,12 +616,21 @@ namespace perlin::entity {
         ++e.javaVehicleCorrectionSerial;
         ++e.moveSerial;
     }
-    bool EntityTracker::PredictJavaVehicle(uint64_t rid, uint32_t correctionSerial, glm::dvec3 pos,
-                                          glm::dvec3 velocity, float yaw, float pitch, bool ground) {
+    bool EntityTracker::PredictJavaVehicle(const Entity& mount, glm::dvec3 pos, glm::dvec3 velocity,
+                                           float yaw, float pitch, bool ground,
+                                           std::optional<std::array<bool, 2>> paddles) {
         std::lock_guard lock(mutex);
-        auto it = entities.find(rid);
-        if (it == entities.end() || it->second.javaVehicleCorrectionSerial != correctionSerial) return false;
+        auto it = entities.find(mount.runtimeId);
+        if (it == entities.end() || it->second.spawnSerial != mount.spawnSerial ||
+            it->second.javaVehicleCorrectionSerial != mount.javaVehicleCorrectionSerial)
+            return false;
+
         auto& e = it->second;
+        if (paddles) {
+            e.props["java_left_paddle"] = (*paddles)[0] ? 1.f : 0.f;
+            e.props["java_right_paddle"] = (*paddles)[1] ? 1.f : 0.f;
+        }
+
         e.pos = pos;
         e.vel = velocity;
         e.yaw = yaw;
@@ -802,14 +811,18 @@ namespace perlin::entity {
         }
     }
 
-    void EntityTracker::SetVehicle(int64_t riderUid, int64_t vehicleUid) {
+    void EntityTracker::SetVehicle(int64_t riderUid, int64_t vehicleUid,
+                                   std::optional<JavaPassengerSeat> seat) {
         std::lock_guard lock(mutex);
         const auto u = byUnique.find(riderUid);
         if (u == byUnique.end())
             return;
         const auto it = entities.find(u->second);
-        if (it != entities.end())
-            it->second.vehicleUid = vehicleUid;
+        if (it == entities.end())
+            return;
+
+        it->second.vehicleUid = vehicleUid;
+        it->second.javaSeat = seat;
     }
 
 #define PERLIN_ENTITY_SET(name, body)                                                                        \

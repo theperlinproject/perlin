@@ -326,7 +326,6 @@ namespace perlin {
         ridingDriver = false;
         javaPassengerIndex = javaPassengerCount = 0;
         javaPassengers.clear();
-        javaControlledVehicle = 0;
         javaEyeHeight = 1.62f;
         javaCameraEntity = 0;
         {
@@ -422,7 +421,6 @@ namespace perlin {
         ridingDriver = false;
         javaPassengerIndex = javaPassengerCount = 0;
         javaPassengers.clear();
-        javaControlledVehicle = 0;
         javaEyeHeight = 1.62f;
         javaCameraEntity = 0;
         SetJavaSleeping(runtimeId, false);

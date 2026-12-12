@@ -342,34 +342,33 @@ namespace perlin {
             if (!in.ok)
                 return false;
 
-            const auto priorDriver = javaControlledVehicle;
             auto& previous = javaPassengers[vehicle];
             for (const auto rider : previous) {
                 if (std::ranges::find(riders, rider) != riders.end())
                     continue;
-
-                if (rider == runtimeId && ridingUid.load() == vehicle)
-                    ridingUid = 0;
 
                 entity::Entity passenger;
                 if (entities.Find(rider, passenger) && passenger.vehicleUid == vehicle)
                     entities.SetVehicle(rider, 0);
             }
 
-            if (javaControlledVehicle == vehicle)
-                javaControlledVehicle = 0;
-
-            for (const auto rider : riders) {
-                if (rider == runtimeId) {
-                    ridingUid = vehicle;
-                    javaControlledVehicle = rider == riders.front() ? vehicle : 0;
-                }
-
-                entities.SetVehicle(rider, vehicle);
+            const auto self = std::ranges::find(riders, runtimeId);
+            if (self != riders.end()) {
+                javaPassengerIndex = static_cast<int>(self - riders.begin());
+                javaPassengerCount = static_cast<int>(riders.size());
+                ridingDriver = self == riders.begin();
+                ridingUid = vehicle;
+            } else if (ridingUid.load() == vehicle) {
+                ridingUid = 0;
+                ridingDriver = false;
+                javaPassengerIndex = 0;
+                javaPassengerCount = 0;
             }
 
-            if (priorDriver != javaControlledVehicle)
-                javaBoatTurn = 0;
+            for (const auto rider : riders) {
+                const entity::JavaPassengerSeat seat{rider == riders.front(), riders.size() > 1};
+                entities.SetVehicle(rider, vehicle, seat);
+            }
 
             if (riders.empty())
                 javaPassengers.erase(vehicle);

@@ -9,6 +9,7 @@
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/EntityColor.hpp"
 #include "world/level/block/BlockPalette.hpp"
+#include "world/movement/Java1201Physics.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
 
@@ -361,8 +362,24 @@ namespace perlin::entity {
             const Entity& v = entities[it->second];
             const bool rails = v.type.contains("boat") || v.type.contains("minecart");
 
-            e.pos = SeatPosition(v, e.isPlayer, v.pos, v.yaw);
-            e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, v.prevYaw);
+            if (e.isPlayer && e.javaSeat &&
+                (v.type == "minecraft:boat" || v.type == "minecraft:chest_boat")) {
+                const bool chest = v.type == "minecraft:chest_boat";
+                const bool bamboo = v.variant == 8;
+                const auto seat = *e.javaSeat;
+                const auto now = physics::java1201::BoatSeat(v.yaw, chest, bamboo, seat.multiple, seat.first);
+                const auto before =
+                    physics::java1201::BoatSeat(v.prevYaw, chest, bamboo, seat.multiple, seat.first);
+
+                e.pos = v.pos + glm::dvec3(now[0], now[1], now[2]);
+                e.prevPos = v.prevPos + glm::dvec3(before[0], before[1], before[2]);
+                e.headYaw = physics::java1201::BoatRiderYaw(e.headYaw, v.yaw);
+                e.prevHeadYaw = physics::java1201::BoatRiderYaw(e.prevHeadYaw, v.prevYaw);
+            } else {
+                e.pos = SeatPosition(v, e.isPlayer, v.pos, v.yaw);
+                e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, v.prevYaw);
+            }
+
             e.flags |= flag::Riding;
             e.onGround = true;
             if (rails) {

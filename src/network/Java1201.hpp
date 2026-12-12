@@ -18,6 +18,9 @@ namespace perlin::java::v763 {
     std::optional<uint32_t> Movement(MovementEncoder& encoder, const PositionLook& pose, bool ground,
                                      bool previousGround, Writer& out);
 
+    void WritePaddles(Writer& out, const std::array<bool, 2>& paddles);
+    void WriteVehicle(Writer& out, const PositionLook& vehicle);
+
     struct VerifiedBlock {
         uint16_t local = 0;
         uint16_t raw = 0;

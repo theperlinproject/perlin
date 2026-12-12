@@ -51,6 +51,8 @@ namespace perlin::movement {
             std::array<double, 3> position{};
             float yaw = 0, pitch = 0;
             std::array<bool, 2> paddles{};
+            uint64_t spawnSerial = 0;
+            uint32_t correctionSerial = 0;
         };
         std::optional<JavaVehiclePose> javaVehicle;
         bool javaRiding = false;

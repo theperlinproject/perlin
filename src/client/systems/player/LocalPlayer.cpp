@@ -3,7 +3,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PerlinPowderSnow.hpp"
 #include "world/movement/Java189Physics.hpp"
-#include "world/movement/Java1201Physics.hpp"
+#include "network/JavaMovement.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/PerlinScaffolding.hpp"
 #include "world/movement/PerlinSineTable.hpp"
@@ -742,6 +742,52 @@ namespace perlin {
         javaCameraPitch = camera.pitch;
     }
 
+    std::optional<movement::MoveInput::JavaVehiclePose>
+    LocalPlayer::TickJava1201Boat(GameSession& session, const physics::World& world, entity::Entity& mount,
+                                  const physics::java1201::BoatControls& input) {
+        if (javaBoatRuntime != mount.runtimeId || javaBoatSpawn != mount.spawnSerial) {
+            javaBoatMotion = {};
+            javaBoatRuntime = mount.runtimeId;
+            javaBoatSpawn = mount.spawnSerial;
+        }
+
+        physics::State boat;
+        boat.x = mount.pos.x;
+        boat.y = mount.pos.y;
+        boat.z = mount.pos.z;
+        boat.vx = mount.vel.x;
+        boat.vy = mount.vel.y;
+        boat.vz = mount.vel.z;
+        boat.yaw = mount.yaw;
+        boat.onGround = mount.onGround;
+
+        std::vector<physics::Box> boxes;
+        session.Entities().SnapshotJavaCollisionBoxes(mount.uniqueId, boxes, java::Version::Release1201);
+        physics::java189::BorderedWorld bounded(world, session.JavaBorder(), boat, boxes);
+        physics::java1201::TickBoat(boat, javaBoatMotion, bounded, input);
+
+        const java::PositionLook pose{{boat.x, boat.y, boat.z}, boat.yaw, mount.pitch};
+        const auto paddles = input.Paddles();
+        const glm::dvec3 position{boat.x, boat.y, boat.z};
+        if (!java::ValidPositionLook(pose) ||
+            !session.Entities().PredictJavaVehicle(mount, position, {boat.vx, boat.vy, boat.vz}, boat.yaw,
+                                                   mount.pitch, boat.onGround, paddles)) {
+            javaBoatRuntime = 0;
+            session.Entities().Find(mount.runtimeId, mount);
+            return std::nullopt;
+        }
+
+        mount.pos = position;
+        mount.yaw = boat.yaw;
+        return movement::MoveInput::JavaVehiclePose{mount.runtimeId,
+                                                    pose.position,
+                                                    pose.yaw,
+                                                    pose.pitch,
+                                                    paddles,
+                                                    mount.spawnSerial,
+                                                    mount.javaVehicleCorrectionSerial};
+    }
+
     void LocalPlayer::TickJava(GameSession& session, const InputManager& input, const Camera& camera,
                                const physics::World& world, const BeforeTick& beforeTick) {
         const bool modern = session.IsJava1122();
@@ -915,16 +961,42 @@ namespace perlin {
 
         std::optional<movement::MoveInput::JavaVehiclePose> vehiclePose;
         entity::Entity mount;
-        const bool javaBoatMounted = modern && riding && session.Entities().FindUnique(session.RidingUid(), mount) &&
-                                     mount.type == "minecraft:boat";
+        const bool javaBoatMounted =
+            (modern || java1201) && riding && session.Entities().FindUnique(session.RidingUid(), mount) &&
+            (mount.type == "minecraft:boat" || (java1201 && mount.type == "minecraft:chest_boat"));
         const bool driveBoat = javaBoatMounted && session.RidingAsDriver() && !asleep && !session.JavaCameraEntity();
         if (!driveBoat) javaBoatRuntime = 0;
-        if (modern) rideSeatKnown = javaBoatMounted;
+        if (modern || java1201)
+            rideSeatKnown = javaBoatMounted;
         if (asleep || session.JavaCameraEntity()) {
             state.vx = state.vy = state.vz = 0;
             sprinting = false;
             if (modern && asleep)
                 physics::java1122::ResizePose(state, world, false, true, false);
+        } else if (java1201 && javaBoatMounted) {
+            if (driveBoat) {
+                const auto gravity = mount.props.find("java_no_gravity");
+                const physics::java1201::BoatControls rowing{
+                    input.IsDown(Action::Left) || strafe < 0, input.IsDown(Action::Right) || strafe > 0,
+                    input.IsDown(Action::Forward) || forward > 0, input.IsDown(Action::Back) || forward < 0,
+                    gravity != mount.props.end() && gravity->second != 0};
+                vehiclePose = TickJava1201Boat(session, world, mount, rowing);
+            }
+
+            const float turn = vehiclePose ? javaBoatMotion.turn : 0.f;
+            javaYaw = physics::java1201::BoatRiderYaw(javaYaw + turn, mount.yaw);
+            state.yaw = javaYaw;
+            javaCameraYaw = javaYaw + 90.f;
+            forcedYaw = javaCameraYaw;
+
+            const auto offset = physics::java1201::BoatSeat(
+                mount.yaw, mount.type == "minecraft:chest_boat", mount.variant == 8,
+                session.JavaPassengerCount() > 1, session.JavaPassengerIndex() == 0);
+            state.x = mount.pos.x + offset[0];
+            state.y = mount.pos.y + offset[1];
+            state.z = mount.pos.z + offset[2];
+            state.vx = state.vy = state.vz = 0;
+            state.hasBox = false;
         } else if (javaBoatMounted) {
             if (driveBoat) {
                 const bool newMount = javaBoatRuntime != mount.runtimeId || javaBoatSpawn != mount.spawnSerial;
@@ -951,9 +1023,9 @@ namespace perlin {
                     input.IsDown(Action::Left) || strafe < 0, input.IsDown(Action::Right) || strafe > 0,
                     input.IsDown(Action::Forward) || forward > 0, input.IsDown(Action::Back) || forward < 0};
                 physics::java1122::TickBoat(javaBoat, rowing, bounded);
-                if (session.Entities().PredictJavaVehicle(mount.runtimeId, javaBoatCorrection,
-                        {javaBoat.x, javaBoat.y, javaBoat.z}, {javaBoat.vx, javaBoat.vy, javaBoat.vz},
-                        javaBoat.yaw, javaBoat.pitch, javaBoat.onGround)) {
+                if (session.Entities().PredictJavaVehicle(mount, {javaBoat.x, javaBoat.y, javaBoat.z},
+                                                          {javaBoat.vx, javaBoat.vy, javaBoat.vz},
+                                                          javaBoat.yaw, javaBoat.pitch, javaBoat.onGround)) {
                     vehiclePose = movement::MoveInput::JavaVehiclePose{mount.runtimeId,
                         {javaBoat.x, javaBoat.y, javaBoat.z}, javaBoat.yaw, javaBoat.pitch, rowing.Paddles()};
                 } else {
@@ -970,13 +1042,9 @@ namespace perlin {
             state.vx = state.vy = state.vz = 0;
             state.hasBox = false;
         } else if (rideLock) {
-            auto seat = glm::dvec3(rideX, rideY, rideZ);
-            if (java1201 && riding)
-                seat = session.TickJavaBoat(world, forward, strafe).value_or(seat);
-
-            state.x = seat.x;
-            state.y = seat.y;
-            state.z = seat.z;
+            state.x = rideX;
+            state.y = rideY;
+            state.z = rideZ;
             state.vx = state.vy = state.vz = 0;
             state.hasBox = false;
         } else {

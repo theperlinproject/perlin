@@ -243,11 +243,10 @@ namespace perlin {
                 return false;
 
             const auto vehicle = ridingUid.load();
-            if (!vehicle || javaControlledVehicle != vehicle)
+            if (!vehicle || !ridingDriver.load())
                 return true;
 
-            javaBoatTurn = 0;
-            entities.Move(vehicle, position, pitch, yaw, yaw, false);
+            entities.CorrectJavaVehicle(vehicle, position, yaw, pitch);
             return JavaTransport()->Send(0x18, body);
         }
 

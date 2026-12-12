@@ -45,7 +45,27 @@ namespace perlin::physics::java1201 {
 
     std::array<double, 3> BoatSeat(float yaw, bool chest, bool bamboo, bool multiple, bool driver);
 
-    void TickBoat(State& boat, float& turn, const World& world, float forward, float strafe);
+    float BoatRiderYaw(float riderYaw, float boatYaw);
+
+    enum class BoatMedium { Unknown, Air, Land, Water, Submerged, Flowing };
+
+    struct BoatMotion {
+        BoatMedium medium = BoatMedium::Unknown;
+        double previousVerticalSpeed = 0;
+        float turn = 0;
+    };
+
+    struct BoatControls {
+        bool left = false;
+        bool right = false;
+        bool forward = false;
+        bool back = false;
+        bool noGravity = false;
+
+        std::array<bool, 2> Paddles() const;
+    };
+
+    void TickBoat(State& boat, BoatMotion& motion, const World& world, const BoatControls& input);
 
     float AttackStrength(uint64_t ticks, double speed, float partial = 0.5f);
 

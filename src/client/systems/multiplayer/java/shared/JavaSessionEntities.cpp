@@ -102,6 +102,11 @@ namespace perlin {
                 continue;
             }
 
+            if (javaModern && m.type == 8 && m.index == 5) {
+                entities.SetProperty(eid, "java_no_gravity", m.integer ? 1.f : 0.f);
+                continue;
+            }
+
             if (javaModern && m.type == 8 && (m.index == 12 || m.index == 13)) {
                 entities.SetProperty(eid, m.index == 12 ? "java_left_paddle" : "java_right_paddle",
                                      m.integer ? 1.f : 0.f);

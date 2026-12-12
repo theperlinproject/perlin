@@ -1,11 +1,11 @@
-"""Reproduce the isolated input, corner and edge vectors in java189_movement_selftest."""
+"""Reproduce 1.20.1 movement, collision and boat fixtures with a local client."""
 
 import argparse
 import hashlib
 from pathlib import Path
 
 import jpype
-from jpype import JClass, JDouble, JFloat
+from jpype import JBoolean, JClass, JDouble, JFloat
 
 
 CLIENT_SHA1 = "0c3ec587af28e5a785c0b4a7b8a30f9a8f78f838"
@@ -85,6 +85,93 @@ def collision_sweeps(entity, vector):
             print("edge", overlap, x, z, delta, *components(result))
 
 
+def field(owner, key):
+    member = owner.class_.getDeclaredField(key)
+    member.setAccessible(True)
+    return member
+
+
+def packet_bytes(packet):
+    buffer_type = JClass("sf")
+    buffer = buffer_type(JClass("io.netty.buffer.Unpooled").buffer())
+    try:
+        packet.getClass().getMethod("a", buffer_type.class_).invoke(packet, buffer)
+        return JClass("io.netty.buffer.ByteBufUtil").hexDump(buffer)
+    finally:
+        buffer.release()
+
+
+def boat_vectors():
+    boat = JClass("cah")
+    entity = JClass("bfj")
+    media = JClass("cah$a")
+    passengers = field(entity, "r")
+    turn = field(boat, "r")
+    controls = boat.class_.getMethod("a", *([JBoolean.class_] * 4))
+    set_yaw = boat.class_.getMethod("a_", JFloat.class_)
+    velocity = boat.class_.getMethod("o", *([JDouble.class_] * 3))
+    floating = boat.class_.getDeclaredMethod("D")
+    rowing = boat.class_.getDeclaredMethod("E")
+    floating.setAccessible(True)
+    rowing.setAccessible(True)
+
+    # These methods run without a level. Rowing only needs a nonempty passenger list.
+    def occupied():
+        hull = boat(None, 0.0, 0.0, 0.0)
+        passengers.set(hull, JClass("com.google.common.collect.ImmutableList").of(boat(None, 0.0, 0.0, 0.0)))
+        return hull
+
+    def motion(hull):
+        vector = hull.dl()
+        xyz = [float(field(JClass("eei"), key).getDouble(vector)).hex() for key in "cde"]
+        return (*xyz, float(hull.dy()).hex())
+
+    for medium in ("e", "b", "c", "a", "d"):
+        hull = occupied()
+        field(boat, "aM").set(hull, field(media, medium).get(None))
+        field(boat, "aK").setDouble(hull, 0.375)
+        field(boat, "aL").setFloat(hull, JFloat(0.6))
+        turn.setFloat(hull, JFloat(1.25))
+        set_yaw.invoke(hull, JFloat(12.25))
+        velocity.invoke(hull, JDouble(0.25), JDouble(0.02), JDouble(-0.125))
+        controls.invoke(hull, False, True, True, False)
+        floating.invoke(hull)
+        rowing.invoke(hull)
+        print("boat", medium, *motion(hull), float(turn.getFloat(hull)).hex())
+
+    keys = [
+        (True, False, False, False),
+        (False, True, False, False),
+        (True, True, False, False),
+        (False, False, True, True),
+        (False, False, False, True),
+    ]
+
+    for command in keys:
+        hull = occupied()
+        controls.invoke(hull, *command)
+        rowing.invoke(hull)
+        data = field(entity, "am").get(hull)
+        get_value = data.getClass().getMethod("b", JClass("aby").class_)
+        paddles = [bool(get_value.invoke(data, field(boat, key).get(None))) for key in "jk"]
+        print("keys", command, *motion(hull), *paddles)
+
+    clamp_view = boat.class_.getDeclaredMethod("b", entity.class_)
+    clamp_view.setAccessible(True)
+    hull = occupied()
+    rider = boat(None, 0.0, 0.0, 0.0)
+    for view, heading in [(120, 0), (-120, 0), (350, 10), (180, 0)]:
+        set_yaw.invoke(hull, JFloat(heading))
+        set_yaw.invoke(rider, JFloat(view))
+        clamp_view.invoke(hull, rider)
+        print("rider", view, heading, float(rider.dy()).hex())
+
+    hull = boat(None, 1.25, -2.5, 10.0)
+    set_yaw.invoke(hull, JFloat(12.25))
+    print("paddles", packet_bytes(JClass("zz")(True, False)))
+    print("vehicle", packet_bytes(JClass("zy")(hull)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("client", type=Path)
@@ -96,6 +183,7 @@ def main():
     vector = JClass("eei")
     input_vectors(entity, vector)
     collision_sweeps(entity, vector)
+    boat_vectors()
 
 
 if __name__ == "__main__":

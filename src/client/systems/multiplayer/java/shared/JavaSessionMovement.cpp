@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "network/JavaMovement.hpp"
+#include "network/Java1201.hpp"
 #include "world/movement/Java1201Physics.hpp"
 
 #include <algorithm>
@@ -50,12 +51,31 @@ namespace perlin {
         pose.onGround = input.onGround;
         if (input.javaRiding) {
             const auto& vehicle = input.javaVehicle;
-            const bool controlled = IsJava1122() && vehicle && ridingDriver.load() &&
-                                    uint64_t(ridingUid.load()) == vehicle->runtime;
-            if (controlled) {
-                if (!java::ValidPositionLook({vehicle->position, vehicle->yaw, vehicle->pitch}) ||
-                    !SendJava1122(java::v1122::BoatPaddles(vehicle->paddles[0], vehicle->paddles[1]))) return false;
+            const bool controlled =
+                vehicle && ridingDriver.load() && uint64_t(ridingUid.load()) == vehicle->runtime;
+            bool sendBoat = false;
+            if (controlled && javaModern) {
+                entity::Entity current;
+                sendBoat = entities.Find(vehicle->runtime, current) &&
+                           current.spawnSerial == vehicle->spawnSerial &&
+                           current.javaVehicleCorrectionSerial == vehicle->correctionSerial;
             }
+
+            if (sendBoat || (controlled && IsJava1122())) {
+                if (!java::ValidPositionLook({vehicle->position, vehicle->yaw, vehicle->pitch}))
+                    return false;
+
+                if (sendBoat) {
+                    java::Writer paddles;
+                    java::v763::WritePaddles(paddles, vehicle->paddles);
+                    if (!JavaTransport()->Send(0x19, paddles.bytes))
+                        return false;
+                } else if (!SendJava1122(
+                               java::v1122::BoatPaddles(vehicle->paddles[0], vehicle->paddles[1]))) {
+                    return false;
+                }
+            }
+
             java::Writer look;
             java::WriteLook(look, next.yaw, next.pitch, input.onGround);
             if (!SendJava(0x05, look))
@@ -65,12 +85,16 @@ namespace perlin {
             if (!SendJava(0x0c, steer))
                 return false;
 
-            if (javaModern && !SendJavaBoat(input))
-                return false;
-
-            if (controlled && !SendJava1122(java::v1122::VehiclePosition(
-                                  {vehicle->position, vehicle->yaw, vehicle->pitch})))
-                return false;
+            if (sendBoat) {
+                java::Writer position;
+                java::v763::WriteVehicle(position, {vehicle->position, vehicle->yaw, vehicle->pitch});
+                if (!JavaTransport()->Send(0x18, position.bytes))
+                    return false;
+            } else if (controlled && IsJava1122()) {
+                if (!SendJava1122(
+                        java::v1122::VehiclePosition({vehicle->position, vehicle->yaw, vehicle->pitch})))
+                    return false;
+            }
 
             ++authTick;
             ++movePacketsSent;
@@ -326,69 +350,6 @@ namespace perlin {
         p.Var(static_cast<uint32_t>(power));
         return SendJava(0x0b, p);
     }
-    std::optional<glm::dvec3> GameSession::TickJavaBoat(const physics::World& world, float forward,
-                                                        float strafe) {
-        entity::Entity vehicle;
-        const auto uid = ridingUid.load();
-        if (!javaModern || !uid || !entities.Find(uid, vehicle) ||
-            (vehicle.type != "minecraft:boat" && vehicle.type != "minecraft:chest_boat"))
-            return std::nullopt;
-
-        const bool driver = javaControlledVehicle == uid;
-        if (driver) {
-            physics::State boat;
-            boat.x = vehicle.pos.x;
-            boat.y = vehicle.pos.y;
-            boat.z = vehicle.pos.z;
-            boat.vx = vehicle.vel.x;
-            boat.vy = vehicle.vel.y;
-            boat.vz = vehicle.vel.z;
-            boat.yaw = vehicle.yaw;
-
-            std::vector<physics::Box> boxes;
-            entities.SnapshotJavaCollisionBoxes(uid, boxes, java::Version::Release1201);
-            physics::java189::BorderedWorld bounded(world, JavaBorder(), boat, boxes);
-            physics::java1201::TickBoat(boat, javaBoatTurn, bounded, forward, strafe);
-
-            if (!java::ValidPositionLook({{boat.x, boat.y, boat.z}, boat.yaw, vehicle.pitch}))
-                return std::nullopt;
-
-            vehicle.pos = {boat.x, boat.y, boat.z};
-            vehicle.yaw = boat.yaw;
-            entities.Move(uid, vehicle.pos, vehicle.pitch, boat.yaw, boat.yaw, boat.onGround);
-            entities.SetMotion(uid, {boat.vx, boat.vy, boat.vz}, boat.onGround);
-        }
-
-        const auto riders = javaPassengers.find(static_cast<uint32_t>(uid));
-        const bool multiple = riders != javaPassengers.end() && riders->second.size() > 1;
-        const bool chest = vehicle.type == "minecraft:chest_boat";
-        const bool bamboo = vehicle.variant == 8;
-        const auto offset = physics::java1201::BoatSeat(vehicle.yaw, chest, bamboo, multiple, driver);
-        return vehicle.pos + glm::dvec3(offset[0], offset[1], offset[2]);
-    }
-
-    bool GameSession::SendJavaBoat(const movement::MoveInput& input) {
-        entity::Entity vehicle;
-        const auto uid = ridingUid.load();
-        if (!uid || javaControlledVehicle != uid || !entities.Find(uid, vehicle) ||
-            (vehicle.type != "minecraft:boat" && vehicle.type != "minecraft:chest_boat"))
-            return true;
-
-        java::Writer paddles;
-        paddles.U8(input.javaForward > 0 || input.javaStrafe < 0);
-        paddles.U8(input.javaForward > 0 || input.javaStrafe > 0);
-        if (!JavaTransport()->Send(0x19, paddles.bytes))
-            return false;
-
-        java::Writer position;
-        position.F64(vehicle.pos.x);
-        position.F64(vehicle.pos.y);
-        position.F64(vehicle.pos.z);
-        position.F32(vehicle.yaw);
-        position.F32(vehicle.pitch);
-        return JavaTransport()->Send(0x18, position.bytes);
-    }
-
     bool GameSession::JavaRidingHorse() const {
         const int64_t vehicle = ridingUid.load();
         if (!vehicle)

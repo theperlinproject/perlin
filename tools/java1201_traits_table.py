@@ -15,6 +15,7 @@ CONTACTS = {
     "cobweb": "Web",
     "powder_snow": "PowderSnow",
     "sweet_berry_bush": "BerryBush",
+    "lily_pad": "LilyPad",
     "ice": "Ice",
     "frosted_ice": "Ice",
 }

@@ -20,6 +20,19 @@ namespace perlin::java::v763 {
 
 #include "network/Java1201Registry.inc"
 
+    void WritePaddles(Writer& out, const std::array<bool, 2>& paddles) {
+        out.U8(paddles[0]);
+        out.U8(paddles[1]);
+    }
+
+    void WriteVehicle(Writer& out, const PositionLook& vehicle) {
+        for (const double coordinate : vehicle.position)
+            out.F64(coordinate);
+
+        out.F32(vehicle.yaw);
+        out.F32(vehicle.pitch);
+    }
+
     void BlockPredictions::Predict(const BlockLocation& position, uint32_t sequence, VerifiedBlock original) {
         auto [entry, inserted] = pending.try_emplace(position, Pending{sequence, original});
         if (!inserted)
@@ -822,7 +835,7 @@ namespace perlin::java::v763 {
                     field.index = 12;
                     field.integer = field.integer ? -1 : 0;
                     fields.push_back(field);
-                } else if (boat && (index == 12 || index == 13)) {
+                } else if (boat && type == 8 && (index == 5 || index == 12 || index == 13)) {
                     field.type = 8;
                     fields.push_back(field);
                 }

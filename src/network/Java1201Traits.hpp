@@ -28,6 +28,7 @@ namespace perlin::java::v763 {
         BubbleDown,
         Fence,
         Ice,
+        LilyPad,
         Bed
     };
 

@@ -17,7 +17,46 @@ static void Check(bool ok, const char* why) {
         std::exit(1);
     }
 }
+
+static void TestJavaVehiclePrediction() {
+    entity::EntityTracker tracker;
+    tracker.AddEntity(1, 21, "minecraft:boat", {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
+    tracker.AddPlayer(2, 22, "uuid", "Passenger", {}, 0, 0, 0, 0, "");
+    tracker.SetVehicle(22, 21, entity::JavaPassengerSeat{false, true});
+
+    entity::Entity passenger;
+    Check(tracker.Find(2, passenger) && passenger.vehicleUid == 21 && passenger.javaSeat &&
+              passenger.javaSeat->multiple && !passenger.javaSeat->first,
+          "remote player occupies the second boat seat");
+    tracker.SetVehicle(22, 0);
+    Check(tracker.Find(2, passenger) && !passenger.javaSeat && !passenger.vehicleUid,
+          "dismount clears the passenger seat");
+
+    entity::Entity mount;
+    Check(tracker.Find(1, mount), "missing boat");
+    const std::array<bool, 2> paddles{true, false};
+    Check(tracker.PredictJavaVehicle(mount, {1, 2, 3}, {0, 0, 1}, 10, 0, false, paddles),
+          "driver prediction rejected");
+    entity::Entity predicted;
+    Check(tracker.Find(1, predicted) && predicted.pos == glm::dvec3(1, 2, 3) && predicted.yaw == 10 &&
+              predicted.props.at("java_left_paddle") == 1 && predicted.props.at("java_right_paddle") == 0,
+          "predicted hull and paddle state must be visible immediately");
+
+    tracker.CorrectJavaVehicle(1, {4, 5, 6}, 20, 0);
+    Check(!tracker.PredictJavaVehicle(predicted, {}, {}, 0, 0, false), "stale prediction after correction");
+    entity::Entity corrected;
+    Check(tracker.Find(1, corrected) && corrected.pos == glm::dvec3(4, 5, 6) &&
+              corrected.prevPos == corrected.pos && corrected.yaw == 20,
+          "vehicle correction must skip ordinary interpolation");
+
+    tracker.RemoveRuntime(1);
+    tracker.AddEntity(1, 21, "minecraft:boat", {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
+    Check(!tracker.PredictJavaVehicle(mount, {}, {}, 0, 0, false), "stale prediction after runtime ID reuse");
+}
+
 int main() {
+    TestJavaVehiclePrediction();
+
     Check(anim::ClassicFirstPerson(false) && anim::ClassicThirdPerson(false),
           "Bedrock defaults to Java-style animations");
     Check(!anim::ClassicFirstPerson(true) && !anim::ClassicThirdPerson(true),

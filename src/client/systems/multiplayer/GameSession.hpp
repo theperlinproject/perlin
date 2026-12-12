@@ -80,10 +80,6 @@ using EC_KEY = struct ec_key_st;
 
 namespace perlin {
 
-    namespace physics {
-        class World;
-    }
-
     struct SubChunkData;
     class ClientIdentity;
     class BlockPalette;
@@ -229,7 +225,6 @@ namespace perlin {
             javaMovementAttribute.SetSprinting(sprint);
         }
         bool JavaRidingHorse() const;
-        std::optional<glm::dvec3> TickJavaBoat(const physics::World& world, float forward, float strafe);
         void SetJavaLookBlock(std::optional<std::array<int, 3>> block) {
             std::lock_guard lock(worldExtraMutex);
             javaLookBlock = block;
@@ -1541,10 +1536,7 @@ namespace perlin {
         java::v763::ChatSigner javaChatSigner;
         java::v763::PlayState javaPlay;
         std::unordered_map<uint32_t, std::vector<uint32_t>> javaPassengers;
-        uint32_t javaControlledVehicle = 0;
         float javaEyeHeight = 1.62f;
-        float javaBoatTurn = 0;
-        bool SendJavaBoat(const movement::MoveInput& input);
         std::vector<ItemStackInfo> javaRecipeOutputs;
         bool DecodeJavaPlayState(uint32_t id, java::Reader& in);
         bool DecodeJavaWorldEvent(uint32_t id, java::Reader& in);
