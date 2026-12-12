@@ -167,6 +167,8 @@ namespace perlin::entity {
         float health = -1.0f;
         uint32_t moveSerial = 0;
         uint32_t javaVehicleCorrectionSerial = 0;
+        uint32_t javaMotionSerial = 0;
+        double javaKnockbackResistance = 0;
         uint32_t hurtSerial = 0;
         bool dying = false;
         uint32_t swingSerial = 0;
@@ -313,6 +315,8 @@ namespace perlin::entity {
         void MoveJava(uint64_t rid,glm::dvec3 position,bool relative,bool hasPosition,
                       std::optional<float> yaw,std::optional<float> pitch,bool onGround);
         void CorrectJavaVehicle(uint64_t rid, glm::dvec3 pos, float yaw, float pitch);
+        void SetJavaKnockbackResistance(uint64_t rid, double value);
+        bool PredictJavaImpulse(const Entity& target, glm::dvec3 velocity);
         bool PredictJavaVehicle(const Entity& mount, glm::dvec3 pos, glm::dvec3 velocity, float yaw,
                                 float pitch, bool ground,
                                 std::optional<std::array<bool, 2>> paddles = std::nullopt);

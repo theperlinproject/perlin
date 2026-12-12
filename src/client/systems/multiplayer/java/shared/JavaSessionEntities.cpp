@@ -16,6 +16,12 @@
 #include <vector>
 
 namespace perlin {
+    bool GameSession::JavaAllied(const std::string& member) const {
+        std::lock_guard lock(serverUiMutex);
+        const auto* own = javaTeams.Find(playerName);
+        return own && javaTeams.Find(member) == own;
+    }
+
     std::optional<std::string> GameSession::JavaNameTag(const entity::Entity& e, bool pointed, bool withinScoreRange,
                                                         bool ridden) const {
         if (e.spectator || e.isItem || e.dying || e.scale <= 0)

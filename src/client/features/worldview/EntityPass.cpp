@@ -619,6 +619,21 @@ namespace perlin::worldview {
         if (live) {
             size_t javaBudget = 4096;
             for (const GameSession::ParticleEvent& pe : live->TakeParticles()) {
+                if (pe.javaCriticalTarget) {
+                    const auto id = *pe.javaCriticalTarget;
+                    entity::Entity target;
+                    if (id == live->GetRuntimeId()) {
+                        const auto& state = player.State();
+                        particles.AddJavaCrit(id, {state.x, state.y, state.z}, 0.6f, state.collisionHeight,
+                                              pe.data == 5);
+                    } else if (live->Entities().Find(id, target)) {
+                        particles.AddJavaCrit(id, target.pos, target.boxWidth, target.boxHeight,
+                                              pe.data == 5);
+                    }
+
+                    continue;
+                }
+
                 if (pe.javaBurst) {
                     javaBudget -=
                         particles.SpawnJavaBurst(*pe.javaBurst, static_cast<uint16_t>(pe.data),

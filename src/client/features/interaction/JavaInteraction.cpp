@@ -6,6 +6,7 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
 #include "world/movement/Java189Physics.hpp"
+#include "world/movement/Java1201Physics.hpp"
 #include "world/movement/Java189Interact.hpp"
 #include "world/movement/Java189Mining.hpp"
 #include "world/movement/java/1.12.2/Interaction.hpp"
@@ -23,6 +24,53 @@ namespace perlin::interaction {
     namespace {
         using namespace physics::java189;
         using namespace physics::java189::interact;
+
+        physics::Box CombatBox(const entity::Entity& entity) {
+            const double half = entity.boxWidth / 2.0;
+            return {entity.pos.x - half,
+                    entity.pos.y,
+                    entity.pos.z - half,
+                    entity.pos.x + half,
+                    entity.pos.y + entity.boxHeight,
+                    entity.pos.z + half};
+        }
+
+        void PredictImpulse(GameSession& live, const entity::Entity& target, float yaw, int level,
+                            bool sweep) {
+            using namespace physics::java1201;
+            Velocity velocity{target.vel.x, target.vel.y, target.vel.z};
+            if (sweep || target.isPlayer) {
+                const double strength = sweep ? double(0.4f) : double(level * 0.5f);
+                const float angle = yaw * 0.017453292f;
+                velocity = LivingKnockback(velocity, target.onGround, target.javaKnockbackResistance,
+                                           strength, JavaSin(angle), -JavaCos(angle));
+            } else {
+                velocity = ObjectKnockback(velocity, level, yaw);
+            }
+
+            live.Entities().PredictJavaImpulse(target, {velocity[0], velocity[1], velocity[2]});
+        }
+
+        void PredictSweep(GameSession& live, const physics::State& state, const entity::Entity& target) {
+            const auto primary = CombatBox(target);
+            for (const auto& candidate : live.Entities().Snapshot()) {
+                if (!candidate.javaEdition || candidate.isSelf || candidate.spectator ||
+                    candidate.runtimeId == target.runtimeId || candidate.runtimeId == live.GetRuntimeId())
+                    continue;
+
+                const bool living = candidate.isPlayer || candidate.health >= 0 ||
+                                    candidate.attributes.contains("minecraft:health") ||
+                                    candidate.type == "minecraft:armor_stand";
+                if (!living || candidate.boxWidth <= 0 || candidate.boxHeight <= 0)
+                    continue;
+
+                if (!physics::java1201::WithinSweep(state, primary, CombatBox(candidate)))
+                    continue;
+
+                if (!live.JavaAllied(candidate.isPlayer ? candidate.name : candidate.uuid))
+                    PredictImpulse(live, candidate, state.yaw, 0, true);
+            }
+        }
 
         bool BorderContains(GameSession& live, int x, int z) {
             const auto b = live.JavaBorder();
@@ -301,6 +349,47 @@ namespace perlin::interaction {
         }
     }
 
+    void Player::JavaAttack1201(GameSession& live, const entity::Entity& target, bool charged) {
+        const auto held = live.JavaHeldStack();
+        const auto item = held.id == 403 ? java::v763::ItemDetails{} : java::v763::DescribeItem(held);
+        physics::java1201::AttackInput input;
+        input.charged = charged;
+        input.sprinting = player.Sprinting();
+        input.speed = live.JavaMovementSpeed();
+        input.riding = live.RidingUid() != 0;
+        input.sword = java::v763::SlotName(held).ends_with("_sword");
+        for (const auto& effect : live.GetEffects()) {
+            if (effect.id == 15)
+                input.blind = true;
+        }
+
+        bool enchantedHit = false;
+        for (const auto& [id, level] : item.display.enchants) {
+            if (id == 19)
+                input.knockback = std::clamp(level, 0, 255);
+            if (id == 16 && level > 0)
+                enchantedHit = true;
+        }
+
+        const auto& state = player.State();
+        const auto attack = physics::java1201::PredictAttack(state, input, target.type);
+        if (!attack.accepted)
+            return;
+
+        if (attack.knockback > 0) {
+            PredictImpulse(live, target, state.yaw, attack.knockback, false);
+            player.JavaAttackKnockback(live);
+        }
+
+        if (attack.sweep)
+            PredictSweep(live, state, target);
+
+        if (attack.critical)
+            particles.AddJavaCrit(target.runtimeId, target.pos, target.boxWidth, target.boxHeight, false);
+        if (enchantedHit)
+            particles.AddJavaCrit(target.runtimeId, target.pos, target.boxWidth, target.boxHeight, true);
+    }
+
     // Minecraft.clickMouse.
     void Player::JavaClickMouse(GameSession& live) {
         if (javaCtl.leftClickCounter > 0)
@@ -319,8 +408,13 @@ namespace perlin::interaction {
 
             const bool strong = live.JavaSprintAttackBonus();
             live.JavaResetAttackCooldown();
-            if (modern)
+            if (modern) {
+                if (known && live.GameType() != 6)
+                    JavaAttack1201(live, target, strong);
+
                 JavaSwing(live);
+                return;
+            }
 
             // attackTargetEntityWithCurrentItem runs on the client outside spectator mode.
             if (known && live.GameType() != 6 && AttackKnocksBack(target.type, target.isPlayer)) {

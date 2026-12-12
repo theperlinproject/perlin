@@ -175,6 +175,38 @@ def packet_bytes(packet):
         buffer.release()
 
 
+def knockback_vectors():
+    living = JClass("bfz")
+    entity = JClass("bfj")
+    vector = JClass("eei")
+    attribute = JClass("bhb")
+    set_velocity = entity.class_.getMethod("o", *([JDouble.class_] * 3))
+    apply = living.class_.getMethod("q", *([JDouble.class_] * 3))
+    resistance = field(JClass("bhg"), "c").get(None)
+    lookup = living.class_.getMethod("a", attribute.class_)
+    set_base = JClass("bhc").class_.getMethod("a", JDouble.class_)
+    grounded = field(entity, "aJ")
+    fields = [vector.class_.getField(name) for name in "cde"]
+
+    # A stand exposes the ordinary living-entity impulse without a loaded level.
+    target = JClass("bux")(None, 0.0, 0.0, 0.0)
+    cases = (
+        (True, 0.0, 0.5, 0.0, -1.0),
+        (False, 0.0, 1.0, 1.0, 0.0),
+        (True, 0.25, 0.5, 0.0, -1.0),
+        (True, 1.0, 0.5, 1.0, 0.0),
+        (True, 0.5, float(JFloat(0.4)), 1.0, 0.0),
+        (True, 0.125, 1.5, 0.5, -0.75),
+    )
+    for ground, reduction, strength, x, z in cases:
+        grounded.setBoolean(target, ground)
+        set_base.invoke(lookup.invoke(target, resistance), reduction)
+        set_velocity.invoke(target, 0.125, -0.25, -0.375)
+        apply.invoke(target, strength, x, z)
+        motion = target.dl()
+        print("knockback", *(float(component.getDouble(motion)).hex() for component in fields))
+
+
 def boat_vectors():
     boat = JClass("cah")
     entity = JClass("bfj")
@@ -263,6 +295,7 @@ def main():
     collision_sweeps(entity, vector)
     restored_block_vectors()
     boat_vectors()
+    knockback_vectors()
 
 
 if __name__ == "__main__":

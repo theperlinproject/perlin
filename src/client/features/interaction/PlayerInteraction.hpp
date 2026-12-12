@@ -143,6 +143,7 @@ namespace perlin::interaction {
         void JavaResetBlockRemoving(GameSession& live);
         void JavaSendClickBlockToController(GameSession& live, bool leftClick);
         void JavaClickMouse(GameSession& live);
+        void JavaAttack1201(GameSession& live, const entity::Entity& target, bool charged);
         bool JavaCanBlockBePlaced(GameSession& live, int block, int x, int y, int z, int face);
         bool JavaCanPlaceItemBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face);
         bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz, bool offhand = false);

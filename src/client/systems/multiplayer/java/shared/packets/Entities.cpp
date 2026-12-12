@@ -72,8 +72,14 @@ namespace perlin {
                     NoteHurt();
                 else
                     entities.Hurt(eid);
-            } else if (action == 2)
+            } else if (action == 2) {
                 SetJavaSleeping(eid, false);
+            } else if (javaModern && (action == 4 || action == 5)) {
+                ParticleEvent event;
+                event.javaCriticalTarget = eid;
+                event.data = action;
+                PushParticle(std::move(event));
+            }
             return true;
         }
         case 0x0c: {
@@ -468,6 +474,9 @@ namespace perlin {
                         ownAttributes["minecraft:movement"] =
                             static_cast<float>(std::clamp(value, 0.0, 1024.0));
                     }
+                } else if (javaModern && eid != runtimeId &&
+                           name == "minecraft:generic.knockback_resistance") {
+                    entities.SetJavaKnockbackResistance(eid, value);
                 } else if (javaModern && eid == runtimeId && name == "minecraft:generic.attack_speed") {
                     std::lock_guard lock(attrMutex);
                     javaAttack1201.speed = std::clamp(value, 0.0, 1024.0);

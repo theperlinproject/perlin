@@ -631,6 +631,85 @@ static void TestModernFlightAndLava() {
     Check(state.inLava && state.vy == -0.025, "shallow lava gravity");
 }
 
+static void TestModernKnockback() {
+    using namespace java1201;
+    struct Example {
+        bool ground;
+        double resistance;
+        double strength;
+        double x;
+        double z;
+        Velocity expected;
+    };
+
+    constexpr Example cases[] = {
+        {true, 0, 0.5, 0, -1, {0.0625, 0.375, 0.3125}},
+        {false, 0, 1, 1, 0, {-0.9375, -0.25, -0.1875}},
+        {true, 0.25, 0.5, 0, -1, {0.0625, 0.25, 0.1875}},
+        {true, 1, 0.5, 1, 0, {0.125, -0.25, -0.375}},
+        {true, 0.5, 0.4f, 1, 0, {-0x1.19999ap-3, 0x1.333334p-4, -0.1875}},
+        {true, 0.125, 1.5, 0.5, -0.75, {-0x1.54c22f24ea145p-1, 0.4, 0x1.cf2346b75f1e8p-1}},
+    };
+    constexpr Velocity initial{0.125, -0.25, -0.375};
+    for (const auto& test : cases) {
+        const auto motion =
+            LivingKnockback(initial, test.ground, test.resistance, test.strength, test.x, test.z);
+        Check(motion == test.expected, "client knockback vector");
+    }
+
+    Check(ObjectKnockback(initial, 2, 0) == Velocity{0.125, -0.15, 0.625}, "object push is additive");
+}
+
+static void TestModernAttacks() {
+    using namespace java1201;
+    auto state = Player();
+    AttackInput input;
+    input.charged = true;
+    input.speed = 0.1f;
+    input.sword = true;
+    input.knockback = 2;
+    auto hit = PredictAttack(state, input, "minecraft:player");
+    Check(hit.accepted && hit.sweep && !hit.critical && hit.knockback == 2, "stationary sword sweep");
+
+    state.javaWalkDistance = input.speed;
+    Check(!PredictAttack(state, input, "minecraft:player").sweep, "walk speed boundary excludes sweep");
+    state.javaPreviousWalkDistance = state.javaWalkDistance;
+    input.sprinting = true;
+    for (const auto* type : {"player", "boat", "chest_boat", "end_crystal", "minecart", "chest_minecart",
+                             "furnace_minecart", "command_block_minecart", "tnt_minecart", "hopper_minecart",
+                             "spawner_minecart", "fireball", "shulker_bullet"}) {
+        hit = PredictAttack(state, input, std::string("minecraft:") + type);
+        Check(hit.accepted && !hit.sweep && hit.knockback == 3, "charged sprint adds one knockback level");
+    }
+
+    for (const auto* type : {"zombie", "pig", "armor_stand", "item_frame", "painting", "item"}) {
+        hit = PredictAttack(state, input, std::string("minecraft:") + type);
+        Check(!hit.accepted && !hit.knockback, "no local impulse on rejected or consumed attack");
+    }
+
+    input.charged = false;
+    hit = PredictAttack(state, input, "minecraft:player");
+    Check(hit.knockback == 2 && !hit.sweep && !hit.critical, "weak hit retains enchanted knockback");
+
+    state.onGround = false;
+    state.fallDistance = 1;
+    input.charged = true;
+    Check(!PredictAttack(state, input, "minecraft:player").critical, "sprint prevents critical");
+    input.sprinting = false;
+    Check(PredictAttack(state, input, "minecraft:player").critical, "falling critical");
+    Check(!PredictAttack(state, input, "minecraft:boat").critical, "critical requires living target");
+    for (bool* condition : {&input.blind, &input.riding, &state.onClimbable, &state.inWater}) {
+        *condition = true;
+        Check(!PredictAttack(state, input, "minecraft:player").critical, "critical exclusion");
+        *condition = false;
+    }
+
+    const Box primary{2, 1, 0, 3, 2, 1};
+    Check(WithinSweep(state, primary, {3, 1, 0, 3.5, 2, 1}), "nearby sweep victim");
+    Check(!WithinSweep(state, primary, {3.25, 1, 0, 3.75, 2, 1}), "sweep radius strictly below three");
+    Check(!WithinSweep(state, primary, {2, 2.25, 0, 2.5, 3, 1}), "vertical sweep limit");
+}
+
 static void TestModernTravel() {
     Check(java1201::AttackStrength(4, 4.0, 0.0f) == 0.8f, "attack indicator at tick start");
     Check(java1201::AttackStrength(4, 4.0) == 0.9f, "sprint attack threshold");
@@ -703,6 +782,8 @@ int main() {
     TestModernEscape();
     TestModernEnchantedTravel();
     TestModernFlightAndLava();
+    TestModernKnockback();
+    TestModernAttacks();
     TestModernTravel();
 
     {

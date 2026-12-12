@@ -455,6 +455,7 @@ namespace perlin::physics::java1201 {
                 state.hasBox = true;
             }
 
+            state.javaWalkDistance += static_cast<float>(std::sqrt(HorizontalDistanceSquared(travel))) * 0.6f;
             state.horizontalCollisionX = std::abs(x - travel.x) >= 1e-5f;
             state.horizontalCollisionZ = std::abs(z - travel.z) >= 1e-5f;
             state.horizontalCollision = state.horizontalCollisionX || state.horizontalCollisionZ;
@@ -1210,6 +1211,79 @@ namespace perlin::physics::java1201 {
             boat.vz = 0;
     }
 
+    AttackResult PredictAttack(const State& state, const AttackInput& input, std::string_view target) {
+        // Most living targets report an unsuccessful hit on the client. A remote
+        // player explicitly accepts it. Hanging entities consume the interaction
+        // before the ordinary attack path runs.
+        constexpr std::string_view objects[] = {
+            "minecraft:boat",
+            "minecraft:chest_boat",
+            "minecraft:minecart",
+            "minecraft:chest_minecart",
+            "minecraft:command_block_minecart",
+            "minecraft:furnace_minecart",
+            "minecraft:hopper_minecart",
+            "minecraft:spawner_minecart",
+            "minecraft:tnt_minecart",
+            "minecraft:end_crystal",
+            "minecraft:fireball",
+            "minecraft:shulker_bullet",
+        };
+
+        const bool player = target == "minecraft:player";
+        if (!player && std::ranges::find(objects, target) == std::end(objects))
+            return {};
+
+        AttackResult result;
+        result.accepted = true;
+        result.knockback = input.knockback + int(input.sprinting && input.charged);
+        if (!input.charged || input.sprinting)
+            return result;
+
+        result.critical = player && state.fallDistance > 0 && !state.onGround && !state.onClimbable &&
+                          !state.inWater && !input.blind && !input.riding;
+        const float walked = state.javaWalkDistance - state.javaPreviousWalkDistance;
+        result.sweep = input.sword && state.onGround && walked < input.speed;
+        return result;
+    }
+
+    Velocity LivingKnockback(Velocity motion, bool onGround, double resistance, double strength, double x,
+                             double z) {
+        strength *= 1.0 - resistance;
+        if (strength <= 0)
+            return motion;
+
+        const double length = std::sqrt(x * x + z * z);
+        const double dx = length < 1e-4 ? 0 : x / length;
+        const double dz = length < 1e-4 ? 0 : z / length;
+        motion[0] = motion[0] / 2 - dx * strength;
+        motion[2] = motion[2] / 2 - dz * strength;
+        if (onGround)
+            motion[1] = std::min(0.4, motion[1] / 2 + strength);
+
+        return motion;
+    }
+
+    Velocity ObjectKnockback(Velocity motion, int level, float yaw) {
+        const float angle = yaw * 0.017453292f;
+        motion[0] -= java189::JavaSin(angle) * level * 0.5f;
+        motion[1] += 0.1;
+        motion[2] += java189::JavaCos(angle) * level * 0.5f;
+        return motion;
+    }
+
+    bool WithinSweep(const State& player, const Box& primary, const Box& candidate) {
+        const Box reach{primary.x0 - 1, primary.y0 - 0.25, primary.z0 - 1,
+                        primary.x1 + 1, primary.y1 + 0.25, primary.z1 + 1};
+        if (!java189::Intersects(reach, candidate))
+            return false;
+
+        const double dx = (candidate.x0 + candidate.x1) / 2 - player.x;
+        const double dy = candidate.y0 - player.y;
+        const double dz = (candidate.z0 + candidate.z1) / 2 - player.z;
+        return dx * dx + dy * dy + dz * dz < 9;
+    }
+
     float AttackStrength(uint64_t ticks, double speed, float partial) {
         if (speed <= 0.0)
             return 0.0f;
@@ -1220,6 +1294,7 @@ namespace perlin::physics::java1201 {
 
     void Tick(State& state, const java189::Controls& controls, const TravelInput& input,
               const World& source) {
+        state.javaPreviousWalkDistance = state.javaWalkDistance;
         const PlayerWorld world(source, state, controls.sneak, input);
         const bool flying = controls.flying || controls.noClip;
         const auto feet =

@@ -67,12 +67,13 @@ namespace perlin::particle {
         bool SpawnNamed(const std::string& name, const glm::dvec3& at);
         bool SpawnLevelEvent(int event, const glm::dvec3& at, int data);
 
+        void AddJavaCrit(uint32_t entity, const glm::dvec3& feet, float width, float height, bool enchanted);
         void AddTotemEmitter(const glm::dvec3& at);
         void Tick(const WorldAccess& world, const glm::dvec3& around);
         void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out) const;
 
         size_t Count() const { return particles.size(); }
-        void Clear() { particles.clear(); }
+        void Clear();
 
     private:
         struct Particle {
@@ -93,6 +94,7 @@ namespace perlin::particle {
             bool additive = false;
             int cellX = 0, cellY = 0;
             bool byAge = false;
+            bool javaCritical = false;
         };
         std::vector<Particle> particles;
         struct Emitter {
@@ -100,6 +102,18 @@ namespace perlin::particle {
             int age = 0, lifetime = 30;
         };
         std::vector<Emitter> emitters;
+
+        struct CriticalEmitter {
+            uint32_t entity;
+            glm::dvec3 feet;
+            double width;
+            double height;
+            bool enchanted;
+            int remaining;
+        };
+
+        std::vector<CriticalEmitter> criticalEmitters;
+        void EmitCritical(const CriticalEmitter& emitter);
         std::mt19937 rng{0x5EEDu};
         float Rand() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(rng); }
         int RandInt(int n) { return n <= 1 ? 0 : static_cast<int>(rng() % static_cast<uint32_t>(n)); }

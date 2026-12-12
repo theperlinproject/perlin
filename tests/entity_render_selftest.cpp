@@ -18,6 +18,29 @@ static void Check(bool ok, const char* why) {
     }
 }
 
+static void TestJavaImpulsePrediction() {
+    entity::EntityTracker tracker;
+    tracker.AddPlayer(2, 22, "uuid", "Remote", {}, 0, 0, 0, 0, "", true);
+    tracker.SetJavaKnockbackResistance(2, 0.3123456789);
+    entity::Entity target;
+    Check(tracker.Find(2, target) && target.javaKnockbackResistance == 0.3123456789,
+          "preserve double knockback resistance");
+    const glm::dvec3 impulse{0, 0.4, 0.5};
+    Check(tracker.PredictJavaImpulse(target, impulse), "predict living target velocity");
+    Check(tracker.Find(2, target) && target.vel == impulse, "predicted velocity is visible");
+
+    tracker.SetMotion(2, impulse);
+    Check(!tracker.PredictJavaImpulse(target, {}), "server motion wins even when numerically unchanged");
+    Check(tracker.Find(2, target), "find target after motion");
+    tracker.SetJavaKnockbackResistance(2, 1.5);
+    Check(!tracker.PredictJavaImpulse(target, {}), "resistance update invalidates an old hit");
+    Check(tracker.Find(2, target) && target.javaKnockbackResistance == 1, "resistance upper limit");
+
+    tracker.RemoveRuntime(2);
+    tracker.AddPlayer(2, 23, "other", "Other", {}, 0, 0, 0, 0, "", true);
+    Check(!tracker.PredictJavaImpulse(target, {}), "discard impulse after runtime ID reuse");
+}
+
 static void TestJavaVehiclePrediction() {
     entity::EntityTracker tracker;
     tracker.AddEntity(1, 21, "minecraft:boat", {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
@@ -55,6 +78,7 @@ static void TestJavaVehiclePrediction() {
 }
 
 int main() {
+    TestJavaImpulsePrediction();
     TestJavaVehiclePrediction();
 
     Check(anim::ClassicFirstPerson(false) && anim::ClassicThirdPerson(false),

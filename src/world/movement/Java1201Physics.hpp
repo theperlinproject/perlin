@@ -70,6 +70,31 @@ namespace perlin::physics::java1201 {
 
     void TickBoat(State& boat, BoatMotion& motion, const World& world, const BoatControls& input);
 
+    struct AttackInput {
+        bool charged = false;
+        bool sprinting = false;
+        bool blind = false;
+        bool riding = false;
+        bool sword = false;
+        float speed = 0;
+        int knockback = 0;
+    };
+
+    struct AttackResult {
+        bool accepted = false;
+        bool critical = false;
+        bool sweep = false;
+        int knockback = 0;
+    };
+
+    AttackResult PredictAttack(const State& state, const AttackInput& input, std::string_view target);
+
+    using Velocity = std::array<double, 3>;
+    Velocity LivingKnockback(Velocity motion, bool onGround, double resistance, double strength, double x,
+                             double z);
+    Velocity ObjectKnockback(Velocity motion, int level, float yaw);
+    bool WithinSweep(const State& player, const Box& primary, const Box& candidate);
+
     float AttackStrength(uint64_t ticks, double speed, float partial = 0.5f);
 
     void Tick(State& state, const java189::Controls& controls, const TravelInput& input, const World& world);

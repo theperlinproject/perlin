@@ -184,6 +184,7 @@ namespace perlin {
         void JavaTickAttackCooldown();
         void JavaResetAttackCooldown();
         bool JavaSprintAttackBonus() const;
+        bool JavaAllied(const std::string& member) const;
         float JavaAttackStrength(float partial = 0.0f) const;
         size_t JavaAttachedRocketCount() const;
         java::v1122::AdvancementState JavaAdvancements() const;
@@ -590,6 +591,7 @@ namespace perlin {
             std::string name;
             std::string molang;
             std::optional<java::ParticleBurst> javaBurst;
+            std::optional<uint32_t> javaCriticalTarget;
         };
         std::vector<ParticleEvent> TakeParticles();
         struct PendingPlace {

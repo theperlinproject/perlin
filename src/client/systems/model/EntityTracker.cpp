@@ -616,6 +616,33 @@ namespace perlin::entity {
         ++e.javaVehicleCorrectionSerial;
         ++e.moveSerial;
     }
+    void EntityTracker::SetJavaKnockbackResistance(uint64_t rid, double value) {
+        std::lock_guard lock(mutex);
+        auto it = entities.find(rid);
+        if (it != entities.end() && it->second.javaEdition && std::isfinite(value))
+            it->second.javaKnockbackResistance = std::clamp(value, 0.0, 1.0);
+    }
+
+    bool EntityTracker::PredictJavaImpulse(const Entity& target, glm::dvec3 velocity) {
+        if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z))
+            return false;
+
+        std::lock_guard lock(mutex);
+        auto it = entities.find(target.runtimeId);
+        if (it == entities.end())
+            return false;
+
+        auto& current = it->second;
+        if (!current.javaEdition || current.spawnSerial != target.spawnSerial ||
+            current.moveSerial != target.moveSerial || current.javaMotionSerial != target.javaMotionSerial ||
+            current.vel != target.vel || current.javaKnockbackResistance != target.javaKnockbackResistance)
+            return false;
+
+        current.vel = velocity;
+        ++current.javaMotionSerial;
+        return true;
+    }
+
     bool EntityTracker::PredictJavaVehicle(const Entity& mount, glm::dvec3 pos, glm::dvec3 velocity,
                                            float yaw, float pitch, bool ground,
                                            std::optional<std::array<bool, 2>> paddles) {
@@ -1052,6 +1079,9 @@ namespace perlin::entity {
             glm::dot(velocity, velocity) > 4096.0)
             return;
         e.vel = velocity;
+        if (e.javaEdition)
+            ++e.javaMotionSerial;
+
         if (BallisticKind(e) != kNotBallistic) {
             e.fallMotionFresh = true;
             if (onGround)
