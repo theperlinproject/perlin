@@ -151,6 +151,8 @@ namespace perlin {
         // JavaSyncHeldItem (syncCurrentPlayItem), as the reference controller does.
         void JavaTickStart();
         void JavaTickAttackCooldown();
+        int JavaHornInstrument(std::string_view instrument) const;
+        void SetJavaItemCooldown(std::string_view name, int ticks);
         void JavaResetAttackCooldown();
         bool JavaSprintAttackBonus() const;
         bool JavaAllied(const std::string& member) const;

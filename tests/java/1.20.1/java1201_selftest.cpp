@@ -1045,6 +1045,30 @@ namespace {
             Check(!entry->alwaysEdible || entry->edible, "food property consistency");
         }
 
+        Check(UseDuration("minecraft:brush", {}) == 200, "brush use duration");
+        Check(UseInAir("minecraft:brush", {}, {}) == UseResult::Pass, "brush needs a block");
+        for (int tick = 1; tick <= 200; ++tick) {
+            const auto sound = v763::BrushSound("minecraft:suspicious_sand", tick - 1);
+            Check((tick % 10 == 5) ? sound == "item.brush.brushing.sand" : sound.empty(), "brush rhythm");
+        }
+
+        Check(v763::BrushSound("minecraft:suspicious_gravel", 4) == "item.brush.brushing.gravel",
+              "gravel brush sound");
+        Check(v763::BrushSound("minecraft:stone", 14) == "item.brush.brushing.generic", "generic brush");
+        Check(UseDuration("minecraft:goat_horn", {}) == 140, "horn use and cooldown");
+        Check(UseInAir("minecraft:goat_horn", {}, {}) == UseResult::Start, "start playing the horn");
+        v763::Tags horns;
+        horns["minecraft:instrument"]["minecraft:goat_horns"] = {4, 1, 0};
+        Check(v763::HornInstrument("", horns) == 4, "first instrument from server tag");
+        Check(v763::HornInstrument("sing_goat_horn", horns) == 1, "explicit instrument overrides tag");
+        auto horn = Nbt::MakeCompound();
+        horn.Set("instrument", Nbt::MakeString("minecraft:dream_goat_horn"));
+        const auto hornStack = EncodeSlot(4096 + v763::ItemId("minecraft:goat_horn"), 1, 0, &horn);
+        Check(v763::HornInstrument(v763::DescribeItem(hornStack).instrument, horns) == 7, "horn NBT");
+        horns["minecraft:instrument"]["minecraft:goat_horns"].clear();
+        Check(v763::HornInstrument("", horns) < 0, "empty horn tag");
+        Check(v763::HornInstrument("custom:sing_goat_horn", horns) < 0, "unknown horn instrument");
+
         Check(UseDuration("minecraft:dried_kelp", {}) == 16, "fast food duration");
         Check(UseDuration("minecraft:honey_bottle", {}) == 40, "honey drink duration");
         Check(UseDuration("minecraft:shield", {}) == 72000, "shield use duration");

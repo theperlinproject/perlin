@@ -492,6 +492,32 @@ namespace perlin::interaction {
         UpdateHeldItemMovement(usingItem, held.name, live);
     }
 
+    void Player::TickJavaBrush(GameSession& live) {
+        const auto elapsed = player.TickCount() - useStartTick;
+        if (aimHit.kind != AimHit::Kind::Block || elapsed > static_cast<uint64_t>(useDuration)) {
+            StopHeldItemUse();
+            live.SetUseOffhand(false);
+            return;
+        }
+
+        const int x = aimHit.bx;
+        const int y = aimHit.by;
+        const int z = aimHit.bz;
+        const auto states = live.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
+        if (!states)
+            return;
+
+        const auto name = java::v763::BlockName(states->WireState(x, y, z));
+        const auto sound = java::v763::BrushSound(name, elapsed);
+        if (sound.empty())
+            return;
+
+        sounds.PlayNamed(std::string(sound), {x + 0.5, y + 0.5, z + 0.5}, 1.0f, 1.0f);
+        const auto id = live.NetLevel().GetBlock(x, y, z);
+        if (id)
+            particles.Crack(x, y, z, aimHit.face, id);
+    }
+
     // The input part of Minecraft.runTick for a Java session; runs before the player's tick.
     void Player::TickJavaInput(GameSession& live) {
         if (javaCtl.rightClickDelay > 0)
@@ -538,5 +564,8 @@ namespace perlin::interaction {
         if (useDown && javaCtl.rightClickDelay == 0 && !usingItem)
             JavaRightClickMouse(live);
         JavaSendClickBlockToController(live, inputManager.IsDown(Action::Attack));
+
+        if (usingItem && live.ServerProtocol() == 763 && useItemName == "minecraft:brush")
+            TickJavaBrush(live);
     }
 }

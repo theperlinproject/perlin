@@ -600,9 +600,23 @@ namespace perlin::interaction {
         if (!activated && !spectator) {
             if (java::Empty(held))
                 return false;
+            if (live.ServerProtocol() == 763 && java::v763::SlotName(held) == "minecraft:brush" &&
+                allowEdit && !live.ItemUseOnCooldown("minecraft:brush")) {
+                BeginJavaUse1201(live, offhand);
+                return true;
+            }
+
             return JavaItemOnUse(live, held, x, y, z, face, hx, hy, hz, offhand);
         }
         return true;
+    }
+
+    void Player::BeginJavaUse1201(GameSession& live, bool offhand) {
+        offhandUse = offhand;
+        live.SetUseOffhand(offhand);
+        const auto& hud =
+            offhand ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        BeginHeldItemUse(hud, live);
     }
 
     // PlayerControllerMP.sendUseItem with Item.onItemRightClick on the client.
@@ -647,17 +661,24 @@ namespace perlin::interaction {
         }
 
         using java::v763::UseResult;
-        const auto action = java::v763::UseInAir(name, java::v763::DescribeItem(held), context);
+        const auto details = java::v763::DescribeItem(held);
+        const auto action = java::v763::UseInAir(name, details, context);
         switch (action) {
         case UseResult::Pass:
             return false;
 
         case UseResult::Start: {
-            offhandUse = offhand;
-            live.SetUseOffhand(offhand);
-            const auto& hud =
-                offhand ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-            BeginHeldItemUse(hud, live);
+            if (name == "minecraft:goat_horn") {
+                const int variant = live.JavaHornInstrument(details.instrument);
+                if (variant < 0)
+                    return false;
+
+                live.SetJavaItemCooldown(name, java::v763::UseDuration(name, {}));
+                sounds.PlayNamed("item.goat_horn.sound." + std::to_string(variant),
+                                 {state.x, state.y, state.z}, 16.0f, 1.0f);
+            }
+
+            BeginJavaUse1201(live, offhand);
             return true;
         }
 
@@ -765,7 +786,8 @@ namespace perlin::interaction {
                                 hz = static_cast<float>(aimHit.point.z - z);
                     if (JavaRightClickBlock(live, held, x, y, z, face, hx, hy, hz, offhand)) {
                         useItem = false;
-                        JavaSwing(live, offhand);
+                        if (live.ServerProtocol() != 763 || !usingItem || useItemName != "minecraft:brush")
+                            JavaSwing(live, offhand);
                     }
                     if (!modern && java::Empty(held))
                         return;

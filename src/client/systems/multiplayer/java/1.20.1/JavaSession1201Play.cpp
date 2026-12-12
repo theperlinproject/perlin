@@ -3,6 +3,18 @@
 #include <algorithm>
 
 namespace perlin {
+    int GameSession::JavaHornInstrument(std::string_view instrument) const {
+        std::lock_guard lock(worldExtraMutex);
+        return java::v763::HornInstrument(instrument, javaPlay.state1201.tags);
+    }
+
+    void GameSession::SetJavaItemCooldown(std::string_view name, int ticks) {
+        std::lock_guard lock(statusMutex);
+        const std::string item(name);
+        inventoryState.itemCooldownDefinitions[item] = {item, itemcooldown::Type::Use, ticks};
+        inventoryState.itemCooldowns.Start(item, std::max(ticks, 0));
+    }
+
     std::shared_ptr<const java::v763::AdvancementTree> GameSession::JavaAdvancementTree() {
         std::lock_guard lock(worldExtraMutex);
         if (!javaPlay.advancementTree)
@@ -184,10 +196,7 @@ namespace perlin {
             if (!in.ok || name.empty())
                 return false;
 
-            std::lock_guard lock(statusMutex);
-            const std::string item(name);
-            inventoryState.itemCooldownDefinitions[item] = {item, itemcooldown::Type::Use, ticks};
-            inventoryState.itemCooldowns.Start(item, std::max(ticks, 0));
+            SetJavaItemCooldown(name, ticks);
             return true;
         }
 

@@ -103,6 +103,9 @@ namespace perlin::java::v763 {
         if (!ReadJavaNbt(in, root) || !root.IsObject())
             return item;
 
+        if (const auto* instrument = root.Find("instrument"); instrument && instrument->IsString())
+            item.instrument = instrument->string;
+
         item.damage = std::max(0, Integer(root, "Damage"));
         item.charged = Integer(root, "Charged") != 0;
         item.map = Integer(root, "map", -1);
@@ -155,10 +158,53 @@ namespace perlin::java::v763 {
         return java::ItemName(stack.id, stack.damage);
     }
 
+    int HornInstrument(std::string_view instrument, const Tags& tags) {
+        constexpr std::string_view variants[] = {
+            "ponder_goat_horn", "sing_goat_horn", "seek_goat_horn",  "feel_goat_horn",
+            "admire_goat_horn", "call_goat_horn", "yearn_goat_horn", "dream_goat_horn",
+        };
+
+        if (instrument.empty()) {
+            const auto group = tags.find("minecraft:instrument");
+            if (group == tags.end())
+                return 0;
+
+            const auto horns = group->second.find("minecraft:goat_horns");
+            if (horns == group->second.end() || horns->second.empty())
+                return -1;
+
+            const auto first = horns->second.front();
+            return first < std::size(variants) ? static_cast<int>(first) : -1;
+        }
+
+        if (instrument.starts_with("minecraft:"))
+            instrument.remove_prefix(10);
+
+        const auto found = std::ranges::find(variants, instrument);
+        return found == std::end(variants) ? -1 : static_cast<int>(found - variants);
+    }
+
+    std::string_view BrushSound(std::string_view block, uint64_t elapsed) {
+        if (elapsed % 10 != 4)
+            return {};
+
+        if (block == "minecraft:suspicious_sand")
+            return "item.brush.brushing.sand";
+
+        if (block == "minecraft:suspicious_gravel")
+            return "item.brush.brushing.gravel";
+
+        return "item.brush.brushing.generic";
+    }
+
     int UseDuration(std::string_view name, const std::vector<std::pair<int, int>>& enchantments) {
         const auto* item = ItemProperties(ItemId(name));
         if (!item)
             return 0;
+
+        // A bare stack in the headless registry has no bound instrument tag.
+        if (name == "minecraft:goat_horn")
+            return 140;
 
         const auto ticks = static_cast<int>(item->useTicks);
         if (name == "minecraft:crossbow") {
@@ -175,6 +221,9 @@ namespace perlin::java::v763 {
         const auto* item = ItemProperties(ItemId(name));
         if (!item)
             return UseResult::Pass;
+
+        if (name == "minecraft:goat_horn")
+            return HornInstrument(details.instrument, {}) >= 0 ? UseResult::Start : UseResult::Pass;
 
         // These drinks enter the use animation even when the food bar is full.
         if (name == "minecraft:honey_bottle" || name == "minecraft:milk_bucket" ||

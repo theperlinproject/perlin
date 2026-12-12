@@ -25,6 +25,7 @@ namespace perlin::java::v763 {
         int tags = 0;
         bool enchanted = false;
         bool charged = false;
+        std::string instrument;
     };
 
     ItemDetails DescribeItem(const Slot& slot);
@@ -151,6 +152,9 @@ namespace perlin::java::v763 {
     };
 
     using Tags = std::map<std::string, std::map<std::string, std::vector<uint32_t>>>;
+
+    int HornInstrument(std::string_view instrument, const Tags& tags);
+    std::string_view BrushSound(std::string_view block, uint64_t elapsed);
 
     struct MenuChoice {
         std::string id;
