@@ -20,8 +20,8 @@ int main(int argc, char** argv) {
     Check(palette.LoadServerStatesText(text, "block_states.json"), "palette failed to load");
     palette.SetSequential(true);
     // Until the version deltas load, the blocks 1.26.70 retired still count.
-    Check(palette.SequentialAir() == 17765, "undeclared blocks shifted Lifeboat air");
-    Check(palette.InternRuntime(17765) == 0, "Lifeboat air rendered as a block");
+    Check(palette.SequentialAir() == 18575, "undeclared blocks shifted sequential air");
+    Check(palette.InternRuntime(18575) == 0, "sequential air rendered as a block");
 
     const auto runtimeOf = [&](const char* name) {
         return palette.RuntimeId(palette.Intern(palette.FindHash(name, "", "")));
@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
     Check(palette.SequentialAir() == 19892, "declared vanilla definitions did not restore native IDs");
     Check(palette.InternRuntime(19892) == 0, "native air did not resolve");
     palette.TruncateSequence();
-    Check(palette.SequentialAir() == 17765, "previous server's definitions survived reconnect");
+    Check(palette.SequentialAir() == 18575, "previous server's definitions survived reconnect");
     std::ifstream versionsFile(argv[2]);
     const std::string versions((std::istreambuf_iterator<char>(versionsFile)), {});
     Check(palette.LoadVersionDeltas(versions), "version deltas failed to load");
@@ -87,7 +87,13 @@ int main(int argc, char** argv) {
         return fire;
     };
     palette.UseProtocol(2259);
-    Check(palette.SequentialAir() == 17761, "the current protocol lost its native IDs");
+    Check(palette.SequentialAir() == 18571, "the current protocol lost its native IDs");
+    Check(palette.SequenceCount() == 23401, "the sequential palette omitted native wall states");
+    Check(palette.InternRuntime(18571) == 0, "1.26.70 air rendered as a block");
+    Check(palette.Name(palette.InternRuntime(3379)) == "minecraft:andesite",
+          "the native wall states shifted the andesite ID");
+    Check(palette.Name(palette.InternRuntime(4147)) == "minecraft:calcite_wall",
+          "the server must not need to announce native calcite walls");
     Check(fireStates() == 512, "1.26.70 fire should have 512 states");
     palette.UseProtocol(2225);
     Check(palette.SequentialAir() == 17713, "1.26.60 air is not where a 1.26.60 server puts it");
@@ -100,7 +106,7 @@ int main(int argc, char** argv) {
     palette.UseProtocol(944);
     Check(palette.SequentialAir() == 12531, "1.26.10 air is not where a 1.26.10 server puts it");
     palette.UseProtocol(2259);
-    Check(palette.SequentialAir() == 17761, "switching back to the current protocol did not restore its IDs");
+    Check(palette.SequentialAir() == 18571, "switching back to the current protocol did not restore its IDs");
     for (const int version : {944, 975, 1001, 2168, 2193, 2225, 2259}) {
         palette.UseProtocol(version);
         for (const bool sequential : {false, true}) {
