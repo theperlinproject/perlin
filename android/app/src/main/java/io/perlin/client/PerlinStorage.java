@@ -73,12 +73,13 @@ final class PerlinStorage {
             sources.add(sharedDir());
         File external = externalDir(context);
         if (!p.getBoolean(KEY_EXTERNAL_MIGRATED, false) && hasContent(external)) sources.add(external);
+        StorageMigration migration = new StorageMigration();
         // The most recent shared installation takes priority on a normal upgrade.
         // Conflicts from older installations are kept separately, not overwritten.
         for (File source : sources) {
             new File(source, ".nomedia").createNewFile();
             String name = source.equals(sharedDir()) ? "shared" : "external";
-            StorageMigration.copy(source, target, new File(new File(target, "migration-recovery"), name), progress);
+            migration.copy(source, target, new File(new File(target, "migration-recovery"), name), progress);
         }
         // Commit the migration before deleting old copies. If the process dies
         // during the copy, no source is deleted and the next launch retries.
@@ -87,7 +88,7 @@ final class PerlinStorage {
             edit.putBoolean(source.equals(sharedDir()) ? KEY_SHARED_MIGRATED : KEY_EXTERNAL_MIGRATED, true);
         if (!edit.commit()) throw new IOException("could not record completed migration");
         for (File source : sources) {
-            if (!StorageMigration.deleteTree(source))
+            if (!migration.removeVerified(source))
                 Log.w("Perlin", "Old data retained at " + source + " (migration succeeded; .nomedia retained)");
         }
     }

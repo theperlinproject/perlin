@@ -180,6 +180,7 @@ namespace perlin {
         void ApplyRendererSwitch();
         void UpdateChat(FrameContext& f);
         void UpdateHudAndScreens(FrameContext& f);
+        bool SyncEmbeddedPause();
         void UpdateTouch(FrameContext& f);
         bool EndFrame(FrameContext& f);
         void PaceFrame(FrameContext& f);
@@ -249,6 +250,7 @@ namespace perlin {
         audio::AudioEngine audioEngine;
         audio::SoundSystem sounds{audioEngine};
         std::unique_ptr<ThreadPool> workers;
+        std::unique_ptr<ThreadPool> connectionWorker;
         std::thread renderThread;
         std::atomic<bool> renderRunning{false};
         std::atomic<bool> renderReady{false};

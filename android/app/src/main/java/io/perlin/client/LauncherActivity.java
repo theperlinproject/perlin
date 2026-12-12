@@ -92,9 +92,13 @@ public class LauncherActivity extends Activity {
         new Thread(() -> {
             boolean ok;
             try {
+                int[] lastProgress = {-1};
                 PerlinStorage.migrate(this, (done, total) -> {
                     final int value = total > 0 ? (int) (done * 1000.0 / total) : 1000;
-                    runOnUiThread(() -> bar.setProgress(value));
+                    if (value != lastProgress[0]) {
+                        lastProgress[0] = value;
+                        runOnUiThread(() -> bar.setProgress(value));
+                    }
                 });
                 ok = true;
             } catch (Exception e) {

@@ -6,11 +6,14 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Copy before deleting; never overwrite a different destination file. */
 final class StorageMigration {
     interface Progress { void update(long done, long total); }
-    private StorageMigration() {}
+    private final Map<File, File> verified = new HashMap<>();
+    private final byte[] x = new byte[65536], y = new byte[65536];
 
     static void mkdir(File dir) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs())
@@ -31,9 +34,8 @@ final class StorageMigration {
         return total;
     }
 
-    private static boolean equal(File a, File b) throws IOException {
+    private boolean equal(File a, File b) throws IOException {
         if (!a.isFile() || !b.isFile() || a.length() != b.length()) return false;
-        byte[] x = new byte[65536], y = new byte[65536];
         try (FileInputStream in = new FileInputStream(a); FileInputStream other = new FileInputStream(b)) {
             int n;
             while ((n = in.read(x)) != -1) {
@@ -49,7 +51,7 @@ final class StorageMigration {
         }
     }
 
-    static void copy(File from, File to, File recovery, Progress progress) throws IOException {
+    void copy(File from, File to, File recovery, Progress progress) throws IOException {
         if (!from.exists()) return;
         String src = from.getCanonicalPath(), dst = to.getCanonicalPath();
         if (src.equals(dst) || dst.startsWith(src + File.separator) || src.startsWith(dst + File.separator))
@@ -58,7 +60,7 @@ final class StorageMigration {
         copyTree(from, to, recovery, new long[] {0}, total, progress);
     }
 
-    private static void copyTree(File from, File to, File recovery, long[] done, long total,
+    private void copyTree(File from, File to, File recovery, long[] done, long total,
                                  Progress progress) throws IOException {
         if (Files.isSymbolicLink(from.toPath()) || Files.isSymbolicLink(to.toPath()))
             throw new IOException("refusing symbolic link");
@@ -69,7 +71,7 @@ final class StorageMigration {
             }
             mkdir(to);
             for (File child : children(from)) {
-                if (child.getName().equals(".nomedia") || child.getName().equals(".perlin-moved-here")) continue;
+                if (child.isFile() && child.getName().equals(".nomedia") && child.length() == 0) continue;
                 copyTree(child, new File(to, child.getName()), new File(recovery, child.getName()), done, total, progress);
             }
             return;
@@ -85,10 +87,9 @@ final class StorageMigration {
             mkdir(target.getParentFile());
             File temporary = File.createTempFile(".perlin-migrate-", ".tmp", target.getParentFile());
             try {
-                byte[] buffer = new byte[65536];
                 try (FileInputStream in = new FileInputStream(from); FileOutputStream out = new FileOutputStream(temporary)) {
                     int n;
-                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    while ((n = in.read(x)) != -1) out.write(x, 0, n);
                     out.getFD().sync();
                 }
                 if (!equal(from, temporary)) throw new IOException("copy verification failed: " + from);
@@ -98,12 +99,13 @@ final class StorageMigration {
                 temporary.delete();
             }
         }
+        verified.put(from, target);
         done[0] += from.length();
         progress.update(done[0], total);
     }
 
     // Only call after every source has been copied and verified.
-    static boolean deleteTree(File file) {
+    boolean removeVerified(File file) {
         if (!file.exists()) return true;
         if (Files.isSymbolicLink(file.toPath())) return false;
         boolean ok = true;
@@ -111,11 +113,20 @@ final class StorageMigration {
             File[] children = file.listFiles();
             if (children == null) return false;
             for (File child : children)
-                if (!child.getName().equals(".nomedia")) ok &= deleteTree(child);
+                if (!child.getName().equals(".nomedia") || !child.isFile() || child.length() != 0)
+                    ok &= removeVerified(child);
             // Keep the media exclusion marker if a leftover file cannot be removed.
             if (!ok) return false;
             File marker = new File(file, ".nomedia");
-            if (marker.exists() && !marker.delete()) return false;
+            if (marker.exists() && (marker.length() != 0 || !marker.delete())) return false;
+        } else {
+            // Shared storage can change while another source is being copied.
+            File target = verified.get(file);
+            try {
+                if (target == null || Files.isSymbolicLink(target.toPath()) || !equal(file, target)) return false;
+            } catch (IOException e) {
+                return false;
+            }
         }
         return file.delete();
     }

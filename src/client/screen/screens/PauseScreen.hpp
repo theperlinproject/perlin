@@ -35,6 +35,7 @@ namespace perlin::ui {
             mods;
         bool showReplay = false;
         bool showJavaStats = false;
+        bool showAdvancements = false;
         bool replayRecording = false;
         std::string replayStart, replayStop;
         bool optionsEnabled = false;
@@ -403,6 +404,10 @@ namespace perlin::screen {
         void UpdatePackMenu(PauseFrame& f);
         void UpdatePauseMenu(PauseFrame& f);
         void UpdateJavaStatistics(PauseFrame& f);
+        void UpdateJavaAdvancements(PauseFrame& f);
+        std::string advancementTab;
+        float advancementScroll = 0;
+        ui::ScrollbarDrag advancementDrag;
         float javaStatsScroll = 0;
         ui::ScrollbarDrag javaStatsDrag;
         void UpdateResourcePackPage(PauseFrame& f, const PackMenuInput& in);

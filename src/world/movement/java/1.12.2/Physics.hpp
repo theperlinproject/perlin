@@ -64,6 +64,7 @@ namespace perlin::physics::java1122 {
         rules.motionEpsilon = .003;
         rules.ledgeDepth = java189::kStep;
         rules.variablePose = true;
+        rules.modernYaw = true;
         rules.elytra = gliding;
         rules.pitch = pitch;
         rules.levitation = levitation;

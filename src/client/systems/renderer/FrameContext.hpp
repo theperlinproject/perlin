@@ -31,6 +31,7 @@ namespace perlin {
         float javaSimulationDt = frame::kDefaultFrameDelta;
         int width = 0, height = 0;
         GameSession* live = nullptr;
+        bool localPaused = false;
         bool earlyItemUse = false, blockedFoodUse = false;
         double worldTicks = frame::kNoonTick;
         bool underwater = false, eyeInLava = false;

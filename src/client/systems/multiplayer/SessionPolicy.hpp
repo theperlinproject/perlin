@@ -1,4 +1,5 @@
 #pragma once
+#include "network/NetherNetJoin.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -24,14 +25,16 @@ namespace perlin::session {
                                                 int overrideProtocol = 0, bool retryCurrent = false);
 
     bool IsInformativeAdvertisement(int protocol, std::string_view version);
-    bool ShouldRetryLoginProtocol(int attemptedProtocol, int overrideProtocol,
-                                     bool explicitClientRejection);
 
     enum class PlayStatusKind { LoginSuccess, FailedClient, FailedSpawn, PlayerSpawn, Other };
 
-    enum class Phase { WaitingPlayStatus, InGame, Other };
+    enum class Phase { WaitingNetworkSettings, WaitingPlayStatus, InGame, Other };
 
     enum class OutdatedSide { None, Client, Server };
+
+    std::optional<nethernet::JoinPreference> SelectLoginRetry(const NetherNetServerInfo& attempt,
+                                                              int overrideProtocol, OutdatedSide rejection,
+                                                              bool joinOlderServers);
 
     struct PlayStatusDecision {
         enum class Action { Ignore, Fail, SendCacheStatus, EnterGame };
@@ -39,6 +42,7 @@ namespace perlin::session {
         Action action = Action::Ignore;
         std::string error;
         OutdatedSide outdated = OutdatedSide::None;
+        OutdatedSide loginRejection = OutdatedSide::None;
     };
 
     PlayStatusDecision DecidePlayStatus(PlayStatusKind status, int statusCode, Phase phase,

@@ -1,6 +1,7 @@
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/java/1.12.2/Interaction.hpp"
 #include "world/movement/java/1.12.2/Collision.hpp"
+#include "world/movement/java/1.12.2/Mining.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <map>
@@ -49,6 +50,15 @@ int main() {
     old::Tick(a,{},world);
     modern::Tick(b,{},world,0,false,0);
     Check(a.x==0 && b.x>.0039,"version-specific velocity epsilon");
+    // Entity.moveRelative uses multiplication by the stored radians constant in 1.12.
+    for (int angle=-36000; angle<=36000; angle+=137) {
+        State rotated; rotated.yaw=float(angle)/7;
+        old::Accelerate(rotated, .98f, .4f, .1f, true);
+        const float scale=.1f/std::max(1.f,std::sqrt(.98f*.98f+.4f*.4f));
+        const float sn=old::JavaSin(rotated.yaw*.017453292f), cs=old::JavaCos(rotated.yaw*.017453292f);
+        Check(rotated.vx==double(-(.4f*scale)*cs-(.98f*scale)*sn) &&
+              rotated.vz==double((.98f*scale)*cs-(.4f*scale)*sn), "1.12 yaw conversion and acceleration");
+    }
     State lev; lev.y=100; lev.fallDistance=4;
     modern::Tick(lev,{},world,0,false,1);
     Check(std::abs(lev.vy - .01 * double(.98f))<1e-10,"levitation gravity replacement");
@@ -78,5 +88,45 @@ int main() {
     Check(!modern::StartsUsing(261,20,false,false,false) && modern::StartsUsing(261,20,false,false,true),"bow needs arrows");
     Check(modern::ThrowsOnClient(438,false) && !modern::ThrowsOnClient(438,true),"splash potion stack consumption");
     Check(modern::AirUseSucceeds(401,true) && !modern::AirUseSucceeds(401,false),"elytra rocket use");
+    Check(modern::Collision(26<<4,0,0,0,get).javaBedBounce && !old::LegacyCollision(26<<4,0,0,0,get).javaBedBounce,"versioned bed bounce");
+    world.blocks.clear(); world.blocks[{0,0,0}]=26<<4;
+    State bounce; bounce.x=bounce.z=.5; bounce.y=1; bounce.vy=-1;
+    old::Move(bounce,world,0,-1,0,false,false);
+    Check(bounce.onGround && std::abs(bounce.vy-double(.66f))<1e-9,"bed impact bounces");
+    State crouched; crouched.x=crouched.z=.5; crouched.y=1; crouched.vy=-1;
+    old::Move(crouched,world,0,-1,0,true,false);
+    Check(crouched.onGround && crouched.vy==0,"sneaking suppresses bed bounce");
+    for(int face=2;face<=5;++face) {
+        auto ladder=modern::Collision(uint16_t((65<<4)|face),0,0,0,get);
+        const auto box=ladder.boxes.at(0);
+        Check(ladder.climbable && (face<4 ? box.z1-box.z0 : box.x1-box.x0)==.1875,"ladder thickness");
+        world.blocks.clear(); world.blocks[{0,0,0}]=uint16_t((65<<4)|face);
+        world.blocks[{0,1,0}]=uint16_t((96<<4)|4|(face-2));
+        Check(world.Query(0,1,0).climbable,"matching open trapdoor");
+        world.blocks[{0,1,0}]=uint16_t((96<<4)|(face-2));
+        Check(!world.Query(0,1,0).climbable,"closed trapdoor");
+    }
+    world.blocks.clear(); world.blocks[{0,0,0}]=102<<4;
+    Check(world.Query(0,0,0).boxes.size()==1,"isolated pane center");
+    world.blocks[{1,0,0}]=251<<4;
+    Check(world.Query(0,0,0).boxes.size()==2,"pane connects to concrete");
+    world.blocks.clear(); world.blocks[{0,0,0}]=199<<4;
+    Check(world.Query(0,0,0).boxes.size()==1,"isolated chorus center");
+    world.blocks[{0,-1,0}]=121<<4; world.blocks[{1,0,0}]=200<<4;
+    Check(world.Query(0,0,0).boxes.size()==3,"chorus bottom and flower branches");
+    Check(modern::Collision(251<<4,0,0,0,get).javaNormalCube,"concrete normal cube");
+    Check(!modern::Collision(218<<4,0,0,0,get).javaNormalCube,"observer not normal cube");
+    Check(modern::MiningProfile(251<<4,{}).hardness==1.8f && modern::MiningProfile(255<<4,{}).hardness==-1,"modern hardness");
+    Check(modern::MiningProfile(208<<4,{}).tool==old::MiningTool::Shovel,"path mining tool");
+    for(int face=0;face<6;++face) {
+        Check(modern::NewPlacedState(198,0,face,.25f,0,0)==uint16_t((198<<4)|face),"end rod facing");
+        Check(modern::NewPlacedState(198,0,face,.25f,0,uint16_t((198<<4)|face))==uint16_t((198<<4)|(face^1)),"end rod flips");
+        Check(modern::NewPlacedState(216,0,face,.25f,0,0)==uint16_t((216<<4)|(face<2?0:face<4?8:4)),"bone axis");
+    }
+    Check(modern::NewPlacedState(205,0,2,.75f,0,0)==uint16_t((205<<4)|8),"purpur upper slab");
+    Check(modern::NewPlacedState(251,13,1,.5f,0,0)==uint16_t((251<<4)|13),"concrete color");
+    Check(!modern::NewPlacedState(218,0,1,.5f,0,0),"observer waits for server");
+    auto boat=old::SolidEntityBox("minecraft:boat",0,0,0,true);
+    Check(boat && boat->x1-boat->x0==1.375 && boat->y1==.5625,"modern boat box");
     std::cout<<"java1122_physics_selftest: "<<checks<<" checks passed\n";
 }

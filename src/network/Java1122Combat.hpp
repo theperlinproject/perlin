@@ -18,7 +18,7 @@ namespace perlin::java::v1122 {
             if (ticks < 1000000) ++ticks;
             const bool same = Empty(held) && Empty(lastItem) ||
                 !Empty(held) && !Empty(lastItem) && held.id == lastItem.id &&
-                    (Damageable(held.id) || held.damage == lastItem.damage) && SameTag(held, lastItem);
+                    (Damageable(held.id) || held.damage == lastItem.damage);
             if (!same) Reset();
             lastItem = held;
         }

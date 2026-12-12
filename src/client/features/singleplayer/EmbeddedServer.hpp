@@ -27,6 +27,7 @@ namespace perlin {
         // for the server before the first packet.
         void StartAsync(const std::string& dataDir, const std::string& configJson);
         void Stop();
+        bool SetPaused(bool paused);
         bool Running() const;
         bool Starting() const;
         SetupStatus Status() const;

@@ -334,10 +334,22 @@ namespace perlin {
         timeAt = SimClock::Now();
     }
 
+    void GameSession::SetEmbeddedPaused(bool paused) {
+        std::lock_guard<std::mutex> lk(timeMutex);
+        if (embeddedPaused == paused)
+            return;
+        const auto now = SimClock::Now();
+        if (timeTotal >= 0 && dayCycleRunning && !clockPaused && !embeddedPaused &&
+            timeAt.time_since_epoch().count() != 0)
+            timeTotal += std::chrono::duration_cast<std::chrono::milliseconds>(now - timeAt).count() / 50;
+        timeAt = now;
+        embeddedPaused = paused;
+    }
+
     void GameSession::SetDayCycle(bool running) {
         std::lock_guard<std::mutex> lk(timeMutex);
         const auto now = SimClock::Now();
-        if (timeTotal >= 0 && dayCycleRunning && !clockPaused && timeAt.time_since_epoch().count() != 0)
+        if (timeTotal >= 0 && dayCycleRunning && !clockPaused && !embeddedPaused && timeAt.time_since_epoch().count() != 0)
             timeTotal += std::chrono::duration_cast<std::chrono::milliseconds>(now - timeAt).count() / 50;
         timeAt = now;
         dayCycleRunning = running;
@@ -348,7 +360,7 @@ namespace perlin {
         if (timeTotal < 0)
             return false;
         double advance = 0.0;
-        if (dayCycleRunning && !clockPaused && timeAt.time_since_epoch().count() != 0)
+        if (dayCycleRunning && !clockPaused && !embeddedPaused && timeAt.time_since_epoch().count() != 0)
             advance = std::chrono::duration<double, std::milli>(SimClock::Now() - timeAt).count() / 50.0;
         outTicks = static_cast<double>(timeTotal) + advance;
         return true;
@@ -359,7 +371,7 @@ namespace perlin {
         if (timeTotal < 0)
             return false;
         int64_t adv =
-            dayCycleRunning && !clockPaused
+            dayCycleRunning && !clockPaused && !embeddedPaused
                 ? std::chrono::duration_cast<std::chrono::milliseconds>(SimClock::Now() - timeAt).count() / 50
                 : 0;
         int64_t total = timeTotal + adv;

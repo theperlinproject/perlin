@@ -1,6 +1,7 @@
 #pragma once
 #include "network/Java1122SessionWire.hpp"
 #include <set>
+#include <map>
 
 namespace perlin::java::v1122 {
     inline bool ReadCount(Reader& in, uint32_t& count, uint32_t max = 65536) {
@@ -74,55 +75,123 @@ namespace perlin::java::v1122 {
         out = std::move(next);
         return true;
     }
+    struct AdvancementDisplay {
+        std::string title, description, background;
+        Slot icon;
+        uint32_t frame = 0, flags = 0;
+        float x = 0, y = 0;
+    };
+    struct AdvancementDefinition {
+        std::string id, parent;
+        std::optional<AdvancementDisplay> display;
+        std::vector<std::string> criteria;
+        std::vector<std::vector<std::string>> requirements;
+    };
+    using AdvancementProgress = std::map<std::string, std::optional<int64_t>>;
     struct AdvancementUpdate {
         bool reset = false;
         std::vector<std::string> added, removed;
+        std::vector<AdvancementDefinition> definitions;
+        std::map<std::string, AdvancementProgress> progress;
     };
     inline bool ReadAdvancements(Reader& in, AdvancementUpdate& out) {
         AdvancementUpdate next;
         uint32_t count;
         if (!ReadBool(in, next.reset) || !ReadCount(in, count, 16384)) return false;
-        auto strings = [&]() {
+        auto strings = [&](std::vector<std::string>& list) {
             uint32_t n;
             if (!ReadCount(in, n, 16384)) return false;
-            for (uint32_t i = 0; i < n; ++i) in.String();
+            for (uint32_t i = 0; i < n; ++i) list.push_back(in.String());
             return in.ok;
         };
         for (uint32_t i = 0; i < count; ++i) {
-            next.added.push_back(in.String());
+            AdvancementDefinition def;
+            def.id = in.String();
             bool parent, display;
-            if (!ReadBool(in, parent)) return false;
-            if (parent) in.String();
+            if (def.id.empty() || !ReadBool(in, parent)) return false;
+            if (parent) def.parent = in.String();
             if (!ReadBool(in, display)) return false;
             if (display) {
-                in.String(); in.String(); // title, description
-                Slot icon;
-                if (!ReadSlot(in, icon) || in.Var() > 2) return false;
-                const auto flags = in.U32();
-                if (flags & 1) in.String();
-                if (!std::isfinite(in.F32()) || !std::isfinite(in.F32())) return false;
+                AdvancementDisplay d;
+                d.title = in.String(); d.description = in.String();
+                if (!ReadSlot(in, d.icon)) return false;
+                d.frame = in.Var();
+                if (d.frame > 2) return false;
+                d.flags = in.U32();
+                if (d.flags & 1) d.background = in.String();
+                d.x = in.F32(); d.y = in.F32();
+                if (!std::isfinite(d.x) || !std::isfinite(d.y)) return false;
+                def.display = std::move(d);
             }
-            if (!strings()) return false; // criteria
+            if (!strings(def.criteria)) return false;
             uint32_t requirements;
             if (!ReadCount(in, requirements, 16384)) return false;
-            for (uint32_t j = 0; j < requirements; ++j) if (!strings()) return false;
-        }
-        if (!ReadCount(in, count, 16384)) return false;
-        for (uint32_t i = 0; i < count; ++i) next.removed.push_back(in.String());
-        if (!ReadCount(in, count, 16384)) return false;
-        for (uint32_t i = 0; i < count; ++i) {
-            in.String();
-            uint32_t criteria;
-            if (!ReadCount(in, criteria, 16384)) return false;
-            for (uint32_t j = 0; j < criteria; ++j) {
-                in.String();
-                bool achieved;
-                if (!ReadBool(in, achieved)) return false;
-                if (achieved) in.U64();
+            for (uint32_t j = 0; j < requirements; ++j) {
+                def.requirements.emplace_back();
+                if (!strings(def.requirements.back())) return false;
             }
+            next.added.push_back(def.id);
+            next.definitions.push_back(std::move(def));
+        }
+        if (!strings(next.removed) || !ReadCount(in, count, 16384)) return false;
+        for (uint32_t i = 0; i < count; ++i) {
+            auto id = in.String();
+            uint32_t criteria;
+            if (id.empty() || !ReadCount(in, criteria, 16384)) return false;
+            AdvancementProgress progress;
+            for (uint32_t j = 0; j < criteria; ++j) {
+                auto name = in.String();
+                bool achieved;
+                if (name.empty() || !ReadBool(in, achieved)) return false;
+                std::optional<int64_t> date;
+                if (achieved) date = std::bit_cast<int64_t>(in.U64());
+                progress.insert_or_assign(std::move(name), date);
+            }
+            next.progress.insert_or_assign(std::move(id), std::move(progress));
         }
         if (!Complete(in)) return false;
         out = std::move(next);
         return true;
     }
+    struct AdvancementState {
+        std::map<std::string, AdvancementDefinition> definitions;
+        std::map<std::string, AdvancementProgress> progress;
+        void Clear() { definitions.clear(); progress.clear(); }
+        void Apply(AdvancementUpdate update) {
+            if (update.reset) Clear();
+            std::set<std::string> removed(update.removed.begin(), update.removed.end());
+            // Removing a root also removes its descendants (AdvancementList.removeAll).
+            std::multimap<std::string, std::string> children;
+            for (const auto& [id, def] : definitions)
+                if (!def.parent.empty()) children.emplace(def.parent, id);
+            std::vector<std::string> pending(removed.begin(), removed.end());
+            for (size_t i = 0; i < pending.size(); ++i) {
+                const auto [begin, end] = children.equal_range(pending[i]);
+                for (auto it = begin; it != end; ++it)
+                    if (removed.insert(it->second).second) pending.push_back(it->second);
+            }
+            for (const auto& id : removed) { definitions.erase(id); progress.erase(id); }
+            for (auto& def : update.definitions) {
+                auto id = def.id;
+                definitions.insert_or_assign(std::move(id), std::move(def));
+            }
+            for (auto& [id, p] : update.progress)
+                if (definitions.contains(id)) progress.insert_or_assign(id, std::move(p));
+        }
+        bool Completed(const std::string& id) const {
+            auto def = definitions.find(id);
+            auto p = progress.find(id);
+            if (def == definitions.end() || p == progress.end() || def->second.requirements.empty()) return false;
+            // Requirements are AND-of-OR groups, not a count of completed criteria.
+            for (const auto& group : def->second.requirements) {
+                bool any = false;
+                for (const auto& name : group) {
+                    const auto criterion = p->second.find(name);
+                    if (criterion != p->second.end() && criterion->second.has_value()) { any = true; break; }
+                }
+                if (!any) return false;
+            }
+            return true;
+        }
+    };
 }

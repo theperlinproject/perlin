@@ -1,4 +1,4 @@
-#include "client/systems/entity/BedrockAnimation.hpp"
+#include "client/systems/attachable/BedrockHandAnimation.hpp"
 #include "client/systems/hand/JumpTilt.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
@@ -255,11 +255,11 @@ namespace perlin {
         {
             const auto is = [](const ui::HudItem& i, const char* n) { return i.name == n; };
             const ui::HudItem& user = in.useOff ? in.off : in.main;
-            const bool sameUse = useOffhandAnim == in.useOff && usedItemName == user.name && usedItemSlot == in.slot;
+            const bool sameUse = useOffhandAnim == in.useOff && usedItemName == user.name && usedItemSlot == (in.useOff ? 45 : in.slot);
             useOffhandAnim = in.useOff;
             modernJavaHands = in.java1122;
             usedItemName = user.name;
-            usedItemSlot = in.slot;
+            usedItemSlot = in.useOff ? 45 : in.slot;
             const bool drawable = is(user, "minecraft:bow") || is(user, "minecraft:crossbow") ||
                                   is(user, "minecraft:trident");
             const bool shield = is(in.main, "minecraft:shield") || is(in.off, "minecraft:shield");
@@ -1504,7 +1504,7 @@ namespace perlin {
 
     bool HandRenderer::WantsRig(bool bedrockAnimations, const HandSettings& settings) const {
         return renderer && settings.show && !firstTick && !scoping && settings.bedrockRig &&
-               !settings.leftHanded && !anim::ClassicFirstPerson(bedrockAnimations) && mainShown.Empty();
+               !modernJavaHands && !settings.leftHanded && !anim::ClassicFirstPerson(bedrockAnimations) && mainShown.Empty();
     }
 
     bool HandRenderer::PlayerAttachable(attachable::ItemState& state,
@@ -1552,7 +1552,7 @@ namespace perlin {
         const float mainEquip = 1.0f - Lerp(in.partial, oMainHandHeight, mainHandHeight);
         const float offEquip = 1.0f - Lerp(in.partial, oOffHandHeight, offHandHeight);
         const bool mainRight = !s.leftHanded;
-        const bool classic = anim::ClassicFirstPerson(local.bedrockAnimations);
+        const bool classic = !modernJavaHands && anim::ClassicFirstPerson(local.bedrockAnimations);
         javaItems = local.javaEdition;
         const auto item = [&](const ui::HudItem& held, bool right, float progress, float equip) {
             if (classic && !ModernItem(held.name) && (local.javaEdition || !LegacySkull(held)))
@@ -1566,7 +1566,7 @@ namespace perlin {
             else
                 item(mainShown, mainRight, swing, mainEquip);
         }
-        if ((s.showOffhand || OffhandExperiment()) && !offShown.Empty())
+        if ((modernJavaHands || s.showOffhand || OffhandExperiment()) && !offShown.Empty())
             item(offShown, !mainRight, showSwing ? offSwing.Progress(in.partial) : 0.0f, offEquip);
     }
 }

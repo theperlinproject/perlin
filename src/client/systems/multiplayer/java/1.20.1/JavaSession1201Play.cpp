@@ -15,7 +15,7 @@ namespace perlin {
         return names;
     }
 
-    std::vector<std::pair<std::string, std::string>> GameSession::JavaAdvancements() const {
+    std::vector<std::pair<std::string, std::string>> GameSession::JavaAdvancementProgress() const {
         std::lock_guard lock(worldExtraMutex);
         std::vector<std::pair<std::string, std::string>> rows;
         for (const auto& [id, entry] : javaPlay.advancements) {

@@ -34,6 +34,28 @@ namespace perlin {
         return input.Captured() && !input.TextMode();
     }
 
+    bool TouchControls::Editing() const {
+        std::lock_guard lock(mutex);
+        return editing;
+    }
+
+    bool TouchControls::TouchInteraction() const {
+        std::lock_guard lock(mutex);
+        return state.interaction != 1;
+    }
+
+    void TouchControls::SetSafeInsets(float left, float top, float right, float bottom) {
+        std::lock_guard lock(mutex);
+        if (left == insetLeft && top == insetTop && right == insetRight && bottom == insetBottom)
+            return;
+        insetLeft = left;
+        insetTop = top;
+        insetRight = right;
+        insetBottom = bottom;
+        if (width > 0 && height > 0)
+            BuildLayout();
+    }
+
     void TouchControls::SetViewport(int w, int h) {
         std::lock_guard lock(mutex);
         if (w == width && h == height)
@@ -88,7 +110,13 @@ namespace perlin {
         const float W = static_cast<float>(width);
         const float H = static_cast<float>(height);
         const float global = state.scale;
-        const auto mx = [&](float x) { return state.leftHanded ? W - x : x; };
+        // Shift default clusters together. Saved positions and the HUD hotbar
+        // use full-frame coordinates, including in the touch layout editor.
+        const auto mx = [&](float x) {
+            const float mirrored = state.leftHanded ? W - x : x;
+            return mirrored < W * 0.5f ? mirrored + insetLeft : mirrored - insetRight;
+        };
+        const float bottom = H - insetBottom;
         layout = {};
         auto set = [&](Button b, float cx, float cy, float r, Action action, Kind kind, const char* label,
                        bool system) {
@@ -111,16 +139,16 @@ namespace perlin {
             dpadPitch = dpadCell * (1.0f + std::clamp(state.dpadGap, 0.0f, 0.5f));
             stickR = dpadPitch * 1.5f;
             stickCX = sp.x >= 0.0f ? sp.x * W : mx(0.04f * u + stickR);
-            stickCY = sp.y >= 0.0f ? sp.y * H : H - 0.04f * u - stickR;
+            stickCY = sp.y >= 0.0f ? sp.y * H : bottom - 0.04f * u - stickR;
         } else {
             stickR = kStickRadius * u * global * std::max(0.4f, sp.scale);
             stickCX = sp.x >= 0.0f ? sp.x * W : mx(0.20f * u);
-            stickCY = sp.y >= 0.0f ? sp.y * H : H - 0.20f * u;
+            stickCY = sp.y >= 0.0f ? sp.y * H : bottom - 0.20f * u;
         }
 
         const bool crosshair = state.interaction == 1;
-        set(Jump, mx(W - 0.14f * u), crosshair ? H - 0.17f * u : H - 0.16f * u, 0.095f * u, Action::Jump,
-            Kind::Hold, "^", false);
+        set(Jump, mx(W - 0.14f * u), crosshair ? bottom - 0.17f * u : bottom - 0.16f * u, 0.095f * u,
+            Action::Jump, Kind::Hold, "^", false);
         if (state.dpad) {
             set(Sneak, stickCX, stickCY, 0.0f, Action::Sneak, Kind::SneakKey, "v", false);
             layout[Sneak].cx = stickCX;
@@ -128,12 +156,15 @@ namespace perlin {
             layout[Sneak].r = dpadCell * 0.5f;
             layout[Sneak].hidden = stickHidden;
         } else {
-            set(Sneak, mx(crosshair ? W - 0.36f * u : W - 0.14f * u), crosshair ? H - 0.13f * u : H - 0.40f * u,
-                0.07f * u, Action::Sneak, Kind::SneakKey, "v", false);
-            set(Sprint, mx(0.20f * u), H - 0.52f * u, 0.058f * u, Action::Sprint, Kind::SprintToggle, ">>", false);
+            set(Sneak, mx(crosshair ? W - 0.36f * u : W - 0.14f * u),
+                crosshair ? bottom - 0.13f * u : bottom - 0.40f * u, 0.07f * u, Action::Sneak, Kind::SneakKey,
+                "v", false);
+            set(Sprint, mx(0.20f * u), bottom - 0.52f * u, 0.058f * u, Action::Sprint, Kind::SprintToggle,
+                ">>", false);
         }
-        set(Use, mx(W - 0.14f * u), H - 0.42f * u, 0.08f * u, Action::Use, Kind::Hold, "+", false);
-        set(Attack, mx(W - 0.36f * u), H - 0.36f * u, 0.085f * u, Action::Attack, Kind::Hold, "X", false);
+        set(Use, mx(W - 0.14f * u), bottom - 0.42f * u, 0.08f * u, Action::Use, Kind::Hold, "+", false);
+        set(Attack, mx(W - 0.36f * u), bottom - 0.36f * u, 0.085f * u, Action::Attack, Kind::Hold, "X",
+            false);
         if (!crosshair) {
             layout[Use].visible = false;
             layout[Attack].visible = false;
@@ -143,7 +174,7 @@ namespace perlin {
 
         const float px = std::max(1.0f, std::floor(0.09f * u * global / 18.0f));
         const float r = 9.0f * px, pitch = 2.0f * r + 2.0f * px;
-        const float topY = r + 0.02f * u;
+        const float topY = insetTop + r + 0.02f * u;
         std::vector<Button> row;
         if (state.debugButtons)
             row = {HideHud, Perspective, Chat, Pause, Debug};
@@ -474,6 +505,8 @@ namespace perlin {
         knobX = knobY = 0.0f;
         dpadDir = 0;
         dpadSprint = false;
+        stickSprint = false;
+        lastForwardTap = {};
         sprintLatched = false;
         down[Sprint] = false;
         ApplyStick(input);

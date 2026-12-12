@@ -33,6 +33,7 @@
 #include "network/BatchCodec.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <unordered_set>
 #include <chrono>
 #include <cctype>
@@ -100,6 +101,7 @@ namespace perlin {
     }
 
     void GameSession::StartChunkWorker() {
+        if (chunkThread.joinable()) return;
         {
             std::lock_guard lock(chunkMutex);
             chunkStop = false;
@@ -119,28 +121,44 @@ namespace perlin {
             ++chunkCancellation;
             chunkCompleted = chunkSubmitted;
             chunkIn.clear();
+            chunkQueuedBytes = 0;
         }
         chunkCv.notify_all();
         chunkCompletionCv.notify_all();
         if (chunkThread.joinable())
             chunkThread.join();
-        if (decodePool)
-            decodePool->Stop();
+        // A subsequent start must get live workers, not a stopped pool.
+        if (decodePool) decodePool->Stop();
+        decodePool.reset();
     }
 
     void GameSession::QueueChunkPacket(uint32_t id, const std::vector<uint8_t>& body,
                                            const net::context::Settings& codec) {
         {
             std::lock_guard lock(chunkMutex);
-            chunkIn.push_back({id, body, codec, ReceivedChunkGeneration(netLevel), ++chunkSubmitted});
+            if (chunkStop) return;
+            chunkIn.push_back({id, body, codec, ReceivedChunkGeneration(netLevel), ++chunkSubmitted, chunkCancellation});
+            chunkQueuedBytes += body.size();
         }
         chunkCv.notify_one();
+    }
+
+    bool GameSession::ChunkReceiveBackpressured() {
+        std::lock_guard lock(chunkMutex);
+#ifdef PERLIN_MOBILE
+        constexpr size_t maxBytes = (sizeof(void*) == 4 ? 4u : 8u) << 20;
+#else
+        constexpr size_t maxBytes = 16u << 20;
+#endif
+        return chunkQueuedBytes + chunkActiveBytes >= maxBytes ||
+               chunkIn.size() + chunkActiveCount >= 512;
     }
 
     void GameSession::CancelQueuedChunkWork() {
         {
             std::lock_guard lock(chunkMutex);
             chunkIn.clear();
+            chunkQueuedBytes = 0;
             ++chunkCancellation;
             chunkCompleted = chunkSubmitted;
         }
@@ -178,22 +196,34 @@ namespace perlin {
             {
                 std::unique_lock lock(chunkMutex);
                 chunkBusy = false;
+                chunkCompletionCv.notify_all();
                 chunkCv.wait(lock, [&] { return chunkStop || !chunkIn.empty(); });
                 if (chunkStop) {
                     chunkWorkerId = {};
+                    chunkCompletionCv.notify_all();
                     return;
                 }
                 batch.swap(chunkIn);
+                chunkActiveBytes = std::exchange(chunkQueuedBytes, 0);
+                chunkActiveCount = batch.size();
                 chunkBusy = true;
             }
             for (auto& packet : batch) {
-                if (!Cancelled() && packet.generation == netLevel.IngestGeneration()) {
+                bool current;
+                {
+                    std::lock_guard lock(chunkMutex);
+                    current = !chunkStop && packet.cancellation == chunkCancellation;
+                }
+                if (current && !Cancelled() && packet.generation == netLevel.IngestGeneration()) {
                     const ChunkDispatchScope chunkScope(netLevel, packet.generation);
                     const net::context::ScopedSettings codecScope(packet.codec);
                     dispatcher.Dispatch(packet.id, packet.body.data(), packet.body.size());
                 }
                 {
                     std::lock_guard lock(chunkMutex);
+                    chunkActiveBytes -= packet.body.size();
+                    std::vector<uint8_t>().swap(packet.body);
+                    --chunkActiveCount;
                     chunkCompleted = std::max(chunkCompleted, packet.sequence);
                 }
                 chunkCompletionCv.notify_all();
@@ -271,20 +301,22 @@ namespace perlin {
                 return;
         }
         {
-            static int dumped = 0;
-            if (dumped < 12) {
-                dumped++;
+            static std::atomic<unsigned> dumped{0};
+            const unsigned number = dumped.load(std::memory_order_relaxed);
+            if (number < 12 && dumped.fetch_add(1, std::memory_order_relaxed) < 12) {
                 static const char* hx = "0123456789abcdef";
                 std::string h;
                 for (size_t i = 0; i < body.size() && i < 64; i++) {
                     h += hx[body[i] >> 4];
                     h += hx[body[i] & 15];
                 }
-                Log("net", "packet #{} id {} len {} hex {}", dumped, id, body.size(), h);
+                Log("net", "packet #{} id {} len {} hex {}", number + 1, id, body.size(), h);
             }
         }
         {
             static std::set<uint32_t> seen;
+            static std::mutex seenMutex;
+            std::lock_guard lock(seenMutex);
             if (seen.insert(id).second)
                 Log("net", "first {} (id {}, {} bytes)", PacketName(id), id, body.size());
         }

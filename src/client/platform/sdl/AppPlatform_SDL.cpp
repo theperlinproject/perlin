@@ -1,3 +1,4 @@
+#include "util/AndroidPerformance.hpp"
 #include "util/BuildTitle.hpp"
 #include <algorithm>
 #include "client/platform/sdl/AppPlatform_SDL.hpp"
@@ -47,7 +48,9 @@
 #include <iostream>
 #include <thread>
 #include "util/Log.hpp"
-#include "util/Platform.hpp"
+#ifdef PERLIN_MOBILE
+#include "client/platform/sdl/MobileImport.hpp"
+#endif
 #include "util/FileIo.hpp"
 #ifdef PERLIN_IOS
 #include "client/platform/ios/DocumentPicker.hpp"
@@ -383,10 +386,8 @@ void AppPlatform_SDL::Vibrate(int milliseconds) {
 bool AppPlatform_SDL::WindowFocused() const {
 #ifdef PERLIN_UWP
     return !backgrounded.load() && uwpFocused.load();
-#elif defined(PERLIN_IOS)
-    return !backgrounded.load() && window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
-#elif defined(SDL_PLATFORM_ANDROID)
-    return androidSurface.Ready() && window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+#elif defined(PERLIN_MOBILE)
+    return mobileFocused.load() && !WindowMinimized();
 #else
     return window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
 #endif
@@ -396,9 +397,9 @@ bool AppPlatform_SDL::WindowMinimized() const {
 #ifdef PERLIN_UWP
     return backgrounded.load() || uwpMinimized.load();
 #elif defined(SDL_PLATFORM_ANDROID)
-    return !args.headless && !androidSurface.Ready();
+    return !args.headless && (!androidSurface.Ready() || !FramebufferExtent().Valid());
 #elif defined(PERLIN_IOS)
-    return backgrounded.load() || (window && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0);
+    return !args.headless && (backgrounded.load() || mobileMinimized.load() || !FramebufferExtent().Valid());
 #else
     return window && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
 #endif
@@ -508,17 +509,35 @@ void AppPlatform_SDL::OpenUrl(const std::string& url) {
 
 namespace {
 
-    std::string ImportName(const std::string& kind, const unsigned char* b, size_t size, std::string ext) {
-        if (ext.empty()) {
-            ext = ".png";
-            if (size >= 4 && b[0] == 'P' && b[1] == 'K')
-                ext = ".zip";
-            else if (size >= 4 && b[0] == 0 && b[1] == 'a' && b[2] == 's' && b[3] == 'm')
-                ext = ".wasm";
+#ifdef SDL_PLATFORM_ANDROID
+    std::string DocumentExtension(const char* source) {
+        std::string ext;
+        auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+        if (std::string_view(source).starts_with("content://") && env) {
+            if (env->PushLocalFrame(8) < 0) {
+                env->ExceptionClear();
+                return {};
+            }
+            auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+            jclass cls = activity ? env->GetObjectClass(activity) : nullptr;
+            jmethodID method =
+                cls ? env->GetMethodID(cls, "documentExtension", "(Ljava/lang/String;)Ljava/lang/String;")
+                    : nullptr;
+            jstring uri = method ? env->NewStringUTF(source) : nullptr;
+            auto result = uri ? static_cast<jstring>(env->CallObjectMethod(activity, method, uri)) : nullptr;
+            if (!env->ExceptionCheck() && result) {
+                if (const char* chars = env->GetStringUTFChars(result, nullptr)) {
+                    ext = chars;
+                    env->ReleaseStringUTFChars(result, chars);
+                }
+            }
+            if (env->ExceptionCheck())
+                env->ExceptionClear();
+            env->PopLocalFrame(nullptr);
         }
-        const std::string prefix = kind == "cape" ? "cape_" : kind == "skin" ? "skin_" : "import_";
-        return prefix + std::to_string(SDL_GetTicks()) + ext;
+        return ext.empty() ? std::filesystem::path(source).extension().string() : ext;
     }
+#endif
 
     std::string ImportDir() {
         const std::string dir = perlin::paths::DataDir() + "/imports";
@@ -566,14 +585,11 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
     if (args.headless) return false;
     const bool image = kind == "skin" || kind == "cape";
 #if defined(PERLIN_IOS)
-    return perlin::ios::PickDocument(kind, [this, kind](std::vector<uint8_t> bytes, std::string ext) {
-        const std::string path =
-            ImportDir() + "/" + ImportName(kind, bytes.data(), bytes.size(), std::move(ext));
-        if (FILE* out = std::fopen(path.c_str(), "wb")) {
-            std::fwrite(bytes.data(), 1, bytes.size(), out);
-            std::fclose(out);
-            PushDropped(path);
-        }
+    return perlin::ios::PickDocument(kind, [this, kind](const char* source) {
+        const auto path = perlin::platform::StageMobileImport(
+            ImportDir(), source, kind, std::filesystem::path(source).extension().string());
+        if (!path.empty())
+            PushDropped(path.string());
     });
 #elif defined(__EMSCRIPTEN__)
     gWebPicker = this;
@@ -609,23 +625,10 @@ bool AppPlatform_SDL::PickFile(const std::string& kind) {
                     if (!files)
                         return;
                     for (const char* const* f = files; *f; f++) {
-                        size_t size = 0;
-                        void* bytes = SDL_LoadFile(*f, &size);
-                        if (!bytes)
-                            continue;
-                        const auto* b = static_cast<const unsigned char*>(bytes);
-                        const std::string ext = req->kind == "replay_media" ? std::filesystem::path(*f).extension().string() : std::string{};
-                        if (req->kind == "replay_media" && (ext.empty() || ext.size() > 8 || ext.find_first_not_of(".abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != std::string::npos)) {
-                            SDL_free(bytes);
-                            continue;
-                        }
-                        const std::string path = ImportDir() + "/" + ImportName(req->kind, b, size, ext);
-                        if (FILE* out = std::fopen(path.c_str(), "wb")) {
-                            std::fwrite(bytes, 1, size, out);
-                            std::fclose(out);
-                            req->self->PushDropped(path);
-                        }
-                        SDL_free(bytes);
+                        const auto path = perlin::platform::StageMobileImport(ImportDir(), *f, req->kind,
+                                                                              DocumentExtension(*f));
+                        if (!path.empty())
+                            req->self->PushDropped(path.string());
                     }
                 },
                 new Request(*request), props);
@@ -707,8 +710,10 @@ void AppPlatform_SDL::SetTouchMode(bool on) {
     } else {
         if (game)
             game->GetInput().SetCaptured(false);
+#ifndef PERLIN_MOBILE
         keyboardShown = false;
         SDL_StopTextInput(window);
+#endif
     }
 #endif
 }
@@ -825,7 +830,6 @@ bool AppPlatform_SDL::Initialize() {
         return false;
     }
 #ifdef PERLIN_MOBILE
-    adaptiveInput = false;
     virtualPointer = true;
 #endif
 #ifdef __EMSCRIPTEN__
@@ -836,7 +840,6 @@ bool AppPlatform_SDL::Initialize() {
 
     tvMode = SDL_IsTV();
     if (tvMode || SDL_IsChromebook() || SDL_IsDeXMode()) {
-        adaptiveInput = true;
         touchMode = false;
         perlin::Log("sdl", "{}: mouse, keyboard and controller first",
                     tvMode ? "TV" : "desktop-class Android");
@@ -845,7 +848,6 @@ bool AppPlatform_SDL::Initialize() {
 
 #ifdef PERLIN_UWP
     virtualPointer = true;
-    adaptiveInput = true;
     tvMode = true;
     touchMode = false;
 #endif
@@ -941,17 +943,8 @@ bool AppPlatform_SDL::Initialize() {
     metalView = SDL_Metal_CreateView(window);
     native.window = metalView ? SDL_Metal_GetLayer(static_cast<SDL_MetalView>(metalView)) : nullptr;
 #elif defined(SDL_PLATFORM_ANDROID)
-    native.window = SDL_GetPointerProperty(wp, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
-    // Activity creation can precede the native Surface. Give SDL a bounded
-    // chance to publish it rather than immediately exiting on a null handle.
-    for (int i = 0; !native.window && i < 100; ++i) {
-        SDL_PumpEvents();
-        SDL_Delay(10);
-        native.window = SDL_GetPointerProperty(SDL_GetWindowProperties(window),
-                                               SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
-    }
-    RetainAndroidWindow(native.window);
-    androidSurface.Initialize(native.window);
+    // The render thread waits for the event pump to publish the first drawable.
+    androidSurface.Initialize(nullptr);
 #else
     if (drv == "wayland") {
         native.wayland = true;
@@ -963,11 +956,16 @@ bool AppPlatform_SDL::Initialize() {
             (uintptr_t)SDL_GetNumberProperty(wp, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
     }
 #endif
+#ifndef SDL_PLATFORM_ANDROID
     if (!native.window) {
         perlin::Log("sdl", "no native window handle for video driver '{}'", drv);
         return false;
     }
+#endif
     perlin::Log("sdl", "video driver: {}", drv);
+#ifdef PERLIN_MOBILE
+    framebuffer = 0;
+#endif
 
 #ifdef PERLIN_UWP
     DetectUwpDisplay();
@@ -1298,7 +1296,12 @@ void AppPlatform_SDL::SyncWindowMetrics(bool force) {
     metricsChecked = now;
     perlin::display::Metrics next;
     if (!SDL_GetWindowSize(window, &next.logical.width, &next.logical.height) ||
-        !SDL_GetWindowSizeInPixels(window, &next.pixels.width, &next.pixels.height)) return;
+        !SDL_GetWindowSizeInPixels(window, &next.pixels.width, &next.pixels.height)) {
+#ifdef PERLIN_MOBILE
+        framebuffer = 0;
+#endif
+        return;
+    }
 #ifdef __EMSCRIPTEN__
     int viewport[4]{};
     perlin_js_viewport(viewport);
@@ -1334,9 +1337,25 @@ void AppPlatform_SDL::SyncWindowMetrics(bool force) {
         rect.right > 0 && rect.bottom > 0)
         next.pixels = {static_cast<int>(rect.right), static_cast<int>(rect.bottom)};
 #endif
-    if (!next.Valid()) return;
+    if (!next.Valid()) {
+#ifdef PERLIN_MOBILE
+        framebuffer = 0;
+        if (game)
+            touch.Cancel(game->GetInput());
+#endif
+        return;
+    }
+#ifdef PERLIN_MOBILE
+    SDL_Rect safe{};
+    if (SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0 && safe.x >= 0 && safe.y >= 0 &&
+        safe.x + safe.w <= next.logical.width && safe.y + safe.h <= next.logical.height) {
+        touch.SetSafeInsets(next.X(safe.x), next.Y(safe.y), next.X(next.logical.width - safe.x - safe.w),
+                            next.Y(next.logical.height - safe.y - safe.h));
+    }
+#endif
     const auto old = windowMetrics;
-    if (next == old && game) return;
+    if (next == old && game && FramebufferExtent().Valid())
+        return;
     windowMetrics = next;
     framebuffer.store(perlin::display::Pack(next.pixels), std::memory_order_release);
     if (next.pixels != old.pixels && pointerShown) {
@@ -1371,7 +1390,6 @@ void AppPlatform_SDL::OnFocusLost(const SDL_Event& e, perlin::Input* input) {
         cursorRequested.load(std::memory_order_acquire))
 #endif
         input->RequestFocusPause();
-#ifdef PERLIN_UWP
     (void)e;
     if (input) {
         input->ReleaseAll();
@@ -1382,23 +1400,23 @@ void AppPlatform_SDL::OnFocusLost(const SDL_Event& e, perlin::Input* input) {
         input->TakeTouchTaps();
         touch.Cancel(*input);
     }
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     padLast = {};
-    uwpPadUiClick = false;
+    padUiClick = false;
     std::fill(std::begin(padState), std::end(padState), false);
     padScroll = 0.0f;
     pointerShown = false;
+#endif
+#ifdef PERLIN_MOBILE
+    mobileFocused = false;
+    tvClick = 0;
+    keyboardRequested = keyboardShown = false;
+    if (window)
+        SDL_StopTextInput(window);
+#endif
+#ifdef PERLIN_UWP
     SyncUwpCursor();
 #else
-    (void)e;
-    if (input) {
-        input->ReleaseAll();
-        float dx, dy;
-        input->TakeMouseDelta(dx, dy);
-        input->TakeWheel();
-        input->SetTouchHold(false);
-        input->TakeTouchTaps();
-        touch.Cancel(*input);
-    }
     if (window && SDL_GetWindowRelativeMouseMode(window))
         SDL_SetWindowRelativeMouseMode(window, false);
     SyncNativeCursorCapture();
@@ -1417,8 +1435,11 @@ void AppPlatform_SDL::OnGamepadRemoved(const SDL_Event& e, perlin::Input* input)
     gamepad = nullptr;
     if (!input)
         return;
-#ifdef PERLIN_UWP
-    if (uwpPadUiClick) { input->OnMouseUp(0, false); uwpPadUiClick = false; }
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
+    if (padUiClick) {
+        input->OnMouseUp(0, false);
+        padUiClick = false;
+    }
 #endif
     input->SetPadConnected(false);
     input->SetPadMove(0, 0);
@@ -1434,8 +1455,9 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
     if (!input || !gamepad || SDL_GetGamepadID(gamepad) != e.gbutton.which)
         return;
     const bool pressed = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
-#ifdef PERLIN_UWP
-    if (!WindowFocused()) return;
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
+    if (!WindowFocused())
+        return;
 #endif
     const int code = e.gbutton.button;
     if (code < 0 || code >= 15)
@@ -1444,9 +1466,9 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
         input->NoteDevice(perlin::InputDevice::Gamepad);
     if (pressed && touchMode)
         SetTouchMode(false);
-#ifdef PERLIN_UWP
-    if (!pressed && code == perlin::Pad::A && uwpPadUiClick) {
-        uwpPadUiClick = false;
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
+    if (!pressed && code == perlin::Pad::A && padUiClick) {
+        padUiClick = false;
         input->OnMouseUp(0, false);
         return;
     }
@@ -1463,9 +1485,11 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
             return;
         }
         if (code == perlin::Pad::A) {
-#ifdef PERLIN_UWP
-            if (pressed && virtualPointer && !pointerShown) MovePointer(0, 0);
-            if (pressed) uwpPadUiClick = true;
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
+            if (pressed && virtualPointer && !pointerShown)
+                MovePointer(0, 0);
+            if (pressed)
+                padUiClick = true;
 #endif
             if (pressed)
                 input->OnMouseDown(0, false);
@@ -1496,7 +1520,7 @@ bool AppPlatform_SDL::IsTvPointerKey(const SDL_KeyboardEvent& k, perlin::Input* 
     (void)input;
     return false;
 #else
-    return input && tvMode && input->TextMode() && !textActive &&
+    return input && tvMode && input->TextMode() && !input->Keyboard() &&
            (k.scancode == SDL_SCANCODE_UP || k.scancode == SDL_SCANCODE_DOWN ||
             k.scancode == SDL_SCANCODE_LEFT || k.scancode == SDL_SCANCODE_RIGHT ||
             k.scancode == SDL_SCANCODE_SELECT || k.scancode == SDL_SCANCODE_RETURN);
@@ -1527,8 +1551,14 @@ void AppPlatform_SDL::OnKeyDown(const SDL_KeyboardEvent& k, perlin::Input* input
             MovePointer(step, 0);
             break;
         default:
-            if (!k.repeat)
+            if (!k.repeat) {
+#ifdef PERLIN_MOBILE
+                tvClick = k.scancode;
+                if (!pointerShown)
+                    MovePointer(0, 0);
+#endif
                 input->OnMouseDown(0, false);
+            }
         }
         return;
     }
@@ -1545,11 +1575,19 @@ void AppPlatform_SDL::OnKeyUp(const SDL_KeyboardEvent& k, perlin::Input* input) 
 #ifdef PERLIN_UWP
     if (k.scancode == SDL_SCANCODE_AC_BACK) return;
 #endif
+#ifdef PERLIN_MOBILE
+    if (input && tvClick && tvClick == k.scancode) {
+        tvClick = 0;
+        input->OnMouseUp(0, false);
+        return;
+    }
+#else
     if (IsTvPointerKey(k, input) &&
         (k.scancode == SDL_SCANCODE_SELECT || k.scancode == SDL_SCANCODE_RETURN)) {
         input->OnMouseUp(0, false);
         return;
     }
+#endif
     if (input)
         if (int key = KeyFromScancode(k.scancode))
             input->OnKeyUp(key);
@@ -1565,15 +1603,6 @@ void AppPlatform_SDL::OnTextInput(const SDL_TextInputEvent& t, perlin::Input* in
             break;
         input->OnChar(static_cast<int>(cp));
     }
-}
-
-bool AppPlatform_SDL::LeaveTouchModeForMouse() {
-    if (!touchMode)
-        return true;
-    if (!adaptiveInput)
-        return false;
-    SetTouchMode(false);
-    return true;
 }
 
 void AppPlatform_SDL::OnMouseMotion(const SDL_MouseMotionEvent& m, perlin::Input* input) {
@@ -1592,8 +1621,7 @@ void AppPlatform_SDL::OnMouseMotion(const SDL_MouseMotionEvent& m, perlin::Input
     // SDL resets relative deltas for its generated cursor-warp events. Those
     // move the pointer, but do not change the physical device in use.
     if (m.xrel != 0 || m.yrel != 0) {
-        if (!LeaveTouchModeForMouse())
-            return;
+        SetTouchMode(false);
         if (input)
             input->NoteDevice(perlin::InputDevice::Mouse);
     } else if (touchMode) {
@@ -1633,8 +1661,7 @@ void AppPlatform_SDL::OnMouseButtonDown(const SDL_MouseButtonEvent& b, perlin::I
         touch.FingerDown(*input, 9999, windowMetrics.X(b.x), windowMetrics.Y(b.y));
         return;
     }
-    if (!LeaveTouchModeForMouse())
-        return;
+    SetTouchMode(false);
     if (input)
         input->NoteDevice(perlin::InputDevice::Mouse);
     pointerShown = false;
@@ -1679,6 +1706,13 @@ void AppPlatform_SDL::OnMouseButtonUp(const SDL_MouseButtonEvent& b, perlin::Inp
 }
 
 void AppPlatform_SDL::OnFinger(const SDL_Event& e, perlin::Input* input) {
+#ifdef PERLIN_MOBILE
+    if (!WindowFocused()) {
+        if (input)
+            touch.Cancel(*input);
+        return;
+    }
+#endif
     if (e.tfinger.touchID == SDL_MOUSE_TOUCHID || e.tfinger.touchID == SDL_PEN_TOUCHID)
         return;
     if (input && !touchMode && e.type == SDL_EVENT_FINGER_DOWN)
@@ -1694,8 +1728,14 @@ void AppPlatform_SDL::OnFinger(const SDL_Event& e, perlin::Input* input) {
     const float x = e.tfinger.x * w, y = e.tfinger.y * h;
     switch (e.type) {
     case SDL_EVENT_FINGER_DOWN:
+#ifdef PERLIN_MOBILE
+        pointerShown = false;
+        if (input->Keyboard() && !keyboardShown)
+            keyboardRequested = false;
+#else
         if (input->Keyboard())
             keyboardPending = 4;
+#endif
         touch.FingerDown(*input, id, x, y);
         break;
     case SDL_EVENT_FINGER_MOTION:
@@ -1733,6 +1773,9 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+#ifdef PERLIN_MOBILE
+    case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
+#endif
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
     case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
     case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
@@ -1744,6 +1787,9 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
         // not feed SDL_SetWindowSize back into the current event drain.
         break;
     case SDL_EVENT_WINDOW_FOCUS_GAINED:
+#ifdef PERLIN_MOBILE
+        mobileFocused = true;
+#endif
 #ifdef PERLIN_UWP
         uwpCaptureRetry = {};
         SyncUwpCursor();
@@ -1756,7 +1802,7 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
     case SDL_EVENT_WINDOW_HIDDEN:
         OnFocusLost(e, input);
         break;
-#ifdef PERLIN_UWP
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     case SDL_EVENT_SCREEN_KEYBOARD_SHOWN:
         keyboardShown = true;
         break;
@@ -1772,6 +1818,9 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
             game->OnBackground();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
+#ifdef PERLIN_IOS
+        mobileMinimized = true;
+#endif
         backgrounded = false;
         surfaceChanged = true;
         SyncWindowMetrics(true);
@@ -1812,6 +1861,10 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
         OnGamepadButton(e, input);
         break;
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+#ifdef PERLIN_MOBILE
+        if (!WindowFocused())
+            break;
+#endif
         if (input && gamepad && SDL_GetGamepadID(gamepad) == e.gaxis.which) {
             const float value = static_cast<float>(e.gaxis.value) / 32767.0f;
             const bool trigger = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
@@ -1964,9 +2017,16 @@ void AppPlatform_SDL::PumpFrame() {
     while (SDL_PollEvent(&e))
         HandleEvent(e);
 #endif
+#ifdef PERLIN_MOBILE
+    if (window) {
+        const auto flags = SDL_GetWindowFlags(window);
+        mobileFocused = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
+        mobileMinimized = (flags & SDL_WINDOW_MINIMIZED) != 0;
+    }
+#endif
 #ifdef PERLIN_IOS
-
     if (backgrounded && isRunning) {
+        perlin::performance::SetForeground(false);
         if (SDL_WaitEventTimeout(&e, 50))
             HandleEvent(e);
         return;
@@ -1977,13 +2037,25 @@ void AppPlatform_SDL::PumpFrame() {
     SyncDesktopFullscreen();
 #endif
 #ifdef SDL_PLATFORM_ANDROID
-    void* nativeWindow = SDL_GetPointerProperty(SDL_GetWindowProperties(window),
-                                                SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
-    if (androidSurface.Publish(nativeWindow, [this, nativeWindow] {
-            RetainAndroidWindow(nativeWindow);
+    // SDL clears this property on the Java UI thread before releasing its
+    // ANativeWindow. Keep it locked until we hold our own reference.
+    const SDL_PropertiesID props = SDL_GetWindowProperties(window);
+    if (SDL_LockProperties(props)) {
+        void* handle = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
+        bool locked = true;
+        const bool changed = androidSurface.Publish(handle, [this, handle, props, &locked] {
+            RetainAndroidWindow(handle);
+            SDL_UnlockProperties(props);
+            locked = false;
             SyncWindowMetrics(true);
-        }))
-        perlin::Log("sdl", "Android surface ready; rebuilding swapchain");
+        });
+        if (locked)
+            SDL_UnlockProperties(props);
+        if (changed)
+            perlin::Log("sdl", "Android surface ready; rebuilding swapchain");
+    } else {
+        androidSurface.Publish(nullptr, [] {});
+    }
     if (!androidSurface.Ready()) {
         perlin::performance::SetForeground(false);
         return;
@@ -1991,9 +2063,11 @@ void AppPlatform_SDL::PumpFrame() {
 #endif
     perlin::performance::SetForeground(!args.hidden && WindowFocused() && !WindowMinimized());
     SyncWindowMetrics();
-#ifdef PERLIN_UWP
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     if (WindowFocused() && !WindowMinimized()) {
+#ifdef PERLIN_UWP
         SyncUwpRefresh();
+#endif
         PumpGamepad();
     }
     else
@@ -2024,22 +2098,26 @@ void AppPlatform_SDL::PumpFrame() {
         const bool text = in.TextMode();
         if (text != textActive) {
             textActive = text;
-#ifdef PERLIN_UWP
-            if (!text && uwpPadUiClick) {
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
+            if (!text && padUiClick) {
                 in.OnMouseUp(0, false);
-                uwpPadUiClick = false;
+                padUiClick = false;
             }
+#endif
+#ifdef PERLIN_UWP
             // Keep the most recent screen/gameplay capture request. Ending
             // text entry in a menu must not forcibly grab the physical mouse.
             SyncUwpCursor();
 #else
             ApplyNativeCursorRequest();
+#ifndef PERLIN_MOBILE
             if (!touchMode) {
                 if (text)
                     SDL_StartTextInput(window);
                 else
                     SDL_StopTextInput(window);
             }
+#endif
 #endif
         }
 
@@ -2060,12 +2138,17 @@ void AppPlatform_SDL::PumpFrame() {
             SDL_WarpMouseInWindow(window, static_cast<float>(w) * 0.5f, static_cast<float>(h) * 0.5f);
 #endif
         }
-#ifdef PERLIN_UWP
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
         // Keep hardware text entry enabled in menus and chat; request the
-        // console keyboard only for a focused editable field.
+        // screen keyboard only for a focused editable field.
         const bool wantText = (in.TextMode() || in.Keyboard()) && WindowFocused() && !WindowMinimized();
+#ifdef PERLIN_MOBILE
+        const bool wantSoft = wantText && in.Keyboard() &&
+                              (touchMode || tvMode || in.ActiveDevice() == perlin::InputDevice::Gamepad);
+#else
         const bool wantSoft = wantText && in.Keyboard() && in.ActiveDevice() != perlin::InputDevice::Mouse;
-        if (keyboardRequested && (!wantText || wantSoft != uwpSoftKeyboard)) {
+#endif
+        if (keyboardRequested && (!wantText || wantSoft != softKeyboard)) {
             SDL_StopTextInput(window);
             keyboardRequested = false;
             keyboardShown = false;
@@ -2073,7 +2156,7 @@ void AppPlatform_SDL::PumpFrame() {
         if (wantText && !keyboardRequested) {
             SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, wantSoft ? "1" : "0");
             keyboardRequested = SDL_StartTextInput(window);
-            uwpSoftKeyboard = wantSoft;
+            softKeyboard = wantSoft;
             keyboardShown = keyboardRequested && SDL_ScreenKeyboardShown(window);
         }
 #else
@@ -2101,6 +2184,10 @@ void AppPlatform_SDL::PumpFrame() {
 }
 
 void AppPlatform_SDL::Run() {
+#ifdef SDL_PLATFORM_ANDROID
+    // Events wake SDL immediately. Bound idle touch and controller polling independently of rendering.
+    const int pollMs = perlin::platform::LowMemoryAndroid() ? 8 : 2;
+#endif
     while (isRunning) {
         PumpFrame();
         SDL_Event e;
@@ -2110,7 +2197,7 @@ void AppPlatform_SDL::Run() {
         if (isRunning && SDL_WaitEventTimeout(&e, 1))
             HandleEvent(e);
 #elif defined(SDL_PLATFORM_ANDROID)
-        if (isRunning && SDL_WaitEventTimeout(&e, WindowMinimized() ? 50 : 2))
+        if (isRunning && SDL_WaitEventTimeout(&e, WindowMinimized() ? 50 : pollMs))
             HandleEvent(e);
 #else
         if (isRunning && SDL_WaitEventTimeout(&e, 2))

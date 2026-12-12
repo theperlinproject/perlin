@@ -1,4 +1,5 @@
-#include "client/systems/multiplayer/handlers/HandlerSupport.hpp"
+#include "util/Log.hpp"
+#include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 
 namespace perlin {
     using namespace proto;
@@ -39,11 +40,9 @@ namespace perlin {
 
     void GameSession::RegisterSessionHandlers() {
         On<NetworkSettingsPacket>([this](const NetworkSettingsPacket& p) {
-            compressThreshold = p.compressionThreshold;
-            compressAlgorithm = static_cast<uint16_t>(p.compressionAlgorithm);
-            compressEnabled = true;
+            bedrockSession.ConfigureCompression(p.compressionThreshold, static_cast<uint16_t>(p.compressionAlgorithm));
             Log("bedrock", "NetworkSettings threshold={} algorithm={}", p.compressionThreshold,
-                compressAlgorithm);
+                bedrockSession.compressAlgorithm);
             if (!SendLogin()) {
                 lastError = "failed to send Login";
                 state = State::Failed;
@@ -60,16 +59,16 @@ namespace perlin {
                               : p.status == PlayStatusPacketStatus::FailedSpawn  ? Kind::FailedSpawn
                               : p.status == PlayStatusPacketStatus::PlayerSpawn  ? Kind::PlayerSpawn
                                                                                  : Kind::Other;
-            const session::Phase phase = state == State::WaitingPlayStatus ? session::Phase::WaitingPlayStatus
-                                         : state == State::InGame          ? session::Phase::InGame
-                                                                           : session::Phase::Other;
+            const auto phase = state == State::WaitingNetworkSettings ? session::Phase::WaitingNetworkSettings
+                               : state == State::WaitingPlayStatus    ? session::Phase::WaitingPlayStatus
+                               : state == State::InGame               ? session::Phase::InGame
+                                                                      : session::Phase::Other;
             const auto decision =
                 session::DecidePlayStatus(kind, static_cast<int>(p.status), phase, cacheStatusSent);
             using Action = session::PlayStatusDecision::Action;
             switch (decision.action) {
             case Action::Fail:
-                loginRejectedAsOutdated = decision.outdated == session::OutdatedSide::Client &&
-                    !cacheStatusSent && (state == State::WaitingNetworkSettings || state == State::WaitingPlayStatus);
+                loginRejection = decision.loginRejection;
                 lastError = decision.error;
                 if (decision.outdated != session::OutdatedSide::None)
                     SetOutdated(decision.outdated == session::OutdatedSide::Client ? 1 : 2);
@@ -97,8 +96,10 @@ namespace perlin {
         });
 
         On<DisconnectPacket>([this](const DisconnectPacket& p) {
-            loginRejectedAsOutdated = p.reason == DisconnectFailReason::OutdatedClient &&
-                !cacheStatusSent && (state == State::WaitingNetworkSettings || state == State::WaitingPlayStatus);
+            loginRejection = session::OutdatedSide::None;
+            if (p.reason == DisconnectFailReason::OutdatedClient && !cacheStatusSent &&
+                (state == State::WaitingNetworkSettings || state == State::WaitingPlayStatus))
+                loginRejection = session::OutdatedSide::Client;
             lastError = session::DescribeDisconnect(static_cast<int>(p.reason), p.message);
             Log("bedrock", "{}", lastError);
             SetDisconnectInfo(static_cast<int>(p.reason), p.message, false);

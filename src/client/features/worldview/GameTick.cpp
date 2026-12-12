@@ -29,6 +29,8 @@ namespace perlin::worldview {
             loop->darkness = {};
             loop->darknessSession = live;
         }
+        if (f.localPaused)
+            return; // No accumulated catch-up ticks after leaving the menu.
         tickDebt += dt * 20.0f;
         while (tickDebt >= 1.0) {
             tickDebt -= 1.0;

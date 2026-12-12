@@ -115,8 +115,9 @@ namespace perlin::screen {
                                            ? "protocol " + std::to_string(info.serverProtocol)
                                            : i18n::TrOr("perlin.disconnect.version_unknown", "Unknown");
             const std::string attempted = info.clientVersion.empty() ? kBedrockVersion : info.clientVersion;
-            if (!preview && (info.serverProtocol == 0 || (clientOld && info.clientProtocol > 0 &&
-                                                          info.clientProtocol < kBedrockProtocol))) {
+            if (!preview &&
+                (info.serverProtocol == 0 || info.serverProtocol == info.clientProtocol ||
+                 (clientOld && info.clientProtocol > 0 && info.clientProtocol < kBedrockProtocol))) {
                 t.title = i18n::TrOr("perlin.disconnect.protocol_rejected", "Minecraft version rejected");
                 t.reason = i18n::TrOr(
                     "perlin.disconnect.protocol_rejected_reason",

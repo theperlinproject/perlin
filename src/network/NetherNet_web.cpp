@@ -4,7 +4,6 @@
 #include "network/WebOfferCompatibility.hpp"
 
 #include "network/Http.hpp"
-#include "util/Json.hpp"
 
 #include <emscripten.h>
 
@@ -98,13 +97,7 @@ namespace perlin {
             error = "GET /v1/join -> HTTP " + std::to_string(r.status) + " " + r.body;
             return false;
         }
-        if (r.body.find_first_not_of(" \t\r\n") == std::string::npos) {
-            info = {};
-            info.protocol = kBedrockProtocol;
-            info.version = kBedrockVersion;
-            return true;
-        }
-        auto parsed = json::Read<NetherNetServerInfo>(r.body);
+        auto parsed = nethernet::ParseJoinAdvertisement(r.body);
         if (!parsed) {
             error = "GET /v1/join returned non-JSON: " + r.body;
             return false;

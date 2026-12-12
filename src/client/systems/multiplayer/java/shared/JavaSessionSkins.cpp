@@ -1,6 +1,6 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
-#include "client/systems/multiplayer/JavaSkins.hpp"
+#include "client/systems/multiplayer/java/shared/JavaSkins.hpp"
 
 #include <chrono>
 #include <deque>

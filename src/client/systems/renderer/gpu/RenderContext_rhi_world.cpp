@@ -20,6 +20,7 @@
 #include <thread>
 #include <cstdio>
 #include "util/Log.hpp"
+#include "util/AndroidPerformance.hpp"
 #include "util/ThreadPool.hpp"
 
 namespace perlin {
@@ -135,9 +136,18 @@ namespace perlin {
             if (count <= 0) return;
             const size_t stride = static_cast<size_t>(tilePx) * 4;
             const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
-            const size_t batch = gpu::MipBatchSize(tileBytes, static_cast<size_t>(count));
-            if (!batch) return;
-            const unsigned workers = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+            size_t budget = 8u << 20;
+            unsigned workers = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+#ifdef __ANDROID__
+            // The render thread also builds tiles. Avoid seven extra stacks on an eight-core phone.
+            if (platform::LowMemoryAndroid()) {
+                workers = std::min(workers, 2u);
+                budget = 2u << 20;
+            }
+#endif
+            const size_t batch = gpu::MipBatchSize(tileBytes, static_cast<size_t>(count), budget);
+            if (!batch)
+                return;
             std::unique_ptr<ThreadPool> pool;
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
             if (workers > 1 && count > 64 && batch > 1)

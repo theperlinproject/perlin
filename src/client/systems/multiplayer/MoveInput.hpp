@@ -46,6 +46,13 @@ namespace perlin::movement {
         std::optional<int64_t> predictedVehicle;
         // Java 1.8.9: while riding, EntityPlayerSP sends C05 and C0C instead of the walking
         // packets. Strafe and forward are moveStrafing and moveForward after the 0.98 decay.
+        struct JavaVehiclePose {
+            uint64_t runtime = 0;
+            std::array<double, 3> position{};
+            float yaw = 0, pitch = 0;
+            std::array<bool, 2> paddles{};
+        };
+        std::optional<JavaVehiclePose> javaVehicle;
         bool javaRiding = false;
         float javaStrafe = 0, javaForward = 0;
         bool javaJump = false, javaSneak = false;

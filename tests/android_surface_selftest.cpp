@@ -9,6 +9,12 @@ int main() {
     int firstWindow = 1, secondWindow = 2, prepared = 0;
     auto prepare = [&] { if (!state.Ready()) ++prepared; };
     CHECK(!state.Ready());
+    AndroidSurfaceState delayed;
+    delayed.Initialize(nullptr);
+    for (int i = 0; i < 250; ++i)
+        CHECK(!delayed.Publish(nullptr, prepare) && !delayed.Ready());
+    CHECK(delayed.Publish(&firstWindow, [] {}) && delayed.Ready());
+    CHECK(delayed.Window() == &firstWindow && delayed.TakeChanged());
     state.Initialize(&firstWindow);
     CHECK(state.Ready() && state.Window() == &firstWindow && !state.TakeChanged());
     CHECK(!state.Publish(&firstWindow, prepare));

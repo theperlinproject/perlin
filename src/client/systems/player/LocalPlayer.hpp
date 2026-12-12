@@ -6,6 +6,7 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/VehiclePhysics.hpp"
+#include "world/movement/java/1.12.2/Boat.hpp"
 #include "client/systems/player/PlayerFov.hpp"
 #include "client/systems/player/PlayerCorrectionOffset.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
@@ -257,6 +258,9 @@ namespace perlin {
         std::deque<BoatRecord> boatHistory;
         physics::vehicle::Boat boat;
         bool boatActive = false;
+        physics::java1122::BoatState javaBoat;
+        uint64_t javaBoatRuntime = 0, javaBoatSpawn = 0;
+        uint32_t javaBoatCorrection = 0;
         int64_t boatUid = 0;
         uint64_t boatRuntime = 0;
         struct HorseRecord {

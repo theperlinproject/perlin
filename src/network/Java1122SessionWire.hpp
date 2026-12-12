@@ -147,6 +147,18 @@ namespace perlin::java::v1122 {
     // Synthetic shared metadata index; never occurs in the protocol-47 wire format.
     inline constexpr uint8_t kActiveHandMetadata = 254;
     inline constexpr uint8_t kRocketAttachmentMetadata = 253;
+    inline constexpr uint8_t kBabyMetadata = 252;
+    inline constexpr uint8_t kBoatTypeMetadata = 251;
+    inline constexpr uint8_t kBoatLeftPaddleMetadata = 250;
+    inline constexpr uint8_t kBoatRightPaddleMetadata = 249;
+    inline bool HasBabyMetadata(std::string_view type) {
+        constexpr std::string_view types[] = {"minecraft:zombie", "minecraft:zombie_pigman", "minecraft:husk",
+            "minecraft:zombie_villager", "minecraft:pig", "minecraft:sheep", "minecraft:cow", "minecraft:chicken",
+            "minecraft:villager", "minecraft:horse", "minecraft:donkey", "minecraft:mule", "minecraft:skeleton_horse",
+            "minecraft:zombie_horse", "minecraft:rabbit", "minecraft:mooshroom", "minecraft:ocelot", "minecraft:wolf",
+            "minecraft:polar_bear", "minecraft:llama"};
+        return std::find(std::begin(types), std::end(types), type) != std::end(types);
+    }
     inline std::vector<java::Metadata> SharedMetadata(const std::vector<MetadataValue>& values,
                                                        std::string_view type, bool player, bool living) {
         std::vector<java::Metadata> result;
@@ -173,6 +185,12 @@ namespace perlin::java::v1122 {
             } else if (type == "minecraft:fireworks_rocket" && m.index == 7 && m.type == MetadataType::VarInt) {
                 out.index = kRocketAttachmentMetadata;
                 out.type = 1;
+            } else if (type == "minecraft:boat" && m.index == 9 && m.type == MetadataType::VarInt) {
+                out.index = kBoatTypeMetadata;
+                out.type = 1;
+            } else if (type == "minecraft:boat" && (m.index == 10 || m.index == 11) && m.type == MetadataType::Boolean) {
+                out.index = m.index == 10 ? kBoatLeftPaddleMetadata : kBoatRightPaddleMetadata;
+                out.type = 0;
             } else if (living && m.index == 6 && m.type == MetadataType::Byte) {
                 out.index = kActiveHandMetadata;
                 out.type = 0;
@@ -184,6 +202,9 @@ namespace perlin::java::v1122 {
                 out.type = 0;
             } else if (type == "minecraft:armor_stand" && m.index == 11 && m.type == MetadataType::Byte) {
                 out.index = 10;
+                out.type = 0;
+            } else if (HasBabyMetadata(type) && m.index == 12 && m.type == MetadataType::Boolean) {
+                out.index = kBabyMetadata;
                 out.type = 0;
             } else if ((type == "minecraft:slime" || type == "minecraft:magma_cube") &&
                        m.index == 12 && m.type == MetadataType::VarInt) {

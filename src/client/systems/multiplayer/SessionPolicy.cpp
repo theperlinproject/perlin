@@ -37,13 +37,21 @@ namespace perlin::session {
                                  (version.empty() || version == "1.0" || version == "1.0.0"));
     }
 
-    bool ShouldRetryLoginProtocol(int attemptedProtocol, int overrideProtocol,
-                                     bool explicitClientRejection) {
-        // Only a genuine pre-login version rejection permits a fresh handshake
-        // using the client's current implemented protocol. Never retry bans,
-        // auth errors, unknown disconnects or explicitly selected protocols.
-        return explicitClientRejection && overrideProtocol == 0 &&
-               attemptedProtocol >= kOldestBedrockProtocol && attemptedProtocol < kBedrockProtocol;
+    std::optional<nethernet::JoinPreference> SelectLoginRetry(const NetherNetServerInfo& attempt,
+                                                              int overrideProtocol, OutdatedSide rejection,
+                                                              bool joinOlderServers) {
+        if (overrideProtocol != 0)
+            return std::nullopt;
+        if (rejection == OutdatedSide::Client && attempt.protocol >= kOldestBedrockProtocol &&
+            attempt.protocol < kBedrockProtocol)
+            return nethernet::JoinPreference{.retryCurrent = true};
+
+        // An empty discovery response gives no target version. Only a rejection
+        // before NetworkSettings warrants trying the preceding implemented codec.
+        if (rejection == OutdatedSide::Server && joinOlderServers && attempt.protocol == 2259 &&
+            attempt.advertisedProtocol == 0 && attempt.advertisedVersion.empty())
+            return nethernet::JoinPreference{.overrideProtocol = 2225, .overrideVersion = "1.26.60"};
+        return std::nullopt;
     }
 
     PlayStatusDecision DecidePlayStatus(PlayStatusKind status, int statusCode, Phase phase,
@@ -56,6 +64,9 @@ namespace perlin::session {
             d.action = Action::Fail;
             d.error = clientOld ? "Perlin is outdated for this server" : "the server is outdated for Perlin";
             d.outdated = clientOld ? OutdatedSide::Client : OutdatedSide::Server;
+            if (!cacheStatusSent &&
+                (phase == Phase::WaitingNetworkSettings || (clientOld && phase == Phase::WaitingPlayStatus)))
+                d.loginRejection = d.outdated;
             return d;
         }
         if (phase == Phase::WaitingPlayStatus) {

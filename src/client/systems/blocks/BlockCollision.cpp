@@ -486,7 +486,7 @@ namespace perlin {
                 return true;
             }
             if (level.JavaProtocol() == static_cast<uint32_t>(java::Version::Release1122) &&
-                (legacy == 198 || legacy == 203 || legacy == 205 || legacy == 208)) {
+                (legacy == 65 || legacy == 111 || Pane(legacy) || legacy == 198 || legacy == 203 || legacy == 205 || legacy == 208)) {
                 auto shape = physics::java1122::Collision(*raw, x, y, z, [&](int bx, int by, int bz) {
                     return level.GetJavaBlock(bx, by, bz).value_or(0);
                 });

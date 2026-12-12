@@ -67,6 +67,8 @@ namespace perlin::physics {
         bool javaMaterialSolid = false;
         bool javaFenceSupport = false;
         bool javaIceMaterial = false;
+        bool javaBedBounce = false;
+        bool javaLilyPad = false;
         bool Empty() const { return boxes.empty(); }
         bds::Float3 OffsetAt(int x, int y, int z) const {
             return randomOffset ? bds::GenerateBlockOffset(*randomOffset, {x, y, z}) : bds::Float3{};

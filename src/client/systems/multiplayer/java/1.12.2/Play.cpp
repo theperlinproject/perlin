@@ -8,6 +8,46 @@
 #include <cmath>
 
 namespace perlin {
+    java::v1122::AdvancementState GameSession::JavaAdvancements() const {
+        std::lock_guard lock(worldExtraMutex);
+        return javaAdvancements1122;
+    }
+    bool GameSession::JavaSelectAdvancementTab(const std::optional<std::string>& tab) {
+        if (!IsJava1122()) return false;
+        if (tab) {
+            std::lock_guard lock(worldExtraMutex);
+            auto found = javaAdvancements1122.definitions.find(*tab);
+            if (found == javaAdvancements1122.definitions.end() || !found->second.parent.empty()) return false;
+        }
+        return SendJava1122(java::v1122::SelectAdvancement(tab));
+    }
+    bool GameSession::JavaSetRecipeBookSettings(bool open, bool filter) {
+        if (!IsJava1122() || !SendJava1122(java::v1122::RecipeSettings(open, filter))) return false;
+        std::lock_guard lock(worldExtraMutex);
+        javaRecipeBookOpen1122 = open;
+        javaRecipeBookFilter1122 = filter;
+        return true;
+    }
+    bool GameSession::JavaMarkRecipeShown(uint32_t recipe) {
+        if (!IsJava1122()) return false;
+        {
+            std::lock_guard lock(worldExtraMutex);
+            if (!javaHighlightedRecipes1122.contains(recipe)) return false;
+        }
+        if (!SendJava1122(java::v1122::RecipeShown(recipe))) return false;
+        std::lock_guard lock(worldExtraMutex);
+        javaHighlightedRecipes1122.erase(recipe);
+        return true;
+    }
+    bool GameSession::JavaRequestRecipe(uint8_t window, uint32_t recipe, bool all) {
+        if (!IsJava1122()) return false;
+        {
+            std::lock_guard lock(worldExtraMutex);
+            if (!javaRecipes1122.contains(recipe)) return false;
+        }
+        return SendJava1122(java::v1122::RequestRecipe(window, recipe, all));
+    }
+
     bool GameSession::DecodeJava1122Packet(uint32_t id, java::Reader& in) {
         switch (id) {
         case 0x10c: {
@@ -53,11 +93,8 @@ namespace perlin {
             const float yaw = in.F32(), pitch = in.F32();
             if (!java::v1122::Complete(in) || !std::isfinite(yaw) || !std::isfinite(pitch)) return false;
             if (const auto vehicle = ridingUid.load(); vehicle && ridingDriver.load()) {
-                entities.MoveJava(vehicle, {pos[0], pos[1], pos[2]}, false, true, yaw, pitch, false);
-                java::v1122::Packet packet{java::v1122::Serverbound::VehicleMove, {}};
-                for (double value : pos) packet.body.F64(value);
-                packet.body.F32(yaw); packet.body.F32(pitch);
-                return SendJava1122(packet);
+                entities.CorrectJavaVehicle(vehicle, {pos[0], pos[1], pos[2]}, yaw, pitch);
+                return SendJava1122(java::v1122::VehiclePosition({pos, yaw, pitch}));
             }
             return true;
         }
@@ -106,10 +143,13 @@ namespace perlin {
             for (auto eid : update.riders) if (eid != runtimeId) entities.SetVehicle(eid, update.vehicle);
             const auto self = std::ranges::find(update.riders, runtimeId);
             if (self != update.riders.end()) {
+                javaPassengerIndex = static_cast<int>(self - update.riders.begin());
+                javaPassengerCount = static_cast<int>(update.riders.size());
                 ridingUid = update.vehicle;
                 ridingDriver = self == update.riders.begin();
             } else if (ridingUid.load() == update.vehicle) {
                 ridingUid = 0; ridingDriver = false;
+                javaPassengerIndex = javaPassengerCount = 0;
             }
             return true;
         }
@@ -132,9 +172,7 @@ namespace perlin {
             java::v1122::AdvancementUpdate update;
             if (!java::v1122::ReadAdvancements(in, update)) return false;
             std::lock_guard lock(worldExtraMutex);
-            if (update.reset) javaAdvancements1122.clear();
-            for (const auto& name : update.removed) javaAdvancements1122.erase(name);
-            javaAdvancements1122.insert(update.added.begin(), update.added.end());
+            javaAdvancements1122.Apply(std::move(update));
             return true;
         }
         case 0x11f: { // 340 uses a signed 64-bit keepalive, not a VarInt.

@@ -23,6 +23,7 @@
 #include "util/Env.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/RenderWorkerBudget.hpp"
+#include "util/AndroidPerformance.hpp"
 #include "util/Platform.hpp"
 #include "util/Paths.hpp"
 #include "util/Resources.hpp"
@@ -182,7 +183,11 @@ namespace perlin {
         }
     }
 
-    RenderContext_rhi::RenderContext_rhi() {
+    RenderContext_rhi::RenderContext_rhi()
+#ifdef __ANDROID__
+        : animatedTiles(platform::LowMemoryAndroid() ? 8u << 20 : 32u << 20)
+#endif
+    {
         programIds.fill(-1);
         programLayouts.fill(gpu::VertexLayout::Ui);
     }
@@ -383,10 +388,16 @@ namespace perlin {
                                        [&](const auto& o) { return o.first != user.api; }),
                         order.end());
         else if (order.empty()) {
-#ifdef __EMSCRIPTEN__
+#if defined(PERLIN_IOS)
+            order.emplace_back(conduit::api::metal, 0);
+#elif defined(__ANDROID__)
+            if constexpr (!platform::kAndroidArm32)
+                order.emplace_back(conduit::api::vulkan, 0);
+            order.emplace_back(conduit::api::gles, 0);
+#elif defined(__EMSCRIPTEN__)
             order.emplace_back(conduit::api::gles, 0);
 #else
-            order.emplace_back(platform::kAndroidArm32 ? conduit::api::gles : conduit::api::vulkan, 0);
+            order.emplace_back(conduit::api::vulkan, 0);
 #endif
         }
 
@@ -437,11 +448,14 @@ namespace perlin {
                 std::clamp<uint64_t>(selected.upload_ring_bytes / s.framesInFlight, 1ull << 20, 8ull << 20);
             s.terrainPageBytes = TerrainPageBytes(system.memory_bytes, system.logical_cores,
                                                   system.mobile() || system.browser());
-            if constexpr (platform::kAndroidArm32) {
+#ifdef __ANDROID__
+            if (platform::LowMemoryAndroid()) {
+                s.terrainPageBytes = std::min<uint64_t>(s.terrainPageBytes, 16ull << 20);
                 s.framesInFlight = std::min(s.framesInFlight, 2u);
                 s.ringChunkBytes = std::min<uint64_t>(s.ringChunkBytes, 4ull << 20);
                 s.pipelineThreads = std::min(s.pipelineThreads, 2u);
             }
+#endif
             std::string error;
             if (!debugger && !PERLIN_ENV("PERLIN_NO_PIPELINE_CACHE"))
                 s.pipelineCachePath = paths::DataDir() + "/cache/pipelines_v2_" +

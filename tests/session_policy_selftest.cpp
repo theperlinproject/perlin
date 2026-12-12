@@ -173,12 +173,65 @@ int main() {
     // The real Hive log: an older entry proxy transfers to a destination
     // advertising a placeholder and rejecting the older wire protocol.
     CHECK(SelectLoginProtocol(latest, 121, 944, true).protocol == 944);
-    CHECK(ShouldRetryLoginProtocol(944, 0, true));
+    perlin::NetherNetServerInfo hive;
+    hive.protocol = 944;
+    hive.advertisedProtocol = 121;
+    const auto outdated = DecidePlayStatus(PlayStatusKind::FailedClient, 1, Phase::WaitingPlayStatus, false);
+    const auto current = SelectLoginRetry(hive, 0, outdated.loginRejection, true);
+    CHECK(current && current->retryCurrent);
+    CHECK(!SelectLoginRetry(hive, 944, OutdatedSide::Client, true));
+    CHECK(!SelectLoginRetry(hive, 0, OutdatedSide::None, true));
     auto retried = SelectLoginProtocol(latest, 121, 944, true, 0, true);
     CHECK(retried.protocol == latest && retried.source == ProtocolSource::CurrentRetry);
-    CHECK(!ShouldRetryLoginProtocol(latest, 0, true));
-    CHECK(!ShouldRetryLoginProtocol(944, 944, true));
-    CHECK(!ShouldRetryLoginProtocol(944, 0, false));
+
+    // Empty GET /v1/join, then PlayStatus 2 instead of NetworkSettings.
+    // Registration and the protocol used by RequestNetworkSettings/Login must agree.
+    using namespace perlin::nethernet;
+    CHECK(!ParseJoinAdvertisement("bad json"));
+    const auto versioned = ParseJoinAdvertisement(R"({"protocol":2259,"version":"1.26.70"})");
+    CHECK(versioned && versioned->protocol == 2259 && versioned->version == "1.26.70");
+    const auto whitespace = ParseJoinAdvertisement(" \t\r\n");
+    CHECK(whitespace && whitespace->protocol == 0 && whitespace->version.empty());
+    const auto probe = ParseJoinAdvertisement("");
+    CHECK(probe.has_value());
+    auto empty = probe.value_or(perlin::NetherNetServerInfo{});
+    CHECK(ApplyJoinProfile(empty, {}));
+    CHECK(empty.advertisedProtocol == 0 && empty.advertisedVersion.empty());
+    CHECK(!IsInformativeAdvertisement(empty.advertisedProtocol, empty.advertisedVersion));
+    CHECK(empty.protocol == latest && empty.version == perlin::kBedrockVersion);
+    CHECK(JoinRegistrationPath(empty, 42) == "/v1/join?version=1.26.70&protocol=2259&platform=1&id=42");
+    CHECK(!SelectLoginRetry(empty, 0, OutdatedSide::Client, true));
+    const auto rejected =
+        DecidePlayStatus(PlayStatusKind::FailedSpawn, 2, Phase::WaitingNetworkSettings, false);
+    CHECK(rejected.outdated == OutdatedSide::Server);
+    const auto fallback = SelectLoginRetry(empty, 0, rejected.loginRejection, true);
+    CHECK(fallback.has_value());
+    if (fallback) {
+        perlin::NetherNetServerInfo next;
+        CHECK(ApplyJoinProfile(next, *fallback));
+        CHECK(next.protocol == 2225 && next.version == "1.26.60");
+        CHECK(next.advertisedProtocol == 0 && next.advertisedVersion.empty());
+        CHECK(JoinRegistrationPath(next, 42) == "/v1/join?version=1.26.60&protocol=2225&platform=1&id=42");
+        CHECK(!SelectLoginRetry(next, 0, rejected.loginRejection, true));
+    }
+    CHECK(!SelectLoginRetry(empty, latest, rejected.loginRejection, true));
+    CHECK(!SelectLoginRetry(empty, 0, rejected.loginRejection, false));
+    CHECK(!SelectLoginRetry(empty, 0, OutdatedSide::None, true));
+    for (auto phase : {Phase::WaitingPlayStatus, Phase::Other, Phase::InGame})
+        CHECK(DecidePlayStatus(PlayStatusKind::FailedSpawn, 2, phase, false).loginRejection ==
+              OutdatedSide::None);
+    CHECK(DecidePlayStatus(PlayStatusKind::FailedSpawn, 2, Phase::WaitingNetworkSettings, true)
+              .loginRejection == OutdatedSide::None);
+    CHECK(DecidePlayStatus(PlayStatusKind::Other, 4, Phase::WaitingNetworkSettings, false).loginRejection ==
+          OutdatedSide::None);
+    empty.advertisedVersion = perlin::kBedrockVersion;
+    CHECK(!SelectLoginRetry(empty, 0, rejected.loginRejection, true));
+    empty.advertisedVersion.clear();
+    for (int advertised : {121, 2225, latest, latest + 1}) {
+        empty.advertisedProtocol = advertised;
+        CHECK(!SelectLoginRetry(empty, 0, rejected.loginRejection, true));
+    }
+
     CHECK(!IsInformativeAdvertisement(121, "1.0"));
     CHECK(IsInformativeAdvertisement(944, "1.26.14.1"));
     CHECK(IsInformativeAdvertisement(latest, "1.26.60"));

@@ -104,6 +104,15 @@ namespace perlin::selftest {
             FrameContext f = r.Frame(0.1f, true);
             r.tick.TickGame(f);
             c.Equal(r.hudTicks, 2, "live session ticks the hud once per elapsed game tick");
+            const auto debt = r.tickDebt;
+            f.localPaused = true;
+            for (int i = 0; i < 100; ++i)
+                r.tick.TickGame(f);
+            c.Equal(r.hudTicks, 2, "local pause freezes gameplay ticks");
+            c.Check(r.tickDebt == debt, "local pause accumulates no tick debt");
+            f.localPaused = false;
+            r.tick.TickGame(f);
+            c.Equal(r.hudTicks, 4, "resume advances normally without catching up paused time");
         }
 
 

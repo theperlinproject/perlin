@@ -1,4 +1,4 @@
-#include "client/systems/multiplayer/JavaSkins.hpp"
+#include "client/systems/multiplayer/java/shared/JavaSkins.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "network/Http.hpp"

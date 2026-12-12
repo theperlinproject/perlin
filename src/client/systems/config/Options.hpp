@@ -197,6 +197,7 @@ namespace perlin {
         void SetKey(Action action, Binding binding) { keys[static_cast<size_t>(action)] = binding; }
 
         static Options Load();
+        void ApplyLowMemoryAndroidDefaults();
         void Save() const;
     };
 

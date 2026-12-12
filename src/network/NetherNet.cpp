@@ -17,7 +17,6 @@
 #include <functional>
 #include <cstring>
 #include <iostream>
-#include "util/Json.hpp"
 #include <random>
 #include <thread>
 #include "util/Log.hpp"
@@ -110,13 +109,7 @@ namespace perlin {
             error = "GET /v1/join -> HTTP " + std::to_string(status) + " " + body;
             return false;
         }
-        if (body.find_first_not_of(" \t\r\n") == std::string::npos) {
-            info = {};
-            info.protocol = kBedrockProtocol;
-            info.version = kBedrockVersion;
-            return true;
-        }
-        auto parsed = json::Read<NetherNetServerInfo>(body);
+        auto parsed = nethernet::ParseJoinAdvertisement(body);
         if (!parsed) {
             error = "GET /v1/join returned non-JSON: " + body;
             return false;

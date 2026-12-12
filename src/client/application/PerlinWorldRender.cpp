@@ -4,6 +4,7 @@
 #include "client/systems/renderer/CustomSky.hpp"
 #include "client/systems/resources/AssetJobs.hpp"
 #include "util/Log.hpp"
+#include "util/Platform.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -40,19 +41,36 @@ namespace perlin {
             {
                 {
                     bool keyboard = chat.IsOpen() || (form.IsOpen() && form.WantsBookKeyboard());
-                    if (titleUp)
-                        keyboard = keyboard || title.page == ui::TitlePage::Edit ||
-                                   title.page == ui::TitlePage::Direct ||
-                                   title.page == ui::TitlePage::AddRealm ||
-                                   title.page == ui::TitlePage::AccountName ||
-                                   title.page == ui::TitlePage::ReplayRename;
+                    if (titleUp) {
+                        using Page = ui::TitlePage;
+                        const bool server = title.page == Page::Edit || title.page == Page::Direct;
+                        const bool serverText =
+                            !perlin::platform::kMobile || (!title.protocolOpen && title.focus != 2);
+                        keyboard = keyboard || (server && serverText) || title.page == Page::AddRealm ||
+                                   title.page == Page::AccountName || title.page == Page::ReplayRename;
+#ifdef PERLIN_MOBILE
+                        const bool creating = title.page == Page::CreateWorld &&
+                                              (title.createTab == 0 || title.createTab == 1) &&
+                                              title.createFocus == title.createTab;
+                        keyboard = keyboard || creating ||
+                                   (title.page == Page::Worlds && title.worldSearchFocus) ||
+                                   title.page == Page::EditWorld || title.page == Page::SuperflatWorld;
+#endif
+                    }
                     if (form.IsOpen() && form.model.focus >= 0 &&
                         static_cast<size_t>(form.model.focus) < form.model.elements.size())
                         keyboard =
                             keyboard || form.model.elements[static_cast<size_t>(form.model.focus)].kind ==
                                             ui::FormElement::Kind::Input;
+#ifdef PERLIN_MOBILE
+                    if (inventory.IsOpen() && inventory.wantsKeyboard)
+                        keyboard = true;
+                    if (pause.IsOpen() && pause.optionsUi.bindCapture < 0 && pause.optionsUi.typingRow >= 0)
+                        keyboard = true;
+#else
                     if (inventory.IsOpen() && inventory.creative.tab == ui::kCreativeSearchTab)
                         keyboard = true;
+#endif
                     this->input.SetKeyboard(keyboard);
                 }
                 const bool pressed = this->input.IsMouseDown(0);

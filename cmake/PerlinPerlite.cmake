@@ -41,6 +41,12 @@ if(NOT _native_contract)
     message(FATAL_ERROR "Perlin requires the updated BDS-independent Perlite with host-plugin support. Set PERLITE_SOURCE_DIR to its checkout or update PERLITE_TAG.")
 endif()
 
+file(STRINGS "${_perlite_source}/include/perlite/perlite.h" _pause_contract
+     REGEX "^#define PERLITE_HAS_EMBEDDED_PAUSE 1$")
+if(NOT _pause_contract)
+    message(FATAL_ERROR "Perlin requires Perlite's embedded pause API. Update Perlite or set PERLITE_SOURCE_DIR to the updated checkout.")
+endif()
+
 # Keep Bedrock-format world storage on Xbox. Only LevelDB needs the
 # compatibility include; do not weaken WINAPI_FAMILY_APP or edit CPM files.
 if(PERLIN_UWP AND TARGET leveldb)

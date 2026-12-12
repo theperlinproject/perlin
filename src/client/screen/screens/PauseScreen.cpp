@@ -494,7 +494,9 @@ namespace perlin::ui {
         kit::Dim(b, static_cast<float>(guiW), static_cast<float>(guiH), 64);
         kit::Heading(b, static_cast<float>(guiW), 40, t.title);
         kit::Button(b, "resume", xs1, static_cast<float>(top + 54), 204, kit::Plain(t.back));
-        kit::Button(b, t.showJavaStats ? "javastats" : "feedback", xs1, static_cast<float>(top + 78), 100, kit::Plain(t.showJavaStats ? t.stats : t.feedback));
+        kit::Button(b, t.showAdvancements ? "advancements" : t.showJavaStats ? "javastats" : "feedback",
+                    xs1, static_cast<float>(top + 78), 100,
+                    kit::Plain(t.showAdvancements ? t.advancements : t.showJavaStats ? t.stats : t.feedback));
         kit::Button(b, "players", xs2, static_cast<float>(top + 78), 100, kit::Plain(t.players));
         kit::Button(b, "options", xs1, static_cast<float>(top + 102), 100, kit::Plain(t.options));
         {

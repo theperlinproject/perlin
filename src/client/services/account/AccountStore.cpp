@@ -3,6 +3,8 @@
 #include "util/JsonValue.hpp"
 #include "util/FileIo.hpp"
 #include "util/AndroidDataPath.hpp"
+#include "util/Paths.hpp"
+#include "util/Platform.hpp"
 
 #include <filesystem>
 #include <algorithm>
@@ -45,6 +47,9 @@ namespace perlin::services {
 #ifdef __ANDROID__
                         e.skin = paths::RelocateAndroidDataPath(e.skin, dataDir);
                         e.cape = paths::RelocateAndroidDataPath(e.cape, dataDir);
+#elif defined(PERLIN_IOS)
+                        e.skin = paths::RelocateIosDataPath(e.skin, dataDir);
+                        e.cape = paths::RelocateIosDataPath(e.cape, dataDir);
 #endif
                         if (const json::Value* v = a.Find("linked"))
                             e.linkedId = v->StringOr("");

@@ -31,7 +31,7 @@ def missing_log_include(source: str) -> bool:
 
 def check(root: Path) -> list[str]:
     directory = root / "src/client/systems/multiplayer"
-    sources = sorted((directory / "java").rglob("*.cpp"))
+    sources = sorted(directory.rglob("*.cpp"))
     return [str(path.relative_to(root)) for path in sources
             if missing_log_include(path.read_text(encoding="utf-8"))]
 
@@ -42,5 +42,5 @@ if __name__ == "__main__":
     for source in failures:
         print(f'{source}: Log requires a direct #include "util/Log.hpp"')
     if not failures:
-        print("Java session logging dependencies verified")
+        print("Session logging dependencies verified")
     sys.exit(bool(failures))

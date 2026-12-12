@@ -21,10 +21,11 @@ validator = load('check_android_apk')
 metadata = load('downloads_json')
 
 class AndroidAbi(unittest.TestCase):
-    def fixture(self, abi, ptr, should_pass, checks='', android=True):
+    def fixture(self, abi, ptr, should_pass, checks='', android=True, host_flags=''):
         with tempfile.TemporaryDirectory() as tmp:
             script = pathlib.Path(tmp) / 'test.cmake'
             script.write_text(f'''cmake_minimum_required(VERSION 3.28)
+{host_flags}
 set(ANDROID {'ON' if android else 'OFF'})
 set(ANDROID_ABI "{abi}")
 set(CMAKE_SIZEOF_VOID_P {ptr})
@@ -49,6 +50,12 @@ endif()''')
         self.fixture('x86_64', 8, True, '''if(PERLIN_ANDROID_ARM32 OR NOT CONDUIT_VULKAN OR NOT CONDUIT_GLES OR NOT PERLIN_ANDROID_UPDATE_ASSET STREQUAL "Perlin-android-x64.apk")
 message(FATAL_ERROR "bad x64 selection")
 endif()''')
+
+    def test_android_gles_default_is_independent_of_script_host(self):
+        for host in ('APPLE', 'WIN32'):
+            self.fixture('arm64-v8a', 8, True, """if(NOT CONDUIT_GLES)
+message(FATAL_ERROR "Android missing GLES fallback")
+endif()""", host_flags=f'set({host} ON)')
 
     def test_mismatched_toolchains(self):
         self.fixture('armeabi-v7a', 8, False)

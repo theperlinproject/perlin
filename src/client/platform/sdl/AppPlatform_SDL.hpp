@@ -1,4 +1,5 @@
 #pragma once
+#include "util/Platform.hpp"
 #include "client/platform/Application.hpp"
 #include "client/systems/input/TouchControls.hpp"
 #include "client/platform/AppPlatform.hpp"
@@ -46,7 +47,6 @@ public:
 private:
     void HandleEvent(const SDL_Event& event);
     float PointerStep() const;
-    bool LeaveTouchModeForMouse();
     bool IsTvPointerKey(const SDL_KeyboardEvent& key, perlin::Input* input) const;
     void OnFocusLost(const SDL_Event& event, perlin::Input* input);
     void OnGamepadAdded(const SDL_Event& event, perlin::Input* input);
@@ -100,10 +100,15 @@ private:
 #endif
     bool textActive = false;
     bool keyboardShown = false;
-#ifdef PERLIN_UWP
+#ifdef PERLIN_MOBILE
+    int tvClick = 0;
+#endif
+#if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     bool keyboardRequested = false;
-    bool uwpSoftKeyboard = false;
-    bool uwpPadUiClick = false;
+    bool softKeyboard = false;
+    bool padUiClick = false;
+#endif
+#ifdef PERLIN_UWP
     std::atomic<double> uwpRefreshHz{0.0};
     std::chrono::steady_clock::time_point uwpRefreshChecked{};
     void SyncUwpRefresh();
@@ -130,9 +135,10 @@ private:
     void RetainAndroidWindow(void* window);
 #endif
     std::atomic<bool> backgrounded{false};
-    bool touchMode = false;
-
-    bool adaptiveInput = true;
+#ifdef PERLIN_MOBILE
+    std::atomic<bool> mobileFocused{false}, mobileMinimized{true};
+#endif
+    std::atomic<bool> touchMode{false};
 
     bool tvMode = false;
 

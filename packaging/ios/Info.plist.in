@@ -86,6 +86,8 @@
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Perlin uses your microphone when a plugin requests audio recording.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Perlin looks for games on your local network (LAN worlds and nearby servers).</string>
     <key>ITSAppUsesNonExemptEncryption</key>

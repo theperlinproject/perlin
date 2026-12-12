@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "client/systems/multiplayer/handlers/HandlerSupport.hpp"
+#include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "network/Stream.hpp"
 #include "client/selftest/SelfTests.hpp"
 #include "client/selftest/ItemFixtures.hpp"

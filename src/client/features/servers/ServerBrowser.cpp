@@ -15,6 +15,7 @@
 #include "util/ServerAddress.hpp"
 #include "network/JavaTarget.hpp"
 #include "network/JavaConnection.hpp"
+#include "network/JavaForgeStatus.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
@@ -186,7 +187,7 @@ namespace perlin::servers {
                     continue;
                 r.status = ui::ServerEntry::Status::Pinging;
             }
-            workers->Submit([this, address] {
+            const bool accepted = workers && workers->TrySubmit([this, address] {
                 ui::ServerEntry r;
                 std::string error;
                 const auto start = Clock::now();
@@ -210,6 +211,12 @@ namespace perlin::servers {
                                 if (auto v = data.Find("version")) {
                                     if (auto n = v->Find("name"))
                                         r.version = n->StringOr("");
+                                }
+                                if (java::VersionForTarget(address) == java::Version::Release1122) {
+                                    if (auto forge = java::v1122::ReadForgeStatus(data)) {
+                                        r.version += (r.version.empty() ? "" : " - ") + std::string("Forge (") +
+                                                     std::to_string(forge->mods.size()) + " mods)";
+                                    }
                                 }
                                 if (auto v = data.Find("players")) {
                                     if (auto n = v->Find("online"))
@@ -255,6 +262,10 @@ namespace perlin::servers {
                 std::lock_guard lock(pingMutex);
                 pingResults[address] = std::move(r);
             });
+            if (!accepted) {
+                std::lock_guard lock(pingMutex);
+                pingResults[address] = ui::ServerEntry{};
+            }
         }
     }
 

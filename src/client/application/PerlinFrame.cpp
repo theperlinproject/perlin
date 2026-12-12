@@ -221,6 +221,22 @@ namespace perlin {
         renderReady = false;
     }
 
+    bool Perlin::SyncEmbeddedPause() {
+#ifdef PERLIN_SINGLEPLAYER
+        if (singleplayerServer) {
+            const bool localWorld = inSingleplayer && sessionReady && session &&
+                !session->IsReplay() && !session->Transferring() && session->Initialized() &&
+                session->GetState() == GameSession::State::InGame;
+            const bool paused = localWorld && pause.IsOpen();
+            const bool applied = singleplayerServer->SetPaused(paused) && paused;
+            if (session)
+                session->SetEmbeddedPaused(applied);
+            return applied;
+        }
+#endif
+        return false;
+    }
+
     void Perlin::FrameStep() {
 #ifdef PERLIN_UWP
         const bool startupTrace = loop->frameCounter == 0;
@@ -276,6 +292,7 @@ namespace perlin {
         replayStudio.PumpAutomation();
         FrameContext f;
         BeginFrame(f);
+        f.localPaused = SyncEmbeddedPause();
         ImportDroppedFiles();
         RestorePlayerCamera();
         {
@@ -368,6 +385,9 @@ namespace perlin {
             Log("uwp", "first game frame: HUD initialization");
 #endif
         UpdateHudAndScreens(f);
+        // Screens are routed late in the frame; publish their new state now,
+        // not a frame later (or after the next movement packet).
+        SyncEmbeddedPause();
         UpdateTouch(f);
 #ifdef PERLIN_UWP
         if (startupTrace)
@@ -872,6 +892,11 @@ namespace perlin {
             return;
         live->Update();
         live->PumpRequests(256);
+        if (f.localPaused) {
+            // Drain network/terrain updates without advancing player physics.
+            live->Entities().Snapshot(frameEntities);
+            return;
+        }
         UpdateRiding(*live, frameLocals.collisionActors);
         player.SetToggleModes(options.sprintMode == "toggle", options.sneakMode == "toggle");
         hudState.moveStatus.clear();
@@ -1154,7 +1179,9 @@ namespace perlin {
         if (elapsedAnimationTicks > 0) {
             animationAt += elapsedAnimationTicks * BlockLibrary::kAnimationTick;
             animationStep += static_cast<uint64_t>(elapsedAnimationTicks);
-            levelRenderer->TickAnimation(animationStep);
+            // Keep time advancing in menus, but upload only the current sample when the world returns.
+            if (platform::kOs != platform::Os::Android || f.live || loop->previewLevel)
+                levelRenderer->TickAnimation(animationStep);
         }
 
         if (submitted)

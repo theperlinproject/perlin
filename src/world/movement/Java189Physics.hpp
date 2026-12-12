@@ -38,6 +38,7 @@ namespace perlin::physics::java189 {
         double motionEpsilon = .005;
         double ledgeDepth = 1.0;
         bool variablePose = false;
+        bool modernYaw = false;
         bool elytra = false;
         float pitch = 0;
         int levitation = 0; // amplifier + 1; zero means absent
@@ -184,14 +185,14 @@ namespace perlin::physics::java189 {
     inline int Floor(double x) {
         return static_cast<int>(std::floor(x));
     }
-    template <class W, class Visit> inline bool VisitCollision(const W& w, const Box& region, Visit visit) {
+    template <class W, class Visit> inline bool VisitCollision(const W& w, const Box& region, Visit visit, bool ignoreLilyPads = false) {
         for (int x = Floor(region.x0); x <= Floor(region.x1); ++x)
             for (int z = Floor(region.z0); z <= Floor(region.z1); ++z) {
                 if (!w.CollisionColumnPresent(x, z))
                     continue;
-                for (int y = std::max(-64, Floor(region.y0) - 1); y <= std::min(319, Floor(region.y1)); ++y) {
+                for (int y = std::max(0, Floor(region.y0) - 1); y <= std::min(255, Floor(region.y1)); ++y) {
                     const auto& shape = w.CollisionQuery(x, y, z);
-                    if (shape.Empty())
+                    if (shape.Empty() || (ignoreLilyPads && shape.javaLilyPad))
                         continue;
                     auto shift = shape.OffsetAt(x, y, z);
                     for (const auto& box : shape.boxes) {
@@ -207,12 +208,12 @@ namespace perlin::physics::java189 {
                     return true;
         return false;
     }
-    template <class W> inline std::vector<Box> Collision(const W& w, const Box& region) {
+    template <class W> inline std::vector<Box> Collision(const W& w, const Box& region, bool ignoreLilyPads = false) {
         std::vector<Box> boxes;
         VisitCollision(w, region, [&](const Box& b) {
             boxes.push_back(b);
             return false;
-        });
+        }, ignoreLilyPads);
         return boxes;
     }
     template <class W> inline bool AnyCollision(const W& w, const Box& region) {
@@ -221,10 +222,11 @@ namespace perlin::physics::java189 {
     // Protocol 47 Entity.getCollisionBoundingBox is null for living entities and
     // minecarts. Boats return their own AABB; EntityLivingBase's push loop runs
     // only on the logical server. Do not predict mob pushes on the client.
-    inline std::optional<Box> SolidEntityBox(std::string_view type, double x, double y, double z) {
+    inline std::optional<Box> SolidEntityBox(std::string_view type, double x, double y, double z, bool modern = false) {
         if (type != "minecraft:boat")
             return std::nullopt;
-        constexpr double halfWidth = 1.5f / 2.0f, height = 0.6f;
+        const double halfWidth = modern ? 1.375f / 2.0f : 1.5f / 2.0f;
+        const double height = modern ? .5625f : .6f;
         return Box{x - halfWidth, y, z - halfWidth, x + halfWidth, y + height, z + halfWidth};
     }
     inline double Clip(const Box& obstacle, const Box& moving, double delta, int axis) {
@@ -362,6 +364,8 @@ namespace perlin::physics::java189 {
         if (s.verticalCollision) {
             if (floor.surface == 1 && !sneak && s.vy < 0)
                 s.vy = -s.vy;
+            else if (floor.javaBedBounce && !sneak && s.vy < 0)
+                s.vy = -s.vy * double(.66f);
             else if (floor.surface != 1 || sneak)
                 s.vy = 0;
         }
@@ -516,14 +520,14 @@ namespace perlin::physics::java189 {
         const auto& block = w.Query(Floor(s.x), Floor(s.y) - 1, Floor(s.z));
         return block.friction * 0.91f;
     }
-    inline void Accelerate(State& s, float forward, float right, float amount) {
+    inline void Accelerate(State& s, float forward, float right, float amount, bool modernYaw = false) {
         float length = forward * forward + right * right;
         if (length < 1e-4f)
             return;
         length = std::max(1.0f, std::sqrt(length));
         forward *= amount / length;
         right *= amount / length;
-        const float yaw = (s.yaw * std::numbers::pi_v<float>) / 180.0f;
+        const float yaw = modernYaw ? s.yaw * .017453292f : (s.yaw * std::numbers::pi_v<float>) / 180.0f;
         const float sn = JavaSin(yaw), cs = JavaCos(yaw);
         s.vx += -right * cs - forward * sn;
         s.vz += forward * cs - right * sn;
@@ -664,7 +668,7 @@ namespace perlin::physics::java189 {
             const float friction = Friction(w, s);
             Accelerate(s, forward, right,
                        s.onGround ? c.speed * (0.16277136f / (friction * friction * friction))
-                                  : c.flySpeed * (c.sprint ? 2.0f : 1.0f));
+                                  : c.flySpeed * (c.sprint ? 2.0f : 1.0f), rules.modernYaw);
             if (medium.ladder) {
                 s.vx = std::clamp(s.vx, -double(.15f), double(.15f));
                 s.vz = std::clamp(s.vz, -double(.15f), double(.15f));
@@ -690,7 +694,7 @@ namespace perlin::physics::java189 {
                 friction += (0.54600006f - friction) * depth / 3.0f;
                 accel += (c.speed - accel) * depth / 3.0f;
             }
-            Accelerate(s, forward, right, accel);
+            Accelerate(s, forward, right, accel, rules.modernYaw);
             Move(s, w, s.vx, s.vy, s.vz, c.sneak, false, true, rules.ledgeDepth);
             s.vx *= friction;
             s.vz *= friction;
@@ -742,7 +746,7 @@ namespace perlin::physics::java189 {
         }
         const float friction = Friction(w, s);
         Accelerate(s, forward, right,
-                   s.onGround ? c.speed * (0.16277136f / (friction * friction * friction)) : airSpeed);
+                   s.onGround ? c.speed * (0.16277136f / (friction * friction * friction)) : airSpeed, rules.modernYaw);
         if (medium.ladder) {
             s.vx = std::clamp(s.vx, -double(.15f), double(.15f));
             s.vz = std::clamp(s.vz, -double(.15f), double(.15f));

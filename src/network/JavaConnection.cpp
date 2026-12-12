@@ -495,7 +495,7 @@ namespace perlin::java {
                         std::string channel;
                         Bytes payload;
                         if (v1122::ReadPluginMessage(probe, channel, payload) && v1122::ForgeChannel(channel)) {
-                            Fail("Forge 1.12.2 handshake and mod registries are not implemented yet");
+                            Fail("This Forge 1.12.2 server requires a mod handshake (" + channel + "). Perlin does not yet support required Forge mods or custom registries.");
                             break;
                         }
                     }

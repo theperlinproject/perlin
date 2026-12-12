@@ -4,28 +4,36 @@ Perlin shares its application, screens, input, world rendering and resource syst
 
 ## Session implementation
 
-`src/client/systems/multiplayer/GameSession.hpp` is the session interface. Its implementation is separated by responsibility:
+`src/client/systems/multiplayer/GameSession.hpp` is the shared world and UI-facing facade. `GameSession.cpp` contains lifecycle and edition dispatch, not wire codecs.
 
-- `GameSession.cpp`: connection, login, packet transport, session lifecycle and transfer.
-- `session/GameSessionChunks.cpp`: chunk dispatch, worker synchronization, blob caching, streaming, LOD and chunk request scheduling. The dispatch-generation scope remains local to this translation unit.
-- `session/GameSessionMovement.cpp`: movement packets, corrections, actions and respawn.
-- `session/GameSessionEvents.cpp`: chat, sound, particles, local actors, skin updates and world clock.
+- `session/`: shared world reset and event adapters.
+- `bedrock/Session.hpp` / `Session.cpp`: transport, ordered receive pipeline, encryption and compression ownership. The GameSession facade delegates to this class.
+- `bedrock/Login.cpp`, `Transfer.cpp`, `Transport.cpp`, `Update.cpp`, `Spawn.cpp`: login/transfer state, packet dispatch and world loading.
+- `bedrock/Chunks.cpp`, `Movement.cpp`, `Interaction.cpp`, `Inventory.cpp`, `PlayerState.cpp`, `ServerUi.cpp`, `WorldExtras.cpp`: edition-specific behavior and state adapters.
+- `bedrock/handlers/`: generated-protocol packet registration and categorized handlers.
 
-The Java session has its own version hierarchy under `src/client/systems/multiplayer/java/`:
+Java sessions live in `java/`:
 
 - `Session.hpp` / `Session.cpp`: abstract Java session, connection ownership and version factory.
-- `1.8.9/Session.hpp` / `Session.cpp`: protocol 47 packet encoding, metadata and movement history.
-- `1.12.2/Session.hpp` / `Session.cpp`: protocol 340 encoding, metadata, movement history and teleport replies.
-- `1.12.2/Play.cpp`: protocol-340-only packet application to the shared game state.
-- `shared/JavaSession.cpp`: common Java lifecycle and play-state dispatch.
-- `shared/JavaSessionWorld.cpp`, `JavaSessionMovement.cpp`, `JavaSessionInventory.cpp`, `JavaSessionEntities.cpp`, `JavaSessionSkins.cpp`: shared world, input, inventory, entity and skin adapters.
-- `shared/JavaSessionInternal.hpp`: private common helpers.
+- `1.8.9/Session.hpp` / `Session.cpp`: protocol 47 codecs and movement history.
+- `1.12.2/Session.hpp` / `Session.cpp`: protocol 340 codecs, movement history and teleport replies.
+- `1.12.2/Play.cpp`: protocol-340-only packet application.
+- `shared/JavaSession.cpp`: Java connection lifecycle and packet routing.
+- `shared/packets/`: player, entity, world and interface packet application.
+- `shared/JavaSessionWorld.cpp`, `JavaSessionMovement.cpp`, `JavaSessionInventory.cpp`, `JavaSessionEntities.cpp`, `JavaSessionSkins.cpp`: shared game state adapters.
+- `shared/PacketSupport.hpp`, `JavaSessionInternal.hpp`: private shared helpers.
 
-`GameSession` owns one Java session object when in Java mode. It remains the common world and UI-facing facade; version-specific wire history is never shared between two connections. Use `java::session::Create` to add new protocol implementations rather than cloning the game facade. Keep protocol-specific play operations in their version folder, and shared view updates in `shared/`. CI audits and strict floating-point source lists must be updated when moving files.
+Keep edition transport state inside its session, common presentation data in the facade, and version-specific rules in the corresponding version directory. The facade still owns shared game state; the Bedrock-specific game state has not all been extracted into the transport class. Preserve strict floating-point compilation for simulation source files and update the source audits with every split.
 
-Version-specific 1.12.2 travel, collision and item-use rules live in `src/world/movement/java/1.12.2/`. Unchanged primitives are shared with 1.8.9. The 1.12.2 development flag remains experimental: not all gameplay, dynamic block shapes, hand animations and mod-loader negotiation are implemented yet.
+Version-specific 1.12.2 travel, collision, boat, mining and item-use rules live in `src/world/movement/java/1.12.2/`. Select protocol 340 normally in the server browser; no developer flag is needed. Some gameplay, dynamic block shapes, hand animations and mod-loader negotiation still require implementation or parity testing.
 
-Edition-specific network behavior belongs in the protocol/session implementation, not in a second screen stack.
+## Thread ownership and scheduling
+
+- The connection lane has one reusable worker and is independent of server-list pings and asset work. The existing frame/render loop retains ownership of graphics submission. The game session serializes its update calls; transfer workers have explicit thread-local ownership rather than polling another thread's ID.
+- `ThreadPool` has bounded pending CPU queues, priority fairness, nonblocking `TrySubmit`, caller participation in parallel ranges, exception propagation, and explicit drain/join. Render mesh admission respects queue capacity. A saturated lane must not hold a completed parallel range hostage.
+- `TaskGroup` uses a lazily started, reusable group of two to six I/O workers by default, with cooperative cancellation and joined shutdown. Accepted I/O jobs remain queued until they run; the pending I/O queue is not bounded. Blocking calls that ignore cancellation can still delay shutdown.
+- The Bedrock chunk coordinator preserves packet ordering and generation checks. It waits on condition variables and applies a soft receive watermark at batch boundaries: 512 queued/active chunk packets or 16 MiB of chunk payloads (8 MiB on mobile, 4 MiB on 32-bit mobile). One received batch can exceed the watermark; packets are not silently dropped. Replay/injection can bypass the receive watermark. Idle Java sessions do not retain the Bedrock chunk coordinator or decode pool.
+- Keep transport/codec transitions ordered, GPU work on its existing owner, and cancellation/generation checks at world publication. Drain accepted work before destroying its owner. These changes do not yet constitute a single process-wide scheduler for every subsystem, nor establish measured FPS or latency improvements.
 
 ## Shader renderer
 

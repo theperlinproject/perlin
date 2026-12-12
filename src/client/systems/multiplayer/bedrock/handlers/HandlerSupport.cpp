@@ -1,4 +1,5 @@
-#include "client/systems/multiplayer/handlers/HandlerSupport.hpp"
+#include "util/Log.hpp"
+#include "client/systems/multiplayer/bedrock/handlers/HandlerSupport.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
 #include "util/JsonValue.hpp"
 

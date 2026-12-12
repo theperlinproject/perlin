@@ -103,6 +103,16 @@ int main() {
     Check(v::ValidateServerbound(static_cast<uint32_t>(place.id), place.body.bytes), "offhand block placement with float cursors");
     Check(v::ValidateServerbound(0x20, v::HandPacket(v::Serverbound::UseItem, v::Hand::Off).body.bytes), "offhand use item");
     Check(!v::ValidateServerbound(0x20, Bytes{2}), "invalid hand rejected");
+    const auto paddles=v::BoatPaddles(true,false);
+    Check(paddles.body.bytes==Bytes({1,0}) && v::ValidateServerbound(0x11,paddles.body.bytes),"boat paddle packet");
+    const auto craft=v::RequestRecipe(3,300,true);
+    Check(craft.body.bytes==Bytes({3,0xac,2,1}) && v::ValidateServerbound(0x12,craft.body.bytes),"craft recipe packet");
+    const auto shown=v::RecipeShown(300);
+    Check(shown.body.bytes==Bytes({0,0,0,1,44}) && v::ValidateServerbound(0x17,shown.body.bytes),"recipe shown uses fixed int");
+    Check(v::ValidateServerbound(0x17,v::RecipeSettings(true,false).body.bytes),"recipe settings");
+    Check(v::ValidateServerbound(0x19,v::SelectAdvancement(std::string("minecraft:story/root")).body.bytes),"select advancement tab");
+    Check(v::SelectAdvancement(std::nullopt).body.bytes==Bytes({1}) && v::ValidateServerbound(0x19,Bytes{1}),"close advancement tab");
+    Check(!v::ValidateServerbound(0x11,Bytes{2,0}) && !v::ValidateServerbound(0x17,Bytes{1,1,2}) && !v::ValidateServerbound(0x19,Bytes{2}),"invalid native actions rejected");
     Writer plugin; plugin.String("FML|HS"); plugin.U8(0); Reader pr{plugin.bytes}; std::string channel; Bytes payload;
     Check(v::ReadPluginMessage(pr, channel, payload) && v::ForgeChannel(channel), "Forge handshake channel detection");
     Check(!v::ValidateServerbound(0x09, plugin.bytes), "no fake Forge handshake");

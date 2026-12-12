@@ -84,16 +84,7 @@ namespace perlin {
         };
         config.forgetLogin = [](const std::string& path) { xbox::Account::SignOut(path); };
         config.submit = [this](std::function<void()> job) {
-#ifdef __ANDROID__
-            // Device-code polling may last several minutes; do not occupy a
-            // shared worker needed by frame preparation or resource loading.
             return tasks.Run(std::move(job));
-#else
-            if (!workers)
-                return false;
-            workers->Submit(std::move(job));
-            return true;
-#endif
         };
         services::AccountService::Hooks hooks;
         hooks.showSignInCode = [this](const std::string& url, const std::string& code) {

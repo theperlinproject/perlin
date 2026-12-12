@@ -33,6 +33,7 @@ namespace perlin {
             enum class Phase { Idle, Starting, Ready, Failed } phase = Phase::Idle;
             std::shared_ptr<Handle> handle;
             bool cancelled = false;
+            bool paused = false;
             std::string error;
             std::string text;
             float progress = -1.0f;
@@ -299,6 +300,19 @@ namespace perlin {
             return true;
         const_cast<EmbeddedServer*>(this)->Stop();
         return false;
+    }
+
+    bool EmbeddedServer::SetPaused(bool paused) {
+        std::lock_guard lock(impl->setup->mutex);
+        auto& setup = *impl->setup;
+        if (!setup.handle || !impl->running)
+            return false;
+        if (setup.paused == paused)
+            return true;
+        if (perlite_set_paused(setup.handle->server, paused ? 1 : 0) != 0)
+            return false;
+        setup.paused = paused;
+        return true;
     }
 
     void EmbeddedServer::Tick() {

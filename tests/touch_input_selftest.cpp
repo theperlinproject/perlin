@@ -67,6 +67,31 @@ int main() {
         t.FingerUp(in, 4, 500, 300);
         Check(in.TakeTouchTaps() == 0, "crosshair mode taps world");
     }
+    {
+        TouchControls controls;
+        Input in;
+        TouchState settings;
+        settings.interaction = 1;
+        settings.dpad = false;
+        controls.SetViewport(2000, 1000);
+        controls.SetState(settings);
+        in.SetCaptured(true);
+        controls.Update(in);
+        controls.SetSafeInsets(0, 0, 150, 100);
+        controls.FingerDown(in, 1, 1710, 730);
+        Check(in.IsKeyDown(Key::Space), "jump missed the inset hit box");
+        controls.FingerUp(in, 1, 1710, 730);
+        settings.leftHanded = true;
+        controls.SetState(settings);
+        controls.SetSafeInsets(150, 0, 0, 100);
+        controls.FingerDown(in, 2, 290, 730);
+        Check(in.IsKeyDown(Key::Space), "mirrored jump missed after landscape rotation");
+        controls.FingerUp(in, 2, 290, 730);
+        settings.layout["jump"] = {0.4f, 0.4f};
+        controls.SetState(settings);
+        controls.FingerDown(in, 3, 800, 400);
+        Check(in.IsKeyDown(Key::Space), "insets moved a saved button");
+    }
     state.interaction = 1;
     state.dpad = false;
     touch.SetViewport(1000, 1000);
@@ -127,6 +152,12 @@ int main() {
     Check(input.IsKeyDown(Key::Space), "jump broken after editor exit");
     touch.Cancel(input);
     Check(!input.IsKeyDown(Key::Space), "cancel leaves jump held");
+    touch.FingerDown(input, 10, 200, 660);
+    Check(input.IsKeyDown(Key::Control), "full stick did not sprint");
+    touch.Cancel(input);
+    touch.FingerDown(input, 11, 200, 730);
+    Check(input.IsKeyDown('W') && !input.IsKeyDown(Key::Control), "cancel leaked sprint into a walk");
+    touch.Cancel(input);
     state.editing = true;
     touch.SetState(state);
     touch.Update(input);

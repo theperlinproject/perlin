@@ -403,6 +403,10 @@ namespace perlin {
     }
 
     void GameSession::InvPump() {
+        // Preserve queued clicks and container closes for resume; an in-flight
+        // request can still be acknowledged by the running network pump.
+        if (IsEmbeddedPaused())
+            return;
         if (IsJava()) {
             JavaInventoryPump();
             return;
@@ -415,7 +419,7 @@ namespace perlin {
             std::atomic_flag& active;
             ~PumpGuard() { active.clear(std::memory_order_release); }
         } guard{invPumping};
-        for (;;) {
+        while (!IsEmbeddedPaused()) {
             ItemStackRequestPacket pkt;
             InventoryTransactionPacket legacyPacket;
             std::optional<InvSnapshot> legacyPrediction;

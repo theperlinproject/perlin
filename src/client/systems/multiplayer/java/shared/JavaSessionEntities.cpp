@@ -140,6 +140,13 @@ namespace perlin {
                     javaAttachedRockets.erase(eid);
                 continue;
             }
+            if (modern && e.type == "minecraft:boat") {
+                if (m.index == java::v1122::kBoatTypeMetadata && m.integer >= 0 && m.integer <= 5)
+                    entities.SetVariant(eid, m.integer, std::nullopt, std::nullopt);
+                if (m.index == java::v1122::kBoatLeftPaddleMetadata || m.index == java::v1122::kBoatRightPaddleMetadata)
+                    entities.SetProperty(eid, m.index == java::v1122::kBoatLeftPaddleMetadata ?
+                                              "java_left_paddle" : "java_right_paddle", m.integer ? 1.f : 0.f);
+            }
             if (m.index == 0 && m.type == 0) {
                 flags = (flags & ~baseMask) | (static_cast<uint8_t>(m.integer) & baseMask & 63ull);
                 if (modern && (m.integer & 0x80))
@@ -198,6 +205,11 @@ namespace perlin {
                     vitals.health = std::max(0.f, m.real);
                 } else
                     entities.SetHealth(eid, m.real);
+            }
+            if (modern && m.index == java::v1122::kBabyMetadata && m.type == 0) {
+                flags = m.integer ? flags | entity::flag::Baby : flags & ~uint64_t(entity::flag::Baby);
+                touched |= entity::flag::Baby;
+                changed = true;
             }
             if (m.index == 12 && m.type == 0 &&
                 (e.type == "minecraft:zombie" || e.type == "minecraft:zombie_pigman" ||

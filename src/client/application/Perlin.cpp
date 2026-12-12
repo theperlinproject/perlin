@@ -12,6 +12,7 @@
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/services/account/JavaLogin.hpp"
 #include "util/Log.hpp"
+#include "util/AndroidPerformance.hpp"
 #include "util/Platform.hpp"
 #include "util/Resources.hpp"
 #include "util/ServerAddress.hpp"
@@ -91,6 +92,13 @@ namespace perlin {
 
     void Perlin::LoadConfiguration() {
         options = Options::Load();
+#ifdef __ANDROID__
+        if (platform::LowMemoryAndroid()) {
+            options.ApplyLowMemoryAndroidDefaults();
+            Log("android", "Low-memory profile: {} chunks, {}% resolution, fancy graphics {}, clouds {}",
+                options.renderDistance, options.renderResolution, options.fancyGraphics, options.clouds);
+        }
+#endif
         runningRenderer = notifiedRenderer = options.renderer;
         update::Start(options.autoUpdate && !std::getenv("PERLIN_NO_UPDATE") && !args.hidden);
 #ifdef __EMSCRIPTEN__
@@ -196,6 +204,7 @@ namespace perlin {
             return false;
 
         workers = std::make_unique<ThreadPool>(DefaultRenderWorkers().general, false, "perlin-work");
+        connectionWorker = std::make_unique<ThreadPool>(1, false, "perlin-connect");
         if (!args.headless && args.replayPath.empty() && args.server.empty() &&
             !PERLIN_ENV("PERLIN_PREVIEW")) {
             Accounts().BackfillGamertags(Clock::now());
@@ -392,7 +401,7 @@ namespace perlin {
         for (auto& old : retiredSessions)
             retired.push_back(old.get());
         connectsInFlight++;
-        workers->Submit(
+        const bool accepted = connectionWorker && connectionWorker->TrySubmit(
             [this, host, port, gen, s = session.get(), connect = connectLogin, retired = std::move(retired)] {
                 struct InFlight {
                     std::atomic<int>& n;
@@ -458,6 +467,10 @@ namespace perlin {
                 else if (s->GetState() != GameSession::State::Failed)
                     s->FailConnect(s->LastError());
             });
+        if (!accepted) {
+            --connectsInFlight;
+            session->FailConnect("connection work queue is unavailable");
+        }
     }
 
     void Perlin::Connect() {
@@ -537,11 +550,13 @@ namespace perlin {
     void Perlin::Shutdown() {
         controlBridge.Stop();
         StopRenderThread();
+        if (session) session->CancelConnect();
+        for (auto& old : retiredSessions) old->CancelConnect();
         StopServices();
-        if (session)
-            session->Disconnect();
-        if (workers)
-            workers->Stop();
+        if (connectionWorker) connectionWorker->Stop();
+        if (workers) workers->Stop();
+        if (session) session->Retire();
+        for (auto& old : retiredSessions) old->Retire();
         options.Save();
     }
 
@@ -741,7 +756,7 @@ namespace perlin {
             extra += extraConfig;
             // The embedding host supplies only enabled, approved server mods, never a remote server.
             const std::string config =
-                "{" + threads + extra + ",\"block_data_dir\":" + json::Value(dir).Dump() +
+                "{" + threads + extra + ",\"max_view_distance\":0,\"block_data_dir\":" + json::Value(dir).Dump() +
                 ",\"host_plugins\":" + mods::ModManager::Instance().LocalServerPluginsJson() + "}";
             // World load and plugin initialization run on the local server thread.
             singleplayerServer->StartAsync(dir, config);

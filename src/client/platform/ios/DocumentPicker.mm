@@ -3,31 +3,30 @@
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
-#include <filesystem>
+#include <SDL3/SDL.h>
 #include <utility>
 
 @interface PerlinDocumentPicker : NSObject <UIDocumentPickerDelegate> {
-  @public
-    std::function<void(std::vector<uint8_t>, std::string)> done;
+@public
+    perlin::ios::DocumentSelected done;
 }
 @end
 
 @implementation PerlinDocumentPicker
-- (void)documentPicker:(UIDocumentPickerViewController*)controller didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
-    for (NSURL* url in urls) {
-
-        const BOOL scoped = [url startAccessingSecurityScopedResource];
-        NSData* data = [NSData dataWithContentsOfURL:url];
-        if (scoped)
-            [url stopAccessingSecurityScopedResource];
-        if (!data || !done)
-            continue;
-        const auto* bytes = static_cast<const uint8_t*>(data.bytes);
-        std::string ext = url.pathExtension.length ? std::string(".") + url.pathExtension.lowercaseString.UTF8String : "";
-        done(std::vector<uint8_t>(bytes, bytes + data.length), std::move(ext));
-    }
+- (void)documentPicker:(UIDocumentPickerViewController*)controller
+    didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
+    auto selected = std::move(done);
+    NSURL* url = urls.firstObject;
+    if (!selected || !url.isFileURL)
+        return;
+    const BOOL scoped = [url startAccessingSecurityScopedResource];
+    if (const char* path = url.fileSystemRepresentation)
+        selected(path);
+    if (scoped)
+        [url stopAccessingSecurityScopedResource];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)controller {
+    done = {};
 }
 @end
 
@@ -37,15 +36,17 @@ namespace perlin::ios {
         PerlinDocumentPicker* gDelegate = nil;
 
         UIViewController* TopController() {
-            UIWindow* key = nil;
-            for (UIScene* scene in UIApplication.sharedApplication.connectedScenes) {
-                if (![scene isKindOfClass:[UIWindowScene class]])
-                    continue;
-                for (UIWindow* window in static_cast<UIWindowScene*>(scene).windows)
-                    if (window.isKeyWindow || !key)
-                        key = window;
+            // SDL can own a legacy UIWindow without a connected UIWindowScene.
+            int count = 0;
+            SDL_Window** windows = SDL_GetWindows(&count);
+            UIViewController* top = nil;
+            for (int i = 0; i < count && !top; ++i) {
+                void* handle = SDL_GetPointerProperty(SDL_GetWindowProperties(windows[i]),
+                                                      SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
+                UIWindow* window = (__bridge UIWindow*)handle;
+                top = window.rootViewController;
             }
-            UIViewController* top = key.rootViewController;
+            SDL_free(windows);
             while (top.presentedViewController)
                 top = top.presentedViewController;
             return top;
@@ -61,18 +62,17 @@ namespace perlin::ios {
         }
     }
 
-    bool PickDocument(const std::string& kind, std::function<void(std::vector<uint8_t>, std::string)> done) {
-        auto task = std::make_shared<std::function<void(std::vector<uint8_t>, std::string)>>(std::move(done));
+    bool PickDocument(const std::string& kind, perlin::ios::DocumentSelected done) {
         const std::string k = kind;
         dispatch_async(dispatch_get_main_queue(), ^{
           UIViewController* top = TopController();
-          if (!top)
+          if (!top || [top isKindOfClass:[UIDocumentPickerViewController class]])
               return;
           UIDocumentPickerViewController* picker =
               [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:TypesFor(k) asCopy:YES];
           picker.allowsMultipleSelection = NO;
           gDelegate = [PerlinDocumentPicker new];
-          gDelegate->done = *task;
+          gDelegate->done = done;
           picker.delegate = gDelegate;
           [top presentViewController:picker animated:YES completion:nil];
         });

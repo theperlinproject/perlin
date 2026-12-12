@@ -55,19 +55,32 @@ namespace perlin {
         static thread_local std::vector<int16_t> slotOf(65536, -1);
         std::vector<uint16_t> pal;
         pal.reserve(16);
-        auto idx = std::make_unique<uint8_t[]>(4096);
+        auto idx = std::make_unique_for_overwrite<uint8_t[]>(4096);
         bool fits = true;
-        for (size_t i = 0; i < 4096 && fits; i++) {
-            int16_t& slot = slotOf[cells[i]];
-            if (slot < 0) {
-                if (pal.size() == 256) {
-                    fits = false;
-                    break;
-                }
-                slot = static_cast<int16_t>(pal.size());
-                pal.push_back(cells[i]);
+        // Most groups use only IDs already in the palette. A missing slot is -1, so a
+        // single sign check covers the group. Replay misses in first-occurrence order.
+        constexpr size_t group = 8;
+        for (size_t i = 0; i < 4096 && fits; i += group) {
+            int combined = 0;
+            for (size_t j = i; j < i + group; ++j) {
+                const int slot = slotOf[cells[j]];
+                combined |= slot;
+                idx[j] = static_cast<uint8_t>(slot);
             }
-            idx[i] = static_cast<uint8_t>(slot);
+            if (combined >= 0)
+                continue;
+            for (size_t j = i; j < i + group; ++j) {
+                int16_t& slot = slotOf[cells[j]];
+                if (slot < 0) {
+                    if (pal.size() == 256) {
+                        fits = false;
+                        break;
+                    }
+                    slot = static_cast<int16_t>(pal.size());
+                    pal.push_back(cells[j]);
+                }
+                idx[j] = static_cast<uint8_t>(slot);
+            }
         }
         for (uint16_t v : pal)
             slotOf[v] = -1;
@@ -80,7 +93,7 @@ namespace perlin {
         }
         narrow.reset();
         palette.clear();
-        wide = std::make_unique<uint16_t[]>(4096);
+        wide = std::make_unique_for_overwrite<uint16_t[]>(4096);
         std::memcpy(wide.get(), cells, 4096 * sizeof(uint16_t));
     }
 
@@ -381,7 +394,7 @@ namespace perlin {
         PreparedSection prepared;
         const uint16_t first = cells[0];
         uint16_t local[4096];
-        if (std::all_of(cells, cells + 4096, [first](uint16_t v) { return v == first; })) {
+        if (std::memcmp(cells, cells + 1, 4095 * sizeof(*cells)) == 0) {
             prepared.uniform = first;
         } else {
             for (int x = 0; x < 16; x++)

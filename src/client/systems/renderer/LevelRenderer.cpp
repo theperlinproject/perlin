@@ -4,6 +4,7 @@
 #include "util/Env.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "util/ThreadPool.hpp"
+#include "util/AndroidPerformance.hpp"
 #include "util/Platform.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "util/PerformancePolicy.hpp"
@@ -55,8 +56,11 @@ namespace perlin {
         // Retain more reusable working memory on large machines, not more
         // simultaneously executing jobs. Low-end/mobile devices keep a small cap.
         const unsigned cores = HardwareThreads();
-        const unsigned defaultMiB = platform::kAndroidArm32 ? 8u :
-                                    platform::kMobile || cores <= 4 ? 16u : cores <= 8 ? 48u : 96u;
+        unsigned defaultMiB = platform::kMobile || cores <= 4 ? 16u : cores <= 8 ? 48u : 96u;
+#ifdef __ANDROID__
+        if (platform::LowMemoryAndroid())
+            defaultMiB = 8;
+#endif
         const unsigned poolMiB = WorkerOverride(PERLIN_ENV("PERLIN_MESH_CACHE_MIB"), defaultMiB, 0, 512);
         meshObjects = std::make_unique<ReusableObjectPool<Tessellator>>(maxInFlight + 2, size_t(poolMiB) << 20);
         reuseBudget = size_t(poolMiB) << 20;
@@ -66,7 +70,7 @@ namespace perlin {
                                                            static_cast<unsigned>(policy.uploadBytes >> 20), 1, 128)) << 20;
         // Let the OS place workers; hard pinning on heterogeneous phones can
         // concentrate all meshing on the same two cores and starve the frame.
-        meshPool = std::make_unique<ThreadPool>(threads, true, "perlin-mesh");
+        meshPool = std::make_unique<ThreadPool>(threads, true, "perlin-mesh", false, maxInFlight + 3);
         Log("render", "mesh workers {}, decode helpers {}, generation {}, in-flight {}, upload {} MiB/frame",
             threads, policy.decode, policy.generation, maxInFlight, uploadBytes >> 20);
     }
@@ -783,6 +787,7 @@ namespace perlin {
             return;
         }
 
+        freeSlots = std::min(freeSlots, meshPool->Available());
         size_t admitted = 0;
         // Publish a few jobs at a time: workers can start immediately while
         // the render thread prepares the next group of snapshots.

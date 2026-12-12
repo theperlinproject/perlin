@@ -131,6 +131,7 @@ namespace perlin::screen {
         if (live && live->IsJava())
             javaScreen = live->GetJavaScreen();
         const bool anvilTyping = javaScreen && javaScreen->kind == ui::kJavaAnvil && javaScreen->anvilFocused;
+        wantsKeyboard = searching || anvilTyping;
         for (const auto& t : host.inputManager.TakeTyped()) {
             if (now - this->openedAt < std::chrono::milliseconds(150))
                 continue;

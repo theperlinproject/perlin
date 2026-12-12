@@ -154,6 +154,27 @@ namespace perlin::paths {
 #endif // PERLIN_UWP
     }
 
+    std::string RelocateIosDataPath(const std::string& old, const std::string& root) {
+        // App updates can change the container UUID while preserving Documents.
+        if (!old.starts_with("/var/mobile/Containers/Data/Application/") &&
+            !old.starts_with("/private/var/mobile/Containers/Data/Application/"))
+            return old;
+        const auto container = old.find("/Application/") + sizeof("/Application/") - 1;
+        const auto documents = old.find('/', container);
+        if (documents == std::string::npos || documents == container ||
+            old.compare(documents, 11, "/Documents/") != 0)
+            return old;
+        const fs::path relative(old.substr(documents + 11));
+        if (relative.empty() || relative.is_absolute())
+            return old;
+        for (const auto& part : relative)
+            if (part == "..")
+                return old;
+        const auto candidate = fs::path(root) / relative;
+        std::error_code ec;
+        return fs::is_regular_file(candidate, ec) ? candidate.generic_string() : old;
+    }
+
     void EnsureDir(const std::string& dir) {
         std::error_code ec;
         fs::create_directories(dir, ec);

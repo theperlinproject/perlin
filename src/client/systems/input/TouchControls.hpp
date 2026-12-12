@@ -33,6 +33,7 @@ namespace perlin {
             ButtonCount
         };
 
+        void SetSafeInsets(float left, float top, float right, float bottom);
         void SetViewport(int width, int height);
         void SetState(const TouchState& state);
         void FingerDown(Input& input, int64_t id, float x, float y);
@@ -43,8 +44,8 @@ namespace perlin {
         void Draw(RenderContext& renderer, bool visible);
         bool Gameplay(const Input& input) const;
         bool TakeEditResult(std::map<std::string, TouchPlace>& out);
-        bool Editing() const { return editing; }
-        bool TouchInteraction() const { return state.interaction != 1; }
+        bool Editing() const;
+        bool TouchInteraction() const;
 
     private:
         enum class Role { None, Stick, Button, Look, Pointer, Scroll, Drag, EditorButton };
@@ -104,7 +105,8 @@ namespace perlin {
         void Erase(int64_t id);
         void Scroll(Input& input, float dy);
 
-        std::mutex mutex;
+        mutable std::mutex mutex;
+        float insetLeft = 0, insetTop = 0, insetRight = 0, insetBottom = 0;
         int width = 0, height = 0;
         TouchState state;
         std::array<Layout, ButtonCount> layout{};

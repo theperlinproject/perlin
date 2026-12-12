@@ -1,5 +1,10 @@
 #pragma once
 #include <atomic>
+#include <cassert>
+#include <cstdio>
+#include <exception>
+#include <stdexcept>
+#include <string>
 #include <algorithm>
 #include <condition_variable>
 #include <functional>
@@ -118,8 +123,11 @@ namespace perlin {
 #endif
     }
 
+#ifdef __ANDROID__
+    RenderWorkerBudget DefaultRenderWorkers();
+#else
     inline RenderWorkerBudget DefaultRenderWorkers() {
-#if defined(PERLIN_MOBILE) || defined(__ANDROID__)
+#ifdef PERLIN_MOBILE
         constexpr bool mobile = true;
 #else
         constexpr bool mobile = false;
@@ -129,137 +137,236 @@ namespace perlin {
 #else
         constexpr bool browser = false;
 #endif
-        return ChooseRenderWorkers(HardwareThreads(), mobile, browser, platform::kAndroidArm32);
+        return ChooseRenderWorkers(HardwareThreads(), mobile, browser);
     }
+#endif
     inline unsigned BackgroundThreads() { return DefaultRenderWorkers().assets; }
 
+    // CPU work lane. A bounded queue protects the render thread from growing
+    // an unlimited backlog. Use TrySubmit on latency-sensitive producers.
+    // Stop is owner-only and drains every accepted job; workers never join
+    // themselves. ParallelFor participates on the caller and propagates errors.
     class ThreadPool {
     public:
         explicit ThreadPool(size_t count, bool background = false, const char* name = "perlin-pool",
-                            bool performanceCores = false)
-            : background(background), performanceCores(performanceCores), name(name) {
-            for (size_t i = 0; i < count; ++i)
-                workers.emplace_back([this] { Run(); });
+                            bool performanceCores = false, size_t capacity = 256)
+            : capacity(std::max<size_t>(1, capacity)), background(background),
+              performanceCores(performanceCores), name(name) {
+            try {
+                workers.reserve(count);
+                for (size_t i = 0; i < count; ++i)
+                    workers.emplace_back([this] { Run(); });
+                workerCount = workers.size();
+            } catch (...) {
+                Stop();
+                throw;
+            }
         }
-
+        ThreadPool(const ThreadPool&) = delete;
+        ThreadPool& operator=(const ThreadPool&) = delete;
         ~ThreadPool() { Stop(); }
 
-        void Submit(std::function<void()> job, bool urgent = false) {
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                (urgent ? urgentJobs : jobs).push_back(std::move(job));
-            }
+        // A failed TrySubmit never moves the supplied job.
+        bool TrySubmit(std::function<void()>& job, bool urgent = false) {
+            std::lock_guard lock(mutex);
+            if (stopping || workerCount == 0 || PendingLocked() >= capacity)
+                return false;
+            (urgent ? urgentJobs : jobs).push_back(std::move(job));
             cv.notify_one();
+            return true;
+        }
+        bool TrySubmit(std::function<void()>&& job, bool urgent = false) {
+            return TrySubmit(job, urgent);
+        }
+
+        // Non-frame producers can wait for capacity. Zero-worker pools and
+        // nested submissions run inline rather than deadlocking their owner.
+        bool Submit(std::function<void()> job, bool urgent = false) {
+            std::unique_lock lock(mutex);
+            if (stopping) return false;
+            if (workerCount == 0 || currentPool == this) {
+                ++running;
+                lock.unlock();
+                Execute(std::move(job));
+                return true;
+            }
+            space.wait(lock, [&] { return stopping || PendingLocked() < capacity; });
+            if (stopping) return false;
+            (urgent ? urgentJobs : jobs).push_back(std::move(job));
+            lock.unlock();
+            cv.notify_one();
+            return true;
         }
 
         struct Job { std::function<void()> work; bool urgent = false; };
-        void SubmitBatch(std::span<Job> batch) {
-            if (batch.empty()) return;
-            const size_t wake = std::min(batch.size(), workers.size());
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                for (auto& job : batch)
-                    (job.urgent ? urgentJobs : jobs).push_back(std::move(job.work));
-            }
+        bool TrySubmitBatch(std::span<Job> batch) {
+            if (batch.empty()) return true;
+            std::unique_lock lock(mutex);
+            if (stopping || workerCount == 0 || batch.size() > capacity - PendingLocked())
+                return false;
+            const size_t wake = std::min(batch.size(), workerCount);
+            for (auto& job : batch)
+                (job.urgent ? urgentJobs : jobs).push_back(std::move(job.work));
+            lock.unlock();
             for (size_t i = 0; i < wake; ++i) cv.notify_one();
+            return true;
+        }
+        bool SubmitBatch(std::span<Job> batch) {
+            // Most submissions are a small batch and take the lock just once.
+            if (TrySubmitBatch(batch)) return true;
+            for (auto& job : batch)
+                if (!Submit(std::move(job.work), job.urgent)) return false;
+            return true;
         }
 
-        size_t Size() const { return workers.size(); }
+        size_t Size() const { return workerCount; }
+        size_t Pending() const {
+            std::lock_guard lock(mutex);
+            return PendingLocked();
+        }
+        size_t Capacity() const { return capacity; }
+        size_t Available() const {
+            std::lock_guard lock(mutex);
+            return stopping ? 0 : capacity - PendingLocked();
+        }
+        size_t Failures() const { return failures.load(std::memory_order_relaxed); }
+        void WaitIdle() {
+            // Workers cannot wait for themselves (or all their peers).
+            assert(currentPool != this);
+            std::unique_lock lock(mutex);
+            idle.wait(lock, [&] { return PendingLocked() == 0 && running == 0; });
+        }
 
         void ParallelFor(size_t count, const std::function<void(size_t)>& body) {
-            if (count == 0)
-                return;
-            // A job on this very pool must not wait for queued helpers while
-            // every worker could be occupied by the same nested operation.
-            if (count == 1 || workers.empty() || currentPool == this) {
-                for (size_t i = 0; i < count; i++)
-                    body(i);
+            if (count == 0) return;
+            if (count == 1 || workerCount == 0 || currentPool == this) {
+                for (size_t i = 0; i < count; ++i) body(i);
                 return;
             }
             struct Shared {
                 std::atomic<size_t> next{0};
-                size_t finished = 0;
+                std::atomic<bool> cancelled{false};
+                size_t active = 0;
+                bool closed = false;
+                std::exception_ptr error;
                 std::mutex m;
                 std::condition_variable cv;
             };
             auto shared = std::make_shared<Shared>();
-            const size_t helpers = std::min(workers.size(), count - 1);
+            const size_t helpers = std::min(workerCount, count - 1);
             const size_t grain = ParallelWorkGrain(count, helpers + 1);
-            // Count ranges, not elements. The final range may be short.
             const size_t ranges = count / grain + (count % grain != 0);
             const auto drain = [shared, count, grain, ranges, &body] {
-                for (size_t n = shared->next.fetch_add(1, std::memory_order_relaxed); n < ranges;
-                     n = shared->next.fetch_add(1, std::memory_order_relaxed)) {
-                    const size_t first = n * grain;
-                    const size_t end = first + std::min(grain, count - first);
-                    for (size_t i = first; i < end; ++i) body(i);
+                {
+                    std::lock_guard lock(shared->m);
+                    if (shared->closed) return;
+                    ++shared->active;
                 }
+                try {
+                    while (!shared->cancelled.load(std::memory_order_relaxed)) {
+                        const size_t n = shared->next.fetch_add(1, std::memory_order_relaxed);
+                        if (n >= ranges) break;
+                        const size_t first = n * grain;
+                        const size_t end = first + std::min(grain, count - first);
+                        for (size_t i = first; i < end; ++i) body(i);
+                    }
+                } catch (...) {
+                    shared->cancelled.store(true, std::memory_order_relaxed);
+                    std::lock_guard lock(shared->m);
+                    if (!shared->error) shared->error = std::current_exception();
+                }
+                {
+                    std::lock_guard lock(shared->m);
+                    --shared->active;
+                }
+                shared->cv.notify_all();
             };
+            // Never enqueue more helpers than the lane has capacity for; a
+            // saturated lane simply leaves more ranges to the caller.
             std::vector<Job> batch;
             batch.reserve(helpers);
-            for (size_t h = 0; h < helpers; h++)
-                batch.push_back({[shared, drain, helpers] {
-                    drain();
-                    bool done;
-                    {
-                        std::lock_guard<std::mutex> lock(shared->m);
-                        done = ++shared->finished == helpers;
-                    }
-                    if (done) shared->cv.notify_one();
-                }, false});
-            SubmitBatch(batch);
+            for (size_t h = 0; h < helpers; ++h)
+                batch.push_back({drain, false});
+            TrySubmitBatch(batch);
             drain();
-            std::unique_lock<std::mutex> lock(shared->m);
-            shared->cv.wait(lock, [&] { return shared->finished == helpers; });
+            // The caller can finish even while unrelated work occupies every
+            // worker. Late helpers see closed before touching the caller's body.
+            std::unique_lock lock(shared->m);
+            shared->closed = true;
+            shared->cv.wait(lock, [&] { return shared->active == 0; });
+            if (shared->error) std::rethrow_exception(shared->error);
         }
 
         void Stop() {
+            assert(currentPool != this);
+            std::lock_guard owner(stopMutex);
             {
-                std::lock_guard<std::mutex> lock(mutex);
+                std::lock_guard lock(mutex);
                 stopping = true;
             }
             cv.notify_all();
+            space.notify_all();
             for (auto& t : workers)
-                if (t.joinable())
-                    t.join();
+                if (t.joinable()) t.join();
+            WaitIdle();
             workers.clear();
         }
 
     private:
-        void Run() {
-            if (background)
-                LowerThreadPriority();
-            if (performanceCores)
-                PreferPerformanceCores();
-            NameThisThread(name);
+        size_t PendingLocked() const { return jobs.size() + urgentJobs.size(); }
+        void Execute(std::function<void()> job) {
+            auto* previous = currentPool;
             currentPool = this;
+            try {
+                job();
+            } catch (...) {
+                ++failures;
+                std::fprintf(stderr, "[%s] background task failed\n", name.c_str());
+            }
+            // Destroy captures before declaring idle so their resource lifetime
+            // cannot outlive an owner's successful drain.
+            job = {};
+            currentPool = previous;
+            {
+                std::lock_guard lock(mutex);
+                --running;
+            }
+            idle.notify_all();
+        }
+        void Run() {
+            if (background) LowerThreadPriority();
+            if (performanceCores) PreferPerformanceCores();
+            NameThisThread(name.c_str());
             unsigned urgentBurst = 0;
             for (;;) {
                 std::function<void()> job;
                 {
-                    std::unique_lock<std::mutex> lock(mutex);
-                    cv.wait(lock, [&] { return stopping || !urgentJobs.empty() || !jobs.empty(); });
-                    if (stopping && jobs.empty() && urgentJobs.empty())
-                        return;
-                    // Prefer near/edited chunks but don't starve ordinary work.
+                    std::unique_lock lock(mutex);
+                    cv.wait(lock, [&] { return stopping || PendingLocked() != 0; });
+                    if (stopping && PendingLocked() == 0) return;
                     const bool urgent = !urgentJobs.empty() && (jobs.empty() || urgentBurst < 4);
                     auto& queue = urgent ? urgentJobs : jobs;
                     job = std::move(queue.front());
                     queue.pop_front();
-                    urgentBurst = urgent ? urgentBurst + 1 : 0;
+                    ++running;
+                    urgentBurst = urgent ? std::min(urgentBurst + 1, 4u) : 0;
                 }
-                job();
+                space.notify_one();
+                Execute(std::move(job));
             }
         }
 
+        const size_t capacity;
+        bool background, performanceCores;
+        std::string name;
         std::vector<std::thread> workers;
+        size_t workerCount = 0, running = 0;
         inline static thread_local ThreadPool* currentPool = nullptr;
         std::deque<std::function<void()>> jobs, urgentJobs;
-        std::mutex mutex;
-        std::condition_variable cv;
+        mutable std::mutex mutex;
+        std::mutex stopMutex;
+        std::condition_variable cv, space, idle;
+        std::atomic<size_t> failures{0};
         bool stopping = false;
-        bool background = false;
-        bool performanceCores = false;
-        const char* name;
     };
 }

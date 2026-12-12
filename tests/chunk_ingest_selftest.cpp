@@ -52,6 +52,32 @@ namespace {
         Check(actualResult == expectedResult && actual == expected, description);
     }
 
+    void CheckPaletteBoundary() {
+        std::array<uint16_t, ChunkCodec::kCells> cells{}, restored{};
+        for (size_t i = 0; i < cells.size(); ++i)
+            cells[i] = static_cast<uint16_t>(i % 255);
+        cells[4089] = cells[4090] = cells[4095] = UINT16_MAX;
+
+        Cells16 storage;
+        storage.Load(cells.data());
+        storage.CopyOut(0, ChunkCodec::kCells, restored.data());
+        Check(restored == cells && storage.Bytes() < sizeof(cells),
+              "a repeated 256th ID in the final group still fits in byte indices");
+
+        cells.back() = 256;
+        storage.Load(cells.data());
+        storage.CopyOut(0, ChunkCodec::kCells, restored.data());
+        Check(restored == cells && storage.Bytes() == sizeof(cells),
+              "a 257th ID in the final cell preserves the entire section in wide storage");
+
+        cells.fill(UINT16_MAX);
+        cells.back() = 0;
+        storage.Load(cells.data());
+        storage.CopyOut(0, ChunkCodec::kCells, restored.data());
+        Check(restored == cells && storage.Bytes() < sizeof(cells),
+              "loading after widening starts with a clean palette");
+    }
+
     void CheckPreparedSections() {
         using Cells = std::array<uint16_t, ChunkCodec::kCells>;
         Cells cells{}, liquid{};
@@ -267,6 +293,7 @@ int main() {
         Check(!ChunkCodec::ExpandIndices(storage, out) && out.front() == 0xabcd,
               "unsupported packing widths reject without shifts or divisions");
     }
+    CheckPaletteBoundary();
     CheckPreparedSections();
     CheckReceiveOrder();
     std::printf("chunk_ingest_selftest: %d checks, %d failures\n", checks, failures);

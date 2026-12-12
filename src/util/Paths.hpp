@@ -6,5 +6,6 @@ namespace perlin::paths {
     std::string ExePath();
     std::string ExeDir();
     std::string DataDir();
+    std::string RelocateIosDataPath(const std::string& old, const std::string& root);
     void EnsureDir(const std::string& dir);
 }

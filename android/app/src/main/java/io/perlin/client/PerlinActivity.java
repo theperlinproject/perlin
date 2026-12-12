@@ -2,6 +2,8 @@ package io.perlin.client;
 
 import android.app.Dialog;
 import android.app.PendingIntent;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.graphics.Color;
 import android.net.Uri;
 import android.view.Gravity;
@@ -60,6 +62,7 @@ public class PerlinActivity extends SDLActivity {
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         preferFastestDisplayMode();
         installKeyboardResize();
+        handleInstallStatus(getIntent());
     }
 
     // many 90/120 Hz panels keep an app at 60 Hz unless it asks for a faster mode at the same resolution
@@ -98,6 +101,9 @@ public class PerlinActivity extends SDLActivity {
         final View decor = getWindow().getDecorView();
         final ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
         decor.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            private final int[] location = new int[2];
+            private final Rect visible = new Rect();
+
             @Override
             public void onGlobalLayout() {
                 if (content == null || content.getChildCount() == 0)
@@ -106,11 +112,13 @@ public class PerlinActivity extends SDLActivity {
                 if (!(child.getLayoutParams() instanceof FrameLayout.LayoutParams))
                     return;
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) child.getLayoutParams();
-                Rect visible = new Rect();
                 decor.getWindowVisibleDisplayFrame(visible);
-                int screen = decor.getRootView().getHeight();
-                boolean keyboard = screen > 0 && screen - visible.bottom > screen / 5;
-                int want = keyboard ? visible.bottom : ViewGroup.LayoutParams.MATCH_PARENT;
+                // The visible frame uses screen coordinates, even in a floating window.
+                content.getLocationOnScreen(location);
+                int height = content.getHeight();
+                int available = visible.bottom - location[1];
+                boolean keyboard = available > 0 && height - available > height / 5;
+                int want = keyboard ? available : ViewGroup.LayoutParams.MATCH_PARENT;
                 if (lp.height != want) {
                     lp.height = want;
                     child.setLayoutParams(lp);
@@ -131,6 +139,21 @@ public class PerlinActivity extends SDLActivity {
                             | View.SYSTEM_UI_FLAG_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
+    }
+
+    // A DocumentsProvider URI can end in an opaque id, even for a named file.
+    public String documentExtension(String uri) {
+        try (Cursor cursor = getContentResolver().query(Uri.parse(uri),
+                new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                int dot = name == null ? -1 : name.lastIndexOf('.');
+                if (dot >= 0) return name.substring(dot);
+            }
+        } catch (RuntimeException e) {
+            Log.w("Perlin", "Document provider did not supply a display name", e);
+        }
+        return "";
     }
 
     private Dialog signIn;
@@ -285,6 +308,13 @@ public class PerlinActivity extends SDLActivity {
                         | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                 PendingIntent pending = PendingIntent.getActivity(this, id, status, flags);
                 session.commit(pending.getIntentSender());
+            } catch (Exception failure) {
+                try {
+                    installer.abandonSession(id);
+                } catch (RuntimeException ignored) {
+                    // The installer may already have discarded the session.
+                }
+                throw failure;
             }
             return true;
         } catch (Exception e) {
@@ -296,6 +326,10 @@ public class PerlinActivity extends SDLActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        handleInstallStatus(intent);
+    }
+
+    private void handleInstallStatus(Intent intent) {
         if (intent == null || !ACTION_INSTALLED.equals(intent.getAction()))
             return;
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
@@ -303,7 +337,11 @@ public class PerlinActivity extends SDLActivity {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) {
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(confirm);
+                try {
+                    startActivity(confirm);
+                } catch (RuntimeException e) {
+                    Log.w("Perlin", "cannot open install confirmation", e);
+                }
             }
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             Log.w("Perlin", "update not installed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
@@ -312,9 +350,9 @@ public class PerlinActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        alive = false;
+        if (signIn != null) signIn.dismiss();
         super.onDestroy();
-        if (isFinishing())
-            alive = false;
     }
 
     @Override

@@ -842,8 +842,8 @@ namespace perlin::interaction {
         const bool preview = view.preview;
         if (inputManager.Pressed(Action::ToggleHud))
             options.showHud = !options.showHud;
-        if (!(live || preview) || !input.Captured() || input.TextMode() || replayPlaying()) {
-            if (!live)
+        if (f.localPaused || !(live || preview) || !input.Captured() || input.TextMode() || replayPlaying()) {
+            if (!live || f.localPaused)
                 StopHeldItemUse();
             if (live)
                 live->SetUseOffhand(false);

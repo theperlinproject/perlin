@@ -6,17 +6,20 @@
 #include "network/Java1201Chat.hpp"
 #include "network/Java1201Play.hpp"
 #include "client/systems/multiplayer/java/Session.hpp"
+#include "client/systems/multiplayer/bedrock/Session.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaMovement.hpp"
 #include "network/Java1122Wire.hpp"
 #include "network/Java1122Combat.hpp"
 #include "network/Java1122Chunks.hpp"
+#include "network/Java1122Extras.hpp"
 #include "network/JavaEntityMetadata.hpp"
 #include "network/JavaInventory.hpp"
 #include "network/JavaTeams.hpp"
 #include "network/JavaTextures.hpp"
 #include "network/JavaWorldEvents.hpp"
 #include "network/JavaPlayState.hpp"
+#include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/systems/multiplayer/TitleTextState.hpp"
 #include "network/FriendWorld.hpp"
 #include "client/systems/model/CommandInfo.hpp"
@@ -124,7 +127,7 @@ namespace perlin {
             state = State::Failed;
         }
         void SetInjectedTransport(std::unique_ptr<Transport> transport) {
-            injectedTransport = std::move(transport);
+            bedrockSession.injectedTransport = std::move(transport);
         }
         void SetFriendLease(std::shared_ptr<friendworld::Lease> lease) { friendLease = std::move(lease); }
         void SetSkin(LoadedSkin loaded) { skin = std::move(loaded); }
@@ -187,6 +190,11 @@ namespace perlin {
         bool JavaSprintAttackBonus() const;
         float JavaAttackStrength(float partial = 0.0f) const;
         size_t JavaAttachedRocketCount() const;
+        java::v1122::AdvancementState JavaAdvancements() const;
+        bool JavaSelectAdvancementTab(const std::optional<std::string>& tab);
+        bool JavaSetRecipeBookSettings(bool open, bool filter);
+        bool JavaMarkRecipeShown(uint32_t recipe);
+        bool JavaRequestRecipe(uint8_t window, uint32_t recipe, bool all);
         void JavaSyncHeldItem();
         bool SendJavaDigging(int action, int x, int y, int z, int face);
         bool SendJavaAttack(uint64_t target);
@@ -384,6 +392,8 @@ namespace perlin {
             return ownNameTag;
         }
         bool RidingAsDriver() const { return ridingDriver.load(); }
+        int JavaPassengerIndex() const { return javaPassengerIndex.load(); }
+        int JavaPassengerCount() const { return javaPassengerCount.load(); }
         void SetPredictedVehicle(uint64_t runtime) { predictedVehicleRuntime = runtime; }
 
         struct ServerMotion {
@@ -669,6 +679,8 @@ namespace perlin {
         bool GetWorldTime(int64_t& outDay, int& outTicksOfDay) const;
         bool GetWorldTicks(double& outTicks) const;
         void SetDayCycle(bool running);
+        void SetEmbeddedPaused(bool paused);
+        bool IsEmbeddedPaused() const { return embeddedPaused.load(); }
         struct WorldSettings {
             std::map<std::string, int> rules;
             int difficulty = 2;
@@ -817,8 +829,11 @@ namespace perlin {
             old.chunkChanges.clear();
         }
         void WaitChunkWorkIdle() {
-            for (int i = 0; i < 20000 && !ChunkWorkIdle(); i++)
-                std::this_thread::sleep_for(std::chrono::microseconds(100));
+            std::unique_lock lock(chunkMutex);
+            // Replay callers need a bounded wait, but no polling or sleeps.
+            chunkCompletionCv.wait_for(lock, std::chrono::seconds(2), [&] {
+                return chunkIn.empty() && !chunkBusy;
+            });
         }
         void ReplayEpoch(int64_t epoch) {
             if (epoch == netLevel.Epoch())
@@ -839,6 +854,7 @@ namespace perlin {
                 rewound = netLevel.RewindTo(epoch);
                 if (rewound) {
                     chunkIn.clear();
+                    chunkQueuedBytes = 0;
                     ++chunkCancellation;
                     chunkCompleted = chunkSubmitted;
                 }
@@ -1286,7 +1302,7 @@ namespace perlin {
         bool RequestJavaCompletion(const std::string& text);
         std::optional<std::pair<std::string, std::vector<std::string>>> TakeJavaCompletion();
         bool RequestJavaStatistics();
-        std::vector<std::pair<std::string, std::string>> JavaAdvancements() const;
+        std::vector<std::pair<std::string, std::string>> JavaAdvancementProgress() const;
         void SetJavaAdvancementsOpen(bool open);
         Level& NetLevel() { return netLevel; }
         BlockEntityStore& BlockEntities() { return blockEntities; }
@@ -1454,6 +1470,7 @@ namespace perlin {
         enum class ChunkBarrierResult { Ready, Cancelled, Reentrant };
         ChunkBarrierResult WaitForEarlierChunkWork(uint64_t generation);
         void CancelQueuedChunkWork();
+        bool ChunkReceiveBackpressured();
         void QueueChunkPacket(uint32_t id, const std::vector<uint8_t>& body,
                               const net::context::Settings& codec);
         std::thread chunkThread;
@@ -1472,17 +1489,20 @@ namespace perlin {
             net::context::Settings codec;
             uint64_t generation = 0;
             uint64_t sequence = 0;
+            uint64_t cancellation = 0;
         };
         std::deque<ChunkPacket> chunkIn;
+        size_t chunkQueuedBytes = 0, chunkActiveBytes = 0, chunkActiveCount = 0;
         bool chunkStop = false;
         bool chunkBusy = false;
         uint64_t chunkSubmitted = 0, chunkCompleted = 0, chunkCancellation = 0;
         uint32_t chunkBarrierWaiters = 0;
         std::thread::id chunkWorkerId;
 
-        bool ConnectImpl(const std::string& host, uint16_t port, bool transfer, bool retryCurrent = false);
+        bool ConnectWithRetry(const std::string& host, uint16_t port, bool transfer);
+        bool ConnectImpl(const std::string& host, uint16_t port, const nethernet::JoinPreference& preference);
         bool FinishAuthentication();
-        bool loginRejectedAsOutdated = false;
+        session::OutdatedSide loginRejection = session::OutdatedSide::None;
         void BeginTransfer();
         void ResetForTransfer();
         PackDownloader packs;
@@ -1492,7 +1512,8 @@ namespace perlin {
         std::atomic<bool> transferring{false};
         std::atomic<bool> transferRequested{false};
         std::thread transferThread;
-        std::thread::id transferThreadId;
+        bool IsTransferWorker() const;
+        void UpdateBedrock();
         std::mutex updateMutex;
         std::string transferHost;
         uint16_t transferPort = 0;
@@ -1502,9 +1523,8 @@ namespace perlin {
         DisconnectInfo disconnectInfo;
         void SetDisconnectInfo(int reason, const std::string& message, bool lost);
         void SetOutdated(int who);
-        std::unique_ptr<Transport> injectedTransport;
 
-        std::unique_ptr<Transport> net;
+        bedrock::Session bedrockSession;
         std::unique_ptr<java::session::Session> javaSession;
         java::Connection* JavaTransport() const { return javaSession ? javaSession->Transport() : nullptr; }
         bool javaModern = false;
@@ -1562,7 +1582,7 @@ namespace perlin {
         std::array<java::Slot, 46> javaCreativeSnapshot{};
         // Protected by worldExtraMutex / serverUiMutex / statusMutex respectively.
         std::set<uint32_t> javaRecipes1122, javaHighlightedRecipes1122;
-        std::set<std::string> javaAdvancements1122;
+        java::v1122::AdvancementState javaAdvancements1122;
         std::string javaAdvancementTab1122;
         bool javaRecipeBookOpen1122 = false, javaRecipeBookFilter1122 = false;
         std::optional<std::pair<int, uint32_t>> javaLastRecipe1122;
@@ -1684,6 +1704,10 @@ namespace perlin {
         bool JoinJavaWorld(uint32_t eid, uint8_t mode, int dim, int difficulty, bool flat);
         bool RespawnJavaWorld(uint8_t mode, int dim, int difficulty, bool flat, bool dimensionChanged);
         bool DecodeJavaPacket(uint32_t id, java::Reader& packet);
+        bool DecodeJavaPlayerPacket(uint32_t id, java::Reader& in);
+        bool DecodeJavaEntitiesPacket(uint32_t id, java::Reader& in);
+        bool DecodeJavaWorldPacket(uint32_t id, java::Reader& in);
+        bool DecodeJavaInterfacePacket(uint32_t id, java::Reader& in);
         bool DecodeJava1122Packet(uint32_t id, java::Reader& packet);
         bool JavaColumn(java::Reader& in, int x, int z, uint16_t mask, bool sky, bool full,
                         const java::v1122::Column* modern = nullptr);
@@ -1696,13 +1720,9 @@ namespace perlin {
         void RefreshJavaColumnBorder(int x, int z);
         void SetJavaWorldBlock(int x, int y, int z, uint16_t state);
         void QueueSignEditor(int x, int y, int z, bool front);
-        std::unique_ptr<PacketCipher> cipher;
-        BatchPipeline batchPipeline;
-        bool batchPipelineAttempted = false;
         LatencySamples receiveLatency, codecLatency, dispatchLatency, transmitLatency;
         std::atomic<float> transportPingMs{-1.0f};
         std::chrono::steady_clock::time_point nextTransportSample{};
-        std::mutex txMutex;
         SignalingRoute signalingRoute;
         std::unique_ptr<ClientIdentity> identity;
         std::atomic<State> state{State::Disconnected};
@@ -1991,6 +2011,7 @@ namespace perlin {
         mutable std::mutex timeMutex;
         int64_t timeTotal = -1;
         bool clockPaused = false;
+        std::atomic<bool> embeddedPaused{false}; // changes serialized by timeMutex
         uint64_t overworldClockId = 0x63d7ede73c38f916ULL;
         std::atomic<int> dimensionId{0};
         std::atomic<uint32_t> hurtCounter{0};
@@ -2049,6 +2070,7 @@ namespace perlin {
         InventoryView inventory;
         proto::ItemV4 inventoryRaw[36];
         std::atomic<int64_t> ridingUid{0};
+        std::atomic<int> javaPassengerIndex{0}, javaPassengerCount{0};
         std::atomic<bool> ridingDriver{false};
         std::atomic<uint64_t> predictedVehicleRuntime{0};
         std::optional<std::array<float, 3>> ownSeatOffset;
@@ -2170,13 +2192,9 @@ namespace perlin {
         std::vector<ParticleEvent> particleInbox;
         void PushParticle(ParticleEvent event);
 
-        bool compressEnabled = false;
-        uint16_t compressThreshold = 0;
-        uint16_t compressAlgorithm = 0;
         bool cacheStatusSent = false;
         bool packsCompletedSent = false;
-        bool radiusSent = false;
-        std::atomic<bool> localRadiusLimited{false};
+        std::atomic<int> lastRequestedChunkRadius{0};
     };
 
 }

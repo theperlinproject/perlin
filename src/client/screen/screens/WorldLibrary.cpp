@@ -4,6 +4,7 @@
 #include "client/systems/bindings/Keys.hpp"
 #include "client/ui/TextEdit.hpp"
 #include "util/NbtLE.hpp"
+#include "util/Platform.hpp"
 
 #include <miniz.h>
 
@@ -132,7 +133,7 @@ namespace perlin::screen {
         ui::TitleModel& t = deps.title;
         t.worldMessage.clear();
         t.worldSearch.clear();
-        t.worldSearchFocus = true;
+        t.worldSearchFocus = !platform::kMobile;
         t.worldSelected = -1;
         t.worldScroll = 0;
         Refresh();

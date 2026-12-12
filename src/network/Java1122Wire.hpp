@@ -19,8 +19,9 @@ namespace perlin::java::v1122 {
         ClickWindow = 0x07, CloseWindow = 0x08,
         PluginMessage = 0x09, UseEntity = 0x0a, KeepAlive = 0x0b,
         Ground = 0x0c, Position = 0x0d, PositionLook = 0x0e, Look = 0x0f,
-        VehicleMove = 0x10, Abilities = 0x13, Dig = 0x14, EntityAction = 0x15,
-        SteerVehicle = 0x16, ResourcePackStatus = 0x18, HeldItem = 0x1a,
+        VehicleMove = 0x10, SteerBoat = 0x11, CraftRecipe = 0x12, Abilities = 0x13, Dig = 0x14, EntityAction = 0x15,
+        SteerVehicle = 0x16, RecipeBookData = 0x17, ResourcePackStatus = 0x18,
+        AdvancementTab = 0x19, HeldItem = 0x1a,
         CreativeSlot = 0x1b, UpdateSign = 0x1c, Animation = 0x1d, Spectate = 0x1e,
         BlockPlace = 0x1f, UseItem = 0x20
     };
@@ -221,6 +222,39 @@ namespace perlin::java::v1122 {
         p.body.F32(cursorZ);
         return p;
     }
+    inline Packet VehiclePosition(const PositionLook& pose) {
+        Packet packet{Serverbound::VehicleMove, {}};
+        for (double value : pose.position) packet.body.F64(value);
+        packet.body.F32(pose.yaw);
+        packet.body.F32(pose.pitch);
+        return packet;
+    }
+    inline Packet BoatPaddles(bool left, bool right) {
+        Packet p{Serverbound::SteerBoat, {}};
+        p.body.U8(left); p.body.U8(right);
+        return p;
+    }
+    inline Packet RequestRecipe(uint8_t window, uint32_t recipe, bool all) {
+        Packet p{Serverbound::CraftRecipe, {}};
+        p.body.U8(window); p.body.Var(recipe); p.body.U8(all);
+        return p;
+    }
+    inline Packet RecipeShown(uint32_t recipe) {
+        Packet p{Serverbound::RecipeBookData, {}};
+        p.body.Var(0); p.body.U32(recipe);
+        return p;
+    }
+    inline Packet RecipeSettings(bool open, bool filter) {
+        Packet p{Serverbound::RecipeBookData, {}};
+        p.body.Var(1); p.body.U8(open); p.body.U8(filter);
+        return p;
+    }
+    inline Packet SelectAdvancement(const std::optional<std::string>& tab) {
+        Packet p{Serverbound::AdvancementTab, {}};
+        p.body.Var(tab ? 0 : 1);
+        if (tab) p.body.String(*tab);
+        return p;
+    }
     inline bool ForgeChannel(std::string_view channel) {
         return channel == "FML|HS" || channel == "FML" || channel == "FML|MP" || channel == "FORGE";
     }
@@ -293,6 +327,26 @@ namespace perlin::java::v1122 {
             if (!std::isfinite(in.F32()) || !std::isfinite(in.F32()) || (in.U8() & ~3))
                 return false;
             break;
+        case Serverbound::SteerBoat:
+            if (in.U8() > 1 || in.U8() > 1) return false;
+            break;
+        case Serverbound::CraftRecipe:
+            in.U8();
+            if (in.Var() > 0x7fffffffu || in.U8() > 1) return false;
+            break;
+        case Serverbound::RecipeBookData: {
+            const auto action = in.Var();
+            if (action == 0) { if (in.U32() > 0x7fffffffu) return false; }
+            else if (action == 1) { if (in.U8() > 1 || in.U8() > 1) return false; }
+            else return false;
+            break;
+        }
+        case Serverbound::AdvancementTab: {
+            const auto action = in.Var();
+            if (action == 0) { if (in.String().empty()) return false; }
+            else if (action != 1) return false;
+            break;
+        }
         case Serverbound::HeldItem:
             if (in.U16() > 8)
                 return false;

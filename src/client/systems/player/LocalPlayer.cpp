@@ -913,11 +913,62 @@ namespace perlin {
         controls.depthStrider = session.WaterWalkSpeedEnchant();
         state.yaw = javaYaw;
 
+        std::optional<movement::MoveInput::JavaVehiclePose> vehiclePose;
+        entity::Entity mount;
+        const bool javaBoatMounted = modern && riding && session.Entities().FindUnique(session.RidingUid(), mount) &&
+                                     mount.type == "minecraft:boat";
+        const bool driveBoat = javaBoatMounted && session.RidingAsDriver() && !asleep && !session.JavaCameraEntity();
+        if (!driveBoat) javaBoatRuntime = 0;
+        if (modern) rideSeatKnown = javaBoatMounted;
         if (asleep || session.JavaCameraEntity()) {
             state.vx = state.vy = state.vz = 0;
             sprinting = false;
             if (modern && asleep)
                 physics::java1122::ResizePose(state, world, false, true, false);
+        } else if (javaBoatMounted) {
+            if (driveBoat) {
+                const bool newMount = javaBoatRuntime != mount.runtimeId || javaBoatSpawn != mount.spawnSerial;
+                if (newMount) {
+                    javaBoat = {};
+                    javaBoatRuntime = mount.runtimeId;
+                    javaBoatSpawn = mount.spawnSerial;
+                    javaBoat.vx = mount.vel.x;
+                    javaBoat.vy = mount.vel.y;
+                    javaBoat.vz = mount.vel.z;
+                }
+                if (newMount || javaBoatCorrection != mount.javaVehicleCorrectionSerial) {
+                    javaBoat.x = mount.pos.x; javaBoat.y = mount.pos.y; javaBoat.z = mount.pos.z;
+                    javaBoat.yaw = mount.yaw; javaBoat.pitch = mount.pitch;
+                    javaBoat.onGround = mount.onGround;
+                    javaBoatCorrection = mount.javaVehicleCorrectionSerial;
+                    javaBoat.medium = physics::java1122::SenseBoat(javaBoat, world).medium;
+                }
+                std::vector<physics::Box> entityBoxes;
+                session.Entities().SnapshotJavaCollisionBoxes(session.RidingUid(), entityBoxes,
+                                                              java::Version::Release1122);
+                physics::java189::BorderedWorld bounded(world, session.JavaBorder(), state, entityBoxes);
+                const physics::java1122::BoatControls rowing{
+                    input.IsDown(Action::Left) || strafe < 0, input.IsDown(Action::Right) || strafe > 0,
+                    input.IsDown(Action::Forward) || forward > 0, input.IsDown(Action::Back) || forward < 0};
+                physics::java1122::TickBoat(javaBoat, rowing, bounded);
+                if (session.Entities().PredictJavaVehicle(mount.runtimeId, javaBoatCorrection,
+                        {javaBoat.x, javaBoat.y, javaBoat.z}, {javaBoat.vx, javaBoat.vy, javaBoat.vz},
+                        javaBoat.yaw, javaBoat.pitch, javaBoat.onGround)) {
+                    vehiclePose = movement::MoveInput::JavaVehiclePose{mount.runtimeId,
+                        {javaBoat.x, javaBoat.y, javaBoat.z}, javaBoat.yaw, javaBoat.pitch, rowing.Paddles()};
+                } else {
+                    javaBoatRuntime = 0;
+                    javaBoat.x = mount.pos.x; javaBoat.y = mount.pos.y; javaBoat.z = mount.pos.z;
+                    javaBoat.yaw = mount.yaw;
+                }
+            } else {
+                javaBoat.x = mount.pos.x; javaBoat.y = mount.pos.y; javaBoat.z = mount.pos.z;
+                javaBoat.yaw = mount.yaw;
+            }
+            const auto seat = physics::java1122::BoatSeat(javaBoat, session.JavaPassengerIndex(), session.JavaPassengerCount());
+            state.x = seat[0]; state.y = seat[1]; state.z = seat[2];
+            state.vx = state.vy = state.vz = 0;
+            state.hasBox = false;
         } else if (rideLock) {
             auto seat = glm::dvec3(rideX, rideY, rideZ);
             if (java1201 && riding)
@@ -933,7 +984,8 @@ namespace perlin {
             // vehicle boxes, not the previous render-frame's Bedrock snapshot.
             std::vector<physics::Box> entityBoxes;
             if (!controls.noClip)
-                session.Entities().SnapshotJavaCollisionBoxes(session.RidingUid(), entityBoxes, java1201);
+                session.Entities().SnapshotJavaCollisionBoxes(
+                    session.RidingUid(), entityBoxes, static_cast<java::Version>(session.ServerProtocol()));
             physics::java189::BorderedWorld bounded(world, session.JavaBorder(), state, entityBoxes);
             if (java1201) {
                 physics::java1201::Tick(state, controls, travel, bounded);
@@ -1002,6 +1054,7 @@ namespace perlin {
                 moveForward = static_cast<float>(static_cast<double>(moveForward) * 0.3);
             }
             packet.javaRiding = true;
+            packet.javaVehicle = vehiclePose;
             packet.javaStrafe = moveStrafe * 0.98f;
             packet.javaForward = moveForward * 0.98f;
             packet.javaJump = jump;
@@ -1974,6 +2027,7 @@ namespace perlin {
             correctionOffset = {};
         }
         if (!initialised) {
+            javaBoatRuntime = 0;
             state = {};
             state.x = pose.x;
             state.y = pose.y;

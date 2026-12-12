@@ -602,6 +602,35 @@ namespace perlin::entity {
         ++e.moveSerial;
     }
 
+    void EntityTracker::CorrectJavaVehicle(uint64_t rid, glm::dvec3 pos, float yaw, float pitch) {
+        std::lock_guard lock(mutex);
+        auto it = entities.find(rid);
+        if (it == entities.end()) return;
+        auto& e = it->second;
+        e.pos = e.prevPos = e.netPos = pos;
+        e.yaw = e.prevYaw = e.netYaw = yaw;
+        e.pitch = e.prevPitch = e.netPitch = pitch;
+        e.haveNet = true;
+        e.lerp = {};
+        e.hasQueued = false;
+        ++e.javaVehicleCorrectionSerial;
+        ++e.moveSerial;
+    }
+    bool EntityTracker::PredictJavaVehicle(uint64_t rid, uint32_t correctionSerial, glm::dvec3 pos,
+                                          glm::dvec3 velocity, float yaw, float pitch, bool ground) {
+        std::lock_guard lock(mutex);
+        auto it = entities.find(rid);
+        if (it == entities.end() || it->second.javaVehicleCorrectionSerial != correctionSerial) return false;
+        auto& e = it->second;
+        e.pos = pos;
+        e.vel = velocity;
+        e.yaw = yaw;
+        e.pitch = pitch;
+        e.onGround = ground;
+        e.lerp = {};
+        e.hasQueued = false;
+        return true;
+    }
     void EntityTracker::RotateJavaHead(uint64_t rid, float head) {
         std::lock_guard lock(mutex);
         const auto it = entities.find(rid);
@@ -965,7 +994,8 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SnapshotJavaCollisionBoxes(int64_t ridingUid, std::vector<physics::Box>& out,
-                                                    bool modern) const {
+                                                   java::Version version) const {
+        const bool modern = version != java::Version::Release189;
         std::lock_guard lock(mutex);
         out.clear();
         for (const auto& [rid, e] : entities) {
@@ -974,11 +1004,12 @@ namespace perlin::entity {
                 continue;
             const bool solid = e.type == "minecraft:boat" || e.type == "minecraft:chest_boat" ||
                                e.type == "minecraft:shulker";
-            if (modern && e.boxSent && solid) {
+            if (version == java::Version::Release1201 && e.boxSent && solid) {
                 const double radius = e.boxWidth * 0.5;
-                out.push_back({e.pos.x - radius, e.pos.y, e.pos.z - radius,
-                               e.pos.x + radius, e.pos.y + e.boxHeight, e.pos.z + radius});
-            } else if (auto box = physics::java189::SolidEntityBox(e.type, e.pos.x, e.pos.y, e.pos.z)) {
+                out.push_back({e.pos.x - radius, e.pos.y, e.pos.z - radius, e.pos.x + radius,
+                               e.pos.y + e.boxHeight, e.pos.z + radius});
+            } else if (auto box =
+                           physics::java189::SolidEntityBox(e.type, e.pos.x, e.pos.y, e.pos.z, modern)) {
                 out.push_back(*box);
             }
         }

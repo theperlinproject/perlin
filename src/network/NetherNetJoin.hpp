@@ -5,6 +5,8 @@
 #include <string_view>
 
 namespace perlin::nethernet {
+    std::optional<NetherNetServerInfo> ParseJoinAdvertisement(std::string_view body);
+
     inline bool ValidJoinVersion(std::string_view version) {
         if (version.empty() || version.size() > 32) return false;
         int dots = 0;

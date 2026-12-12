@@ -33,6 +33,7 @@ namespace perlin::screen {
         void ApplyServerOptions(GameSession& live);
 
         CreativeState creative;
+        bool wantsKeyboard = false;
         bool rightDown = false, middleDown = false, previewOpened = false, bookInit = false;
         float mouseX = 0, mouseY = 0;
         int hoverAddr = -1, picked = -1, hover = -1;
