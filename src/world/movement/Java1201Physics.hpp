@@ -40,6 +40,9 @@ namespace perlin::physics::java1201 {
     BlockShape Collision(uint16_t state, int x, int z);
     std::vector<Box> Selection(uint16_t state, int x, int z);
 
+    bool OverlapsBlock(const State& player, uint16_t wireState, int x, int y, int z, bool descending,
+                       bool leatherBoots);
+
     bool Underwater(const State& state, const World& world);
     bool UpdateSprint(const State& state, const SprintInput& input, bool& sprinting, int& tapTicks);
 

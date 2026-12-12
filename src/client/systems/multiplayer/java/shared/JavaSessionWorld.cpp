@@ -94,7 +94,7 @@ namespace perlin {
 
             const java::v763::VerifiedBlock original{
                 netLevel.GetBlock(x, y, z), states->Get(x, y, z), states->WireState(x, y, z)};
-            javaPredictions.Predict({x, y, z}, javaSequence, original);
+            javaPredictions.Predict({x, y, z}, javaSequence, original, javaPosition);
             netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state, state == 0 ? 0 : UINT16_MAX);
             return;
         }

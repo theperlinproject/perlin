@@ -28,19 +28,26 @@ namespace perlin::java::v763 {
     };
 
     using BlockLocation = std::array<int, 3>;
-    using VerifiedBlocks = std::vector<std::pair<BlockLocation, VerifiedBlock>>;
+
+    struct BlockCorrection {
+        BlockLocation position;
+        VerifiedBlock block;
+        std::array<double, 3> playerPosition;
+    };
 
     class BlockPredictions {
     public:
-        void Predict(const BlockLocation& position, uint32_t sequence, VerifiedBlock original);
+        void Predict(const BlockLocation& position, uint32_t sequence, VerifiedBlock original,
+                     const std::array<double, 3>& playerPosition);
         bool Update(const BlockLocation& position, VerifiedBlock block);
-        VerifiedBlocks Acknowledge(uint32_t sequence);
+        std::vector<BlockCorrection> Acknowledge(uint32_t sequence);
         void Forget(int chunkX, int chunkZ);
 
     private:
         struct Pending {
             uint32_t sequence;
             VerifiedBlock block;
+            std::array<double, 3> playerPosition;
         };
 
         std::map<BlockLocation, Pending> pending;

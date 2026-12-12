@@ -3,6 +3,7 @@
 
 #include "network/JavaWire.hpp"
 #include "network/Java1201Traits.hpp"
+#include "world/movement/Java1201Physics.hpp"
 
 #include <cmath>
 
@@ -17,6 +18,49 @@ namespace perlin {
         float Rotation(uint8_t value) {
             return value * (360.f / 256.f);
         }
+    }
+
+    void GameSession::ApplyJavaBlockCorrection(const java::v763::BlockCorrection& correction) {
+        const auto [x, y, z] = correction.position;
+        const auto& block = correction.block;
+        const auto states = netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+        if (!states)
+            return;
+
+        const auto current = states->WireState(x, y, z);
+        const bool changed =
+            current != UINT16_MAX ? current != block.wireState : states->Get(x, y, z) != block.raw;
+        netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
+        if (!block.raw)
+            blockEntities.Remove(x, y, z);
+
+        if (!changed || block.wireState == UINT16_MAX)
+            return;
+
+        physics::State player;
+        player.x = javaPosition[0];
+        player.y = javaPosition[1];
+        player.z = javaPosition[2];
+        player.collisionHeight = javaCollisionPose.height;
+        player.fallDistance = javaCollisionPose.fallDistance;
+        if (!physics::java1201::OverlapsBlock(player, block.wireState, x, y, z, javaCollisionPose.descending,
+                                              javaCollisionPose.leatherBoots))
+            return;
+
+        javaPosition = correction.playerPosition;
+        javaPosition[0] = std::clamp(javaPosition[0], -30000000.0, 30000000.0);
+        javaPosition[2] = std::clamp(javaPosition[2], -30000000.0, 30000000.0);
+        pose.x = static_cast<float>(javaPosition[0]);
+        pose.y = static_cast<float>(javaPosition[1]);
+        pose.z = static_cast<float>(javaPosition[2]);
+
+        // Block correction moves the player without changing rotation or velocity.
+        ServerMotion motion;
+        motion.poseChanged = true;
+        motion.teleport = true;
+        motion.javaRelativeAxes = 7;
+        std::ranges::copy(javaPosition, motion.pos);
+        QueueServerMotion(motion);
     }
 
     bool GameSession::ReadJavaPlayerChat(java::Reader& in) {
@@ -151,12 +195,8 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            for (const auto& [position, block] : javaPredictions.Acknowledge(sequence)) {
-                const auto [x, y, z] = position;
-                netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
-                if (!block.raw)
-                    blockEntities.Remove(x, y, z);
-            }
+            for (const auto& correction : javaPredictions.Acknowledge(sequence))
+                ApplyJavaBlockCorrection(correction);
 
             return true;
         }

@@ -553,23 +553,29 @@ namespace {
         v763::BlockPredictions pending;
         const v763::BlockLocation first{-1, -64, 1};
         const v763::BlockLocation second{1, 260, 3};
-        pending.Predict(first, 1, {12, 16});
-        pending.Predict(first, 2, {0, 0});
-        pending.Predict(second, 3, {0, 0});
+        const std::array<double, 3> origin{-1.75, -63.125, 1.5};
+        const std::array<double, 3> later{2.25, 260.5, 3.75};
+        pending.Predict(first, 1, {12, 16}, origin);
+        pending.Predict(first, 2, {0, 0}, later);
+        pending.Predict(second, 3, {0, 0}, later);
         Check(pending.Acknowledge(1).empty(), "newer prediction retained");
 
         const auto restored = pending.Acknowledge(2);
-        Check(restored.size() == 1 && restored.front().second.local == 12, "restore original state");
+        Check(restored.size() == 1 && restored.front().block.local == 12, "restore original state");
+        Check(restored.front().position == first && restored.front().playerPosition == origin,
+              "repeated actions keep the initial player position");
         Check(!pending.Update(first, {}), "released position");
         Check(pending.Update(second, {23, 48, 2874}), "defer server correction");
 
         const auto corrected = pending.Acknowledge(3);
-        Check(corrected.size() == 1 && corrected.front().second.raw == 48, "apply server correction");
+        Check(corrected.size() == 1 && corrected.front().block.raw == 48, "apply server correction");
 
-        Check(corrected.front().second.wireState == 2874,
-              "keep server collision state until acknowledgement");
+        Check(corrected.front().block.wireState == 2874, "keep server collision state until acknowledgement");
 
-        pending.Predict(first, 4, {12, 16});
+        Check(corrected.front().position == second && corrected.front().playerPosition == later,
+              "server update preserves the second block's own rollback position");
+
+        pending.Predict(first, 4, {12, 16}, later);
         pending.Forget(-1, 0);
         Check(pending.Acknowledge(4).empty(), "discard prediction in unloaded chunk");
     }

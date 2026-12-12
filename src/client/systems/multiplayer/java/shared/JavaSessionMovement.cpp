@@ -47,6 +47,9 @@ namespace perlin {
         // The client's own position is what relative S08 teleports are added to.
         javaPosition = next.position;
         javaEyeHeight = input.eyeHeight;
+        if (javaModern)
+            javaCollisionPose = input.javaCollisionPose;
+
         SetPose(input.position[0], input.position[1], input.position[2], input.yaw, input.pitch);
         pose.onGround = input.onGround;
         if (input.javaRiding) {

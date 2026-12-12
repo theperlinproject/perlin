@@ -85,6 +85,22 @@ def collision_sweeps(entity, vector):
             print("edge", overlap, x, z, delta, *components(result))
 
 
+def restored_block_vectors():
+    shapes = JClass("eey").class_
+    operand = JClass("efb").class_
+    operation = JClass("eem").class_
+    intersects = shapes.getDeclaredMethod("c", operand, operand, operation)
+    intersection = operation.getField("i").get(None)
+    box = shapes.getDeclaredMethod("a", *([JDouble.class_] * 6))
+    block = box.invoke(None, 1.0, 0.0, 0.0, 2.0, 1.0, 1.0)
+    radius = JFloat(0.6) / 2
+
+    for overlap in (-2e-7, 0.0, 5e-8, 2e-7, 0.25):
+        x = 1 - radius + overlap
+        player = box.invoke(None, x - radius, 0.0, 0.5 - radius, x + radius, JDouble(JFloat(1.8)), 0.5 + radius)
+        print("restored", overlap, bool(intersects.invoke(None, block, player, intersection)))
+
+
 def field(owner, key):
     member = owner.class_.getDeclaredField(key)
     member.setAccessible(True)
@@ -183,6 +199,7 @@ def main():
     vector = JClass("eei")
     input_vectors(entity, vector)
     collision_sweeps(entity, vector)
+    restored_block_vectors()
     boat_vectors()
 
 

@@ -356,6 +356,43 @@ static void TestModernBlockShapes() {
     Check(java1201::Collision(12804, 17, -2).boxes.front().x0 != 0.15625, "bamboo position offset");
 }
 
+static void TestRestoredBlocks() {
+    // Measured with the 1.20.1 voxel intersection used after prediction acknowledgement.
+    const std::array<std::pair<double, bool>, 5> examples{{
+        {-2e-7, false},
+        {0.0, false},
+        {5e-8, false},
+        {2e-7, true},
+        {0.25, true},
+    }};
+
+    for (const auto& [overlap, expected] : examples) {
+        const auto player = Player(1 - kHalfWidth + overlap, 0, 0.5);
+        Check(java1201::OverlapsBlock(player, 1, 1, 0, 0, false, false) == expected,
+              "restored block intersection threshold");
+    }
+
+    auto player = Player(0.5, 0, 0.5);
+    Check(!java1201::OverlapsBlock(player, 5772, 0, 0, 0, false, false),
+          "a restored outline without collision cannot move the player");
+    Check(java1201::OverlapsBlock(player, 11021, 0, 1, 0, false, false),
+          "standing player overlaps the upper slab");
+    player.collisionHeight = 1.5f;
+    Check(!java1201::OverlapsBlock(player, 11021, 0, 1, 0, false, false),
+          "crouched player just fits under the upper slab");
+    Check(!java1201::OverlapsBlock(player, 20943, 0, 0, 0, false, false),
+          "powder snow accepts an ordinary player");
+    player.fallDistance = 3;
+    Check(java1201::OverlapsBlock(player, 20943, 0, 0, 0, false, false),
+          "powder snow can stop a falling player");
+
+    player.vx = 0.125;
+    player.vz = -0.5;
+    ApplyPositionCorrection(player, 10, 65, 12, 7);
+    Check(player.vx == 0.125 && player.vy == -0.0784000015258789 && player.vz == -0.5,
+          "restoring a predicted block preserves velocity");
+}
+
 static void TestModernContacts() {
     Terrain world;
     world.ground = false;
@@ -538,6 +575,7 @@ int main() {
     TestModernEdges();
     TestModernSprint();
     TestModernBlockShapes();
+    TestRestoredBlocks();
     TestModernContacts();
     TestModernEnchantedTravel();
     TestModernFlightAndLava();

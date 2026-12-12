@@ -48,13 +48,13 @@ namespace perlin::physics::java1201 {
             return source.CollisionEntityBoxes();
         }
 
-        BlockShape PlayerWorld::CollisionQuery(int x, int y, int z) const {
-            auto shape = source.CollisionQuery(x, y, z);
+        void ResolvePlayerShape(BlockShape& shape, int y, const State& player, bool descending,
+                                bool leatherBoots) {
             const bool above = player.y > y + 1.0 - 1e-5f;
             if (shape.powderSnow) {
                 if (player.fallDistance > 2.5f)
                     shape.boxes = {{0, 0, 0, 1, 0.9f, 1}};
-                else if (input.leatherBoots && above && !descending)
+                else if (leatherBoots && above && !descending)
                     shape.boxes = {{0, 0, 0, 1, 1, 1}};
                 else
                     shape.boxes.clear();
@@ -64,7 +64,11 @@ namespace perlin::physics::java1201 {
                 else
                     shape.boxes.clear();
             }
+        }
 
+        BlockShape PlayerWorld::CollisionQuery(int x, int y, int z) const {
+            auto shape = source.CollisionQuery(x, y, z);
+            ResolvePlayerShape(shape, y, player, descending, input.leatherBoots);
             return shape;
         }
 
@@ -819,6 +823,23 @@ namespace perlin::physics::java1201 {
             return {};
 
         return ShapeBoxes(*block, block->outline, x, z);
+    }
+
+    bool OverlapsBlock(const State& player, uint16_t wireState, int x, int y, int z, bool descending,
+                       bool leatherBoots) {
+        auto shape = Collision(wireState, x, z);
+        ResolvePlayerShape(shape, y, player, descending, leatherBoots);
+        const auto body = java189::Body(player);
+
+        for (const auto& local : shape.boxes) {
+            const auto box = local.Offset(x, y, z);
+            if (body.x1 > box.x0 + shapeEpsilon && body.x0 < box.x1 - shapeEpsilon &&
+                body.y1 > box.y0 + shapeEpsilon && body.y0 < box.y1 - shapeEpsilon &&
+                body.z1 > box.z0 + shapeEpsilon && body.z0 < box.z1 - shapeEpsilon)
+                return true;
+        }
+
+        return false;
     }
 
     bool Underwater(const State& state, const World& world) {

@@ -129,6 +129,7 @@ namespace perlin {
         }
 
         javaPredictions = {};
+        javaCollisionPose = {};
         javaWorldKey = std::move(key);
         {
             std::lock_guard lock(worldMutex);

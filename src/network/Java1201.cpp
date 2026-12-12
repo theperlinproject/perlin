@@ -33,8 +33,10 @@ namespace perlin::java::v763 {
         out.F32(vehicle.pitch);
     }
 
-    void BlockPredictions::Predict(const BlockLocation& position, uint32_t sequence, VerifiedBlock original) {
-        auto [entry, inserted] = pending.try_emplace(position, Pending{sequence, original});
+    void BlockPredictions::Predict(const BlockLocation& position, uint32_t sequence, VerifiedBlock original,
+                                   const std::array<double, 3>& playerPosition) {
+        // Repeated actions advance the sequence but keep the first rollback position.
+        auto [entry, inserted] = pending.try_emplace(position, Pending{sequence, original, playerPosition});
         if (!inserted)
             entry->second.sequence = sequence;
     }
@@ -48,15 +50,15 @@ namespace perlin::java::v763 {
         return true;
     }
 
-    VerifiedBlocks BlockPredictions::Acknowledge(uint32_t sequence) {
-        VerifiedBlocks changes;
+    std::vector<BlockCorrection> BlockPredictions::Acknowledge(uint32_t sequence) {
+        std::vector<BlockCorrection> changes;
         for (auto entry = pending.begin(); entry != pending.end();) {
             if (entry->second.sequence > sequence) {
                 ++entry;
                 continue;
             }
 
-            changes.emplace_back(entry->first, entry->second.block);
+            changes.push_back({entry->first, entry->second.block, entry->second.playerPosition});
             entry = pending.erase(entry);
         }
 

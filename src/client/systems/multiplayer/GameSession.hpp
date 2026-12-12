@@ -1531,6 +1531,8 @@ namespace perlin {
         std::string javaWorldKey;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> javaModernBlocks;
         java::v763::BlockPredictions javaPredictions;
+        movement::MoveInput::JavaCollisionPose javaCollisionPose;
+        void ApplyJavaBlockCorrection(const java::v763::BlockCorrection& correction);
         std::mutex javaChatMutex;
         java::v763::ChatHistory javaChatHistory;
         java::v763::ChatSigner javaChatSigner;

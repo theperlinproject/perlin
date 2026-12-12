@@ -1102,6 +1102,8 @@ namespace perlin {
         packet.moveX = -strafe;
         packet.moveZ = forward;
         if (java1201) {
+            packet.javaCollisionPose = {state.collisionHeight, state.fallDistance, sneak,
+                                        travel.leatherBoots};
             const bool lowPose = gliding || swimming || crawling;
             packet.eyeHeight = lowPose ? 0.4f : sneaking ? 1.27f : physics::java189::kEyeHeight;
         } else if (modern) {
