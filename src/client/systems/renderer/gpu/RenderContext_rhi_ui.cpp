@@ -1,3 +1,4 @@
+#include "client/ui/Crosshair.hpp"
 #include "client/systems/renderer/gpu/RenderContext_rhi.hpp"
 #include "client/systems/renderer/gpu/UiTexturePolicy.hpp"
 #include "client/systems/sprites/Glint.hpp"
@@ -938,9 +939,19 @@ namespace perlin {
         ResetBindings();
     }
 
-    void RenderContext_rhi::DrawHudCursor(float x, float y, float w, float h) {
+    void RenderContext_rhi::DrawHudCursor(float x, float y, float w, float h, int attack) {
         if (!initialized || !frameOpen || !crosshair.used || width <= 0 || height <= 0)
             return;
+
+        const auto layers = ui::BuildCursorLayers(x, y, w, h, attack);
+        for (int i = 0; i < layers.count; ++i) {
+            const auto& q = layers.quads[i];
+            DrawCursorLayer(q.x, q.y, q.w, q.h, q.u, q.top, q.bottom);
+        }
+    }
+
+    void RenderContext_rhi::DrawCursorLayer(float x, float y, float w, float h, float u, float top,
+                                            float bottom) {
         const gpu::RingSlice tv = gpu.Ring(4 * sizeof(TextureVertex), 16);
         if (!tv.data)
             return;
@@ -954,10 +965,10 @@ namespace perlin {
         const float x0 = nx(std::round(x)), x1 = nx(std::round(x + w)), y0 = ny(std::round(y)),
                     y1 = ny(std::round(y + h));
         auto* v = reinterpret_cast<TextureVertex*>(tv.data);
-        v[0] = {x0, y1, 0.0f, 0.0f, 0.0f};
-        v[1] = {x1, y1, 0.0f, 1.0f, 0.0f};
-        v[2] = {x1, y0, 0.0f, 1.0f, 1.0f};
-        v[3] = {x0, y0, 0.0f, 0.0f, 1.0f};
+        v[0] = {x0, y1, 0.0f, 0.0f, bottom};
+        v[1] = {x1, y1, 0.0f, u, bottom};
+        v[2] = {x1, y0, 0.0f, u, top};
+        v[3] = {x0, y0, 0.0f, 0.0f, top};
         static const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         SetMatrix(identity);
         uni.Vec4("u_modulator", 1.0f, 1.0f, 1.0f, 1.0f);

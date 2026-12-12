@@ -2,6 +2,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/VoxelShapes.hpp"
 #include "world/movement/java/1.8.9/Collision.hpp"
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.12.2/Collision.hpp"
 #include "network/java/JavaVersions.hpp"
 #include "world/movement/BambooShape.hpp"
@@ -781,18 +782,31 @@ namespace perlin {
     }
 
     physics::BlockShape LevelCollision::QueryMain(int x, int y, int z) const {
-        if (const auto raw = level.GetJavaBlock(x, y, z)) {
+        if (level.HasJavaStates()) {
+            const auto states = level.JavaStatesSnapshot(x >> 4, z >> 4);
+            if (!states)
+                return {};
+
+            const auto raw = states->Get(x, y, z);
             const auto get = [&](int bx, int by, int bz) {
                 return level.GetJavaBlock(bx, by, bz).value_or(0);
             };
-            if (level.JavaProtocol() == static_cast<uint32_t>(java::Version::Release1122))
-                return physics::java1122::Collision(*raw, x, y, z, get);
-            return physics::java189::LegacyCollision(*raw, x, y, z, get);
+
+            const auto version = static_cast<java::Version>(level.JavaProtocol());
+            if (version == java::Version::Release1122)
+                return physics::java1122::Collision(raw, x, y, z, get);
+
+            if (version == java::Version::Release1201) {
+                if (const auto* piston = states->PistonAt(x, y, z))
+                    return physics::java1201::PistonCollision(piston->block);
+
+                const auto state = states->WireState(x, y, z);
+                if (state != UINT16_MAX)
+                    return physics::java1201::Collision(state, x, z);
+            }
+
+            return physics::java189::LegacyCollision(raw, x, y, z, get);
         }
-        // A Java client collides with nothing in a chunk it has not received (EmptyChunk is
-        // air) and nothing outside 0..255; Bedrock's solid stand-in would push the player back.
-        if (level.HasJavaStates())
-            return {};
         if (y < Chunk::MIN_Y)
             return {};
         if (y >= Chunk::MIN_Y + Chunk::HEIGHT)

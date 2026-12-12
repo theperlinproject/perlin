@@ -220,6 +220,9 @@ namespace perlin {
         size_t n = sizeof(Chunk);
         if (javaStates) {
             n += sizeof(JavaChunkStates);
+            for (const auto& section : javaStates->wireSections)
+                if (section)
+                    n += sizeof(JavaChunkStates::Section);
             for (const auto& section : javaStates->sections)
                 if (section)
                     n += sizeof(JavaChunkStates::Section);

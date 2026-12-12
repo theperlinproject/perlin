@@ -35,8 +35,8 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeEntities(uint32_t id, java::Reader& in) {
-        auto& world = game.javaWorld;
         auto& motion = game.motionState;
+        auto& world = game.javaWorld;
         auto& play = game.javaPlay;
         auto& entities = game.entities;
         auto& uiState = game.serverUi;
@@ -78,18 +78,24 @@ namespace perlin {
                     game.NoteHurt();
                 else
                     entities.Hurt(eid);
-            } else if (action == 2)
+            } else if (action == 2) {
                 world.SetSleeping(eid, false);
+            } else if (play.modern && (action == 4 || action == 5)) {
+                perlin::session::ParticleEvent event;
+                event.javaCriticalTarget = eid;
+                event.data = action;
+                game.PushParticle(std::move(event));
+            }
             return true;
         }
         case 0x0c: {
             auto eid = in.Var();
             auto uuid = java_session_detail::HexUuid(in.Raw(16));
-            auto pos = EntityPosition(in, game.IsJava1122());
+            auto pos = EntityPosition(in, game.IsJava1122() || play.modern);
             float yaw = Angle(in.U8()), pitch = Angle(in.U8());
-            auto item = game.IsJava1122() ? -1 : static_cast<int16_t>(in.U16());
+            auto item = (game.IsJava1122() || play.modern) ? -1 : static_cast<int16_t>(in.U16());
             std::vector<java::Metadata> meta;
-            if (!ReadEntityMetadata(in, eid, "minecraft:player", true, true, meta))
+            if (!play.modern && !ReadEntityMetadata(in, eid, "minecraft:player", true, true, meta))
                 return false;
             std::string name;
             int mode = -1;
@@ -227,7 +233,18 @@ namespace perlin {
                 if (static_cast<int64_t>(eid) == motion.ridingUid.load()) {
                     motion.DismountJava();
                 }
-                if (game.IsJava1122()) {
+
+                if (const auto vehicle = play.passengers.find(eid); vehicle != play.passengers.end()) {
+                    for (const auto rider : vehicle->second) {
+                        entity::Entity passenger;
+                        if (entities.Find(rider, passenger) && passenger.vehicleUid == eid)
+                            entities.SetVehicle(rider, 0);
+                    }
+
+                    play.passengers.erase(vehicle);
+                }
+
+                if (game.IsJava1122() || play.modern) {
                     std::lock_guard lock(game.worldExtraMutex);
                     play.attachedRockets.erase(eid);
                 }
@@ -248,8 +265,8 @@ namespace perlin {
             bool move = id != 0x16, look = id != 0x15;
             if (move) {
                 const auto coordinate = [&] {
-                    return game.IsJava1122() ? java::v1122::RelativeCoordinate(in)
-                                             : static_cast<int8_t>(in.U8()) / 32.0;
+                    return (game.IsJava1122() || play.modern) ? java::v1122::RelativeCoordinate(in)
+                                                              : static_cast<int8_t>(in.U8()) / 32.0;
                 };
                 x = coordinate();
                 y = coordinate();
@@ -422,11 +439,18 @@ namespace perlin {
         }
         case 0x20: {
             auto eid = in.Var();
-            auto count = in.U32();
+            auto count = play.modern ? in.Var() : in.U32();
             if (!in.ok || count > in.Remaining() / 10)
                 return false;
             for (uint32_t i = 0; i < count; i++) {
-                auto name = in.String(64 * 4);
+                auto name = in.String(play.modern ? 32767 * 4 : 64 * 4);
+                if (play.modern) {
+                    if (name == "minecraft:generic.movement_speed")
+                        name = "generic.movementSpeed";
+                    else if (name == "minecraft:generic.max_health")
+                        name = "generic.maxHealth";
+                }
+
                 double base = in.F64();
                 auto n = in.Var();
                 if (!in.ok || n > in.Remaining() / 25)
@@ -459,6 +483,13 @@ namespace perlin {
                         game.playerState.ownAttributes["minecraft:movement"] =
                             static_cast<float>(std::clamp(value, 0.0, 1024.0));
                     }
+                } else if (play.modern && eid != motion.runtimeId &&
+                           name == "minecraft:generic.knockback_resistance") {
+                    entities.SetJavaKnockbackResistance(eid, value);
+                } else if (play.modern && eid == motion.runtimeId &&
+                           name == "minecraft:generic.attack_speed") {
+                    std::lock_guard lock(game.playerState.attrMutex);
+                    play.attack1201.speed = std::clamp(value, 0.0, 1024.0);
                 } else if (game.IsJava1122() && eid == motion.runtimeId && name == "generic.attackSpeed") {
                     std::lock_guard lock(game.playerState.attrMutex);
                     play.attackCooldown.speed = std::clamp(value, 0.0, 1024.0);

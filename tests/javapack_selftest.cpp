@@ -87,6 +87,9 @@ int main() {
     widgets.fill(61, 0, 20, 22, 200, 0, 0);
     widgets.fill(0, 22, 24, 24, 0, 0, 200);
     Image icons(256, 256);
+    icons.fill(36, 94, 16, 4, 10, 20, 30);
+    icons.fill(52, 94, 16, 4, 40, 50, 60);
+    icons.fill(68, 94, 16, 16, 70, 80, 90);
     icons.fill(52, 0, 9, 9, 250, 10, 10);
     icons.fill(16, 27, 9, 9, 250, 250, 10);
     icons.fill(0, 69, 182, 5, 10, 250, 10);
@@ -102,6 +105,7 @@ int main() {
 
     const std::string files[][2] = {
         {"assets/minecraft/textures/gui/widgets.png", widgets.png()},
+        {"assets/minecraft/textures/entity/shield_base_nopattern.png", oak.png()},
         {"assets/minecraft/textures/gui/icons.png", icons.png()},
         {"assets/minecraft/textures/block/oak_planks.png", oak.png()},
         {"assets/minecraft/textures/blocks/stone.png", stone.png()},
@@ -124,10 +128,32 @@ int main() {
         WriteFile(tmp / "packs/JavaFolder" / f[0], f[1]);
 
     TexturePack& pack = TexturePack::Instance();
+    {
+        std::string error;
+        pack.SetServerOverlay((tmp / "packs/Java.zip").string());
+        CHECK(!pack.ServerOverlayLoaded());
+        CHECK(pack.OpenStack((tmp / "packs").string(), {}, error));
+        CHECK(pack.ServerOverlayLoaded());
+        Texture loaded;
+        CHECK(pack.Load("textures/blocks/stone.png", loaded) && loaded.width == 32);
+
+        pack.SetServerOverlay((tmp / "packs/missing.zip").string());
+        CHECK(pack.OpenStack((tmp / "packs").string(), {"JavaFolder"}, error));
+        CHECK(!pack.ServerOverlayLoaded() && !error.empty());
+        pack.SetServerOverlay({});
+        pack.Close();
+        CHECK(!pack.ServerOverlayLoaded());
+    }
+
     for (const char* name : {"Java.zip", "JavaFolder"}) {
         std::string error;
         CHECK(pack.Open((tmp / "packs").string(), name, error));
         Texture t;
+        CHECK(pack.Load("textures/entity/shield.png", t) && Pixel(t, 3, 3, 150, 100, 50));
+        CHECK(pack.Load("textures/ui/attack_track.png", t) && t.width == 16 && t.height == 4 &&
+              Pixel(t, 0, 0, 10, 20, 30));
+        CHECK(pack.Load("textures/ui/attack_fill.png", t) && Pixel(t, 15, 3, 40, 50, 60));
+        CHECK(pack.Load("textures/ui/attack_ready.png", t) && t.height == 16 && Pixel(t, 15, 15, 70, 80, 90));
         CHECK(pack.Load("textures/blocks/planks_oak.png", t) && t.width == 16 &&
               Pixel(t, 3, 3, 150, 100, 50));
         CHECK(pack.Load("textures/blocks/stone.png", t) && t.width == 32);

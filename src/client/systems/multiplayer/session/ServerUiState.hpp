@@ -91,6 +91,7 @@ namespace perlin::session {
         mutable std::mutex tabMutex;
 
         std::vector<TabPlayer> tabPlayers;
+        std::set<std::string> chatCompletions;
         std::string javaTabHeader, javaTabFooter;
         std::map<int64_t, int> permByUid;
 

@@ -121,6 +121,7 @@ namespace perlin {
         if (auto selected = java::session::Create(version)) {
             chunkPipeline.Stop();
             javaSession = std::move(selected);
+            javaPlay.modern = version == java::Version::Release1201;
         }
     }
 

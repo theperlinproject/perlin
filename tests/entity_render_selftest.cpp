@@ -3,6 +3,7 @@
 #include "client/systems/entity/EntityQuery.hpp"
 #include "client/systems/entity/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
+#include "client/systems/particle/ParticleSystem.hpp"
 #include "client/systems/entity/BlockEntityView.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include <algorithm>
@@ -18,7 +19,156 @@ static void Check(bool ok, const char* why) {
         std::exit(1);
     }
 }
+
+static void TestJavaParticles() {
+    using namespace particle;
+    using java::ParticleSprite;
+    const auto pixels = JavaParticlePixels();
+    Check(pixels.size() == javaSheetWidth * javaSheetHeight * 4, "Java particle sheet dimensions");
+    for (int row = 1; row < 8; ++row) {
+        size_t visible = 0;
+        for (int y = row * 32; y < (row + 1) * 32; ++y) {
+            for (int x = 0; x < 32; ++x)
+                visible += pixels[4 * (y * javaSheetWidth + x) + 3] != 0;
+        }
+
+        Check(visible > 0 && visible < 1024, "particle mask has detail and transparency");
+    }
+
+    java::ParticleBurst burst;
+    burst.sprite = ParticleSprite::Shriek;
+    burst.delay = 2;
+    ParticleSystem particles;
+    WorldAccess world;
+    std::vector<Quad> quads;
+    Check(particles.SpawnJavaBurst(burst, 0, {}, 1) == 1, "spawn delayed shriek");
+    particles.Tick(world, {});
+    particles.Collect(0.5f, world, quads);
+    Check(quads.empty(), "hidden during shriek delay");
+    particles.Tick(world, {});
+    particles.Tick(world, {});
+    particles.Collect(1, world, quads);
+    Check(quads.size() == 2 && quads[0].shriekFace == 1 && quads[1].shriekFace == -1 &&
+              quads[0].terrainTile == javaParticleSheet && quads[0].centre.y == 0.1 &&
+              quads[0].half == 0.85f * (2.f / 30.f * 0.75f),
+          "shriek faces, rise and growth");
+    for (int i = 0; i < 30; ++i)
+        particles.Tick(world, {});
+
+    Check(!particles.Count(), "shriek expires after delay and lifetime");
+
+    burst = {};
+    burst.sprite = ParticleSprite::SonicBoom;
+    burst.offset[0] = 1;
+    burst.speed = 1;
+    particles.SpawnJavaBurst(burst, 0, {}, 1);
+    for (int i = 0; i < 8; ++i)
+        particles.Tick(world, {});
+
+    quads.clear();
+    particles.Collect(0, world, quads);
+    Check(quads.size() == 1 && quads[0].centre.x == 0 && quads[0].half == 1.5f &&
+              quads[0].u0 == (7 * 32 + 0.5f) / javaSheetWidth,
+          "stationary sonic boom advances frames");
+
+    particles.Clear();
+    burst.sprite = ParticleSprite::SculkCharge;
+    burst.roll = -0.75f;
+    particles.SpawnJavaBurst(burst, 0, {}, 1);
+    particles.Tick(world, {});
+    quads.clear();
+    particles.Collect(1, world, quads);
+    Check(quads.size() == 1 && quads[0].roll == burst.roll && quads[0].centre.x == 1,
+          "charge retains velocity and rotation");
+
+    particles.Clear();
+    burst.sprite = ParticleSprite::Sweep;
+    particles.SpawnJavaBurst(burst, 0, {}, 1);
+    quads.clear();
+    particles.Collect(0, world, quads);
+    Check(quads.size() == 1 && quads[0].half == 0.5f, "sweep scale");
+    for (int i = 0; i < 5; ++i)
+        particles.Tick(world, {});
+
+    Check(!particles.Count(), "sweep expires");
+    particles.AddJavaCrit(1, {}, 0.6f, 1.8f, true);
+    Check(particles.Count() > 0 && particles.Count() <= 16, "critical emitter starts immediately");
+    particles.Clear();
+    particles.Tick(world, {});
+    Check(!particles.Count(), "reset clears pending emissions");
+}
+
+static void TestJavaImpulsePrediction() {
+    entity::EntityTracker tracker;
+    tracker.AddPlayer(2, 22, "uuid", "Remote", {}, 0, 0, 0, 0, "", true);
+    tracker.SetJavaKnockbackResistance(2, 0.3123456789);
+    entity::Entity target;
+    Check(tracker.Find(2, target) && target.javaKnockbackResistance == 0.3123456789,
+          "preserve double knockback resistance");
+    const glm::dvec3 impulse{0, 0.4, 0.5};
+    Check(tracker.PredictJavaImpulse(target, impulse), "predict living target velocity");
+    Check(tracker.Find(2, target) && target.vel == impulse, "predicted velocity is visible");
+
+    tracker.SetMotion(2, impulse);
+    Check(!tracker.PredictJavaImpulse(target, {}), "server motion wins even when numerically unchanged");
+    Check(tracker.Find(2, target), "find target after motion");
+    tracker.SetJavaKnockbackResistance(2, 1.5);
+    Check(!tracker.PredictJavaImpulse(target, {}), "resistance update invalidates an old hit");
+    Check(tracker.Find(2, target) && target.javaKnockbackResistance == 1, "resistance upper limit");
+
+    tracker.RemoveRuntime(2);
+    tracker.AddPlayer(2, 23, "other", "Other", {}, 0, 0, 0, 0, "", true);
+    Check(!tracker.PredictJavaImpulse(target, {}), "discard impulse after runtime ID reuse");
+}
+
+static void TestJavaVehiclePrediction() {
+    entity::EntityTracker tracker;
+    tracker.AddEntity(1, 21, "minecraft:boat", {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
+    tracker.AddPlayer(2, 22, "uuid", "Passenger", {}, 0, 0, 0, 0, "");
+    tracker.SetVehicle(22, 21, entity::JavaPassengerSeat{false, true});
+
+    entity::Entity passenger;
+    Check(tracker.Find(2, passenger) && passenger.vehicleUid == 21 && passenger.javaSeat &&
+              passenger.javaSeat->multiple && !passenger.javaSeat->first,
+          "remote player occupies the second boat seat");
+    tracker.SetVehicle(22, 0);
+    Check(tracker.Find(2, passenger) && !passenger.javaSeat && !passenger.vehicleUid,
+          "dismount clears the passenger seat");
+
+    entity::Entity mount;
+    Check(tracker.Find(1, mount), "missing boat");
+    const std::array<bool, 2> paddles{true, false};
+    Check(tracker.PredictJavaVehicle(mount, {1, 2, 3}, {0, 0, 1}, 10, 0, false, paddles),
+          "driver prediction rejected");
+    entity::Entity predicted;
+    Check(tracker.Find(1, predicted) && predicted.pos == glm::dvec3(1, 2, 3) && predicted.yaw == 10 &&
+              predicted.props.at("java_left_paddle") == 1 && predicted.props.at("java_right_paddle") == 0,
+          "predicted hull and paddle state must be visible immediately");
+
+    tracker.TickInterpolation();
+    Check(tracker.Find(1, predicted) && predicted.javaRowing[0] == 0.3926991f && predicted.javaRowing[1] == 0,
+          "only active paddles progress");
+    tracker.SetProperty(1, "java_left_paddle", 0);
+    tracker.TickInterpolation();
+    Check(tracker.Find(1, predicted) && predicted.javaRowing[0] == 0, "inactive paddles reset");
+
+    tracker.CorrectJavaVehicle(1, {4, 5, 6}, 20, 0);
+    Check(!tracker.PredictJavaVehicle(predicted, {}, {}, 0, 0, false), "stale prediction after correction");
+    entity::Entity corrected;
+    Check(tracker.Find(1, corrected) && corrected.pos == glm::dvec3(4, 5, 6) &&
+              corrected.prevPos == corrected.pos && corrected.yaw == 20,
+          "vehicle correction must skip ordinary interpolation");
+
+    tracker.RemoveRuntime(1);
+    tracker.AddEntity(1, 21, "minecraft:boat", {}, 0, 0, 0, 0, 1, 0, 0, 0, true);
+    Check(!tracker.PredictJavaVehicle(mount, {}, {}, 0, 0, false), "stale prediction after runtime ID reuse");
+}
+
 int main() {
+    TestJavaParticles();
+    TestJavaImpulsePrediction();
+    TestJavaVehiclePrediction();
+
     Check(anim::ClassicFirstPerson(false) && anim::ClassicThirdPerson(false),
           "Bedrock defaults to Java-style animations");
     Check(!anim::ClassicFirstPerson(true) && !anim::ClassicThirdPerson(true),

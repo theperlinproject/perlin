@@ -84,69 +84,9 @@ namespace perlin::java {
             return 5;
         return -1;
     }
-    inline int StackLimit(int id) {
-        if ((id >= 256 && id <= 259) || (id >= 267 && id <= 279) || (id >= 283 && id <= 286) ||
-            (id >= 290 && id <= 294) || (id >= 298 && id <= 317) || (id >= 219 && id <= 234) ||
-            (id >= 2256 && id <= 2267))
-            return 1;
-        switch (id) {
-        case 261:
-        case 282:
-        case 326:
-        case 327:
-        case 328:
-        case 329:
-        case 333:
-        case 335:
-        case 342:
-        case 343:
-        case 346:
-        case 354:
-        case 355:
-        case 359:
-        case 373:
-        case 386:
-        case 398:
-        case 403:
-        case 407:
-        case 408:
-        case 413:
-        case 417:
-        case 418:
-        case 419:
-        case 422:
-        case 436:
-        case 438:
-        case 441:
-        case 442:
-        case 443:
-        case 444:
-        case 445:
-        case 446:
-        case 447:
-        case 448:
-        case 449:
-        case 453:
-            return 1;
-        case 323:
-        case 325:
-        case 332:
-        case 344:
-        case 368:
-        case 387:
-        case 416:
-        case 425:
-            return 16;
-        default:
-            return 64;
-        }
-    }
-    // Items with a maximum damage: their metadata is durability, not a subtype.
-    inline bool Damageable(int id) {
-        return (id >= 256 && id <= 259) || id == 261 || (id >= 267 && id <= 279) ||
-               (id >= 283 && id <= 286) || (id >= 290 && id <= 294) || (id >= 298 && id <= 317) ||
-               id == 346 || id == 359 || id == 398 || id == 442 || id == 443;
-    }
+    int StackLimit(int id);
+    bool Damageable(int id);
+
     // ItemStack.isStackable.
     inline bool Stackable(const Slot& s) {
         return StackLimit(s.id) > 1 && (!Damageable(s.id) || s.damage == 0);
@@ -289,8 +229,24 @@ namespace perlin::java {
         Villager,
         Horse,
         Creative,
+        Grindstone,
+        Lectern,
+        Loom,
+        Smithing,
+        Cartography,
+        Stonecutter,
         Other
     };
+    struct Workstation {
+        WindowKind kind;
+        std::string_view type;
+        int slots;
+        std::array<std::pair<int, int>, 4> positions;
+    };
+
+    const Workstation* WorkstationFor(WindowKind kind);
+    const Workstation* WorkstationFor(std::string_view type);
+
     struct WindowSpec {
         WindowKind kind = WindowKind::Other;
         int slots = 0;
@@ -330,6 +286,7 @@ namespace perlin::java {
     struct Inventory {
         std::array<Slot, 46> player{};
         bool hasOffhand = false;
+        int shieldId = 442;
         int PlayerSize() const;
         std::vector<Slot> container;
         Slot cursor;
@@ -346,7 +303,11 @@ namespace perlin::java {
         // Slot.canTakeStack overrides (the anvil output) and the client-side side effects of
         // taking an output (SlotMerchantResult, the anvil output slot), set by the session.
         std::function<bool(int)> canTake;
+        std::function<bool(int, const Slot&)> acceptsInput;
+        Slot TransferWorkstation(int index);
+        void RefreshWorkstation(const Inventory& previous);
         std::function<void(int, const Slot&)> pickupHook;
+        void (*takeCraftingResult)(Inventory&, const Slot&) = nullptr;
         bool CanTake(int slot) const;
         void Open(uint8_t id, WindowSpec spec);
         // EntityPlayer.closeScreen: the open container becomes the player's own container again.
@@ -361,6 +322,7 @@ namespace perlin::java {
         // Direct player-inventory indices: hotbar 0..8, main 9..35, armor 36..39 boots first.
         bool Set(int id, int slot, Slot value);
         bool SetAll(int id, std::vector<Slot> slots);
+        bool SwapOffhand(int slot);
         // Container.putStacksInSlots: assigns as many slots as both sides have.
         void PutStacks(std::vector<Slot>& slots);
 

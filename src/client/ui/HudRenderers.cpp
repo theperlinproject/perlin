@@ -808,18 +808,6 @@ namespace perlin::ui {
         return BrightnessNinety(hash & 0xFFFFFFu);
     }
 
-    void AppendJavaAttackIndicator(const HudState& s, SceneDoc& doc) {
-        if (!s.visible || s.javaAttackIndicator < 0)
-            return;
-        SceneWriter w;
-        const float x = std::floor(s.guiW * .5f) - 8, y = std::floor(s.guiH * .5f) + 9;
-        w.Rect(x, y, 16, 4, 99, .12f, .12f, .12f, .8f);
-        if (s.javaAttackIndicator > 0)
-            w.Rect(x, y, static_cast<float>(s.javaAttackIndicator), 4, 99, 1, 1, 1, .9f);
-        for (auto& node : w.Nodes())
-            doc.scene.nodes.push_back(std::move(node));
-    }
-
     void AppendScreenAnimation(const HudState& s, SceneDoc& doc) {
         if (s.screenAnimation < 0)
             return;

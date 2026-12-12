@@ -204,8 +204,9 @@ namespace perlin {
                             out.packed[(static_cast<size_t>(y - yLo) * kPadded + static_cast<size_t>(z + 1)) *
                                            kPadded +
                                        static_cast<size_t>(x + 1)];
-                        if (y >= 0 && y < 256 && column->sections[y >> 4])
-                            dest = (*column->sections[y >> 4])[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
+                        int index = (y >> 4) - column->bottom;
+                        if (index >= 0 && index < 24 && column->sections[index])
+                            dest = (*column->sections[index])[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
                         else if (!column->sky)
                             dest &= 15;
                     }

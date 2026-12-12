@@ -2,6 +2,7 @@
 // screen in first person (not cover the view), mirror for the off hand, and the conduit must be the
 // centred 6x6x6 shell. Cube polygons must reproduce ModelPart.Cube's texture rectangles.
 #include "client/systems/sprites/SpecialItemModels.hpp"
+#include "client/systems/resources/TextureLoader.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -45,6 +46,15 @@ namespace {
 }
 
 int main() {
+    perlin::Texture icon;
+    if (perlin::ui::special::VisibleIcon({255, 255, 255, 0}))
+        return 1;
+
+    perlin::ui::special::ShieldIcon(icon);
+    if (!perlin::ui::special::VisibleIcon(icon.pixels) || icon.width != 16 || icon.height != 16 ||
+        icon.pixels[3] != 0 || icon.pixels[(8 * 16 + 8) * 4 + 3] != 255)
+        return 1;
+
     Entry shield;
     shield.found = true;
     shield.kind = Entry::Kind::Special;

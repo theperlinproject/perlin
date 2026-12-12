@@ -432,7 +432,6 @@ namespace perlin::ui {
 
         auto evaluated = EvaluateTree(*tree, *data, services, guiW, guiH);
         lastDoc = emitter.Emit(*evaluated, guiW, guiH);
-        AppendJavaAttackIndicator(state, lastDoc);
         AppendScreenAnimation(state, lastDoc);
         std::string error;
         if (!backend.SetDocument(lastDoc, error)) {

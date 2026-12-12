@@ -25,7 +25,7 @@ namespace perlin::java::session::v1122 {
     }
 
     Packet Session::EncodeInteract(uint32_t target, bool offhand,
-                                   const std::optional<std::array<float, 3>>& point) const {
+                                   const std::optional<std::array<float, 3>>& point, bool) const {
         return Native(java::v1122::InteractEntity(target, HandFor(offhand), point));
     }
 

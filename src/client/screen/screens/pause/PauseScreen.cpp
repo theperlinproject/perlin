@@ -525,7 +525,12 @@ namespace perlin::ui {
             wardrobe.children.push_back(std::move(glyph));
         }
         kit::Button(b, "world", xs2, static_cast<float>(top + 102), 100, kit::Plain(t.world));
-        kit::Button(b, "mods", xs1, static_cast<float>(top + 126), 204, kit::Plain(t.mods));
+        kit::Button(b, "mods", xs1, static_cast<float>(top + 126), t.showJavaStats ? 100 : 204,
+                    kit::Plain(t.mods));
+        if (t.showJavaStats) {
+            kit::Button(b, "javaadvancements", xs2, static_cast<float>(top + 126), 100,
+                        kit::Plain(t.advancements));
+        }
         kit::Button(b, "quit", xs1, static_cast<float>(quitY), 204, kit::Plain(t.quit));
         if (t.showReplay) {
             kit::Button(b, kPauseReplayStartId, static_cast<float>(x1), static_cast<float>(top + 150), 100.0f,

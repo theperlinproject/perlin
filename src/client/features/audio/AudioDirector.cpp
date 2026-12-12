@@ -87,6 +87,9 @@ namespace perlin::audio {
                     id = deps.sounds.PlayNamed("damage.hit", at, r.volume, r.pitch, !r.global, playback);
                 if (r.serverInitiated && id != 0)
                     serverVoices.insert(id);
+                if (r.javaSource && id != 0)
+                    javaVoices[id] = {*r.javaSource, r.name};
+
                 if (r.handle && id != 0)
                     serverSounds[*r.handle] = id;
                 break;
@@ -102,7 +105,12 @@ namespace perlin::audio {
                 break;
             }
             case GameSession::SoundRequest::Kind::Stop:
-                if (r.stopAll)
+                if (r.javaSource) {
+                    for (const auto& [voice, sound] : javaVoices) {
+                        if (sound.first == *r.javaSource && (r.name.empty() || sound.second == r.name))
+                            deps.engine.Stop(voice);
+                    }
+                } else if (r.stopAll)
                     deps.engine.StopAll();
                 else
                     deps.sounds.Stop(r.name);
@@ -186,10 +194,14 @@ namespace perlin::audio {
                 deps.engine.Stop(voice);
             serverSounds.clear();
             serverVoices.clear();
+            javaVoices.clear();
             soundSession = live;
         }
         std::erase_if(serverSounds, [this](const auto& entry) {
             return !deps.engine.Active(entry.second);
+        });
+        std::erase_if(javaVoices, [this](const auto& entry) {
+            return !deps.engine.Active(entry.first);
         });
         std::erase_if(serverVoices, [this](uint64_t voice) {
             return !deps.engine.Active(voice);

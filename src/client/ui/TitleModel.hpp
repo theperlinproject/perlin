@@ -239,6 +239,7 @@ namespace perlin::ui {
     inline constexpr const char* kProtocolDropdown = "protocol_dropdown";
     inline constexpr const char* kProtocolBedrock = "protocol_bedrock";
     inline constexpr const char* kProtocolJava189 = "protocol_java_189";
+    extern const char kProtocolJava1201[];
     inline constexpr const char* kProtocolJava1122 = "protocol_java_1122";
     inline constexpr const char* kServerJoin = "servers_join";
     inline constexpr const char* kServerDirect = "servers_direct";

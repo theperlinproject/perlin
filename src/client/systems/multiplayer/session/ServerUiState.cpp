@@ -70,9 +70,10 @@ namespace perlin::session {
     std::vector<std::string> ServerUiState::PlayerNames() const {
         std::lock_guard<std::mutex> lk(tabMutex);
         std::vector<std::string> out;
-        out.reserve(tabPlayers.size());
+        out.reserve(tabPlayers.size() + chatCompletions.size());
         for (const auto& p : tabPlayers)
             out.push_back(p.name);
+        out.insert(out.end(), chatCompletions.begin(), chatCompletions.end());
         return out;
     }
 

@@ -237,7 +237,18 @@ namespace perlin::entity {
         for (const particle::Quad& q : in.particles ? *in.particles : noQuads) {
             Batch& b = batches.try_emplace(q.terrainTile, particleBatchPool).first->second;
             const glm::vec3 c = glm::vec3(q.centre - base);
-            const glm::vec3 r = right * q.half, u = up * q.half;
+            glm::vec3 r = right * q.half;
+            glm::vec3 u = up * q.half;
+            if (q.shriekFace) {
+                constexpr float tilt = -1.0472f;
+                r = glm::vec3(q.shriekFace * q.half, 0, 0);
+                u = glm::vec3(0, std::cos(tilt), std::sin(tilt)) * q.half;
+            } else if (q.roll != 0) {
+                const float sine = std::sin(q.roll);
+                const float cosine = std::cos(q.roll);
+                r = (right * cosine + up * sine) * q.half;
+                u = (up * cosine - right * sine) * q.half;
+            }
             const glm::vec3 p0 = c - r - u, p1 = c + r - u, p2 = c + r + u, p3 = c - r + u;
             b.quads.push_back(
                 {{{{p0.x, p0.y, p0.z}, {p1.x, p1.y, p1.z}, {p2.x, p2.y, p2.z}, {p3.x, p3.y, p3.z}},
@@ -387,7 +398,16 @@ namespace perlin::entity {
         }
         for (auto& [tile, b] : batches) {
             uint32_t texture = 0;
-            if (tile < 0) {
+            if (tile == particle::javaParticleSheet) {
+                auto [it, inserted] = particleTiles.try_emplace(tile, 0);
+                if (inserted) {
+                    const auto pixels = particle::JavaParticlePixels();
+                    it->second = renderer->UiCreateTexture(particle::javaSheetWidth,
+                                                           particle::javaSheetHeight, pixels.data(), false);
+                }
+
+                texture = it->second;
+            } else if (tile < 0) {
                 texture = particleSheet;
             } else {
                 auto it = particleTiles.find(tile);

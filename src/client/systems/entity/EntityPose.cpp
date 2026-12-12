@@ -1,3 +1,4 @@
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "client/systems/entity/EntityView.hpp"
 #include "client/systems/entity/EntityHost.hpp"
 #include "client/systems/entity/BedrockAnimation.hpp"
@@ -363,6 +364,17 @@ namespace perlin::entity {
             }
         }
         const bool serverPosed = RunAnimations(e, v, *def, pose, in, bindGeometry, nativePlayer);
+        if (!serverPosed && e.javaEdition &&
+            (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat")) {
+            for (int side = 0; side < 2; ++side) {
+                const auto angles =
+                    physics::java1201::PaddleAngles(e.javaRowing[side], in.partialTick, side == 1);
+                auto& paddle = pose[side == 0 ? "paddle_left" : "paddle_right"];
+                paddle.rotation.x = glm::degrees(angles[0]) + 11.25f;
+                paddle.rotation.y = glm::degrees(angles[1]) - (side == 0 ? 0.f : 180.f);
+            }
+        }
+
         if (v.fp && !serverPosed) {
             v.scope.host = nullptr;
             return false;

@@ -131,8 +131,13 @@ namespace perlin::screen {
                         optionsUi.signature.clear();
                         hud.Overlay().ClearOverlay();
                     } else if (this->view != 0) {
-                        if (this->view == 7 && live)
-                            live->javaScreens.SelectAdvancementTab(std::nullopt);
+                        if (this->view == 7 && live) {
+                            if (live->IsJava1122())
+                                live->javaScreens.SelectAdvancementTab(std::nullopt);
+                            else
+                                live->javaScreens.SetAdvancementsOpen(false);
+                        }
+
                         services.options.Save();
                         this->view = 0;
                         optionsUi.signature.clear();
@@ -146,8 +151,12 @@ namespace perlin::screen {
         if ((services.title.options || services.replay.Playing()) && this->IsOpen() && this->view == 0)
             resume = true;
         if (resume) {
-            if (this->view == 7 && live)
-                live->javaScreens.SelectAdvancementTab(std::nullopt);
+            if (this->view == 7 && live) {
+                if (live->IsJava1122())
+                    live->javaScreens.SelectAdvancementTab(std::nullopt);
+                else
+                    live->javaScreens.SetAdvancementsOpen(false);
+            }
             if (services.title.options) {
                 services.title.options = false;
                 services.title.signature.clear();
@@ -193,10 +202,10 @@ namespace perlin::screen {
             return UpdateKeybindPage(f);
         if (this->view == 5)
             return UpdateWardrobe(f);
-        if (this->view == 6)
-            return UpdateJavaStatistics(f);
-        if (this->view == 7)
+        if (this->view == 7 && live && live->IsJava1122())
             return UpdateJavaAdvancements(f);
+        if (this->view == 6 || this->view == 7)
+            return UpdateJavaStatistics(f);
         if (this->view != 1 || optionsUi.page != 13) {
             storageUi.initialized = false;
             storageUi.drag.Reset();
@@ -237,7 +246,8 @@ namespace perlin::screen {
                      : i18n::Tr("menu.disconnect");
         t.advancements = i18n::TrOr("gui.advancements", "Advancements");
         t.stats = i18n::TrOr("gui.stats", "Statistics");
-        t.showJavaStats = false;
+        t.showJavaStats = !preview && live && live->IsJava() &&
+                          live->ServerProtocol() == static_cast<int>(java::Version::Release1201);
         t.showAdvancements = live && live->IsJava1122();
         t.feedback = i18n::TrOr("menu.sendFeedback", "Give Feedback");
         t.bugs = i18n::TrOr("menu.reportBugs", "Report Bugs");
@@ -302,10 +312,17 @@ namespace perlin::screen {
                 advancementDrag.Reset();
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
-            } else if (hover == "javastats" && t.showJavaStats) {
-                this->view = 6;
+            } else if (t.showJavaStats && (hover == "javastats" || hover == "javaadvancements")) {
+                this->view = hover == "javastats" ? 6 : 7;
                 javaStatsScroll = 0;
                 javaStatsDrag.Reset();
+                if (this->view == 6)
+                    live->javaScreens.RequestStatistics();
+                else {
+                    advancementPanel = {};
+                    live->javaScreens.SetAdvancementsOpen(true);
+                }
+
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
             } else if (hover == ui::kPauseFeedbackId) {
@@ -344,18 +361,20 @@ namespace perlin::screen {
             signature.clear();
             return;
         }
+        if (view == 7)
+            return UpdateAdvancementTree(f);
+
         std::vector<ui::ListRow> rows;
+        const auto title = i18n::TrOr("gui.stats", "Statistics");
         for (const auto& [key, value] : live->javaWorld.Statistics()) {
-            ui::ListRow r;
-            r.label = i18n::Tr(key);
-            r.sub = std::to_string(value);
-            rows.push_back(std::move(r));
+            auto& row = rows.emplace_back();
+            row.label = i18n::TrOr(key.c_str(), key.c_str());
+            row.sub = std::to_string(value);
         }
-        if (rows.empty()) {
-            ui::ListRow r;
-            r.label = "Waiting for server statistics...";
-            rows.push_back(std::move(r));
-        }
+
+        if (rows.empty())
+            rows.emplace_back().label = "Waiting for server statistics...";
+
         const auto layout = ui::ComputeListLayout(static_cast<int>(rows.size()), guiW, guiH);
         javaStatsScroll =
             std::clamp(javaStatsScroll - host.inputManager.Scroll() * layout.pitch, 0.f, layout.maxScroll);
@@ -371,10 +390,9 @@ namespace perlin::screen {
         if (sig != signature || !hud.Overlay().HasOverlay()) {
             signature = std::move(sig);
             std::string error;
-            hud.Overlay().SetOverlay(ui::BuildListScreen(rows, i18n::TrOr("gui.stats", "Statistics"),
-                                                         i18n::TrOr("gui.done", "Done"), javaStatsScroll,
-                                                         guiW, guiH),
-                                     error);
+            hud.Overlay().SetOverlay(
+                ui::BuildListScreen(rows, title, i18n::TrOr("gui.done", "Done"), javaStatsScroll, guiW, guiH),
+                error);
         }
         hud.Overlay().MouseMove(mx / float(scale), my / float(scale));
         hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
@@ -384,6 +402,43 @@ namespace perlin::screen {
             hud.Overlay().ClearOverlay();
         }
         leftDown = down;
+    }
+
+    void PauseScreen::UpdateAdvancementTree(PauseFrame& f) {
+        const auto tree = f.live->javaScreens.AdvancementTree1201();
+        const float x = f.mx / f.scale;
+        const float y = f.my / f.scale;
+        const bool changed =
+            advancementPanel.Update(tree, f.guiW, f.guiH, x, y, f.down && !leftDown && f.clickReady, f.down,
+                                    host.inputManager.Scroll());
+        auto& overlay = f.hud.Overlay();
+        if (changed || !overlay.HasOverlay()) {
+            std::string error;
+            overlay.SetOverlay(
+                advancementPanel.Draw(i18n::TrOr("gui.advancements", "Advancements"),
+                                      i18n::TrOr("advancements.empty", "No advancements available"),
+                                      i18n::TrOr("gui.done", "Done")),
+                error);
+        }
+
+        overlay.MouseMove(x, y);
+        f.hud.UpdateOverlay(f.fbW, f.fbH, services.options.guiScale);
+        if (!f.down && leftDown && f.clickReady) {
+            const auto hover = overlay.OverlayHover();
+            if (hover == "listdone") {
+                f.live->javaScreens.SetAdvancementsOpen(false);
+                view = 0;
+                signature.clear();
+                overlay.ClearOverlay();
+                advancementPanel = {};
+            } else if (tree->tabs.size() > 1 && (hover == "previous_tab" || hover == "next_tab")) {
+                const auto count = tree->tabs.size();
+                const auto delta = hover == "next_tab" ? 1 : count - 1;
+                f.live->javaScreens.SetAdvancementsOpen(true,
+                                                        tree->tabs[(tree->selected + delta) % count].first);
+            }
+        }
+        leftDown = f.down;
     }
 
     void PauseScreen::UpdateJavaAdvancements(PauseFrame& f) {

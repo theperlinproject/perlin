@@ -19,8 +19,8 @@ namespace perlin::java::session::v189 {
         return movement.last.yaw;
     }
 
-    Packet Session::EncodeInteract(uint32_t target, bool,
-                                   const std::optional<std::array<float, 3>>& point) const {
+    Packet Session::EncodeInteract(uint32_t target, bool, const std::optional<std::array<float, 3>>& point,
+                                   bool) const {
         Packet packet{0x02, {}};
         packet.body.Var(target);
         packet.body.Var(point ? 2 : 0);

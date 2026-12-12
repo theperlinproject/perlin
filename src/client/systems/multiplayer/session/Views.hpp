@@ -1,4 +1,5 @@
 #pragma once
+#include "network/java/1.20.1/Java1201Play.hpp"
 
 #include "network/java/JavaPlayState.hpp"
 #include "client/systems/model/EntityTracker.hpp"
@@ -143,6 +144,7 @@ namespace perlin::session {
         bool bypassListenerRangeCheck = false;
         bool serverInitiated = false;
         std::optional<float> playbackPositionSeconds;
+        std::optional<uint32_t> javaSource;
         float controlValue = 0.0f, controlDuration = 0.0f;
     };
 
@@ -153,6 +155,7 @@ namespace perlin::session {
         std::string name;
         std::string molang;
         std::optional<java::ParticleBurst> javaBurst;
+        std::optional<uint32_t> javaCriticalTarget;
     };
 
     struct PendingPlace {
@@ -317,6 +320,8 @@ namespace perlin::session {
     };
 
     struct JavaScreenView {
+        uint8_t window = 0;
+        java::v763::MenuControls controls;
         int kind = 0;
         std::array<int, 10> property{};
         int xpLevel = 0;

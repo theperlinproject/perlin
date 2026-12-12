@@ -15,6 +15,7 @@
 #include <unordered_map>
 #include "client/systems/model/LocalActor.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
+#include "network/java/JavaVersions.hpp"
 #include "client/systems/model/EntityVisibility.hpp"
 #include <unordered_set>
 #include <vector>
@@ -123,6 +124,11 @@ namespace perlin::entity {
         inline constexpr Extended Blocking{1ull << 8};
     }
 
+    struct JavaPassengerSeat {
+        bool first = false;
+        bool multiple = false;
+    };
+
     struct Entity {
         uint64_t runtimeId = 0;
         uint64_t spawnSerial = 0;
@@ -172,6 +178,8 @@ namespace perlin::entity {
         float health = -1.0f;
         uint32_t moveSerial = 0;
         uint32_t javaVehicleCorrectionSerial = 0;
+        uint32_t javaMotionSerial = 0;
+        double javaKnockbackResistance = 0;
         uint32_t hurtSerial = 0;
         bool dying = false;
         uint32_t swingSerial = 0;
@@ -230,6 +238,8 @@ namespace perlin::entity {
         int64_t targetUid = 0;
         int64_t ownerUid = 0;
         int64_t vehicleUid = 0;
+        std::optional<JavaPassengerSeat> javaSeat;
+        std::array<float, 2> javaRowing{};
         std::string mainHand, offHand;
         int mainHandAux = 0, offHandAux = 0;
         std::string armor[4];
@@ -326,8 +336,11 @@ namespace perlin::entity {
         void MoveJava(uint64_t rid, glm::dvec3 position, bool relative, bool hasPosition,
                       std::optional<float> yaw, std::optional<float> pitch, bool onGround);
         void CorrectJavaVehicle(uint64_t rid, glm::dvec3 pos, float yaw, float pitch);
-        bool PredictJavaVehicle(uint64_t rid, uint32_t correctionSerial, glm::dvec3 pos, glm::dvec3 velocity,
-                                float yaw, float pitch, bool ground);
+        void SetJavaKnockbackResistance(uint64_t rid, double value);
+        bool PredictJavaImpulse(const Entity& target, glm::dvec3 velocity);
+        bool PredictJavaVehicle(const Entity& mount, glm::dvec3 pos, glm::dvec3 velocity, float yaw,
+                                float pitch, bool ground,
+                                std::optional<std::array<bool, 2>> paddles = std::nullopt);
         void RotateJavaHead(uint64_t rid, float head);
         void SetJavaPlayerInfo(const std::string& uuid, const std::string& name, int mode);
         void SetJavaSkinParts(uint64_t rid, uint8_t parts);
@@ -352,7 +365,8 @@ namespace perlin::entity {
         void SetOffHand(uint64_t rid, const std::string& item, int aux = 0);
         void SetArmor(uint64_t rid, int slot, const std::string& item, int64_t color = -1,
                       bool enchanted = false);
-        void SetVehicle(int64_t riderUid, int64_t vehicleUid);
+        void SetVehicle(int64_t riderUid, int64_t vehicleUid,
+                        std::optional<JavaPassengerSeat> seat = std::nullopt);
         void Hurt(uint64_t rid);
         void Die(uint64_t rid);
         void Swing(uint64_t rid);
@@ -372,7 +386,7 @@ namespace perlin::entity {
         void Snapshot(std::vector<Entity>& out) const;
         void SnapshotCollision(std::vector<CollisionActor>& out) const;
         void SnapshotJavaCollisionBoxes(int64_t ridingUid, std::vector<physics::Box>& out,
-                                        bool modern = false) const;
+                                        java::Version version) const;
         size_t Count() const;
         bool Find(uint64_t rid, Entity& out) const;
         bool FindUnique(int64_t uid, Entity& out) const;

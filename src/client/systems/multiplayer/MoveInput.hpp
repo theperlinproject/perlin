@@ -36,6 +36,15 @@ namespace perlin::movement {
         float position[3] = {0, 0, 0};
         // Java protocol coordinates are doubles; do not round them through Bedrock floats.
         std::optional<std::array<double, 3>> javaPosition;
+
+        struct JavaCollisionPose {
+            float height = 1.8f;
+            float fallDistance = 0;
+            bool descending = false;
+            bool leatherBoots = false;
+        };
+
+        JavaCollisionPose javaCollisionPose;
         float delta[3] = {0, 0, 0};
         std::optional<std::array<float, 3>> cameraOrientation;
         bool hasDelta = false;
@@ -51,6 +60,8 @@ namespace perlin::movement {
             std::array<double, 3> position{};
             float yaw = 0, pitch = 0;
             std::array<bool, 2> paddles{};
+            uint64_t spawnSerial = 0;
+            uint32_t correctionSerial = 0;
         };
         std::optional<JavaVehiclePose> javaVehicle;
         bool javaRiding = false;

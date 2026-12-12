@@ -122,10 +122,10 @@ namespace perlin::debug {
         std::string brand = live ? live->ServerBrand() : std::string();
         if (brand.empty())
             brand = live ? "unknown" : "none";
-        const std::string edition = live && live->IsJava()
-                                        ? (live->IsJava1122() ? " (Java 1.12.2/" : " (Java 1.8.9/")
-                                        : std::string(" (Bedrock ") + kBedrockVersion + "/";
-        d.version = std::string("Perlin ") + kVersion + edition + brand + ")";
+        d.version = std::string("Perlin ") + kVersion +
+                    (live && live->IsJava() ? " (Java " + live->GameVersion() + "/"
+                                            : std::string(" (Bedrock ") + kBedrockVersion + "/") +
+                    brand + ")";
         d.serverBrand = brand;
         d.fps = state.fps;
         d.lowFps = state.lowFps;

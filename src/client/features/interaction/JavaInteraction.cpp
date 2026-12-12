@@ -7,12 +7,15 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.8.9/Interaction.hpp"
 #include "world/movement/java/1.8.9/Mining.hpp"
 #include "world/movement/java/1.12.2/Interaction.hpp"
 #include "world/movement/java/1.12.2/Mining.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "network/java/JavaWindows.hpp"
+#include "network/java/1.20.1/Java1201Play.hpp"
+#include "util/java/1.20.1/Java1201Traits.hpp"
 #include "util/JsonValue.hpp"
 
 #include <algorithm>
@@ -20,6 +23,60 @@
 
 namespace perlin::interaction {
     using namespace targeting;
+    namespace {
+        using namespace physics::java189;
+        using namespace physics::java189::interact;
+
+        physics::Box CombatBox(const entity::Entity& entity) {
+            const double half = entity.boxWidth / 2.0;
+            return {entity.pos.x - half,
+                    entity.pos.y,
+                    entity.pos.z - half,
+                    entity.pos.x + half,
+                    entity.pos.y + entity.boxHeight,
+                    entity.pos.z + half};
+        }
+
+        void PredictImpulse(GameSession& live, const entity::Entity& target, float yaw, int level,
+                            bool sweep) {
+            using namespace physics::java1201;
+            Velocity velocity{target.vel.x, target.vel.y, target.vel.z};
+            if (sweep || target.isPlayer) {
+                const double strength = sweep ? double(0.4f) : double(level * 0.5f);
+                const float angle = yaw * 0.017453292f;
+                velocity = LivingKnockback(velocity, target.onGround, target.javaKnockbackResistance,
+                                           strength, JavaSin(angle), -JavaCos(angle));
+            } else {
+                velocity = ObjectKnockback(velocity, level, yaw);
+            }
+
+            live.Entities().PredictJavaImpulse(target, {velocity[0], velocity[1], velocity[2]});
+        }
+
+        void PredictSweep(GameSession& live, const physics::State& state, const entity::Entity& target) {
+            const auto primary = CombatBox(target);
+            for (const auto& candidate : live.Entities().Snapshot()) {
+                if (!candidate.javaEdition || candidate.isSelf || candidate.spectator ||
+                    candidate.runtimeId == target.runtimeId ||
+                    candidate.runtimeId == live.Movement().RuntimeId())
+                    continue;
+
+                const bool living = candidate.isPlayer || candidate.health >= 0 ||
+                                    candidate.attributes.contains("minecraft:health") ||
+                                    candidate.type == "minecraft:armor_stand";
+                if (!living || candidate.boxWidth <= 0 || candidate.boxHeight <= 0)
+                    continue;
+
+                if (!physics::java1201::WithinSweep(state, primary, CombatBox(candidate)))
+                    continue;
+
+                if (!live.javaWorld.Allied(candidate.isPlayer ? candidate.name : candidate.uuid))
+                    PredictImpulse(live, candidate, state.yaw, 0, true);
+            }
+        }
+
+    }
+
     namespace targeting {
         bool BorderContains(GameSession& live, int x, int z) {
             const auto b = live.javaWorld.Border();
@@ -30,7 +87,8 @@ namespace perlin::interaction {
                    (static_cast<double>(z + 1) > b.minZ) && static_cast<double>(z) < b.maxZ;
         }
         uint16_t RawAt(GameSession& live, int x, int y, int z) {
-            if (y < 0 || y > 255)
+            if (y < (live.ServerProtocol() == 763 ? -64 : 0) ||
+                y > (live.ServerProtocol() == 763 ? 319 : 255))
                 return 0;
             return live.NetLevel().GetJavaBlock(x, y, z).value_or(0);
         }
@@ -45,10 +103,11 @@ namespace perlin::interaction {
     }
     void Player::JavaSwing(GameSession& live, bool offhand) {
         // EntityPlayerSP.swingItem: the animation may already be running, C0A is always sent.
-        if (offhand && live.IsJava1122())
+        if (offhand && (live.IsJava1122() || live.ServerProtocol() == 763))
             handRenderer.SwingOffhand();
         else
             SwingHand();
+
         live.javaPlayer.SendSwing(offhand);
     }
 
@@ -78,6 +137,27 @@ namespace perlin::interaction {
                 c.fatigue = std::max(c.fatigue, fx.amplifier + 1);
         }
         const auto& state = player.State();
+        if (live.ServerProtocol() == 763) {
+            const auto states = live.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
+            const auto wire = states ? states->WireState(x, y, z) : UINT16_MAX;
+            if (wire != UINT16_MAX) {
+                const auto px = Floor(state.x);
+                const auto pz = Floor(state.z);
+                const auto column = live.NetLevel().JavaStatesSnapshot(px >> 4, pz >> 4);
+                const float height = state.HorizontalPose() ? 0.4f : player.Sneaking() ? 1.27f : 1.62f;
+                const double eye = state.y + height - 0.1111111119389534;
+                const int py = Floor(eye);
+                if (column) {
+                    const auto* block = java::v763::Properties(column->WireState(px, py, pz));
+                    const auto* above = java::v763::Properties(column->WireState(px, py + 1, pz));
+                    c.headInWater = block && block->fluid == 1 &&
+                                    ((above && above->fluid == 1) || eye < py + block->fluidHeight);
+                }
+
+                return live.javaWorld.MiningProgress(wire, c);
+            }
+        }
+
         const double eye =
             state.y + (live.IsJava1122()
                            ? physics::java1122::EyeHeight(state, player.Sneaking(), live.Player().Sleeping(),
@@ -273,12 +353,55 @@ namespace perlin::interaction {
         }
     }
 
+    void Player::JavaAttack1201(GameSession& live, const entity::Entity& target, bool charged) {
+        const auto held = live.javaInventory.HeldStack();
+        const auto item = held.id == 403 ? java::v763::ItemDetails{} : java::v763::DescribeItem(held);
+        physics::java1201::AttackInput input;
+        input.charged = charged;
+        input.sprinting = player.Sprinting();
+        input.speed = live.javaPlayer.MovementSpeed();
+        input.riding = live.Movement().RidingUid() != 0;
+        input.sword = java::v763::SlotName(held).ends_with("_sword");
+        for (const auto& effect : live.GetEffects()) {
+            if (effect.id == 15)
+                input.blind = true;
+        }
+
+        bool enchantedHit = false;
+        for (const auto& [id, level] : item.display.enchants) {
+            if (id == 19)
+                input.knockback = std::clamp(level, 0, 255);
+            if (id == 16 && level > 0)
+                enchantedHit = true;
+        }
+
+        const auto& state = player.State();
+        const auto attack = physics::java1201::PredictAttack(state, input, target.type);
+        if (!attack.accepted)
+            return;
+
+        if (attack.knockback > 0) {
+            PredictImpulse(live, target, state.yaw, attack.knockback, false);
+            player.JavaAttackKnockback(live);
+        }
+
+        if (attack.sweep)
+            PredictSweep(live, state, target);
+
+        if (attack.critical)
+            particles.AddJavaCrit(target.runtimeId, target.pos, target.boxWidth, target.boxHeight, false);
+        if (enchantedHit)
+            particles.AddJavaCrit(target.runtimeId, target.pos, target.boxWidth, target.boxHeight, true);
+    }
+
     // Minecraft.clickMouse.
     void Player::JavaClickMouse(GameSession& live) {
         if (javaCtl.leftClickCounter > 0)
             return;
-        if (!live.IsJava1122())
+        const bool modern = live.ServerProtocol() == 763;
+        if (!modern && !live.IsJava1122())
             JavaSwing(live);
+
         const bool creative = live.GameType() == 1;
         if (aimHit.kind == AimHit::Kind::Entity) {
             if (dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity))
@@ -286,11 +409,20 @@ namespace perlin::interaction {
             entity::Entity target;
             const bool known = live.Entities().Find(aimHit.entity, target);
             live.javaPlayer.SendAttack(aimHit.entity);
-            const bool sprintBonus = live.javaPlayer.SprintAttackBonus();
+
+            const bool strong = live.javaPlayer.SprintAttackBonus();
             live.javaPlayer.ResetAttackCooldown();
+            if (modern) {
+                if (known && live.GameType() != 6)
+                    JavaAttack1201(live, target, strong);
+
+                JavaSwing(live);
+                return;
+            }
+
             // attackTargetEntityWithCurrentItem runs on the client outside spectator mode.
             if (known && live.GameType() != 6 && AttackKnocksBack(target.type, target.isPlayer)) {
-                int knockback = player.Sprinting() && sprintBonus ? 1 : 0;
+                int knockback = strong && player.Sprinting() ? 1 : 0;
                 for (const auto& [id, level] :
                      hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].enchants)
                     if (id == 19)
@@ -304,13 +436,16 @@ namespace perlin::interaction {
         }
         if (aimHit.kind == AimHit::Kind::Block && RawAt(live, aimHit.bx, aimHit.by, aimHit.bz) != 0) {
             JavaClickBlock(live, aimHit.bx, aimHit.by, aimHit.bz, std::clamp(aimHit.face, 0, 5));
-            if (live.IsJava1122())
+            if (modern || live.IsJava1122())
                 JavaSwing(live);
+
             return;
         }
+
         if (!creative)
             javaCtl.leftClickCounter = 10;
-        if (live.IsJava1122()) {
+
+        if (modern || live.IsJava1122()) {
             live.javaPlayer.ResetAttackCooldown();
             JavaSwing(live);
         }
@@ -332,28 +467,57 @@ namespace perlin::interaction {
             queue(javaCtl.usePresses);
         if (inputManager.Pressed(Action::PickBlock))
             queue(javaCtl.pickPresses);
-        if (live.IsJava1122() && inputManager.Pressed(Action::SwapOffhand))
+        const bool hasOffhand = live.IsJava1122() || live.ServerProtocol() == 763;
+        if (hasOffhand && inputManager.Pressed(Action::SwapOffhand))
             queue(javaCtl.swapPresses);
+
         if (inputManager.Pressed(Action::Drop)) {
             queue(javaCtl.dropPresses);
             javaCtl.dropAll = inputManager.IsDown(Action::Sprint);
         }
-        live.SetUseOffhand(live.IsJava1122() && usingItem && useItemOffhand);
+        live.SetUseOffhand(hasOffhand && usingItem && useItemOffhand);
     }
 
     // Item use state outside the click handlers: EntityPlayer clears the use when the held
     // stack changes, and entity status 9 from the server finishes it without a release.
     void Player::UpdateJavaItemUse(GameSession& live) {
-        offhandUse = live.IsJava1122() && usingItem && useItemOffhand;
+        offhandUse = (live.IsJava1122() || live.ServerProtocol() == 763) && usingItem && useItemOffhand;
         live.SetUseOffhand(offhandUse);
         const auto& held =
             offhandUse ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
         if (offhandUse)
             useItemSlot = hudState.selectedSlot; // Hotbar selection does not replace the active offhand.
         ReconcileHeldItemUse(held);
+        offhandUse = false;
         if (live.TakeServerStoppedUsingItem() && usingItem)
             StopHeldItemUse();
         UpdateHeldItemMovement(usingItem, held.name, live);
+    }
+
+    void Player::TickJavaBrush(GameSession& live) {
+        const auto elapsed = player.TickCount() - useStartTick;
+        if (aimHit.kind != AimHit::Kind::Block || elapsed > static_cast<uint64_t>(useDuration)) {
+            StopHeldItemUse();
+            live.SetUseOffhand(false);
+            return;
+        }
+
+        const int x = aimHit.bx;
+        const int y = aimHit.by;
+        const int z = aimHit.bz;
+        const auto states = live.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
+        if (!states)
+            return;
+
+        const auto name = java::v763::BlockName(states->WireState(x, y, z));
+        const auto sound = java::v763::BrushSound(name, elapsed);
+        if (sound.empty())
+            return;
+
+        sounds.PlayNamed(std::string(sound), {x + 0.5, y + 0.5, z + 0.5}, 1.0f, 1.0f);
+        const auto id = live.NetLevel().GetBlock(x, y, z);
+        if (id)
+            particles.Crack(x, y, z, aimHit.face, id);
     }
 
     // The input part of Minecraft.runTick for a Java session; runs before the player's tick.
@@ -371,7 +535,7 @@ namespace perlin::interaction {
         if (javaCtl.leftClickCounter > 0)
             --javaCtl.leftClickCounter;
         for (; javaCtl.swapPresses > 0; --javaCtl.swapPresses)
-            if (live.IsJava1122() && live.GameType() != 6)
+            if ((live.IsJava1122() || live.ServerProtocol() == 763) && live.GameType() != 6)
                 live.Inventory().SwapOffhand();
         for (; javaCtl.dropPresses > 0; --javaCtl.dropPresses)
             if (live.GameType() != 6)
@@ -381,7 +545,7 @@ namespace perlin::interaction {
             if (!useDown) {
                 const float eye[3] = {camera.x, camera.y, camera.z};
                 ReleaseHeldItem(&live,
-                                live.IsJava1122() && useItemOffhand
+                                (live.IsJava1122() || live.ServerProtocol() == 763) && useItemOffhand
                                     ? hudState.offhand
                                     : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)],
                                 eye);
@@ -402,5 +566,8 @@ namespace perlin::interaction {
         if (useDown && javaCtl.rightClickDelay == 0 && !usingItem)
             JavaRightClickMouse(live);
         JavaSendClickBlockToController(live, inputManager.IsDown(Action::Attack));
+
+        if (usingItem && live.ServerProtocol() == 763 && useItemName == "minecraft:brush")
+            TickJavaBrush(live);
     }
 }

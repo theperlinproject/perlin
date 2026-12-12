@@ -98,7 +98,7 @@ namespace perlin::ui {
 
         bool paperDoll = false;
         int screenAnimation = -1;
-        int javaAttackIndicator = -1; // Hidden, or filled pixels (0..16).
+        int javaAttackIndicator = -1; // Hidden, 0..16 filled pixels, or a ready marker.
         float screenAnimationT = 0;
         int air = 300;
         int maxAir = 300;

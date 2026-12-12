@@ -880,7 +880,8 @@ namespace perlin {
                                                             },
                                                             [this](int w, int h, bool under) {
                                                                 modHost.DrawModGfx(w, h, under);
-                                                            }}};
+                                                            },
+                                                            &interaction.aimHit}};
         worldview::EntityPass entityPass{worldview::EntityPass::Deps{BlockPalette::Instance(),
                                                                      uiAssets,
                                                                      serverPacks,

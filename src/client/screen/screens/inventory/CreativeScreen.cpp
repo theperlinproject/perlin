@@ -243,6 +243,8 @@ namespace perlin::ui {
                 Cell(slots, "a" + std::to_string(i), px, py, true, v.armor[static_cast<size_t>(i)], i);
             for (int i = 9; i < 36; i++)
                 Cell(slots, "s" + std::to_string(i), px, py, true, v.slots[static_cast<size_t>(i)], -1);
+            if (v.hasOffhand)
+                Cell(slots, "off", px, py, true, v.offhand, 4);
             Cell(slots, "del", px, py, true, HudItem{}, -1);
         } else {
             for (int i = 0; i < 45; i++)
@@ -277,7 +279,9 @@ namespace perlin::ui {
             const int n = v.hovered.size() > 1 ? std::atoi(v.hovered.c_str() + 1) : 0;
             const HudItem* it = nullptr;
             std::string tip;
-            if (v.hovered[0] == 'g' && n >= 0 && n < 45)
+            if (v.hovered == "off" && v.hasOffhand)
+                it = &v.offhand;
+            else if (v.hovered[0] == 'g' && n >= 0 && n < 45)
                 it = &v.grid[static_cast<size_t>(n)];
             else if (v.hovered[0] == 's' && n >= 0 && n < 36)
                 it = &v.slots[static_cast<size_t>(n)];

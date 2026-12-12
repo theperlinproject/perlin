@@ -4,6 +4,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PerlinPowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/PerlinScaffolding.hpp"
 #include "world/movement/PerlinSineTable.hpp"
@@ -62,6 +63,52 @@ namespace perlin {
         javaCameraPitch = camera.pitch;
     }
 
+    std::optional<movement::MoveInput::JavaVehiclePose>
+    LocalPlayer::TickJava1201Boat(GameSession& session, const physics::World& world, entity::Entity& mount,
+                                  const physics::java1201::BoatControls& input) {
+        if (javaBoatRuntime != mount.runtimeId || javaBoatSpawn != mount.spawnSerial) {
+            javaBoatMotion = {};
+            javaBoatRuntime = mount.runtimeId;
+            javaBoatSpawn = mount.spawnSerial;
+        }
+
+        physics::State boat;
+        boat.x = mount.pos.x;
+        boat.y = mount.pos.y;
+        boat.z = mount.pos.z;
+        boat.vx = mount.vel.x;
+        boat.vy = mount.vel.y;
+        boat.vz = mount.vel.z;
+        boat.yaw = mount.yaw;
+        boat.onGround = mount.onGround;
+
+        std::vector<physics::Box> boxes;
+        session.Entities().SnapshotJavaCollisionBoxes(mount.uniqueId, boxes, java::Version::Release1201);
+        physics::java189::BorderedWorld bounded(world, session.javaWorld.Border(), boat, boxes);
+        physics::java1201::TickBoat(boat, javaBoatMotion, bounded, input);
+
+        const java::PositionLook pose{{boat.x, boat.y, boat.z}, boat.yaw, mount.pitch};
+        const auto paddles = input.Paddles();
+        const glm::dvec3 position{boat.x, boat.y, boat.z};
+        if (!java::ValidPositionLook(pose) ||
+            !session.Entities().PredictJavaVehicle(mount, position, {boat.vx, boat.vy, boat.vz}, boat.yaw,
+                                                   mount.pitch, boat.onGround, paddles)) {
+            javaBoatRuntime = 0;
+            session.Entities().Find(mount.runtimeId, mount);
+            return std::nullopt;
+        }
+
+        mount.pos = position;
+        mount.yaw = boat.yaw;
+        return movement::MoveInput::JavaVehiclePose{mount.runtimeId,
+                                                    pose.position,
+                                                    pose.yaw,
+                                                    pose.pitch,
+                                                    paddles,
+                                                    mount.spawnSerial,
+                                                    mount.javaVehicleCorrectionSerial};
+    }
+
     void LocalPlayer::TickJava(GameSession& session, const InputManager& input, const Camera& camera,
                                const physics::World& world, const BeforeTick& beforeTick) {
         const bool modern = session.IsJava1122();
@@ -97,9 +144,28 @@ namespace perlin {
                     strafe = input.Axis(Action::Right, Action::Left);
         const auto vitals = session.GetVitals();
         tooHungryToSprint = vitals.known && vitals.hunger <= 6 && !session.Player().MayFly();
+        const bool java1201 = session.ServerProtocol() == 763;
+        physics::java1201::TravelInput travel;
+        travel.pitch = javaPitch;
+        if (java1201) {
+            const auto dimension = session.javaWorld.Dimension1201();
+            travel.minimumY = dimension.bottom * 16;
+            travel.ultraWarm = dimension.ultraWarm;
+            travel.leatherBoots = session.GetArmorItem(3).name == "minecraft:leather_boots";
+            travel.soulSpeed = session.SoulSpeedEnchant() > 0;
+            travel.swiftSneak = session.SwiftSneakEnchant();
+        }
+
         bool blind = false;
         int jumpBoost = 0, levitation = 0;
         for (const auto& effect : session.GetEffects()) {
+            if (effect.id == 25)
+                travel.levitation = effect.amplifier + 1;
+            if (effect.id == 28)
+                travel.slowFalling = true;
+            if (effect.id == 30)
+                travel.dolphinsGrace = true;
+
             if (effect.id == 15)
                 blind = true;
             if (effect.id == 8)
@@ -108,10 +174,29 @@ namespace perlin {
                 levitation = effect.amplifier + 1;
         }
         const float sprintForward = physics::java189::InputForward(forward, sneak, usingItem);
-        const auto updateSprint = modern ? physics::java1122::UpdateSprint : physics::java189::UpdateSprint;
-        if (updateSprint(sprinting, javaSprintTicks, sprintTapTicks, prevSneakInput, prevForwardHigh,
-                         sprintForward, state.onGround, state.horizontalCollision, sprint, !tooHungryToSprint,
-                         usingItem, blind))
+        bool sprintChanged;
+        if (java1201) {
+            physics::java1201::SprintInput intent;
+            intent.forward = sprintForward;
+            intent.previousSneak = prevSneakInput;
+            intent.previousForward = prevForwardHigh;
+            intent.key = sprint;
+            intent.enoughFood = !tooHungryToSprint;
+            intent.usingItem = usingItem;
+            intent.blind = blind;
+            intent.underwater = state.inWater && physics::java1201::Underwater(state, world);
+            intent.riding = riding;
+
+            sprintChanged = physics::java1201::UpdateSprint(state, intent, sprinting, sprintTapTicks);
+        } else {
+            const auto updateSprint =
+                modern ? physics::java1122::UpdateSprint : physics::java189::UpdateSprint;
+            sprintChanged = updateSprint(
+                sprinting, javaSprintTicks, sprintTapTicks, prevSneakInput, prevForwardHigh, sprintForward,
+                state.onGround, state.horizontalCollision, sprint, !tooHungryToSprint, usingItem, blind);
+        }
+
+        if (sprintChanged)
             session.javaPlayer.SetSprintingAttribute(sprinting);
         bool flyChanged = sendStartFlying || sendStopFlying;
         if (session.Player().MayFly() && !session.Spectator() && jump && !jumpHeld) {
@@ -164,6 +249,14 @@ namespace perlin {
         swimming = crawling = false;
         gliding = modern && session.Player().ServerGliding() && !flying && !riding && !asleep;
         physics::java189::Controls controls;
+        if (java1201 && !flying && !riding && !state.onGround && !state.inWater && !travel.levitation &&
+            session.GetArmorItem(1).name == "minecraft:elytra") {
+            travel.glide = state.gliding || session.Player().ServerGliding();
+
+            if (!travel.glide && jump && !jumpHeld)
+                travel.glide = session.javaPlayer.SendStartElytra();
+        }
+
         controls.forward = forward;
         controls.strafe = strafe;
         controls.jump = jump;
@@ -182,20 +275,45 @@ namespace perlin {
 
         std::optional<movement::MoveInput::JavaVehiclePose> vehiclePose;
         entity::Entity mount;
-        const bool javaBoatMounted = modern && riding &&
-                                     session.Entities().FindUnique(session.Movement().RidingUid(), mount) &&
-                                     mount.type == "minecraft:boat";
+        const bool javaBoatMounted =
+            (modern || java1201) && riding &&
+            session.Entities().FindUnique(session.Movement().RidingUid(), mount) &&
+            (mount.type == "minecraft:boat" || (java1201 && mount.type == "minecraft:chest_boat"));
         const bool driveBoat = javaBoatMounted && session.Movement().RidingAsDriver() && !asleep &&
                                !session.javaWorld.CameraEntity();
         if (!driveBoat)
             javaBoatRuntime = 0;
-        if (modern)
+        if (modern || java1201)
             rideSeatKnown = javaBoatMounted;
         if (asleep || session.javaWorld.CameraEntity()) {
             state.vx = state.vy = state.vz = 0;
             sprinting = false;
             if (modern && asleep)
                 physics::java1122::ResizePose(state, world, false, true, false);
+        } else if (java1201 && javaBoatMounted) {
+            if (driveBoat) {
+                const auto gravity = mount.props.find("java_no_gravity");
+                const physics::java1201::BoatControls rowing{
+                    input.IsDown(Action::Left) || strafe < 0, input.IsDown(Action::Right) || strafe > 0,
+                    input.IsDown(Action::Forward) || forward > 0, input.IsDown(Action::Back) || forward < 0,
+                    gravity != mount.props.end() && gravity->second != 0};
+                vehiclePose = TickJava1201Boat(session, world, mount, rowing);
+            }
+
+            const float turn = vehiclePose ? javaBoatMotion.turn : 0.f;
+            javaYaw = physics::java1201::BoatRiderYaw(javaYaw + turn, mount.yaw);
+            state.yaw = javaYaw;
+            javaCameraYaw = javaYaw + 90.f;
+            forcedYaw = javaCameraYaw;
+
+            const auto offset = physics::java1201::BoatSeat(
+                mount.yaw, mount.type == "minecraft:chest_boat", mount.variant == 8,
+                session.javaPlayer.PassengerCount() > 1, session.javaPlayer.PassengerIndex() == 0);
+            state.x = mount.pos.x + offset[0];
+            state.y = mount.pos.y + offset[1];
+            state.z = mount.pos.z + offset[2];
+            state.vx = state.vy = state.vz = 0;
+            state.hasBox = false;
         } else if (javaBoatMounted) {
             if (driveBoat) {
                 const bool newMount =
@@ -220,15 +338,14 @@ namespace perlin {
                 }
                 std::vector<physics::Box> entityBoxes;
                 session.Entities().SnapshotJavaCollisionBoxes(session.Movement().RidingUid(), entityBoxes,
-                                                              true);
+                                                              java::Version::Release1122);
                 physics::java189::BorderedWorld bounded(world, session.javaWorld.Border(), state,
                                                         entityBoxes);
                 const physics::java1122::BoatControls rowing{
                     input.IsDown(Action::Left) || strafe < 0, input.IsDown(Action::Right) || strafe > 0,
                     input.IsDown(Action::Forward) || forward > 0, input.IsDown(Action::Back) || forward < 0};
                 physics::java1122::TickBoat(javaBoat, rowing, bounded);
-                if (session.Entities().PredictJavaVehicle(mount.runtimeId, javaBoatCorrection,
-                                                          {javaBoat.x, javaBoat.y, javaBoat.z},
+                if (session.Entities().PredictJavaVehicle(mount, {javaBoat.x, javaBoat.y, javaBoat.z},
                                                           {javaBoat.vx, javaBoat.vy, javaBoat.vz},
                                                           javaBoat.yaw, javaBoat.pitch, javaBoat.onGround)) {
                     vehiclePose = movement::MoveInput::JavaVehiclePose{mount.runtimeId,
@@ -267,10 +384,21 @@ namespace perlin {
             // vehicle boxes, not the previous render-frame's Bedrock snapshot.
             std::vector<physics::Box> entityBoxes;
             if (!controls.noClip)
-                session.Entities().SnapshotJavaCollisionBoxes(session.Movement().RidingUid(), entityBoxes,
-                                                              modern);
+                session.Entities().SnapshotJavaCollisionBoxes(
+                    session.Movement().RidingUid(), entityBoxes,
+                    static_cast<java::Version>(session.ServerProtocol()));
             physics::java189::BorderedWorld bounded(world, session.javaWorld.Border(), state, entityBoxes);
-            if (modern) {
+            if (java1201) {
+                physics::java1201::Tick(state, controls, travel, bounded);
+                if (state.gliding)
+                    physics::java1122::BoostAttachedRockets(state, javaPitch,
+                                                            session.javaPlayer.AttachedRocketCount());
+
+                gliding = state.gliding;
+                swimming = state.swimming;
+                crawling = state.crawling;
+                sneaking = state.collisionHeight == 1.5f;
+            } else if (modern) {
                 physics::java1122::Tick(state, controls, bounded, javaPitch, gliding, levitation);
                 physics::java1122::BoostAttachedRockets(state, javaPitch,
                                                         session.javaPlayer.AttachedRocketCount());
@@ -308,9 +436,16 @@ namespace perlin {
         packet.onGround = state.onGround;
         packet.moveX = -strafe;
         packet.moveZ = forward;
-        packet.eyeHeight = modern ? physics::java1122::EyeHeight(state, sneaking, asleep, gliding)
-                                  : static_cast<float>(sneaking ? physics::java189::kSneakEyeHeight
-                                                                : physics::java189::kEyeHeight);
+        if (java1201) {
+            packet.javaCollisionPose = {state.collisionHeight, state.fallDistance, sneak,
+                                        travel.leatherBoots};
+            const bool lowPose = gliding || swimming || crawling;
+            packet.eyeHeight = lowPose ? 0.4f : sneaking ? 1.27f : physics::java189::kEyeHeight;
+        } else if (modern) {
+            packet.eyeHeight = physics::java1122::EyeHeight(state, sneaking, asleep, gliding);
+        } else {
+            packet.eyeHeight = sneaking ? physics::java189::kSneakEyeHeight : physics::java189::kEyeHeight;
+        }
         packet.delta[0] = static_cast<float>(state.vx);
         packet.delta[1] = static_cast<float>(state.vy);
         packet.delta[2] = static_cast<float>(state.vz);
@@ -344,6 +479,12 @@ namespace perlin {
         if (session.Actions().SendMove(packet)) {
             sendStartFlying = sendStopFlying = false;
         }
+        if (java1201) {
+            const auto moving = session.NetLevel().AdvanceJavaPistons();
+            if (!controls.noClip && !riding && !moving.empty())
+                physics::java1201::PushPlayer(state, world, moving);
+        }
+
         if (tickObserver) {
             physics::Input in;
             in.forward = forward;

@@ -82,7 +82,18 @@ namespace perlin::ui {
                                      {"Swift Sneak", 3, false},
                                      {"Wind Burst", 3, false},
                                      {"Density", 5, false},
-                                     {"Breach", 4, false}};
+                                     {"Breach", 4, false},
+                                     {"Sweeping Edge", 3, false}};
+
+        int JavaDisplayIndex(int id) {
+            if (id >= java::kDisplayOnlyEnchant)
+                return id - java::kDisplayOnlyEnchant;
+
+            if (id == 36 || id == 37)
+                return id;
+
+            return java::DisplayEnchantIndex(id);
+        }
 
         std::string Roman(int n) {
             static const char* const k[] = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
@@ -243,7 +254,7 @@ namespace perlin::ui {
     }
 
     std::string JavaEnchantmentName(int id, int level) {
-        const int displayId = java::DisplayEnchantIndex(id);
+        const int displayId = JavaDisplayIndex(id);
         if (displayId < 0 || displayId >= static_cast<int>(sizeof(kEnchants) / sizeof(kEnchants[0])))
             return "enchantment.unknown";
         const Enchant& e = kEnchants[displayId];
@@ -271,8 +282,10 @@ namespace perlin::ui {
         lines.push_back({title, kRarityColor[ItemRarity(item)], custom && !explicitStyle(title)});
 
         for (const auto& [id, level] : item.enchants) {
-            const int displayId = javaEdition ? java::DisplayEnchantIndex(id) : id;
-            if (displayId < 0 || displayId >= static_cast<int>(sizeof(kEnchants) / sizeof(kEnchants[0])))
+            const int displayId = javaEdition ? JavaDisplayIndex(id) : id;
+            // Sweeping Edge is exclusive to the Java tooltip list.
+            const int count = static_cast<int>(std::size(kEnchants)) - (javaEdition ? 0 : 1);
+            if (displayId < 0 || displayId >= count)
                 continue;
             const Enchant& e = kEnchants[displayId];
             std::string text = e.name;

@@ -43,6 +43,7 @@ namespace perlin::screen {
         int dragButton = 0;
         std::vector<int> dragSlots;
         int bookPage = 0;
+        int menuPage = 0;
         std::vector<GameSession::RecipeEntry> recipeAll;
         std::chrono::steady_clock::time_point recipeAt;
         float panel[4] = {};
@@ -62,6 +63,9 @@ namespace perlin::screen {
         TimePoint javaOpenedFor{};
         std::string javaSignature;
         std::vector<int> javaShown;
+        int javaLoadedTab = -1;
+        std::vector<GameSession::ItemStackInfo> javaTabItems;
+        std::array<GameSession::ItemStackInfo, 12> javaTabIcons;
 
         const Host& host;
         TimePoint lastWarm{};

@@ -335,14 +335,18 @@ namespace perlin::entity {
         }
     }
 
-    void EntityTracker::SetVehicle(int64_t riderUid, int64_t vehicleUid) {
+    void EntityTracker::SetVehicle(int64_t riderUid, int64_t vehicleUid,
+                                   std::optional<JavaPassengerSeat> seat) {
         std::lock_guard lock(mutex);
         const auto u = byUnique.find(riderUid);
         if (u == byUnique.end())
             return;
         const auto it = entities.find(u->second);
-        if (it != entities.end())
-            it->second.vehicleUid = vehicleUid;
+        if (it == entities.end())
+            return;
+
+        it->second.vehicleUid = vehicleUid;
+        it->second.javaSeat = seat;
     }
 
     Entity* EntityTracker::FindLocked(uint64_t rid) {
@@ -642,15 +646,24 @@ namespace perlin::entity {
     }
 
     void EntityTracker::SnapshotJavaCollisionBoxes(int64_t ridingUid, std::vector<physics::Box>& out,
-                                                   bool modern) const {
+                                                   java::Version version) const {
+        const bool modern = version != java::Version::Release189;
         std::lock_guard lock(mutex);
         out.clear();
         for (const auto& [rid, e] : entities) {
             if (!e.javaEdition || e.dying || e.localOnly || rid == selfRuntime ||
                 (ridingUid != 0 && e.uniqueId == ridingUid))
                 continue;
-            if (auto box = physics::java189::SolidEntityBox(e.type, e.pos.x, e.pos.y, e.pos.z, modern))
+            const bool solid = e.type == "minecraft:boat" || e.type == "minecraft:chest_boat" ||
+                               e.type == "minecraft:shulker";
+            if (version == java::Version::Release1201 && e.boxSent && solid) {
+                const double radius = e.boxWidth * 0.5;
+                out.push_back({e.pos.x - radius, e.pos.y, e.pos.z - radius, e.pos.x + radius,
+                               e.pos.y + e.boxHeight, e.pos.z + radius});
+            } else if (auto box =
+                           physics::java189::SolidEntityBox(e.type, e.pos.x, e.pos.y, e.pos.z, modern)) {
                 out.push_back(*box);
+            }
         }
     }
 

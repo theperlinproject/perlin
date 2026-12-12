@@ -10,8 +10,8 @@ namespace perlin::java::session::v189 {
         Version Protocol() const override;
         uint32_t IncomingHandler(uint32_t id) const override;
         std::optional<Packet> EncodeShared(uint32_t id, const Writer& body) const override;
-        Packet EncodeInteract(uint32_t target, bool offhand,
-                              const std::optional<std::array<float, 3>>& point) const override;
+        Packet EncodeInteract(uint32_t target, bool offhand, const std::optional<std::array<float, 3>>& point,
+                              bool sneaking = false) const override;
         Packet EncodeSwing(bool offhand) const override;
         void ResetMovement() override;
         float ReportedYaw() const override;

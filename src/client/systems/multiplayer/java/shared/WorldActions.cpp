@@ -106,12 +106,19 @@ namespace perlin {
     }
 
     void java::WorldActions::SetBlock(int x, int y, int z, uint16_t state) {
-        if (y < 0 || y >= 256)
+        const int bottom = game.javaPlay.modern ? game.javaPlay.dimension.bottom * 16 : 0;
+        const int top = game.javaPlay.modern ? bottom + game.javaPlay.dimension.sections * 16 : 256;
+        if (y < bottom || y >= top)
             return;
+
         auto previous = game.netLevel.GetJavaBlock(x, y, z);
         if (previous && (*previous >> 4) != (state >> 4))
             game.blockEntities.Remove(x, y, z);
         game.netLevel.SetJavaBlock(x, y, z, ResolveBlock(state), state);
+
+        if (game.javaPlay.modern)
+            return;
+
         JavaBlockSnapshotReader reader(game.netLevel);
         for (int dz = -1; dz <= 1; ++dz)
             for (int dx = -1; dx <= 1; ++dx)
@@ -297,11 +304,17 @@ namespace perlin {
     }
 
     void java::WorldActions::PredictBreak(int x, int y, int z) {
-        SetBlock(x, y, z, 0);
+        PredictPlace(x, y, z, 0);
     }
 
     void java::WorldActions::PredictPlace(int x, int y, int z, uint16_t state) {
-        SetBlock(x, y, z, state);
+        if (!game.javaPlay.modern) {
+            SetBlock(x, y, z, state);
+            return;
+        }
+
+        const uint16_t wireState = state == 0 ? 0 : UINT16_MAX;
+        Predict1201(x, y, z, {ResolveBlock(state), state, wireState});
     }
 
     std::optional<std::string> java::WorldActions::NameTag(const entity::Entity& e, bool pointed,
@@ -372,18 +385,21 @@ namespace perlin {
     }
 
     void java::WorldActions::ApplyMetadata(uint64_t eid, const std::vector<java::Metadata>& metadata) {
-        auto& entities = game.entities;
         auto& motion = game.motionState;
         auto& player = game.playerState;
+        auto& entities = game.entities;
         auto& play = game.javaPlay;
 
         entity::Entity e;
         const bool known = entities.Find(eid, e);
         uint64_t flags = known ? e.flags : 0;
-        const bool modern = game.IsJava1122();
+        const bool modern = game.IsJava1122() || play.modern;
         const bool local = eid == motion.runtimeId;
-        const uint64_t baseMask =
-            modern ? (63ull & ~uint64_t(entity::flag::UsingItem)) | entity::flag::Gliding : 63ull;
+        uint64_t baseMask = 63ull;
+        if (modern)
+            baseMask = (baseMask & ~uint64_t(entity::flag::UsingItem)) | entity::flag::Gliding;
+        if (play.modern)
+            baseMask |= entity::flag::Swimming;
         uint64_t touched = 0;
         if (local && modern) {
             std::lock_guard lock(player.attrMutex);
@@ -391,7 +407,48 @@ namespace perlin {
         }
         bool changed = false;
         for (const auto& m : metadata) {
-            if (modern && m.index == java::v1122::kRocketAttachmentMetadata && m.type == 1) {
+            if (play.modern && m.index == 11 && m.type == 1) {
+                entities.SetVariant(eid, m.integer, std::nullopt, std::nullopt);
+                continue;
+            }
+
+            if (play.modern && m.type == 8 && m.index == 5) {
+                entities.SetProperty(eid, "java_no_gravity", m.integer ? 1.f : 0.f);
+                continue;
+            }
+
+            if (play.modern && m.type == 8 && (m.index == 12 || m.index == 13)) {
+                entities.SetProperty(eid, m.index == 12 ? "java_left_paddle" : "java_right_paddle",
+                                     m.integer ? 1.f : 0.f);
+                continue;
+            }
+
+            if (play.modern && m.type == 20 && m.index == 6 && e.isPlayer) {
+                switch (m.integer) {
+                case 1: // Fall flying
+                case 3: // Swimming
+                case 4: // Spin attack
+                    entities.SetBoundingBox(eid, 0.6f, 0.6f);
+                    break;
+                case 2: // Sleeping
+                case 7: // Dying
+                    entities.SetBoundingBox(eid, 0.2f, 0.2f);
+                    break;
+                case 5: // Crouching
+                    entities.SetBoundingBox(eid, 0.6f, 1.5f);
+                    break;
+                default:
+                    entities.SetBoundingBox(eid, 0.6f, 1.8f);
+                    break;
+                }
+
+                continue;
+            }
+
+            const bool rocket = play.modern
+                                    ? m.index == 9 && m.type == 19
+                                    : m.index == java::v1122::kRocketAttachmentMetadata && m.type == 1;
+            if (modern && rocket) {
                 std::lock_guard lock(game.worldExtraMutex);
                 if (m.integer > 0 && uint64_t(m.integer) == motion.runtimeId)
                     play.attachedRockets.insert(eid);
@@ -414,12 +471,15 @@ namespace perlin {
                 flags = (flags & ~baseMask) | (static_cast<uint8_t>(m.integer) & baseMask & 63ull);
                 if (modern && (m.integer & 0x80))
                     flags |= entity::flag::Gliding;
+                if (play.modern && (m.integer & 0x10))
+                    flags |= entity::flag::Swimming;
                 touched |= baseMask;
                 changed = true;
                 if (eid == motion.runtimeId)
                     play.sprintState = (m.integer & 8) ? 1 : 0;
             } // EntityPlayerSP.isSprinting reads this flag.
-            if (modern && m.index == java::v1122::kActiveHandMetadata && m.type == 0) {
+            const auto activeHand = play.modern ? 8 : java::v1122::kActiveHandMetadata;
+            if (modern && m.index == activeHand && m.type == 0) {
                 const bool active = (m.integer & 1) != 0;
                 flags = active ? flags | entity::flag::UsingItem : flags & ~uint64_t(entity::flag::UsingItem);
                 touched |= entity::flag::UsingItem;
@@ -466,6 +526,14 @@ namespace perlin {
                 } else
                     entities.SetHealth(eid, m.real);
             }
+            if (play.modern && m.index == 12 && m.type == 0 &&
+                (e.type == "minecraft:zombified_piglin" || e.type == "minecraft:zombie_villager" ||
+                 e.type == "minecraft:piglin" || e.type == "minecraft:drowned" ||
+                 e.type == "minecraft:husk")) {
+                flags = m.integer ? flags | entity::flag::Baby : flags & ~uint64_t(entity::flag::Baby);
+                touched |= entity::flag::Baby;
+                changed = true;
+            }
             if (modern && m.index == java::v1122::kBabyMetadata && m.type == 0) {
                 flags = m.integer ? flags | entity::flag::Baby : flags & ~uint64_t(entity::flag::Baby);
                 touched |= entity::flag::Baby;
@@ -493,21 +561,24 @@ namespace perlin {
                 (e.type == "minecraft:slime" || e.type == "minecraft:magma_cube"))
                 entities.SetScale(eid, static_cast<float>(std::clamp(m.integer, 1, 127)));
             if (m.index == 10 && m.type == 5 && e.type == "minecraft:item" && m.item.id >= 0) {
-                const auto name = modern ? java::v1122::ItemName(m.item.id, m.item.damage)
-                                         : java::ItemName(m.item.id, m.item.damage);
+                const auto name = play.modern ? game.javaInventory.DescribeItem(m.item).name
+                                  : modern    ? java::v1122::ItemName(m.item.id, m.item.damage)
+                                              : java::ItemName(m.item.id, m.item.damage);
                 uint32_t block = 0;
                 if (m.item.id <= (modern ? 255 : 197))
                     block = static_cast<uint32_t>(game.blockPalette.RuntimeId(
                         ResolveBlock(static_cast<uint16_t>((m.item.id << 4) | (m.item.damage & 15)))));
                 entities.AddItem(eid, eid, e.pos, name, m.item.count, m.item.damage, block, false);
             }
-            if (m.type == 5 && e.type == "minecraft:item_frame" && m.index == 8) {
-                entities.SetHeld(eid,
-                                 modern ? java::v1122::ItemName(m.item.id, m.item.damage)
-                                        : java::ItemName(m.item.id, m.item.damage),
-                                 m.item.damage);
+            const bool frame =
+                e.type == "minecraft:item_frame" || (play.modern && e.type == "minecraft:glow_item_frame");
+            if (frame && m.type == 5 && m.index == 8) {
+                const auto name = play.modern ? game.javaInventory.DescribeItem(m.item).name
+                                  : modern    ? java::v1122::ItemName(m.item.id, m.item.damage)
+                                              : java::ItemName(m.item.id, m.item.damage);
+                entities.SetHeld(eid, name, m.item.damage);
             }
-            if (m.type == 0 && e.type == "minecraft:item_frame" && m.index == 9) {
+            if (frame && m.type == 0 && m.index == 9) {
                 entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(m.integer & 7));
             }
         }
@@ -625,5 +696,34 @@ namespace perlin {
                                          return java::DownloadTextures(textures);
                                      })});
         }
+    }
+
+    bool java::WorldActions::PredictBlockState(int x, int y, int z, uint16_t wireState) {
+        if (!game.javaPlay.modern || java::v763::BlockName(wireState).empty())
+            return false;
+
+        const auto [local, raw] = ResolveBlock1201(wireState);
+        return Predict1201(x, y, z, {local, raw, wireState});
+    }
+
+    bool java::WorldActions::Predict1201(int x, int y, int z, java::v763::VerifiedBlock block) {
+        const auto states = game.netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+        const auto dimension = Dimension1201();
+        const int section = (y >> 4) - dimension.bottom;
+        if (!states || !game.javaPlay.sequence || section < 0 || section >= dimension.sections)
+            return false;
+
+        const java::v763::VerifiedBlock original{game.netLevel.GetBlock(x, y, z), states->Get(x, y, z),
+                                                 states->WireState(x, y, z)};
+        game.javaPlay.predictions.Predict({x, y, z}, game.javaPlay.sequence, original,
+                                          game.javaPlay.position);
+        game.netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
+        return true;
+    }
+
+    bool java::WorldActions::Allied(const std::string& member) const {
+        std::lock_guard lock(game.serverUi.mutex);
+        const auto* own = game.javaPlay.teams.Find(game.playerName);
+        return own && game.javaPlay.teams.Find(member) == own;
     }
 }

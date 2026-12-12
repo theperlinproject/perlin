@@ -9,6 +9,7 @@
 #include "client/services/update/Updater.hpp"
 #include "network/Http.hpp"
 #include "network/java/JavaTarget.hpp"
+#include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/services/account/JavaLogin.hpp"
 #include "util/Log.hpp"
 #include "util/AndroidPerformance.hpp"
@@ -298,8 +299,21 @@ namespace perlin {
     void Perlin::ConfigureSession(SignalingRoute signaling) {
         const std::shared_ptr<friendworld::Lease>& friendLease = serverBrowser.FriendLease();
         session = std::make_unique<GameSession>();
-        if (!pendingSingleplayer && !friendLease && java::IsTarget(options.server))
-            session->SelectJavaVersion(java::VersionForTarget(options.server));
+        if (!pendingSingleplayer && !friendLease && java::IsTarget(options.server)) {
+            const auto version = java::VersionForTarget(options.server);
+            session->SelectJavaVersion(version);
+            const bool modern = version == java::Version::Release1201;
+
+            if (modern && levelRenderer && levelRenderer->Tints().Ready()) {
+                const auto& tints = levelRenderer->Tints();
+                for (int id = 0; id <= UINT8_MAX; ++id) {
+                    const auto name = tints.NameForId(id);
+                    if (tints.IdForName(name) == id)
+                        session->javaWorld.SetBiomeName(id, name);
+                }
+            }
+        }
+
         if (pendingSingleplayer)
             session->SetInjectedTransport(std::move(pendingSingleplayer));
         else if (!friendLease && versionOverride.protocol > 0 && versionOverride.server == options.server)
@@ -441,10 +455,17 @@ namespace perlin {
                         }
                         auto profile = javaLogin->Profile();
                         s->SetPlayerName(profile.name);
+                        s->javaPlayer.SetProfileId(profile.uuid);
                         s->javaPlayer.SetProfileTextures(profile.textures);
                         s->javaPlayer.SetAuthorization(
-                            [profile = std::move(profile)](const std::string& hash, std::string& error) {
-                                return java::JoinServer(profile, hash, error);
+                            [s, profile = std::move(profile)](const std::string& hash, std::string& error) {
+                                if (!java::JoinServer(profile, hash, error))
+                                    return false;
+
+                                if (s->ServerProtocol() == 763)
+                                    s->javaPlayer.PrepareChat(profile.accessToken);
+
+                                return true;
                             });
                     }
                 }

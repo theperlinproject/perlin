@@ -38,6 +38,8 @@ namespace perlin::java {
         bool SendDropRequest(int slot, int count) override;
         void SwapOffhand(int addr) override;
         void CreativeTake(uint32_t entryId, int mode) override;
+        bool CloseRequestedLocked() const;
+        std::vector<perlin::session::RecipeEntry> Recipes(int side) const;
         void FillRecipe(int index) override;
         bool OpenMount() override;
         bool TakeServerClose() override;

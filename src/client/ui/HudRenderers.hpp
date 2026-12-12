@@ -25,7 +25,6 @@ namespace perlin::ui {
 
     uint32_t LocatorColorFor(const std::array<uint8_t, 16>& id);
     void AppendScreenAnimation(const HudState& state, SceneDoc& doc);
-    void AppendJavaAttackIndicator(const HudState& state, SceneDoc& doc);
     void RegisterHudRenderers(SceneEmitter& emitter, const HudState& state, const UiServices& services);
 
     using HudElementFilter = std::function<bool(std::string_view renderer, float& dx, float& dy)>;

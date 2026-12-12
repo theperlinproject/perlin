@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/java/1.20.1/Session.hpp"
 #include "network/java/JavaLegacyText.hpp"
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/NbtJson.hpp"
@@ -375,6 +376,11 @@ namespace perlin {
 
     bool GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
         if (IsJava()) {
+            if (javaPlay.modern) {
+                const auto packet = java::session::v1201::EncodeSignEdit(x, y, z, front, text);
+                return packet && javaSession->SendNative(*packet);
+            }
+
             auto packet = java::SignEditPacket(x, y, z, text, IsJava1122());
             if (!front || !packet)
                 return false;
@@ -596,7 +602,16 @@ namespace perlin {
             book.modified = pages != book.pages || sign;
             book.pages = std::move(pages);
             book.title = document.title;
-            if (const auto payload = java::BookPayload(book, sign, playerName)) {
+            if (javaPlay.modern) {
+                if (book.modified) {
+                    std::optional<std::string_view> title;
+                    if (sign)
+                        title = book.title;
+
+                    const auto packet = java::session::v1201::EncodeBookEdit(state.slot, book.pages, title);
+                    ok = state.world == worldState.Serial() && javaSession->SendNative(packet);
+                }
+            } else if (const auto payload = java::BookPayload(book, sign, playerName)) {
                 java::Writer p;
                 p.String(payload->first);
                 p.Raw(payload->second);

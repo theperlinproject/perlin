@@ -173,7 +173,7 @@ namespace perlin::packs {
             javaServerPack = path;
             texturePack.SetServerOverlay(path);
             ApplyTexturePacks();
-            live->javaScreens.PackApplied();
+            live->javaScreens.PackApplied(texturePack.ServerOverlayLoaded());
         }
     }
 

@@ -41,7 +41,7 @@ namespace perlin::java {
         void TickAttackCooldown();
         void ResetAttackCooldown();
         bool SprintAttackBonus() const;
-        float AttackStrength(float partial = 0.0f) const;
+        float AttackStrength(float partial = 0.0f, bool* slowAttack = nullptr) const;
         size_t AttachedRocketCount() const;
         void SyncHeldItem();
         bool SendDigging(int action, int x, int y, int z, int face);
@@ -50,7 +50,11 @@ namespace perlin::java {
         bool SendInteract(uint64_t target, bool offhand = false);
         bool SendBlockPlacement(int x, int y, int z, int face, float hitX, float hitY, float hitZ,
                                 bool offhand = false);
-        bool SendUseItem(bool offhand = false);
+        bool SendUseItem(bool offhand = false, std::optional<java::PositionLook> current = std::nullopt);
+        void SetProfileId(std::string uuid);
+        void PrepareChat(const std::string& token);
+        int HornInstrument(std::string_view instrument) const;
+        void SetItemCooldown(std::string_view name, int ticks);
         bool SendSwing(bool offhand = false);
         bool SendHorseJump(int power);
         bool SendStartElytra();

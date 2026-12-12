@@ -12,6 +12,7 @@ namespace perlin {
         changeCounter++;
         clearCounter++;
         chunks.clear();
+        activePistons.clear();
         javaStateEnabled.store(false, std::memory_order_release);
         loadedBounds = {};
         lightCache.reset();
@@ -114,6 +115,7 @@ namespace perlin {
         ingestGeneration.fetch_add(1, std::memory_order_release);
         other.ingestGeneration.fetch_add(1, std::memory_order_release);
         chunks = std::move(other.chunks);
+        activePistons = std::move(other.activePistons);
         javaProtocol.store(other.javaProtocol.exchange(0), std::memory_order_release);
         javaStateEnabled.store(other.javaStateEnabled.load(std::memory_order_relaxed),
                                std::memory_order_release);
@@ -236,11 +238,77 @@ namespace perlin {
         SetBlockLocked(x, y, z, id, std::nullopt);
     }
 
-    void Level::SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw) {
-        if (y < 0 || y >= 256)
+    uint16_t JavaChunkStates::Get(int x, int y, int z) const {
+        if ((y >> 4) < bottom || (y >> 4) >= bottom + 24)
+            return 0;
+        const auto& section = sections[(y >> 4) - bottom];
+        return section ? (*section)[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] : 0;
+    }
+
+    uint16_t JavaChunkStates::WireState(int x, int y, int z) const {
+        const int index = (y >> 4) - bottom;
+        if (index < 0 || index >= static_cast<int>(wireSections.size()) || !wireSections[index])
+            return UINT16_MAX;
+
+        return (*wireSections[index])[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
+    }
+
+    const JavaPiston* JavaChunkStates::PistonAt(int x, int y, int z) const {
+        for (const auto& piston : pistons) {
+            if (piston.block.position == physics::java1201::PistonCell{x, y, z})
+                return &piston;
+        }
+
+        return nullptr;
+    }
+
+    std::vector<physics::java1201::MovingBlock> Level::AdvanceJavaPistons() {
+        std::vector<physics::java1201::MovingBlock> moving;
+        std::lock_guard lock(mutex);
+        size_t count = 0;
+        for (const auto position : activePistons) {
+            const auto [x, y, z] = position;
+            const auto column = chunks.find({x >> 4, z >> 4});
+            if (column == chunks.end() || !column->second.javaStates)
+                continue;
+
+            auto& current = column->second.javaStates;
+            const auto* piston = current->PistonAt(x, y, z);
+            if (!piston)
+                continue;
+
+            // The client keeps the tile for five more ticks at full progress.
+            if (piston->block.tick >= 7) {
+                SetBlockLocked(x, y, z, piston->finalId, piston->finalRaw, piston->block.state);
+                continue;
+            }
+
+            if (piston->block.tick < 2)
+                moving.push_back(piston->block);
+
+            LogBefore(column->first);
+            auto next = std::make_shared<JavaChunkStates>(*current);
+            const auto index = piston - current->pistons.data();
+            ++next->pistons[index].block.tick;
+            current = std::move(next);
+            activePistons[count++] = position;
+        }
+
+        activePistons.resize(count);
+        return moving;
+    }
+
+    void Level::SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw, uint16_t wireState,
+                             const JavaPiston* piston) {
+        if (y < Chunk::MIN_Y || y >= Chunk::MIN_Y + Chunk::HEIGHT)
             return;
         std::lock_guard lock(mutex);
-        SetBlockLocked(x, y, z, id, raw);
+        if (y < 0 || y >= 256) {
+            auto it = chunks.find({x >> 4, z >> 4});
+            if (it == chunks.end() || !it->second.javaStates || it->second.javaStates->bottom != -4)
+                return;
+        }
+        SetBlockLocked(x, y, z, id, raw, wireState, piston);
     }
 
     void Level::SetJavaAppearance(int x, int y, int z, uint16_t id) {
@@ -276,13 +344,16 @@ namespace perlin {
     }
 
     std::optional<int> Level::GetJavaLight(int x, int y, int z) const {
-        if (y < 0 || y > 255)
+        if (y < -64 || y > 319)
             return std::nullopt;
         std::lock_guard lock(mutex);
         const auto it = chunks.find({x >> 4, z >> 4});
         if (it == chunks.end() || !it->second.javaLight)
             return std::nullopt;
-        const auto& section = it->second.javaLight->sections[static_cast<size_t>(y >> 4)];
+        auto index = (y >> 4) - it->second.javaLight->bottom;
+        if (index < 0 || index >= 24 || (!it->second.javaLight->authoritative && y > 255))
+            return std::nullopt;
+        const auto& section = it->second.javaLight->sections[index];
         if (!section)
             return it->second.javaLight->sky ? 15 : 0;
         const uint8_t v = (*section)[static_cast<size_t>(((y & 15) * 16 + (z & 15)) * 16 + (x & 15))];
@@ -296,26 +367,66 @@ namespace perlin {
             return;
         if (!full && it->second.javaStates)
             for (int i = 0; i < 16; i++)
-                if (!(mask & (1u << i)))
+                if (!(mask & (1u << i))) {
                     states.sections[i] = it->second.javaStates->sections[i];
+                    states.wireSections[i] = it->second.javaStates->wireSections[i];
+                }
         LogBefore(it->first);
         it->second.javaStates = std::make_shared<const JavaChunkStates>(std::move(states));
         javaStateEnabled.store(true, std::memory_order_release);
     }
 
-    void Level::SetBlockLocked(int x, int y, int z, uint16_t id, std::optional<uint16_t> raw) {
+    void Level::SetBlockLocked(int x, int y, int z, uint16_t id, std::optional<uint16_t> raw,
+                               uint16_t wireState, const JavaPiston* piston) {
         const auto it = chunks.find({x >> 4, z >> 4});
         if (it == chunks.end())
             return;
-        if (raw && (!it->second.javaStates || it->second.javaStates->Get(x, y, z) != *raw)) {
+        const auto& previous = it->second.javaStates;
+        if (raw && !piston && previous && previous->WireState(x, y, z) == wireState &&
+            previous->PistonAt(x, y, z))
+            return;
+
+        if (raw && (piston || !previous || previous->Get(x, y, z) != *raw ||
+                    previous->WireState(x, y, z) != wireState)) {
             LogBefore(it->first);
             auto states = it->second.javaStates ? std::make_shared<JavaChunkStates>(*it->second.javaStates)
                                                 : std::make_shared<JavaChunkStates>();
-            auto& old = states->sections[y >> 4];
-            auto section = old ? std::make_shared<JavaChunkStates::Section>(*old)
-                               : std::make_shared<JavaChunkStates::Section>();
-            (*section)[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = *raw;
-            old = std::move(section);
+            const int index = (y >> 4) - states->bottom;
+            if (index < 0 || index >= static_cast<int>(states->sections.size()))
+                return;
+
+            const int cell = ((y & 15) * 16 + (z & 15)) * 16 + (x & 15);
+            auto& old = states->sections[index];
+            if (!old || (*old)[cell] != *raw) {
+                auto section = old ? std::make_shared<JavaChunkStates::Section>(*old)
+                                   : std::make_shared<JavaChunkStates::Section>();
+                (*section)[cell] = *raw;
+                old = std::move(section);
+            }
+
+            auto& wire = states->wireSections[index];
+            if ((wire && (*wire)[cell] != wireState) || (!wire && wireState != UINT16_MAX)) {
+                auto section = std::make_shared<JavaChunkStates::Section>();
+                if (wire)
+                    *section = *wire;
+                else
+                    section->fill(UINT16_MAX);
+
+                (*section)[cell] = wireState;
+                wire = std::move(section);
+            }
+
+            const physics::java1201::PistonCell position{x, y, z};
+            std::erase_if(states->pistons, [&](const JavaPiston& active) {
+                return active.block.position == position;
+            });
+
+            if (piston) {
+                states->pistons.push_back(*piston);
+                if (std::ranges::find(activePistons, position) == activePistons.end())
+                    activePistons.push_back(position);
+            }
+
             it->second.javaStates = std::move(states);
             javaStateEnabled.store(true, std::memory_order_release);
         }
@@ -324,7 +435,7 @@ namespace perlin {
         LogBefore(it->first);
         changeCounter++;
         it->second.Set(x & 15, y, z & 15, id);
-        if (it->second.javaLight) {
+        if (it->second.javaLight && !it->second.javaLight->authoritative) {
             // Block changes do not include light arrays in protocol 47. Recompute locally until refreshed.
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++) {
@@ -558,6 +669,12 @@ namespace perlin {
         chunk.borderVersion++;
         Touch(found->first, chunk);
         return true;
+    }
+
+    JavaChunkLight Level::JavaLightSnapshot(int cx, int cz) const {
+        std::lock_guard lock(mutex);
+        auto it = chunks.find({cx, cz});
+        return it != chunks.end() && it->second.javaLight ? *it->second.javaLight : JavaChunkLight{};
     }
 
     void Level::SetJavaLighting(int cx, int cz, JavaChunkLight light, bool full) {

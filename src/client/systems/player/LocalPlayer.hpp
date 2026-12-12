@@ -4,6 +4,7 @@
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/VehiclePhysics.hpp"
 #include "world/movement/java/1.12.2/Boat.hpp"
@@ -221,6 +222,10 @@ namespace perlin {
         void Tick(GameSession& session, const InputManager& input, const Camera& camera,
                   const physics::World& world, const BeforeTick& beforeTick = {});
 
+        std::optional<movement::MoveInput::JavaVehiclePose>
+        TickJava1201Boat(GameSession& session, const physics::World& world, entity::Entity& mount,
+                         const physics::java1201::BoatControls& input);
+
         void TickJava(GameSession& session, const InputManager& input, const Camera& camera,
                       const physics::World& world, const BeforeTick& beforeTick);
 
@@ -321,6 +326,7 @@ namespace perlin {
         physics::vehicle::Boat boat;
         bool boatActive = false;
         physics::java1122::BoatState javaBoat;
+        physics::java1201::BoatMotion javaBoatMotion;
         uint64_t javaBoatRuntime = 0, javaBoatSpawn = 0;
         uint32_t javaBoatCorrection = 0;
         int64_t boatUid = 0;

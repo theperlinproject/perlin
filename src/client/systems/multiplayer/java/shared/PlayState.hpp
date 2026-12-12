@@ -1,6 +1,13 @@
 #pragma once
 
 #include <future>
+#include <unordered_map>
+#include "client/systems/multiplayer/MoveInput.hpp"
+#include "client/systems/multiplayer/session/Views.hpp"
+#include "network/java/1.20.1/Java1201.hpp"
+#include "network/java/1.20.1/Java1201Chat.hpp"
+#include "network/java/1.20.1/Java1201Pack.hpp"
+#include "network/java/1.20.1/Java1201Play.hpp"
 #include "network/java/JavaConnection.hpp"
 #include "network/java/JavaTextures.hpp"
 #include "network/java/JavaTeams.hpp"
@@ -38,6 +45,40 @@ namespace perlin::java {
         void ClearSkinRequests();
         void ResetWorldExtras();
         void ResetMovementHistory();
+        bool modern = false;
+        std::string profileId;
+        java::v763::Dimensions dimensions;
+        java::v763::ChatTypes chatTypes;
+        std::unordered_map<std::string, uint8_t> localBiomes;
+        std::vector<uint8_t> biomeIds;
+        java::v763::Dimension dimension;
+        std::string worldKey;
+        std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> modernBlocks;
+        java::v763::BlockPredictions predictions;
+        movement::MoveInput::JavaCollisionPose collisionPose;
+        std::mutex chatMutex;
+        java::v763::ChatHistory chatHistory;
+        java::v763::ChatSigner chatSigner;
+        java::v763::PlayState state1201;
+        std::shared_ptr<const java::v763::AdvancementTree> advancementTree;
+        java::v763::TrimRegistry trims;
+        std::unordered_map<uint32_t, std::vector<uint32_t>> passengers;
+        float eyeHeight = 1.62f;
+        std::vector<perlin::session::ItemStackInfo> recipeOutputs;
+        struct JavaChatPeer {
+            java::v763::Uuid session{};
+            java::Bytes publicKey;
+            int64_t expires = 0;
+            int64_t lastIndex = -1;
+        };
+        std::map<java::v763::Uuid, JavaChatPeer> chatPeers;
+        bool secureChat = false;
+        uint32_t sequence = 0;
+        java::v763::AttackCooldown attack1201;
+        uint32_t menuState = 0, playerState = 0;
+        std::array<std::vector<java::Slot>, 12> creativeTabs;
+        uint32_t completionId = 0;
+
         bool localAppearance = false;
         java::Connection::Authorize authorize;
         std::array<uint16_t, 4096> blocks{};

@@ -10,6 +10,7 @@
 #include "client/systems/text/FontTexture.hpp"
 #include "client/systems/entity/EntityColor.hpp"
 #include "world/level/block/BlockPalette.hpp"
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "client/systems/entity/CapeGeometry.hpp"
 #include "client/systems/entity/CapePhysics.hpp"
 
@@ -105,13 +106,38 @@ namespace perlin::entity {
             const Entity& v = entities[it->second];
             const bool rails = v.type.contains("boat") || v.type.contains("minecart");
 
-            e.pos = SeatPosition(v, e.isPlayer, v.pos, v.yaw);
-            e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, v.prevYaw);
+            float turn = 0;
+            if (e.javaSeat && (v.type == "minecraft:boat" || v.type == "minecraft:chest_boat")) {
+                const auto rider = physics::java1201::PassengerFor(e.type, e.Has(flag::Baby), e.NoBox());
+                const bool chest = v.type == "minecraft:chest_boat";
+                const bool bamboo = v.variant == 8;
+                const auto seat = *e.javaSeat;
+                const auto now =
+                    physics::java1201::BoatSeat(v.yaw, chest, bamboo, seat.multiple, seat.first, rider);
+                const auto before =
+                    physics::java1201::BoatSeat(v.prevYaw, chest, bamboo, seat.multiple, seat.first, rider);
+                if (rider.animal && (seat.multiple || chest))
+                    turn = e.runtimeId % 2 == 0 ? 90.f : 270.f;
+
+                e.pos = v.pos + glm::dvec3(now[0], now[1], now[2]);
+                e.prevPos = v.prevPos + glm::dvec3(before[0], before[1], before[2]);
+                e.headYaw = physics::java1201::BoatRiderYaw(e.headYaw, v.yaw) + turn;
+                e.prevHeadYaw = physics::java1201::BoatRiderYaw(e.prevHeadYaw, v.prevYaw) + turn;
+            } else if (e.javaSeat && v.type.ends_with("minecart")) {
+                const auto rider = physics::java1201::PassengerFor(e.type, e.Has(flag::Baby), e.NoBox());
+                const double height = rider.shulker && v.type == "minecraft:minecart" ? 0.1875 : rider.offset;
+                e.pos = v.pos + glm::dvec3(0, height, 0);
+                e.prevPos = v.prevPos + glm::dvec3(0, height, 0);
+            } else {
+                e.pos = SeatPosition(v, e.isPlayer, v.pos, v.yaw);
+                e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, v.prevYaw);
+            }
+
             e.flags |= flag::Riding;
             e.onGround = true;
             if (rails) {
-                e.yaw = v.yaw;
-                e.prevYaw = v.prevYaw;
+                e.yaw = v.yaw + turn;
+                e.prevYaw = v.prevYaw + turn;
             }
         }
     }

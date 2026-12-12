@@ -68,6 +68,9 @@ namespace perlin {
     }
 
     std::vector<GameSession::RecipeEntry> GameSession::GetRecipes(int side) const {
+        if (javaPlay.modern)
+            return javaInventory.Recipes(side);
+
         const bool filterLocked = inventoryState.RecipeBookUsesUnlocks();
         std::lock_guard lock(statusMutex);
         std::vector<RecipeEntry> out;
@@ -255,10 +258,13 @@ namespace perlin {
             return javaPlay.cooldowns1122.contains(
                 javaPlay.inventory.player[useOffhand ? 45 : 36 + std::clamp(inventory.selected, 0, 8)].id);
         }
-        if (IsJava())
-            return false;
         std::lock_guard lock(statusMutex);
         const int selected = std::clamp(inventory.selected, 0, 8);
+        if (IsJava()) {
+            const auto& item = useOffhand ? inventory.offhand : inventory.hotbar[selected];
+            return javaPlay.modern && inventoryState.itemCooldowns.Active(item.name);
+        }
+
         const ItemV4& item = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
                                         : inventoryState.inventoryRaw[selected];
         return inventoryState.ItemOnCooldownLocked(item, itemcooldown::Type::Use);

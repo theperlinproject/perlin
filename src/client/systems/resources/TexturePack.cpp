@@ -61,12 +61,14 @@ namespace perlin {
         };
         std::vector<std::unique_ptr<Layer>> layers;
         std::string serverOverlay;
+        bool serverLoaded = false;
         mutable std::mutex mutex;
 
         void Reset() {
             for (auto& l : layers)
                 l->Reset();
             layers.clear();
+            serverLoaded = false;
         }
     };
 
@@ -123,6 +125,12 @@ namespace perlin {
     void TexturePack::SetServerOverlay(std::string path) {
         std::lock_guard lock(impl->mutex);
         impl->serverOverlay = std::move(path);
+        impl->serverLoaded = false;
+    }
+
+    bool TexturePack::ServerOverlayLoaded() const {
+        std::lock_guard lock(impl->mutex);
+        return impl->serverLoaded;
     }
 
     bool TexturePack::Active() const {
@@ -232,9 +240,11 @@ namespace perlin {
             return true;
         });
         error.clear();
+        impl->serverLoaded = false;
         if (!impl->serverOverlay.empty()) {
             std::string one;
-            if (!OpenPackLayers(impl->layers, fs::path(impl->serverOverlay), "server", one))
+            impl->serverLoaded = OpenPackLayers(impl->layers, fs::path(impl->serverOverlay), "server", one);
+            if (!impl->serverLoaded)
                 error += one;
         }
         for (const std::string& name : names) {

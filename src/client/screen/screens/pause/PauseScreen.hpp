@@ -1,6 +1,7 @@
 #pragma once
 #include "client/screen/OverlayScreen.hpp"
 #include "client/ui/Scene.hpp"
+#include "client/ui/JavaAdvancements.hpp"
 #include "client/ui/ModScreen.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include "client/screen/ScreenHost.hpp"
@@ -421,6 +422,8 @@ namespace perlin::screen {
         void UpdatePauseMenu(PauseFrame& f);
         void UpdateJavaStatistics(PauseFrame& f);
         void UpdateJavaAdvancements(PauseFrame& f);
+        void UpdateAdvancementTree(PauseFrame& f);
+        ui::AdvancementPanel advancementPanel;
         std::string advancementTab;
         float advancementScroll = 0;
         ui::ScrollbarDrag advancementDrag;

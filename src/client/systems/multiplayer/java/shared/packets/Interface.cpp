@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "util/java/1.20.1/Java1201Traits.hpp"
 #include "network/java/JavaChunks.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
@@ -35,10 +36,10 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeInterface(uint32_t id, java::Reader& in) {
+        auto& motion = game.motionState;
         auto& uiState = game.serverUi;
         auto& entities = game.entities;
         auto& play = game.javaPlay;
-        auto& motion = game.motionState;
 
         switch (id) {
         case 0x2d:
@@ -66,7 +67,10 @@ namespace perlin {
         }
         case 0x34: {
             java::MapPatch patch;
-            if (!java::ReadMapPatch(in, patch, game.IsJava1122())) {
+            bool iconsChanged = true;
+            const bool decoded = play.modern ? java::v763::ReadMap(in, patch, iconsChanged)
+                                             : java::ReadMapPatch(in, patch, game.IsJava1122());
+            if (!decoded) {
                 if (!in.ok)
                     return false;
                 in.Raw(in.Remaining());
@@ -77,14 +81,19 @@ namespace perlin {
                 uiState.maps.erase(uiState.maps.begin());
             auto& m = uiState.maps[patch.id];
             m.javaScale = patch.scale;
-            m.javaIcons = std::move(patch.icons);
+            if (iconsChanged)
+                m.javaIcons = std::move(patch.icons);
+
             if (patch.width) {
                 if (m.pixels.empty())
                     m.pixels.resize(16384);
                 for (int yy = 0; yy < patch.height; yy++)
                     for (int xx = 0; xx < patch.width; xx++) {
-                        int x = patch.x + xx, y = patch.y + yy;
-                        m.pixels[y * 128 + x] = java::MapArgb(patch.pixels[yy * patch.width + xx], x, y);
+                        const int x = patch.x + xx;
+                        const int y = patch.y + yy;
+                        const auto code = patch.pixels[yy * patch.width + xx];
+                        m.pixels[y * 128 + x] =
+                            play.modern ? java::v763::MapPixel(code) : java::MapArgb(code, x, y);
                     }
             }
             ++m.revision;
@@ -245,12 +254,17 @@ namespace perlin {
             return true;
         }
         case 0x3b: {
-            auto name = in.String(16 * 4);
+            auto name = in.String(play.modern ? 32767 * 4 : 16 * 4);
             auto mode = in.U8();
             std::string display;
             if (mode == 0 || mode == 2) {
-                display = in.String(32 * 4);
-                in.String(16 * 4);
+                if (play.modern) {
+                    display = java::ChatText(in.String());
+                    in.Var();
+                } else {
+                    display = in.String(32 * 4);
+                    in.String(16 * 4);
+                }
             }
             if (!in.ok)
                 return false;
@@ -276,7 +290,7 @@ namespace perlin {
         case 0x3c: {
             auto name = in.String();
             auto action = in.Var();
-            auto objective = in.String(64);
+            auto objective = in.String(play.modern ? 32767 * 4 : 64);
             int32_t score = 0;
             if (action == 0)
                 score = static_cast<int32_t>(in.Var());
@@ -298,7 +312,7 @@ namespace perlin {
         }
         case 0x3d: {
             auto slot = in.U8();
-            auto name = in.String(16 * 4);
+            auto name = in.String(play.modern ? 32767 * 4 : 16 * 4);
             if (!in.ok)
                 return false;
             if (slot >= play.displayObjectives.size())

@@ -79,6 +79,7 @@ target_link_libraries(item_nbt_selftest PRIVATE perlin_protocol)
 add_test(NAME item_nbt_selftest COMMAND item_nbt_selftest)
 
 add_executable(book_screen_selftest tests/book_screen_selftest.cpp
+    src/network/java/JavaChat.cpp
     src/client/systems/multiplayer/ItemNbtInfo.cpp src/client/systems/text/FormatCodes.cpp
     src/client/systems/resources/JavaPack.cpp src/util/JsonValue.cpp)
 target_include_directories(book_screen_selftest PRIVATE src)

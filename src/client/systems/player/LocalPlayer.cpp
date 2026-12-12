@@ -3,6 +3,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PerlinPowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
+#include "network/java/JavaMovement.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/PerlinScaffolding.hpp"
 #include "world/movement/PerlinSineTable.hpp"
@@ -428,14 +429,16 @@ namespace perlin {
             const float standEye =
                 static_cast<float>(session.IsJava() ? physics::java189::kEyeHeight : physics::kStandEye);
 
+            const float javaSneakEye =
+                session.ServerProtocol() == 763 ? 1.27f : physics::java189::kSneakEyeHeight;
+
             const float targetEye =
                 rideLock ? (rideSeatKnown ? standEye : 1.2f)
                 : session.IsJava1122()
                     ? physics::java1122::EyeHeight(state, sneaking, session.Player().Sleeping(), gliding)
                 : (crawling || gliding || swimming || state.spinAttack)
                     ? static_cast<float>(physics::kCrawlEye)
-                : sneaking ? static_cast<float>(session.IsJava() ? physics::java189::kSneakEyeHeight
-                                                                 : physics::kSneakEye)
+                : sneaking ? static_cast<float>(session.IsJava() ? javaSneakEye : physics::kSneakEye)
                 : session.Player().Sleeping() ? static_cast<float>(physics::kSleepEye)
                                               : standEye;
             eyeDropPrevious = eyeDrop;

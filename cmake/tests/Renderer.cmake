@@ -1,4 +1,5 @@
 add_executable(gpu_level_unload_selftest tests/gpu_context_test.cpp tests/gpu_context_stubs.cpp
+    src/client/ui/Crosshair.cpp
     src/client/systems/gfx/Tessellator.cpp
     src/client/systems/gfx/SkyGeometry.cpp
     src/client/systems/gfx/MaterialDb.cpp
@@ -30,6 +31,7 @@ if(PERLIN_REQUIRE_INDEXED_ATLAS_TEST AND (NOT PERLIN_BUILD_INDEXED_ATLAS OR (NOT
 endif()
 
 add_executable(ui_batch_selftest tests/ui_batch_selftest.cpp tests/gpu_context_stubs.cpp
+    src/client/ui/Crosshair.cpp
     src/client/systems/gfx/Tessellator.cpp
     src/client/systems/gfx/SkyGeometry.cpp
     src/client/systems/gfx/MaterialDb.cpp
@@ -189,6 +191,7 @@ if(PERLIN_SLANGC AND PERLIN_HAVE_STDFLOAT)
 endif()
 
 add_executable(render_bench tools/render_bench.cpp tests/gpu_context_stubs.cpp
+    src/client/ui/Crosshair.cpp
     src/client/systems/gfx/Tessellator.cpp
     src/client/systems/gfx/SkyGeometry.cpp
     src/client/systems/gfx/MaterialDb.cpp
@@ -232,7 +235,8 @@ target_link_libraries(gpu_level_unload_selftest PRIVATE Threads::Threads)
 option(PERLIN_BUILD_PACK_BENCH "Build tools/java_pack_bench: times a java shader pack headless" OFF)
 if(PERLIN_BUILD_PACK_BENCH)
     add_executable(java_pack_bench tools/java_pack_bench.cpp src/client/systems/gfx/Tessellator.cpp
-        tests/gpu_context_stubs.cpp src/util/JsonValue.cpp src/util/Paths.cpp src/util/Resources.cpp
+        tests/gpu_context_stubs.cpp
+        src/client/ui/Crosshair.cpp src/util/JsonValue.cpp src/util/Paths.cpp src/util/Resources.cpp
         src/client/systems/javashaders/PackSource.cpp src/client/systems/javashaders/PackSourceZip.cpp
         src/client/systems/javashaders/Properties.cpp src/client/systems/javashaders/Cond.cpp
         src/client/systems/resources/TextureLoader.cpp

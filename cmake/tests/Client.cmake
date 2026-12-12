@@ -84,7 +84,8 @@ perlin_selftest(screen_animation_selftest
     tests/screen_animation_selftest.cpp
     src/client/systems/model/EffectData.cpp)
 
-perlin_selftest(crosshair_selftest tests/crosshair_selftest.cpp)
+perlin_selftest(crosshair_selftest tests/crosshair_selftest.cpp
+    src/client/ui/Crosshair.cpp)
 
 perlin_selftest(block_texture_read_cache_selftest tests/block_texture_read_cache_selftest.cpp)
 

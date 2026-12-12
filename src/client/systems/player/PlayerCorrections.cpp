@@ -4,6 +4,7 @@
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "world/movement/PerlinPowderSnow.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "world/movement/PerlinScaffolding.hpp"
 #include "world/movement/PerlinSineTable.hpp"
@@ -440,6 +441,16 @@ namespace perlin {
                 motion.javaAddVelocity);
             return;
         }
+        if (session.IsJava() && motion.hasRotation) {
+            state.yaw = motion.yaw;
+            camera.yaw = CameraYaw(motion.yaw);
+            camera.pitch = -std::clamp(motion.pitch, -90.0f, 90.0f);
+            javaYaw = motion.yaw;
+            javaPitch = motion.pitch;
+            javaCameraYaw = camera.yaw;
+            javaCameraPitch = camera.pitch;
+        }
+
         if (session.IsJava() && motion.teleport) {
             physics::java189::ApplyPositionCorrection(state, motion.pos[0], motion.pos[1], motion.pos[2],
                                                       motion.javaRelativeAxes);
@@ -448,15 +459,6 @@ namespace perlin {
             correctionOffset = {};
             ++teleportSerial;
             tickTravelDistance = 0;
-            if (motion.hasRotation) {
-                state.yaw = motion.yaw;
-                camera.yaw = CameraYaw(motion.yaw);
-                camera.pitch = -std::clamp(motion.pitch, -90.0f, 90.0f);
-                javaYaw = motion.yaw;
-                javaPitch = motion.pitch;
-                javaCameraYaw = camera.yaw;
-                javaCameraPitch = camera.pitch;
-            }
             return;
         }
         if (motion.stampedVelocity) {
@@ -658,7 +660,7 @@ namespace perlin {
             state.vy = motion.velocity[1];
             state.vz = motion.velocity[2];
         }
-        if (motion.hasRotation) {
+        if (motion.hasRotation && !session.IsJava()) {
             camera.yaw = CameraYaw(motion.yaw);
             camera.pitch = std::clamp(BedrockPitch(motion.pitch), -89.0f, 89.0f);
         }

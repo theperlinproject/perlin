@@ -343,13 +343,48 @@ namespace perlin::entity {
         ++e.javaVehicleCorrectionSerial;
         ++e.moveSerial;
     }
-    bool EntityTracker::PredictJavaVehicle(uint64_t rid, uint32_t correctionSerial, glm::dvec3 pos,
-                                           glm::dvec3 velocity, float yaw, float pitch, bool ground) {
+    void EntityTracker::SetJavaKnockbackResistance(uint64_t rid, double value) {
         std::lock_guard lock(mutex);
         auto it = entities.find(rid);
-        if (it == entities.end() || it->second.javaVehicleCorrectionSerial != correctionSerial)
+        if (it != entities.end() && it->second.javaEdition && std::isfinite(value))
+            it->second.javaKnockbackResistance = std::clamp(value, 0.0, 1.0);
+    }
+
+    bool EntityTracker::PredictJavaImpulse(const Entity& target, glm::dvec3 velocity) {
+        if (!std::isfinite(velocity.x) || !std::isfinite(velocity.y) || !std::isfinite(velocity.z))
             return false;
+
+        std::lock_guard lock(mutex);
+        auto it = entities.find(target.runtimeId);
+        if (it == entities.end())
+            return false;
+
+        auto& current = it->second;
+        if (!current.javaEdition || current.spawnSerial != target.spawnSerial ||
+            current.moveSerial != target.moveSerial || current.javaMotionSerial != target.javaMotionSerial ||
+            current.vel != target.vel || current.javaKnockbackResistance != target.javaKnockbackResistance)
+            return false;
+
+        current.vel = velocity;
+        ++current.javaMotionSerial;
+        return true;
+    }
+
+    bool EntityTracker::PredictJavaVehicle(const Entity& mount, glm::dvec3 pos, glm::dvec3 velocity,
+                                           float yaw, float pitch, bool ground,
+                                           std::optional<std::array<bool, 2>> paddles) {
+        std::lock_guard lock(mutex);
+        auto it = entities.find(mount.runtimeId);
+        if (it == entities.end() || it->second.spawnSerial != mount.spawnSerial ||
+            it->second.javaVehicleCorrectionSerial != mount.javaVehicleCorrectionSerial)
+            return false;
+
         auto& e = it->second;
+        if (paddles) {
+            e.props["java_left_paddle"] = (*paddles)[0] ? 1.f : 0.f;
+            e.props["java_right_paddle"] = (*paddles)[1] ? 1.f : 0.f;
+        }
+
         e.pos = pos;
         e.vel = velocity;
         e.yaw = yaw;
@@ -472,6 +507,17 @@ namespace perlin::entity {
             e.prevHeadYaw = e.headYaw;
             e.ticked = true;
             e.prevFlightAngles = e.flightAngles;
+            if (e.javaEdition && (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat")) {
+                for (int side = 0; side < 2; ++side) {
+                    const auto key = side == 0 ? "java_left_paddle" : "java_right_paddle";
+                    const auto active = e.props.find(key);
+                    if (active != e.props.end() && active->second != 0)
+                        e.javaRowing[side] += 0.3926991f;
+                    else
+                        e.javaRowing[side] = 0;
+                }
+            }
+
             if (e.fuseTicks > 0)
                 --e.fuseTicks;
             if (e.arrowShakeTicks > 0)
@@ -544,6 +590,9 @@ namespace perlin::entity {
             glm::dot(velocity, velocity) > 4096.0)
             return;
         e.vel = velocity;
+        if (e.javaEdition)
+            ++e.javaMotionSerial;
+
         if (BallisticKind(e) != kNotBallistic) {
             e.fallMotionFresh = true;
             if (onGround)

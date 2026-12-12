@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -29,12 +30,19 @@ namespace perlin::particle {
         Totem,
     };
 
+    constexpr int javaParticleSheet = -2;
+    constexpr int javaSheetWidth = 512;
+    constexpr int javaSheetHeight = 256;
+    std::vector<uint8_t> JavaParticlePixels();
+
     struct Quad {
         glm::dvec3 centre{0.0};
         float half = 0.1f;
         uint32_t abgr = 0xFFFFFFFFu;
         float u0 = 0, v0 = 0, u1 = 1, v1 = 1;
         int terrainTile = -1;
+        float roll = 0;
+        int8_t shriekFace = 0;
         bool additive = false;
         int8_t blockLight = -1, skyLight = -1;
     };
@@ -46,6 +54,7 @@ namespace perlin::particle {
         std::function<std::string(uint16_t)> blockName;
 
         std::function<glm::ivec2(const glm::dvec3&)> lightLevels;
+        std::function<std::optional<glm::dvec3>(uint32_t)> entityPosition;
     };
 
     struct TileChoice {
@@ -66,6 +75,7 @@ namespace perlin::particle {
         bool SpawnNamed(const std::string& name, const glm::dvec3& at);
         bool SpawnLevelEvent(int event, const glm::dvec3& at, int data);
 
+        void AddJavaCrit(uint32_t entity, const glm::dvec3& feet, float width, float height, bool enchanted);
         void AddTotemEmitter(const glm::dvec3& at);
         void Tick(const WorldAccess& world, const glm::dvec3& around);
         void Collect(float partial, const WorldAccess& world, std::vector<Quad>& out) const;
@@ -73,9 +83,7 @@ namespace perlin::particle {
         size_t Count() const {
             return particles.size();
         }
-        void Clear() {
-            particles.clear();
-        }
+        void Clear();
 
     private:
         struct Particle {
@@ -86,6 +94,8 @@ namespace perlin::particle {
             float gravity = 0, friction = 0.98f;
             bool physics = true, onGround = false;
             glm::vec3 colour{1.0f};
+            std::optional<glm::vec3> endColour;
+            std::optional<java::VibrationTarget> vibration;
             float alpha = 1.0f;
             int tile = -1;
             float u = 0, v = 0;
@@ -94,6 +104,10 @@ namespace perlin::particle {
             bool additive = false;
             int cellX = 0, cellY = 0;
             bool byAge = false;
+            bool javaCritical = false;
+            java::ParticleSprite sprite = java::ParticleSprite::Default;
+            float roll = 0;
+            int delay = 0;
         };
         std::vector<Particle> particles;
         struct Emitter {
@@ -101,6 +115,21 @@ namespace perlin::particle {
             int age = 0, lifetime = 30;
         };
         std::vector<Emitter> emitters;
+
+        struct CriticalEmitter {
+            uint32_t entity;
+            glm::dvec3 feet;
+            double width;
+            double height;
+            bool enchanted;
+            int remaining;
+        };
+
+        std::vector<CriticalEmitter> criticalEmitters;
+        void SpawnJavaSprite(const java::ParticleBurst& burst, const glm::dvec3& position,
+                             const glm::dvec3& velocity);
+        void CollectJavaSprite(const Particle& particle, Quad quad, std::vector<Quad>& out) const;
+        void EmitCritical(const CriticalEmitter& emitter);
         std::mt19937 rng{0x5EEDu};
         float Rand() {
             return std::uniform_real_distribution<float>(0.0f, 1.0f)(rng);

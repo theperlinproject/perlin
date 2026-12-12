@@ -20,6 +20,7 @@ target_compile_features(block_palette_selftest PRIVATE cxx_std_23)
 add_test(NAME block_palette_selftest COMMAND block_palette_selftest "${CMAKE_CURRENT_SOURCE_DIR}/resources/data/blocks/block_states.json" "${CMAKE_CURRENT_SOURCE_DIR}/resources/data/blocks/block_versions.json")
 
 add_executable(entity_render_selftest tests/entity_render_selftest.cpp
+    src/client/systems/particle/ParticleSystem.cpp src/client/systems/particle/JavaParticles.cpp
     src/client/systems/entity/EntityQuery.cpp
     ${PERLIN_ENTITY_TRACKER_SOURCES}
     src/client/systems/entity/BlockEntityView.cpp

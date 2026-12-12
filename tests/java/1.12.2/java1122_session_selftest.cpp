@@ -1,5 +1,6 @@
 #include "network/java/1.12.2/Java1122Extras.hpp"
 #include "network/java/1.12.2/Java1122Registry.hpp"
+#include "network/java/JavaCreative.hpp"
 #include "network/java/1.12.2/Java1122Sounds.hpp"
 #include "network/java/1.12.2/Java1122Combat.hpp"
 #include "network/java/JavaForgeStatus.hpp"
@@ -67,6 +68,39 @@ int main() {
     auto swing = v::EncodeShared(10, {});
     Check(swing && swing->id == v::Serverbound::Animation && swing->body.bytes == Bytes({0}),
           "main hand swing");
+    const auto combat = BuildCreativeTab(8, 442);
+    const auto search = BuildCreativeTab(5, 442);
+    Check(combat.size() == BuildCreativeTab(8, -1).size() + 1 && combat.back().id == 442 &&
+              search.size() == BuildCreativeTab(5, -1).size() + 1 && search.back().id == 442,
+          "shield is in combat and search only for versions with offhand support");
+    Check(StackLimit(combat.back().id) == 1 && BuildCreativeTab(11, 442).empty(),
+          "shield does not stack or populate the player tab");
+
+    const Bytes granted{0, 0, 36, 1, 186, 1, 0, 0, 0};
+    Reader grant{granted};
+    const int window = grant.U8();
+    const int slot = grant.U16();
+    Slot shield;
+    Inventory equipped;
+    equipped.hasOffhand = true;
+    Check(v::SessionHandler(0x16) == 0x2f && ReadSlot(grant, shield) && !grant.Remaining() &&
+              shield == combat.back() && equipped.Set(window, slot, shield) &&
+              v::ItemName(equipped.player[36].id, 0) == "minecraft:shield",
+          "Set Slot grants the same shield as creative selection");
+    equipped.Transfer(36);
+    Check(equipped.player[45] == shield && Empty(equipped.player[36]), "granted shield equips in offhand");
+    equipped.Open(2, {WindowKind::Chest, 27});
+    Check(equipped.Set(0, 10, shield) && equipped.player[10] == shield && Empty(equipped.container[10]),
+          "player inventory grant stays in the player inventory while a chest is open");
+
+    Writer selected;
+    selected.U16(45);
+    WriteSlot(selected, shield);
+    auto creative = v::EncodeShared(0x10, selected.bytes);
+    Check(creative && creative->id == v::Serverbound::CreativeSlot &&
+              creative->body.bytes == Bytes({0, 45, 1, 186, 1, 0, 0, 0}),
+          "creative offhand uses slot 45 and the original shield id");
+
     Inventory old, modern;
     modern.hasOffhand = true;
     Check(old.Size() == 45 && old.At(45) == nullptr && modern.Size() == 46 && modern.At(45) != nullptr,

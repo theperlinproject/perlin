@@ -129,7 +129,7 @@ namespace perlin::physics::java189 {
         // One tick queries the same cells many times (sneak probes, two step paths); each
         // lookup locks the level, so keep the shapes for the lifetime of this tick's world.
         BlockShape Cached(int x, int y, int z) const {
-            if (y < 0 || y >= 256)
+            if (y < -64 || y >= 320)
                 return {};
             const uint64_t key = (uint64_t(uint32_t(x) & 0x3ffffffu) << 38) |
                                  (uint64_t(uint32_t(z) & 0x3ffffffu) << 12) | uint64_t(y & 4095);

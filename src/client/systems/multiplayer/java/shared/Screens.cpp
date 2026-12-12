@@ -1,6 +1,7 @@
 #include "network/java/1.12.2/Java1122Registry.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "network/java/JavaChat.hpp"
+#include "network/java/JavaCreative.hpp"
 #include "network/java/1.8.9/JavaCreative189.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "util/JsonValue.hpp"
@@ -23,32 +24,33 @@ namespace perlin {
         trades.clear();
         windowSeen = {};
         beaconBuilt = false;
-        game.javaPlay.inventory.canTake = [this](int slot) {
-            auto& window = game.javaPlay.inventory;
+        game.javaPlay.inventory.acceptsInput = [this](int slot, const java::Slot& stack) {
+            return java::v763::AcceptsMenuItem(game.javaPlay.inventory.kind, slot, stack,
+                                               game.javaPlay.state1201.book);
+        };
 
-            if (window.kind != java::WindowKind::Anvil || slot != 2)
+        game.javaPlay.inventory.canTake = [this](int slot) {
+            if (game.javaPlay.inventory.kind != java::WindowKind::Anvil || slot != 2)
                 return true;
-            const int cost = window.property[0];
+            const int cost = game.javaPlay.inventory.property[0];
             return (game.playerState.instabuild || game.playerState.vitals.level >= cost) && cost > 0 &&
-                   !java::Empty(window.container[2]);
+                   !java::Empty(game.javaPlay.inventory.container[2]);
         };
         game.javaPlay.inventory.pickupHook = [this](int slot, const java::Slot&) {
-            auto& window = game.javaPlay.inventory;
-            auto& player = game.playerState;
-
-            auto& contents = window.container;
-            if (window.kind == java::WindowKind::Anvil && slot == 2) {
+            auto& c = game.javaPlay.inventory.container;
+            if (game.javaPlay.inventory.kind == java::WindowKind::Anvil && slot == 2) {
                 // ContainerRepair's output slot: the level cost, then both inputs (the material
                 // count is only known to the server, which resends slot 1).
-                if (!player.instabuild)
-                    player.vitals.level = std::max(0, player.vitals.level - window.property[0]);
-                contents[0] = {};
-                contents[1] = {};
-                window.property[0] = 0;
-            } else if (window.kind == java::WindowKind::Villager && slot == 2 && tradeUsed >= 0 &&
-                       tradeUsed < static_cast<int>(trades.size())) {
+                if (!game.playerState.instabuild)
+                    game.playerState.vitals.level =
+                        std::max(0, game.playerState.vitals.level - game.javaPlay.inventory.property[0]);
+                c[0] = {};
+                c[1] = {};
+                game.javaPlay.inventory.property[0] = 0;
+            } else if (game.javaPlay.inventory.kind == java::WindowKind::Villager && slot == 2 &&
+                       tradeUsed >= 0 && tradeUsed < static_cast<int>(trades.size())) {
                 auto& r = trades[static_cast<size_t>(tradeUsed)];
-                if (java::DoTrade(r, contents[0], contents[1]) || java::DoTrade(r, contents[1], contents[0]))
+                if (java::DoTrade(r, c[0], c[1]) || java::DoTrade(r, c[1], c[0]))
                     ++r.uses; // NpcMerchant.useRecipe
             }
         };
@@ -123,13 +125,20 @@ namespace perlin {
     }
 
     perlin::session::JavaScreenView java::Screens::Snapshot() const {
-        auto& player = game.playerState;
         auto& items = game.javaInventory;
+        auto& player = game.playerState;
 
         std::lock_guard lock(game.statusMutex);
         perlin::session::JavaScreenView v;
         const auto& inv = game.javaPlay.inventory;
         v.kind = static_cast<int>(inv.kind);
+        v.window = inv.window;
+        if (java::WorkstationFor(inv.kind)) {
+            const auto mode = player.gameType.load();
+            v.controls = java::v763::ReadMenuControls(inv, game.javaPlay.state1201.book,
+                                                      game.javaPlay.state1201.tags, mode == 0 || mode == 1);
+        }
+
         std::copy(std::begin(inv.property), std::end(inv.property), v.property.begin());
         v.xpLevel = player.vitals.level;
         v.creative = player.instabuild;
@@ -300,13 +309,12 @@ namespace perlin {
     }
 
     const std::vector<java::Slot>& java::Screens::CreativeStacks(int tab) {
-        static std::array<std::vector<java::Slot>, 12> cache;
         tab = std::clamp(tab, 0, 11);
-        auto& list = cache[static_cast<size_t>(tab)];
-        const auto& t = java::creative189::kTabs[tab];
-        if (list.empty() && t.count)
-            for (int i = 0; i < t.count; ++i)
-                list.push_back(CatalogSlot(t.first + i));
+        auto& list = game.javaPlay.creativeTabs[static_cast<size_t>(tab)];
+        if (list.empty())
+            list = java::BuildCreativeTab(
+                tab, game.javaPlay.inventory.hasOffhand ? game.javaPlay.inventory.shieldId : -1);
+
         return list;
     }
 
@@ -338,7 +346,7 @@ namespace perlin {
     // Container.detectAndSendChanges on the player container with CreativeCrafting listening:
     // C10 for every slot that differs from the container's own copy.
     void java::Screens::SyncCreativeLocked() {
-        for (int i = 0; i < (game.IsJava1122() ? 46 : 45); ++i) {
+        for (int i = 0; i < game.javaPlay.inventory.PlayerSize(); ++i) {
             const auto& now = game.javaPlay.inventory.player[static_cast<size_t>(i)];
             auto& seen = game.javaPlay.creativeSnapshot[static_cast<size_t>(i)];
             const bool same = (java::Empty(now) && java::Empty(seen)) || now == seen;
@@ -379,6 +387,9 @@ namespace perlin {
         std::lock_guard lock(game.statusMutex);
         if (game.playerState.gameType != 1)
             return;
+        if (target == 4 && (index < 0 || index >= window.PlayerSize()))
+            return;
+
         const bool inventoryTab = tab == 11;
         const bool shift = clickType == 1;
         const int slotId = target == 1 ? -999 : target == 0 ? -1 : index;
@@ -400,7 +411,7 @@ namespace perlin {
                 }
             }
         } else if (target == 5 && shift) {
-            for (int j = 0; j < 45; ++j)
+            for (int j = 0; j < window.PlayerSize(); ++j)
                 SendCreativeSlotRaw(j, {});
         } else if (inventoryTab) {
             if (target == 5)
@@ -493,4 +504,26 @@ namespace perlin {
         ClickCreative(tab, 1, 0, 2 | (limit & 3) << 2, 5);
     }
 
+    void java::Screens::SetOffersLocked(std::vector<java::Trade> offers) {
+        trades = std::move(offers);
+    }
+
+    void java::Screens::MenuButton(uint8_t window, int button, std::string_view choice) {
+        std::lock_guard lock(game.statusMutex);
+        if (!game.javaPlay.modern || !game.inventoryWindow.open ||
+            game.javaInventory.CloseRequestedLocked() || game.javaPlay.inventory.window != window)
+            return;
+
+        const auto mode = game.playerState.gameType.load();
+        const auto controls =
+            java::v763::ReadMenuControls(game.javaPlay.inventory, game.javaPlay.state1201.book,
+                                         game.javaPlay.state1201.tags, mode == 0 || mode == 1);
+        java::Writer packet;
+        if (!java::v763::WriteMenuButton(packet, game.javaPlay.inventory, controls, button, choice) ||
+            !game.javaPackets.Send(0x11, packet))
+            return;
+
+        java::v763::SelectMenuChoice(game.javaPlay.inventory, game.javaPlay.state1201.book, button, choice);
+        game.javaInventory.SyncInventoryLocked();
+    }
 }

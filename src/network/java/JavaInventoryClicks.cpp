@@ -2,6 +2,9 @@
 
 namespace perlin::java {
     Slot Inventory::Transfer(int index) {
+        if (WorkstationFor(kind))
+            return TransferWorkstation(index);
+
         auto* slot = At(index);
         if (!slot || Empty(*slot))
             return {};
@@ -20,9 +23,10 @@ namespace perlin::java {
                 OnPickup(index, CraftResult(index) ? before : moving);
             return before;
         };
-        const auto merge = [&](int a, int b, bool r) {
-            return MergeStack(moving, a, b, r);
+        const auto merge = [&](int start, int end, bool reverse) {
+            return MergeStack(moving, start, end, reverse);
         };
+
         switch (kind) {
         case WindowKind::Player: {
             if (index == 0) {
@@ -34,7 +38,7 @@ namespace perlin::java {
             } else if (const int type = ArmorType(before.id); type >= 0 && Empty(player[5 + type])) {
                 if (!merge(5 + type, 6 + type, false))
                     return {};
-            } else if (hasOffhand && before.id == 442 && index != 45 && Empty(player[45])) {
+            } else if (hasOffhand && before.id == shieldId && index != 45 && Empty(player[45])) {
                 if (!merge(45, 46, false))
                     return {};
             } else if (index >= 9 && index < 36) {
@@ -536,4 +540,68 @@ namespace perlin::java {
         return p;
     }
 
+    void Inventory::RefreshWorkstation(const Inventory& previous) {
+        const auto* menu = WorkstationFor(kind);
+        if (!menu || menu->kind == WindowKind::Lectern || previous.kind != kind ||
+            previous.container.size() != container.size() || Own() != menu->slots)
+            return;
+
+        // A server result only remains valid while the input items are unchanged.
+        for (int i = 0; i < menu->slots - 1; ++i) {
+            const auto& before = previous.container[i];
+            const auto& after = container[i];
+            if (before == after || SameStack(before, after))
+                continue;
+
+            container.back() = {};
+            if (kind == WindowKind::Stonecutter || (kind == WindowKind::Loom && (i == 2 || Empty(after))))
+                property[0] = -1;
+
+            return;
+        }
+    }
+
+    Slot Inventory::TransferWorkstation(int index) {
+        auto* stack = At(index);
+        if (!stack || Empty(*stack) || kind == WindowKind::Lectern)
+            return {};
+
+        const Slot before = *stack;
+        const int first = Own();
+        const int hotbar = first + 27;
+
+        if (index < first) {
+            if (!MergeStack(*stack, first, Size(), Output(index)))
+                return {};
+
+            if (Output(index))
+                OnPickup(index, before);
+
+            return before;
+        }
+
+        if (kind == WindowKind::Grindstone && (Empty(container[0]) || Empty(container[1]))) {
+            if (!Valid(0, before) || !MergeStack(*stack, 0, 2, false))
+                return {};
+
+            return before;
+        }
+
+        bool accepted = false;
+        for (int input = 0; kind != WindowKind::Grindstone && input < first - 1; ++input) {
+            if (!acceptsInput || !acceptsInput(input, before))
+                continue;
+
+            accepted = true;
+            if (MergeStack(*stack, input, input + 1, false))
+                return before;
+        }
+
+        if (accepted)
+            return {};
+
+        const bool moved = index < hotbar ? MergeStack(*stack, hotbar, Size(), false)
+                                          : MergeStack(*stack, first, hotbar, false);
+        return moved ? before : Slot{};
+    }
 }

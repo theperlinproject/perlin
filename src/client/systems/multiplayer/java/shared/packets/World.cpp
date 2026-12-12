@@ -35,9 +35,9 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodeWorld(uint32_t id, java::Reader& in) {
-        auto& play = game.javaPlay;
         auto& changes = game.blockChanges;
         auto& world = game.worldState;
+        auto& play = game.javaPlay;
 
         switch (id) {
         case 0x21: {
@@ -100,7 +100,7 @@ namespace perlin {
             java::BlockAction action;
             if (!java::ReadBlockAction(in, action))
                 return false;
-            if (action.y < 0 || action.y > 255)
+            if (!play.modern && (action.y < 0 || action.y > 255))
                 return true;
             if (action.ChestLid())
                 game.blockEntities.SetLidOpen(action.x, action.y, action.z, action.value > 0);
@@ -137,7 +137,9 @@ namespace perlin {
             std::erase_if(changes.crackStates, [&](const perlin::session::BlockChanges::CrackState& c) {
                 return c.javaBreaker == animation.entity;
             });
-            if (!animation.Clear() && animation.y >= 0 && animation.y < 256 &&
+            const int bottom = play.modern ? play.dimension.bottom * 16 : 0;
+            const int top = play.modern ? bottom + play.dimension.sections * 16 : 256;
+            if (!animation.Clear() && animation.y >= bottom && animation.y < top &&
                 changes.crackStates.size() < 1024) {
                 perlin::session::BlockChanges::CrackState c{};
                 c.x = animation.x;
@@ -175,14 +177,19 @@ namespace perlin {
             return in.ok && in.Remaining() == 0;
         }
         case 0x27: { // S27: Explosion.doExplosionB(true) clears the listed cells, then the motion is added.
-            float x = in.F32(), y = in.F32(), z = in.F32(), radius = in.F32();
-            auto n = in.U32();
+            const double x = play.modern ? in.F64() : in.F32();
+            const double y = play.modern ? in.F64() : in.F32();
+            const double z = play.modern ? in.F64() : in.F32();
+            const float radius = in.F32();
+            const auto n = play.modern ? in.Var() : in.U32();
             if (!in.ok || in.Remaining() < 12 || n > (in.Remaining() - 12) / 3)
                 return false;
             const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) &&
                                 std::abs(x) < 3.0e7f && std::abs(y) < 3.0e7f && std::abs(z) < 3.0e7f;
-            const int bx = finite ? static_cast<int>(x) : 0, by = finite ? static_cast<int>(y) : 0,
-                      bz = finite ? static_cast<int>(z) : 0;
+            const int bx = finite ? static_cast<int>(play.modern ? std::floor(x) : x) : 0;
+            const int by = finite ? static_cast<int>(play.modern ? std::floor(y) : y) : 0;
+            const int bz = finite ? static_cast<int>(play.modern ? std::floor(z) : z) : 0;
+
             for (uint32_t i = 0; i < n; i++) {
                 int dx = static_cast<int8_t>(in.U8()), dy = static_cast<int8_t>(in.U8()),
                     dz = static_cast<int8_t>(in.U8());
@@ -213,7 +220,7 @@ namespace perlin {
                 game.PushSound(std::move(boom));
                 java::ParticleBurst burst;
                 burst.id = (radius >= 2 && std::isfinite(radius)) ? 2 : 1;
-                burst.position = {x, y, z};
+                burst.position = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
                 burst.count = 1;
                 perlin::session::ParticleEvent event;
                 event.javaBurst = burst;

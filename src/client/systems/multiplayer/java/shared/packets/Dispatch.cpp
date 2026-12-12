@@ -11,6 +11,9 @@ namespace perlin {
     }
 
     bool java::PlayPackets::Send(uint32_t id, const java::Writer& packet) {
+        if (game.javaPlay.modern)
+            return game.javaPlay.Transport() && Send1201(id, packet);
+
         return game.javaSession && game.javaSession->SendShared(id, packet);
     }
 
@@ -23,6 +26,9 @@ namespace perlin {
     bool java::PlayPackets::Handle(uint32_t id, java::Reader& in) {
         if (!game.javaSession || !java::RegisteredPlay(game.javaSession->Protocol(), id, true))
             return false;
+        if (game.javaPlay.modern)
+            return Decode1201(id, in) && in.ok && !in.Remaining();
+
         id = game.javaSession->IncomingHandler(id);
         const bool handled = id >= 0x100 ? game.IsJava1122() && Decode1122(id, in) : Decode(id, in);
         return handled && in.ok && in.Remaining() == 0;

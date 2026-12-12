@@ -1,4 +1,7 @@
 #pragma once
+
+#include "util/java/MiningConditions.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <string_view>
@@ -296,11 +299,6 @@ namespace perlin::physics::java189 {
             return fallback;
         }
     }
-    struct MiningConditions {
-        std::string_view item;
-        int efficiency = 0, haste = 0, fatigue = 0;
-        bool headInWater = false, aquaAffinity = false, onGround = true;
-    };
     struct ToolInfo {
         MiningTool tool;
         float speed;

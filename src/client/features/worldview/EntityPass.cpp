@@ -582,6 +582,22 @@ namespace perlin::worldview {
         }
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
+        if (live && live->IsJava() &&
+            live->ServerProtocol() == static_cast<int>(java::Version::Release1201)) {
+            pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
+                if (id == live->Movement().RuntimeId()) {
+                    const auto pos = live->javaPlayer.Position();
+                    return glm::dvec3(pos[0], pos[1], pos[2]);
+                }
+
+                entity::Entity target;
+                if (live->Entities().Find(id, target))
+                    return target.pos;
+
+                return std::nullopt;
+            };
+        }
+
         pw.block = [&](int x, int y, int z) -> uint16_t {
             bool loaded = false;
             const uint16_t id = entityLevel.GetBlock(x, y, z, loaded);
@@ -615,6 +631,21 @@ namespace perlin::worldview {
         if (live) {
             size_t javaBudget = 4096;
             for (const GameSession::ParticleEvent& pe : live->TakeParticles()) {
+                if (pe.javaCriticalTarget) {
+                    const auto id = *pe.javaCriticalTarget;
+                    entity::Entity target;
+                    if (id == live->Movement().RuntimeId()) {
+                        const auto& state = player.State();
+                        particles.AddJavaCrit(id, {state.x, state.y, state.z}, 0.6f, state.collisionHeight,
+                                              pe.data == 5);
+                    } else if (live->Entities().Find(id, target)) {
+                        particles.AddJavaCrit(id, target.pos, target.boxWidth, target.boxHeight,
+                                              pe.data == 5);
+                    }
+
+                    continue;
+                }
+
                 if (pe.javaBurst) {
                     javaBudget -=
                         particles.SpawnJavaBurst(*pe.javaBurst, static_cast<uint16_t>(pe.data),

@@ -47,7 +47,7 @@ namespace perlin::interaction {
         uint16_t javaBlock = 0;
     };
 
-    // PlayerControllerMP and Minecraft click state for Java 1.8.9 sessions.
+    // Click state shared by Java sessions.
     struct JavaController {
         bool hitting = false;     // isHittingBlock
         int x = 0, y = -1, z = 0; // currentBlock
@@ -145,12 +145,16 @@ namespace perlin::interaction {
         void JavaResetBlockRemoving(GameSession& live);
         void JavaSendClickBlockToController(GameSession& live, bool leftClick);
         void JavaClickMouse(GameSession& live);
+        void JavaAttack1201(GameSession& live, const entity::Entity& target, bool charged);
         bool JavaCanBlockBePlaced(GameSession& live, int block, int x, int y, int z, int face);
         bool JavaCanPlaceItemBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face);
         bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx,
                            float hy, float hz, bool offhand = false);
         bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face,
                                  float hx, float hy, float hz, bool offhand = false);
+        void BeginJavaUse1201(GameSession& live, bool offhand);
+        void TickJavaBrush(GameSession& live);
+        bool JavaUseHeld1201(GameSession& live, const java::Slot& held, bool offhand);
         bool JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand = false);
         void JavaRightClickMouse(GameSession& live);
         JavaController javaCtl;

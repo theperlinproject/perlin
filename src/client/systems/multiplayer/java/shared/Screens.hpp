@@ -1,6 +1,8 @@
 #pragma once
 
 #include <atomic>
+#include "network/java/1.20.1/Java1201Play.hpp"
+#include "network/java/1.20.1/Java1201Pack.hpp"
 #include <map>
 #include <memory>
 #include <mutex>
@@ -40,13 +42,22 @@ namespace perlin::java {
         void OpenSpectatorMenu();
         void RunChatCommand(std::string_view command);
         bool TakeDownloadedPack(std::string& path);
-        void PackApplied();
+        void PackApplied(bool loaded);
+        void CancelPack();
+        bool RequestStatistics();
+        void MenuButton(uint8_t window, int button, std::string_view choice);
+        void SetOffersLocked(std::vector<java::Trade> offers);
+        std::vector<perlin::session::ItemStackInfo> RecipePreview(size_t cycle);
+        void SetRecipeBookOpen(bool open);
+        std::shared_ptr<const java::v763::AdvancementTree> AdvancementTree1201();
+        void SetAdvancementsOpen(bool open, const std::string& tab = {});
         bool RequestCompletion(const std::string& text);
         std::optional<std::pair<std::string, std::vector<std::string>>> TakeCompletion();
         void WindowOpenedLocked();
         void WindowChangedLocked(bool serverResult = false);
         bool HandleCustomPayload(const std::string& channel, java::Reader& in);
-        void OfferResourcePack(const std::string& url, const std::string& hash);
+        void OfferResourcePack(const std::string& url, const std::string& hash, bool required = false,
+                               const std::string& prompt = {});
         bool HandleLocalForm(uint32_t id, const std::string* data);
 
     private:
@@ -67,13 +78,17 @@ namespace perlin::java {
             } kind = Kind::Command;
             std::vector<std::string> actions;
             java::CommandBlockEdit command;
+            bool required = false;
+            uint64_t packSerial = 0;
         };
         std::map<uint32_t, LocalForm> forms;
         uint32_t formSerial = 0;
         struct PackJob {
             std::string path, hash;
+            bool valid = true;
             std::atomic<bool> done{false}, taken{false}, cancel{false};
         };
+        std::atomic<uint64_t> packSerial{0};
         std::mutex packMutex;
         std::shared_ptr<PackJob> packJob;
 
@@ -91,6 +106,9 @@ namespace perlin::java {
         void ShowCommandBlock(java::CommandBlockEdit edit);
         void SpectatorPlayers(const std::vector<std::string>& names);
         void SpectatorTeams();
+        static void Download1201Pack(std::shared_ptr<PackJob> job, std::string url, std::string username,
+                                     std::string uuid);
+        void SendPackStatus(const std::string& hash, java::v763::PackStatus status);
         void DownloadPack(const std::string& url, const std::string& hash);
 
         GameSession& game;

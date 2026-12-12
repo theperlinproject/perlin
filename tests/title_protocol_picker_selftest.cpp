@@ -58,12 +58,12 @@ int main() {
                     MoveProtocolHighlight(m, 1);
                     Check(m.protocolOpen && m.serverProtocol == choice.protocol);
                     SelectProtocol(m, m.protocolHighlight);
-                    Check(!m.protocolOpen &&
-                          m.serverProtocol ==
-                              kServerProtocols[std::min(ProtocolIndex(choice.protocol) + 1, 2)].protocol);
+                    const int last = static_cast<int>(kServerProtocols.size()) - 1;
+                    const int next = std::min(ProtocolIndex(choice.protocol) + 1, last);
+                    Check(!m.protocolOpen && m.serverProtocol == kServerProtocols[next].protocol);
                 }
                 OpenProtocolPicker(m);
-                for (int i = 0; i < 3; ++i)
+                for (size_t i = 1; i < kServerProtocols.size(); ++i)
                     MoveProtocolHighlight(m, -1);
                 Check(m.protocolHighlight == TargetProtocol::Bedrock);
                 SelectProtocol(m, m.protocolHighlight);

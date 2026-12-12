@@ -71,6 +71,7 @@ namespace perlin::physics {
         bool javaIceMaterial = false;
         bool javaBedBounce = false;
         bool javaLilyPad = false;
+        bool javaSuffocates = false;
         bool Empty() const {
             return boxes.empty();
         }
@@ -195,6 +196,8 @@ namespace perlin::physics {
         bool javaWebPending = false;
         bool javaOutsideBorder = false;
         float javaAirSpeed = 0.02f;
+        float javaWalkDistance = 0;
+        float javaPreviousWalkDistance = 0;
         float stuckX = 0, stuckY = 0, stuckZ = 0;
 
         float requestX = 0, requestZ = 0, requestFromX = 0, requestFromZ = 0;

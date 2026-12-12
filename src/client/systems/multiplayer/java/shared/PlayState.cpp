@@ -42,8 +42,19 @@ namespace perlin {
     }
 
     void java::PlayState::ResetConnection() {
-        auto& uiState = game.serverUi;
-
+        dimensions.clear();
+        game.javaScreens.CancelPack();
+        modernBlocks.clear();
+        worldKey.clear();
+        chatHistory = {};
+        chatSigner = {};
+        state1201 = {};
+        advancementTree.reset();
+        trims = {};
+        recipeOutputs.clear();
+        chatPeers.clear();
+        secureChat = false;
+        sequence = playerState = menuState = 0;
         joined = false;
         skyLight = true;
         wireDimension = 0;
@@ -54,10 +65,11 @@ namespace perlin {
             game.blockChanges.crackStates.clear();
         }
         {
-            std::lock_guard lock(uiState.tabMutex);
-            uiState.tabPlayers.clear();
-            uiState.javaTabHeader.clear();
-            uiState.javaTabFooter.clear();
+            std::lock_guard lock(game.serverUi.tabMutex);
+            game.serverUi.tabPlayers.clear();
+            game.serverUi.chatCompletions.clear();
+            game.serverUi.javaTabHeader.clear();
+            game.serverUi.javaTabFooter.clear();
         }
         {
             std::lock_guard lock(game.playerState.attrMutex);
@@ -78,21 +90,26 @@ namespace perlin {
         scoreIds.clear();
         teamWarningAt = {};
         {
-            std::lock_guard lock(uiState.mutex);
+            std::lock_guard lock(game.serverUi.mutex);
             teams.Clear();
-            uiState.bossBars.clear();
+            game.serverUi.bossBars.clear();
             bossIds.clear();
             bossSerial = 0;
             displayObjectives = {};
-            uiState.objectives.clear();
-            uiState.scoreValues.clear();
-            uiState.sidebarObjective.clear();
-            uiState.scoreboardCache.Invalidate();
+            game.serverUi.objectives.clear();
+            game.serverUi.scoreValues.clear();
+            game.serverUi.sidebarObjective.clear();
+            game.serverUi.scoreboardCache.Invalidate();
         }
         {
             std::lock_guard lock(game.statusMutex);
             inventory = {};
-            inventory.hasOffhand = game.IsJava1122();
+            inventory.hasOffhand = game.IsJava1122() || modern;
+            creativeTabs = {};
+            if (modern) {
+                inventory.shieldId = java::v763::ItemStack(java::v763::ItemId("minecraft:shield"), 1).id;
+                inventory.takeCraftingResult = java::v763::TakeCraftingResult;
+            }
             cooldowns1122.clear();
             slotViewCache = {};
             game.javaInventory.ResetWindowLocked();
@@ -149,7 +166,7 @@ namespace perlin {
         game.state = GameSession::State::Connecting;
         Log("java", "connecting to {} (protocol {})", connection.serverAddress,
             static_cast<int>(javaVersion));
-        if (!game.javaSession->Open(host, port, game.playerName, authorize)) {
+        if (!game.javaSession->Open(host, port, game.playerName, authorize, profileId)) {
             game.FailConnect(Transport()->Error().empty() ? "Invalid Java address or username"
                                                           : Transport()->Error());
             return false;

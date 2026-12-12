@@ -35,11 +35,11 @@ namespace perlin {
     using namespace java_session_detail;
 
     bool java::PlayPackets::DecodePlayer(uint32_t id, java::Reader& in) {
+        auto& loading = game.loadProgress;
+        auto& protocol = game.javaSession;
         auto& world = game.worldState;
         auto& play = game.javaPlay;
         auto& entities = game.entities;
-        auto& loading = game.loadProgress;
-        auto& protocol = game.javaSession;
 
         switch (id) {
         case 0x00: {
@@ -57,44 +57,7 @@ namespace perlin {
             in.U8();
             if (!in.ok)
                 return false;
-            // GameType.getByID(mode & ~8): unknown ids are Survival.
-            const int baseMode = mode & ~8;
-            const int joinType = baseMode == 3 ? 6 : (baseMode >= 0 && baseMode <= 2 ? baseMode : 0);
-            game.motionState.runtimeId = eid;
-            game.motionState.uniqueId = eid;
-            world.hardcore = (mode & 8) != 0;
-            game.playerState.isFlying = false;
-            game.javaPlayer.ApplyGameType(joinType);
-            play.skyLight = dim == 0;
-            play.wireDimension = dim;
-            world.dimensionId = Dimension(dim);
-            world.flatWorld = type == "flat";
-            game.motionState.DismountJava();
-            play.cameraEntity = 0;
-            {
-                std::lock_guard lock(world.settingsMutex);
-                world.settings.known = true;
-                world.settings.difficulty = difficulty;
-                world.settings.worldGameMode = game.playerState.gameType;
-            }
-            game.playerName = play.Transport()->Username();
-            game.connectionState.playerUuid = java::CanonicalUuid(play.Transport()->UUID());
-            entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
-            {
-                std::lock_guard lock(game.serverUi.tabMutex);
-                auto textures = play.ownTextures.value_or(java::Textures{});
-                if (!play.ownTextures)
-                    textures.slim = java::DefaultSlim(game.connectionState.playerUuid);
-                game.javaWorld.QueueSkin(game.connectionState.playerUuid, textures);
-            }
-            world.serial = NextJavaWorld();
-            play.joined = true;
-            game.javaPlayer.SendClientSettings();
-            java::Writer brand;
-            brand.String("MC|Brand");
-            brand.String("vanilla");
-            Send(0x17, brand);
-            return true;
+            return JoinWorld(eid, mode, dim, difficulty, type == "flat");
         }
         case 0x02: {
             auto text = java::ReadRichChat(in.String());
@@ -159,79 +122,7 @@ namespace perlin {
             const auto type = in.String(16 * 4);
             if (!in.ok || in.Remaining())
                 return false;
-            const bool dimensionChanged = play.wireDimension != dim;
-            Log("java", "respawn dimension {} -> {} (reload={})", play.wireDimension, dim, dimensionChanged);
-            loading.initializedSent = false;
-            loading.gotSpawn = false;
-            loading.haveStartPos = false;
-            {
-                std::lock_guard lock(game.blockChanges.crackMutex);
-                game.blockChanges.crackStates.clear();
-            }
-            game.DropFormsForWorldChange();
-            play.ResetPlayExtras(false);
-            // Compare the wire IDs, not the three render dimensions: proxy IDs can map to the same render dimension.
-            // A normal same-dimension death keeps the existing WorldClient, just as vanilla does.
-            if (dimensionChanged) {
-                game.netLevel.Clear();
-                game.blockEntities.Clear();
-                entities.Clear();
-                entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
-                world.haveWorldSpawn = false;
-                for (const auto& [uuid, texture] : play.skinRequests) {
-                    if (auto cached = play.skinCache.find(SkinCacheKey(texture));
-                        cached != play.skinCache.end())
-                        entities.SetSkin(uuid, cached->second);
-                }
-            }
-            game.motionState.serverMotions.clear();
-            // Minecraft.setDimensionAndSpawnPlayer creates a new EntityPlayerSP: empty inventory,
-            // hotbar slot 0, a new player container, default attributes and no vehicle. The
-            // controller (and the hotbar slot it last reported) is kept.
-            {
-                std::lock_guard lock(game.statusMutex);
-                const bool wasOpen = game.inventoryWindow.open || play.inventory.window;
-                game.javaInventory.ResetWindowLocked();
-                play.inventory.ResetPlayer();
-                play.creativeSnapshot = {};
-                game.inventory.selected = 0;
-                play.slotViewCache = {};
-                game.javaInventory.SyncInventoryLocked();
-                play.serverClosed = wasOpen;
-                game.playerState.activeEffects.clear();
-                play.cooldowns1122.clear();
-                game.playerState.vitals.maxHealth = 20;
-            }
-            {
-                std::lock_guard lock(game.playerState.attrMutex);
-                game.playerState.ownAttributes["minecraft:movement"] = 0.1f;
-                game.javaPlayer.ResetAttributesLocked();
-            }
-            play.sprintState = -1;
-            game.motionState.DismountJava();
-            play.cameraEntity = 0;
-            game.javaWorld.SetSleeping(game.motionState.runtimeId, false);
-            game.motionState.pose = {};
-            protocol->ResetMovement();
-            play.position = {};
-            play.sentSprint = play.sentSneak = false;
-            play.skyLight = dim == 0;
-            play.wireDimension = dim;
-            world.dimensionId = Dimension(dim);
-            world.flatWorld = type == "flat";
-            game.playerState.isFlying = false;
-            game.javaPlayer.ApplyGameType(mode == 3 ? 6 : (mode <= 2 ? static_cast<int>(mode) : 0));
-            world.serial = NextJavaWorld();
-            {
-                std::lock_guard lock(world.settingsMutex);
-                world.settings.difficulty = difficulty;
-                world.settings.worldGameMode = game.playerState.gameType;
-            }
-            {
-                std::lock_guard lock(game.playerState.deathMutex);
-                game.playerState.deathPending = false;
-            }
-            return true;
+            return RespawnWorld(mode, dim, difficulty, type == "flat", play.wireDimension != dim);
         }
         case 0x08: { // NetHandlerPlayClient.handlePlayerPosLook (relative to the current client pose).
             java::PositionLook previous{play.position, game.motionState.pose.yaw, game.motionState.pose.pitch,
@@ -241,8 +132,9 @@ namespace perlin {
                 return false;
             const auto& next = correction.pose;
             const auto [x, y, z] = next.position;
-            // Entity.setPositionAndRotation stores yaw % 360 and pitch % 360 (Java float remainder).
-            const float yaw = std::fmod(next.yaw, 360.0f), pitch = std::fmod(next.pitch, 360.0f);
+            // Protocol 763 applies rotation directly, including accumulated full turns.
+            const float yaw = play.modern ? next.yaw : std::fmod(next.yaw, 360.0f);
+            const float pitch = play.modern ? next.pitch : std::fmod(next.pitch, 360.0f);
             const bool initial = !game.motionState.pose.known;
             play.position = next.position;
             game.motionState.pose = {
@@ -310,5 +202,140 @@ namespace perlin {
         default:
             return false;
         }
+    }
+
+    bool java::PlayPackets::JoinWorld(uint32_t eid, uint8_t mode, int dim, int difficulty, bool flat) {
+        auto& play = game.javaPlay;
+        auto& world = game.worldState;
+
+        // GameType.getByID(mode & ~8): unknown ids are Survival.
+        const int baseMode = mode & ~8;
+        const int joinType = baseMode == 3 ? 6 : (baseMode >= 0 && baseMode <= 2 ? baseMode : 0);
+        game.motionState.runtimeId = eid;
+        game.motionState.uniqueId = eid;
+        world.hardcore = (mode & 8) != 0;
+        game.playerState.isFlying = false;
+        game.javaPlayer.ApplyGameType(joinType);
+        play.skyLight = dim == 0;
+        play.wireDimension = dim;
+        world.dimensionId = Dimension(dim);
+        world.flatWorld = flat;
+        game.motionState.DismountJava();
+        play.passengers.clear();
+        play.eyeHeight = 1.62f;
+        play.cameraEntity = 0;
+        {
+            std::lock_guard lock(world.settingsMutex);
+            world.settings.known = true;
+            world.settings.difficulty = difficulty;
+            world.settings.worldGameMode = game.playerState.gameType;
+        }
+        game.playerName = play.Transport()->Username();
+        game.connectionState.playerUuid = java::CanonicalUuid(play.Transport()->UUID());
+        game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
+        {
+            std::lock_guard lock(game.serverUi.tabMutex);
+            auto textures = play.ownTextures.value_or(java::Textures{});
+            if (!play.ownTextures)
+                textures.slim = java::DefaultSlim(game.connectionState.playerUuid);
+            game.javaWorld.QueueSkin(game.connectionState.playerUuid, textures);
+        }
+        world.serial = NextJavaWorld();
+        play.joined = true;
+        game.javaPlayer.SendClientSettings();
+        java::Writer brand;
+        brand.String(play.modern ? "minecraft:brand" : "MC|Brand");
+        brand.String("vanilla");
+        Send(0x17, brand);
+
+        if (play.modern) {
+            const auto now = std::chrono::system_clock::now().time_since_epoch();
+            const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+            java::Writer session;
+            if (play.chatSigner.Announce(game.connectionState.playerUuid, millis, session))
+                return play.Transport()->Send(0x06, session.bytes);
+        }
+
+        return true;
+    }
+
+    bool java::PlayPackets::RespawnWorld(uint8_t mode, int dim, int difficulty, bool flat,
+                                         bool dimensionChanged) {
+        auto& play = game.javaPlay;
+        auto& world = game.worldState;
+
+        Log("java", "respawn dimension {} -> {} (reload={})", play.wireDimension, dim, dimensionChanged);
+        game.loadProgress.initializedSent = false;
+        game.loadProgress.gotSpawn = false;
+        game.loadProgress.haveStartPos = false;
+        {
+            std::lock_guard lock(game.blockChanges.crackMutex);
+            game.blockChanges.crackStates.clear();
+        }
+        game.DropFormsForWorldChange();
+        play.ResetPlayExtras(false);
+        // Compare the wire IDs, not the three render dimensions: proxy IDs can map to the same render dimension.
+        // A normal same-dimension death keeps the existing WorldClient, just as vanilla does.
+        if (dimensionChanged) {
+            game.netLevel.Clear();
+            game.blockEntities.Clear();
+            game.entities.Clear();
+            game.entities.SetSelf(game.motionState.runtimeId, game.connectionState.playerUuid);
+            world.haveWorldSpawn = false;
+            for (const auto& [uuid, texture] : play.skinRequests) {
+                if (auto cached = play.skinCache.find(SkinCacheKey(texture)); cached != play.skinCache.end())
+                    game.entities.SetSkin(uuid, cached->second);
+            }
+        }
+        game.motionState.serverMotions.clear();
+        // Minecraft.setDimensionAndSpawnPlayer creates a new EntityPlayerSP: empty inventory,
+        // hotbar slot 0, a new player container, default attributes and no vehicle. The
+        // controller (and the hotbar slot it last reported) is kept.
+        {
+            std::lock_guard lock(game.statusMutex);
+            const bool wasOpen = game.inventoryWindow.open || play.inventory.window;
+            game.javaInventory.ResetWindowLocked();
+            play.inventory.ResetPlayer();
+            play.creativeSnapshot = {};
+            game.inventory.selected = 0;
+            play.slotViewCache = {};
+            game.javaInventory.SyncInventoryLocked();
+            play.serverClosed = wasOpen;
+            game.playerState.activeEffects.clear();
+            play.cooldowns1122.clear();
+            game.playerState.vitals.maxHealth = 20;
+        }
+        {
+            std::lock_guard lock(game.playerState.attrMutex);
+            game.playerState.ownAttributes["minecraft:movement"] = 0.1f;
+            game.javaPlayer.ResetAttributesLocked();
+        }
+        play.sprintState = -1;
+        game.motionState.DismountJava();
+        play.passengers.clear();
+        play.eyeHeight = 1.62f;
+        play.cameraEntity = 0;
+        game.javaWorld.SetSleeping(game.motionState.runtimeId, false);
+        game.motionState.pose = {};
+        game.javaSession->ResetMovement();
+        play.position = {};
+        play.sentSprint = play.sentSneak = false;
+        play.skyLight = dim == 0;
+        play.wireDimension = dim;
+        world.dimensionId = Dimension(dim);
+        world.flatWorld = flat;
+        game.playerState.isFlying = false;
+        game.javaPlayer.ApplyGameType(mode == 3 ? 6 : (mode <= 2 ? static_cast<int>(mode) : 0));
+        world.serial = NextJavaWorld();
+        {
+            std::lock_guard lock(world.settingsMutex);
+            world.settings.difficulty = difficulty;
+            world.settings.worldGameMode = game.playerState.gameType;
+        }
+        {
+            std::lock_guard lock(game.playerState.deathMutex);
+            game.playerState.deathPending = false;
+        }
+        return true;
     }
 }

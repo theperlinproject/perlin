@@ -135,7 +135,18 @@ namespace perlin::ui {
 
     void ChatLog::AddRichMessage(java::RichChat message, uint64_t tick) {
         // The component spans refer to the formatted source. Do not rewrite it after parsing.
-        messages.push_back({message.text, message.text, tick, ++messageId, std::move(message.actions)});
+        if (message.deleted && !message.signature.empty()) {
+            const auto found = std::ranges::find(messages, message.signature, &Message::signature);
+            if (found != messages.end()) {
+                messages.erase(found);
+                Rewrap();
+            }
+
+            return;
+        }
+
+        messages.push_back({message.text, message.text, tick, ++messageId, std::move(message.actions),
+                            std::move(message.signature)});
         while (messages.size() > kMaxLines)
             messages.pop_front();
         const auto& m = messages.back();

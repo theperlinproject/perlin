@@ -391,7 +391,6 @@ namespace perlin::ui {
         mix(s.paperDoll);
         mix(s.hardcore);
         mix(static_cast<uint64_t>(s.screenAnimation + 1));
-        mix(static_cast<uint64_t>(s.javaAttackIndicator + 1));
         if (s.screenAnimation >= 0)
             mixf(s.screenAnimationT);
         mix(s.bossBars.size());

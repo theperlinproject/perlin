@@ -24,7 +24,7 @@ namespace perlin::java {
         Connection(const Connection&) = delete;
         Connection& operator=(const Connection&) = delete;
         bool Open(std::string host, uint16_t port, std::string username, Authorize authorize,
-                  bool status = false, Version version = Version::Release189);
+                  bool status = false, Version version = Version::Release189, std::string profile = {});
         void Poll(const Receive& receive);
         bool Send(uint32_t id, std::span<const uint8_t> body = {});
         void Close();
@@ -72,9 +72,14 @@ namespace perlin::java {
         std::chrono::steady_clock::time_point deadline{};
         bool statusOnly = false;
         Version version = Version::Release189;
+        std::string profile;
         std::mutex sendMutex;
         int compression = -1;
         std::unique_ptr<Cipher> cipher;
+        bool HandleModernPlay(uint32_t id, Reader& in, const Receive& receive);
+        bool inBundle = false;
+        size_t bundleBytes = 0;
+        std::vector<std::pair<uint32_t, Bytes>> bundle;
         Bytes pending;
         size_t offset = 0;
         std::atomic<uint64_t> txBytes{0}, rxBytes{0}, txPackets{0}, rxPackets{0};

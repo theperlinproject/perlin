@@ -1,5 +1,8 @@
 #pragma once
 namespace perlin::java {
+    // UI-only indices are outside the range of legacy enchantment shorts.
+    constexpr int kDisplayOnlyEnchant = 1 << 16;
+
     // Convert Java 1.8 registry IDs for display only; wire NBT stays unchanged.
     constexpr int DisplayEnchantIndex(int id) {
         if (id >= 0 && id <= 4)
