@@ -27,17 +27,12 @@ namespace perlin {
                     }
             return false;
         });
-        entities.SetProjectileLiquid([this](double x, double y, double z) {
-            const int bx = static_cast<int>(std::floor(x)), by = static_cast<int>(std::floor(y)),
-                      bz = static_cast<int>(std::floor(z));
-            if (netLevel.GetLiquid(bx, by, bz) != 0)
-                return true;
-            bool loaded = false;
-            const auto id = netLevel.GetBlock(bx, by, bz, loaded);
-            if (!loaded || !id)
-                return false;
-            return LevelCollision::ShapeOf(id).fluid != 0;
-        });
+        entities.SetPredictionTerrain({[this](int cx, int cz) {
+                                           return netLevel.ColumnReady(cx, cz);
+                                       },
+                                       [collision = LevelCollision(netLevel, nullptr)](int x, int y, int z) {
+                                           return collision.QueryTerrain(x, y, z);
+                                       }});
         On<AddPlayerPacket>([this](const AddPlayerPacket& p) {
             if (motionState.runtimeId != 0 && p.runtimeId == motionState.runtimeId)
                 return;

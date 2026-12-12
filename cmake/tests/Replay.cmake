@@ -88,7 +88,9 @@ perlin_selftest(replay_media_selftest tests/replay_media_selftest.cpp
 
 perlin_selftest(classic_visuals_selftest tests/classic_visuals_selftest.cpp)
 
-perlin_selftest(projectile_motion_selftest tests/projectile_motion_selftest.cpp)
+perlin_selftest(projectile_motion_selftest tests/projectile_motion_selftest.cpp
+    ${PERLIN_PROJECTILE_MOTION_SOURCES})
+target_include_directories(projectile_motion_selftest PRIVATE "${glm_SOURCE_DIR}")
 
 perlin_selftest(custom_item_visual_selftest tests/custom_item_visual_selftest.cpp src/util/JsonValue.cpp)
 

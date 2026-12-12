@@ -134,15 +134,11 @@ namespace perlin::entity {
             model = glm::rotate(model, in.ownPose.z * kDeg, glm::vec3(0, 0, 1));
             model = glm::translate(model, glm::vec3(0.0f, -0.9f, 0.0f));
         }
-        if (e.type == "minecraft:arrow") {
-            model = glm::rotate(model, 180.0f * kDeg, glm::vec3(0, 1, 0));
+        if (e.type == "minecraft:arrow" || e.type == "minecraft:thrown_trident") {
+            model = motion::OrientModel(model, e.type, v.pitch, scale, e.javaEdition);
             if (anim::ClassicThirdPerson(in.bedrockAnimations) && e.arrowShakeTicks > 0)
                 model = glm::rotate(model, classic::ArrowShake(e.arrowShakeTicks - in.partialTick) * kDeg,
                                     glm::vec3(1, 0, 0));
-        }
-        if (e.type == "minecraft:thrown_trident") {
-            model = glm::rotate(model, (90.0f + v.pitch) * kDeg, glm::vec3(1, 0, 0));
-            model = glm::translate(model, glm::vec3(0.0f, -12.0f / 16.0f * scale, 0.0f));
         }
         model = glm::scale(model,
                            glm::vec3(scale / 16.0f) * (style ? style->scale : glm::vec3(1.0f)) * v.axisScale);

@@ -21,6 +21,7 @@ namespace perlin::entity {
         glm::dvec3 pos{0.0}, camera{0.0};
         float cameraYaw = 0, cameraPitch = 0;
         bool firstPerson = false;
+        bool classic = false;
         bool onScreen = true;
         double timeOfDay = 0.0;
         double day = 0.0;

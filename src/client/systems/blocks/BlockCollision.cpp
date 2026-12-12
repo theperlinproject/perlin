@@ -752,7 +752,7 @@ namespace perlin {
     }
 
     physics::BlockShape LevelCollision::Query(int x, int y, int z) const {
-        BlockShape s = QueryMain(x, y, z);
+        BlockShape s = QueryTerrain(x, y, z);
         if (entityBoxes && !entityBoxes->empty()) {
             for (const physics::Box& b : *entityBoxes) {
                 if (b.x1 <= x || b.x0 >= x + 1 || b.y1 <= y || b.y0 >= y + 1 || b.z1 <= z || b.z0 >= z + 1)
@@ -762,6 +762,11 @@ namespace perlin {
                                    std::min<double>(b.y1, y + 1) - y, std::min<double>(b.z1, z + 1) - z});
             }
         }
+        return s;
+    }
+
+    physics::BlockShape LevelCollision::QueryTerrain(int x, int y, int z) const {
+        BlockShape s = QueryMain(x, y, z);
         if (s.fluid == 0 && y >= Chunk::MIN_Y && y < Chunk::MIN_Y + Chunk::HEIGHT) {
             const uint16_t liquid = level.GetLiquid(x, y, z);
             if (liquid != 0) {

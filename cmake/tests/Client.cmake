@@ -149,7 +149,7 @@ add_test(NAME block_classify_fallback
             "${CMAKE_BINARY_DIR}/block_classify_empty" "${CMAKE_SOURCE_DIR}/tests/block_classify_fallback_golden.txt"
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/block_classify_empty")
 
-add_executable(targeting_selftest tests/targeting_selftest.cpp)
+add_executable(targeting_selftest tests/targeting_selftest.cpp src/client/systems/model/RayBox.cpp)
 target_include_directories(targeting_selftest PRIVATE src "${glm_SOURCE_DIR}")
 target_compile_features(targeting_selftest PRIVATE cxx_std_23)
 add_test(NAME targeting_selftest COMMAND targeting_selftest)

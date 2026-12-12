@@ -14,6 +14,7 @@
 #include <string>
 #include <unordered_map>
 #include "client/systems/model/LocalActor.hpp"
+#include "client/systems/model/ProjectileMotion.hpp"
 #include "network/java/JavaVersions.hpp"
 #include "client/systems/model/EntityVisibility.hpp"
 #include <unordered_set>
@@ -192,7 +193,9 @@ namespace perlin::entity {
         glm::dvec3 projCorrection{0.0}, projLastServer{0.0};
         int projTicksSince = 0, projMotionAge = 0;
         bool projMotionFresh = false, arrowStopped = false, projGrounded = false;
-        bool projInLiquid = false;
+        uint32_t projWaterTicks = 0;
+        bool flightKnown = false;
+        glm::vec2 flightAngles{0.0f}, prevFlightAngles{0.0f};
         int arrowShakeTicks = 0, fuseTicks = -1;
         bool sleeping = false, sleepExt = false, sleepPlayer = false;
         bool simulated = false;
@@ -321,7 +324,7 @@ namespace perlin::entity {
 
         using ItemCollider = std::function<bool(double, double, double, double, double, double)>;
         void SetItemCollider(ItemCollider hit);
-        void SetProjectileLiquid(std::function<bool(double, double, double)> liquid);
+        void SetPredictionTerrain(motion::Terrain terrain);
 
         enum class MoveKind { Place, Lerp, Teleport };
         void Move(uint64_t rid, glm::dvec3 pos, float pitch, float yaw, float headYaw, bool onGround,
@@ -408,7 +411,7 @@ namespace perlin::entity {
         void ReviveLocked(Entity& e);
         void StepCorpsesLocked() const;
         ItemCollider itemCollider;
-        std::function<bool(double, double, double)> projectileLiquid;
+        motion::Terrain terrain;
         mutable std::mutex mutex;
         mutable std::unordered_map<uint64_t, Entity> entities;
         mutable std::unordered_map<int64_t, uint64_t> byUnique;

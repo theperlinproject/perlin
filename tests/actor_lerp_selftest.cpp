@@ -1,5 +1,6 @@
 #include "client/systems/model/EntityTracker.hpp"
 
+#include "world/movement/PlayerPhysics.hpp"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -188,8 +189,8 @@ int main() {
         t.TickInterpolation();
         CHECK(Near(Get(t, 2).pos.x, 1));
         t.TickInterpolation();
-        CHECK(Near(Get(t, 2).pos.x, 1.99));
-        CHECK(Near(Get(t, 2).pos.y, 9.95));
+        CHECK(Get(t, 2).pos.x == 1.99f);
+        CHECK(Get(t, 2).pos.y == 9.95f);
         t.Move(2, {2.1, 9.9, 0}, 0, 0, 0, true, Kind::Lerp);
         t.TickInterpolation();
         CHECK(Near(Get(t, 2).pos.x, 2.1));
@@ -348,6 +349,169 @@ int main() {
         t.Move(13, {0.5, 3.0, 0.5}, 0, 0, 0, true, Kind::Lerp);
         t.TickInterpolation();
         CHECK(Near(Get(t, 13).pos.y, 3.0));
+    }
+    // Streaming columns exist before their support section arrives. An installed
+    // collider alone cannot distinguish the missing section from empty space.
+    for (const char* type : {"minecraft:tnt", "minecraft:falling_block"}) {
+        EntityTracker t;
+        bool ready = false;
+        t.SetPredictionTerrain({[&](int cx, int cz) {
+                                    return ready && cx == -1 && cz == 0;
+                                },
+                                {}});
+        t.SetItemCollider([&](double, double y0, double, double, double y1, double) {
+            return ready && y0 < 1.0 && y1 > 0.0;
+        });
+        t.AddEntity(14, 14, type, {-0.5, 1, 0.5}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(14, {0, 0, 0});
+        for (int i = 0; i < 10; ++i)
+            t.TickInterpolation();
+        CHECK(Get(t, 14).pos.y >= 1.0);
+        ready = true;
+        t.TickInterpolation();
+        CHECK(Get(t, 14).InterpolatedPosition(0.5).y >= 1.0);
+    }
+    // A real server contact at the bottom of a step must use its own X/Z.
+    {
+        EntityTracker t;
+        t.SetItemCollider([](double x0, double y0, double, double, double, double) {
+            return y0 < 0 || (x0 < 1 && y0 < 1);
+        });
+        t.AddEntity(15, 15, "minecraft:tnt", {0.5, 1, 0.5}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.TickInterpolation();
+        t.Move(15, {1.5, 0, 0.5}, 0, 0, 0, true, Kind::Lerp);
+        for (int i = 0; i < 8; ++i)
+            t.TickInterpolation();
+        CHECK(Near(Get(t, 15).pos.y, 0.0));
+    }
+    // A resting spawn can be followed by a position-only launch.
+    {
+        EntityTracker t;
+        t.AddEntity(16, 16, "minecraft:arrow", {0, 2, 0}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(16, {});
+        t.TickInterpolation();
+        t.Move(16, {3, 2, 0}, 0, 0, 0, false, Kind::Lerp);
+        t.TickInterpolation();
+        CHECK(Get(t, 16).pos.x > 5.9);
+    }
+    // A block contact is provisional. A server sample across the wall must
+    // release the prediction, even when the discrepancy is less than two blocks.
+    {
+        EntityTracker t;
+        bool ready = false;
+        t.SetPredictionTerrain({[&](int cx, int) {
+                                    return cx < 0 || ready;
+                                },
+                                [](int x, int y, int z) {
+                                    perlin::physics::BlockShape shape;
+                                    if (x == 0 && y == 0 && z == 0)
+                                        shape.boxes.push_back({0.01, 0, 0, 0.02, 1, 1});
+                                    return shape;
+                                }});
+        t.AddEntity(17, 17, "minecraft:snowball", {-1, 0.5, 0.5}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(17, {1.5, 0, 0});
+        t.TickInterpolation();
+        CHECK(!Get(t, 17).projBlocked && Near(Get(t, 17).pos.x, -1));
+        ready = true;
+        t.TickInterpolation();
+        CHECK(Get(t, 17).projBlocked && Near(Get(t, 17).pos.x, 0.01));
+        t.Move(17, {0.5, 0.5, 0.5}, 0, 0, 0, false, Kind::Lerp);
+        t.TickInterpolation();
+        CHECK(!Get(t, 17).projBlocked && Get(t, 17).pos.x > 1.9);
+    }
+    {
+        EntityTracker t;
+        t.AddEntity(18, 18, "minecraft:arrow", {0, 4, 0}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(18, {1, 0, 0});
+        t.TickInterpolation();
+        const auto first = Get(t, 18);
+        CHECK(first.flightKnown && first.flightAngles.y == 0 && first.vel.y == -0.05f);
+        t.TickInterpolation();
+        const auto second = Get(t, 18);
+        CHECK(second.prevFlightAngles.y == 0 && std::abs(second.flightAngles.y - 0.57825f) < 0.001f);
+        t.Move(18, {2.5, 4, 0}, 0, 0, 0, false, Kind::Lerp);
+        t.ArrowShake(18);
+        const auto impact = Get(t, 18);
+        t.TickInterpolation();
+        CHECK(Get(t, 18).pos == impact.pos && Get(t, 18).flightAngles == impact.flightAngles);
+        t.Move(18, {2.6, 4, 0}, 0, 0, 0, false, Kind::Lerp);
+        t.TickInterpolation();
+        CHECK(Get(t, 18).vel == glm::dvec3(0) && Get(t, 18).pos.x == 2.6);
+        t.SetMotion(18, {1, 0, 0}, false);
+        t.TickInterpolation();
+        CHECK(Get(t, 18).pos.x > 3.5 && !Get(t, 18).arrowStopped);
+        t.AddEntity(18, 18, "minecraft:arrow", {0, 4, 0}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(18, {-1, 0, 0});
+        CHECK(std::abs(Get(t, 18).flightAngles.x - 90) < 1e-4 && Get(t, 18).arrowShakeTicks == 0);
+    }
+    // A straight-up flight can have a zero velocity for exactly one tick.
+    {
+        EntityTracker t;
+        t.AddEntity(19, 19, "minecraft:ender_pearl", {0, 1, 0}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(19, {0, 0.025f, 0});
+        t.TickInterpolation();
+        CHECK(Get(t, 19).vel.y == 0);
+        t.TickInterpolation();
+        CHECK(Get(t, 19).vel.y == -0.025f);
+        t.TickInterpolation();
+        CHECK(Get(t, 19).pos.y == 1.0f);
+    }
+    // A later unavailable column must neither rewind flight nor count as an impact.
+    for (const char* type : {"minecraft:tnt", "minecraft:snowball"}) {
+        EntityTracker t;
+        bool ready = false;
+        t.SetPredictionTerrain({[&](int cx, int) {
+                                    return cx == 0 || ready;
+                                },
+                                {}});
+        t.SetItemCollider([](double, double, double, double, double, double) {
+            return false;
+        });
+        t.AddEntity(20, 20, type, {13.5, 5, 0.5}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(20, {1.5, 0, 0});
+        t.TickInterpolation();
+        CHECK(Get(t, 20).pos.x == 15);
+        t.TickInterpolation();
+        CHECK(Get(t, 20).pos.x == 15 && !Get(t, 20).projBlocked);
+        ready = true;
+        t.TickInterpolation();
+        CHECK(Get(t, 20).pos.x > 16);
+    }
+    // Gravity precedes displacement for TNT. Invert a sparse server interval
+    // and ensure neither gravity nor the horizontal drag is applied twice.
+    {
+        EntityTracker t;
+        t.SetItemCollider([](double, double, double, double, double, double) {
+            return false;
+        });
+        t.AddEntity(21, 21, "minecraft:tnt", {0.5, 10, 0.5}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(21, {0.02f, 0.2f, 0});
+        t.TickInterpolation();
+        const auto first = Get(t, 21);
+        CHECK(std::abs(first.pos.y - 10.16) < 1e-6 && first.vel.y == (0.2f - 0.04f) * 0.98f);
+        t.Move(21, first.pos, 0, 0, 0, false, Kind::Lerp);
+        auto server = first.pos;
+        glm::vec3 velocity(1, 0.2f, 0);
+        for (int i = 0; i < 5; ++i) {
+            velocity.y -= 0.04f;
+            server += velocity;
+            velocity *= 0.98f;
+            t.TickInterpolation();
+        }
+        t.Move(21, server, 0, 0, 0, false, Kind::Lerp);
+        CHECK(glm::length(Get(t, 21).vel - glm::dvec3(velocity)) < 1e-6);
+        t.TickInterpolation();
+        velocity.y -= 0.04f;
+        CHECK(glm::length(Get(t, 21).pos - server - glm::dvec3(velocity)) < 1e-6);
+    }
+    {
+        EntityTracker t;
+        t.AddEntity(22, 22, "minecraft:arrow", {0, 8, 0}, 0, 0, 0, 0, 1, 0, 0, 0);
+        t.SetMotion(22, {0, 0, 1});
+        t.TickInterpolation();
+        t.TickInterpolation();
+        const auto e = Get(t, 22);
+        CHECK(std::abs(e.flightAngles.y - 2.8913f) < 0.001f && e.prevFlightAngles == e.flightAngles);
     }
     std::printf("ActorLerp: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

@@ -294,8 +294,11 @@ namespace perlin::entity {
             const double lo = !args.empty() ? args[0].n : 0, hi = args.size() > 1 ? args[1].n : 1;
             return num(hi == lo ? 0.0 : std::clamp((d - lo) / (hi - lo), 0.0, 1.0));
         }
-        if (name == "head_x_rotation"sv || name == "target_x_rotation"sv || name == "body_x_rotation"sv ||
-            name == "eye_target_x_rotation"sv)
+        if (name == "shake_time"sv)
+            return num(c.classic || e.javaEdition ? 0 : e.arrowShakeTicks);
+        if (name == "target_x_rotation"sv)
+            return num(!e.javaEdition && e.type == "minecraft:arrow" ? -c.pitch : c.pitch);
+        if (name == "head_x_rotation"sv || name == "body_x_rotation"sv || name == "eye_target_x_rotation"sv)
             return num(c.pitch);
         if (name == "head_y_rotation"sv || name == "target_y_rotation"sv || name == "eye_target_y_rotation"sv)
             return num(math::WrapDegrees(c.headYaw - c.bodyYaw));
@@ -395,11 +398,10 @@ namespace perlin::entity {
             return yes(false);
         if (name == "kinetic_weapon_delay"sv || name == "kinetic_weapon_dismount_duration"sv ||
             name == "kinetic_weapon_knockback_duration"sv || name == "kinetic_weapon_damage_duration"sv ||
-            name == "key_frame_lerp_time"sv || name == "shake_time"sv || name == "heartbeat_phase"sv ||
-            name == "overlay_alpha"sv || name == "time_since_last_vibration_detection"sv ||
-            name == "trade_tier"sv || name == "surface_particle_texture_coordinate"sv ||
-            name == "surface_particle_texture_size"sv || name == "bone_origin"sv ||
-            name == "bone_rotation"sv || name == "bone_aabb"sv)
+            name == "key_frame_lerp_time"sv || name == "heartbeat_phase"sv || name == "overlay_alpha"sv ||
+            name == "time_since_last_vibration_detection"sv || name == "trade_tier"sv ||
+            name == "surface_particle_texture_coordinate"sv || name == "surface_particle_texture_size"sv ||
+            name == "bone_origin"sv || name == "bone_rotation"sv || name == "bone_aabb"sv)
             return num(0);
 
         if (name == "is_item_equipped"sv) {

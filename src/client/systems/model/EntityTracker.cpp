@@ -155,6 +155,15 @@ namespace perlin::entity {
         e.uniqueId = uid;
         e.type = type;
         e.javaEdition = javaEdition;
+        if (!javaEdition && motion::Profile(type)) {
+            // AddActor can resynchronise an existing runtime ID.
+            e.projHaveServer = e.projBlocked = e.projGrounded = e.arrowStopped = e.flightKnown = false;
+            e.projMotionFresh = false;
+            e.projWaterTicks = 0;
+            e.arrowShakeTicks = e.projTicksSince = e.projMotionAge = 0;
+            e.projCorrection = e.vel = glm::dvec3(0);
+            e.onGround = false;
+        }
         if (type == "minecraft:tnt" && e.fuseTicks < 0)
             e.fuseTicks = 80;
         if (type == "minecraft:tnt" || type == "minecraft:falling_block") {
@@ -188,7 +197,7 @@ namespace perlin::entity {
         e.markVariant = markVariant;
         e.color = color;
         if (!e.javaEdition)
-            motion::RepairTntContact(e, itemCollider);
+            motion::RepairTntContact(e, itemCollider, terrain);
         ++e.moveSerial;
         ReviveLocked(e);
         byUnique[uid] = rid;

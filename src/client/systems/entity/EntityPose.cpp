@@ -180,6 +180,7 @@ namespace perlin::entity {
         host.dt = v.dt;
         host.now = in.time;
         host.partial = in.partialTick;
+        host.classic = anim::ClassicThirdPerson(in.bedrockAnimations);
         host.walkDistance = v.walkDistance;
         if (e.isSelf)
             host.swingDuration = in.ownSwingDuration;

@@ -8,6 +8,7 @@
 #include "world/level/block/BlockPalette.hpp"
 #include <algorithm>
 #include <chrono>
+#include <glm/gtc/matrix_transform.hpp>
 #include <cstdlib>
 #include <iostream>
 #include <thread>
@@ -228,6 +229,28 @@ int main() {
     tracker.SetTarget(7, -1);
     tracker.Find(7, actor);
     Check(!query("has_target"), "invalid target still activates bow controller");
+
+    // With the regular entity Z reflection, the arrow tip (-Z) and trident
+    // prongs (+Y) must both lead their tails for ascending and descending shots.
+    for (const float pitch : {-30.f, 0.f, 30.f}) {
+        actor.type = "minecraft:arrow";
+        context.pitch = pitch;
+        molang::Value target;
+        Check(entity::EvalEntityQuery(context, "target_x_rotation", {}, target), "missing arrow pitch");
+        const auto mirror = glm::scale(glm::mat4(1), glm::vec3(1, 1, -1));
+        const auto arrow = entity::motion::OrientModel(mirror, actor.type, pitch, 1, false);
+        const auto body = attachable::EulerZYX({-static_cast<float>(target.n), 0, 0});
+        const auto trident = entity::motion::OrientModel(mirror, "minecraft:thrown_trident", pitch, 1, false);
+        const glm::vec4 expected(0, -std::sin(glm::radians(pitch)), std::cos(glm::radians(pitch)), 0);
+        Check(glm::length(arrow * body * glm::vec4(0, 0, -1, 0) - expected) < 1e-5f, "arrow flew tail first");
+        Check(glm::length(trident * glm::vec4(0, 1, 0, 0) - expected) < 1e-5f, "trident flew tail first");
+    }
+    actor.arrowShakeTicks = 7;
+    Check(query("shake_time"), "Bedrock arrow animation lost its hit event");
+    context.classic = true;
+    Check(!query("shake_time"), "classic shake was applied twice");
+    context = {};
+    context.e = &actor;
 
     tracker.AddPlayer(8, 10, "uuid", "Giant", {}, 0, 0, 0, 0, "");
     entity::Entity remoteBow;

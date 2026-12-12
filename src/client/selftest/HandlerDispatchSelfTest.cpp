@@ -27,6 +27,42 @@ namespace perlin::selftest::handler {
 }
 namespace {
     using namespace perlin::selftest::handler;
+    void ProjectilePackets() {
+        using namespace perlin;
+        GameSession session;
+        session.BeginReplayMode("projectile", 7, kBedrockProtocol);
+        constexpr int64_t ownerId = (1LL << 54) + 1;
+        proto::MetadataDictionaryEntry owner;
+        owner.key = proto::MetadataDictionaryEntryKey::OwnerEid;
+        owner.type = proto::MetadataDictionaryEntryType::Long;
+        owner.value.emplace<4>().emplace<8>(ownerId);
+        proto::AddEntityPacket spawn;
+        spawn.entityType = "minecraft:arrow";
+        spawn.runtimeId = 8;
+        spawn.uniqueId = 27;
+        spawn.position = {2, 65.5f, 4};
+        spawn.velocity = {3, 0, 0};
+        spawn.metadata.push_back(owner);
+        Inject(session, spawn);
+        entity::Entity arrow;
+        Check(session.Entities().Find(8, arrow) && arrow.ownerUid == ownerId &&
+                  arrow.pos == glm::dvec3(2, 65.5, 4) && arrow.vel == glm::dvec3(3, 0, 0),
+              "arrow spawn preserves the full owner ID, origin and velocity");
+        proto::EntityEventPacket shake;
+        shake.runtimeEntityId = 8;
+        shake.eventId = proto::EntityEventPacketEventId::ArrowShake;
+        Inject(session, shake);
+        Check(session.Entities().Find(8, arrow) && arrow.arrowShakeTicks == 7 && arrow.vel == glm::dvec3(0),
+              "impact stops a spawned arrow");
+        proto::MotionPredictionHintsPacket hint;
+        hint.entityRuntimeId = 8;
+        hint.velocity = {-1, 0, 0};
+        Inject(session, hint);
+        Check(session.Entities().Find(8, arrow) && !arrow.arrowStopped && arrow.arrowShakeTicks == 0 &&
+                  arrow.vel == glm::dvec3(-1, 0, 0),
+              "a moving hint supersedes the impact");
+    }
+
     struct InventoryRig {
         perlin::GameSession session;
         std::vector<perlin::proto::ItemStackRequest> requests;
@@ -109,6 +145,7 @@ namespace {
 namespace perlin::selftest {
     int HandlerDispatch() {
         handler::CheckLoginAndPlayer();
+        ProjectilePackets();
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             using C = proto::ContainerSlotType;
             InventoryRig rig(protocol);

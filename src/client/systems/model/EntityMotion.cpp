@@ -44,6 +44,25 @@ namespace perlin::entity {
             return e.projectile == 1;
         }
 
+        void UpdateFlightAngles(Entity& e) {
+            if (e.javaEdition || glm::dot(e.vel, e.vel) == 0)
+                return;
+            // Perlin uses negative yaw toward +X and negative pitch upward.
+            const glm::vec3 v(e.vel);
+            constexpr float toDegrees = 57.295776f;
+            const glm::vec2 direction(std::atan2(-v.x, v.z) * toDegrees,
+                                      -std::atan2(v.y, std::sqrt(v.x * v.x + v.z * v.z)) * toDegrees);
+            // Bedrock also treats an all-zero previous rotation as uninitialised.
+            if (!e.flightKnown || e.flightAngles == glm::vec2(0)) {
+                e.prevFlightAngles = e.flightAngles = direction;
+                e.flightKnown = true;
+            } else {
+                for (int i = 0; i < 2; ++i)
+                    e.flightAngles[i] += math::WrapDegrees(direction[i] - e.flightAngles[i]) * 0.2f;
+            }
+        }
+
+        constexpr float kTntGravity = 0.04f, kTntDrag = 0.98f;
         enum : int8_t { kNotBallistic = 0, kFallingBlock = 1, kPrimedTnt = 2 };
         int8_t BallisticKind(Entity& e) {
             if (e.ballistic < 0)
@@ -66,18 +85,20 @@ namespace perlin::entity {
     namespace motion {
         // A contact packet can arrive between two client ticks. Resolve its
         // penetration before the renderer can interpolate a sunken TNT frame.
-        bool RepairTntContact(Entity& e, const EntityTracker::ItemCollider& hit) {
+        bool RepairTntContact(Entity& e, const EntityTracker::ItemCollider& hit, const Terrain& terrain) {
             if (!hit || BallisticKind(e) != kPrimedTnt)
                 return true;
             const double half = BallisticHalfWidth(e), height = BallisticHeight(e);
+            if (!e.javaEdition && !terrain.Ready(e.pos, e.pos, half))
+                return false;
             const auto blocked = [&](const glm::dvec3& p) {
                 return hit(p.x - half, p.y, p.z - half, p.x + half, p.y + height, p.z + half);
             };
             glm::dvec3 pos = e.pos;
-            if (!blocked(pos))
-                return true;
             if (!motion::ResolveSupportOverlap(pos, blocked))
                 return false;
+            if (pos.y == e.pos.y)
+                return true;
             e.pos = e.prevPos = pos;
             e.vel.y = std::max(0.0, e.vel.y);
             if (e.fallCorrection.y < 0.0)
@@ -95,11 +116,18 @@ namespace perlin::entity {
             const glm::dvec3 miss = next - e.pos;
             if (e.fallHaveServer && e.fallTicksSince > 0 && !e.fallMotionFresh && !onGround &&
                 e.fallTicksSince <= motion::kMaxPredictionTicks && glm::dot(miss, miss) > 1.0) {
-                // Far off, so the motion this client has is wrong: take it from the server's own path
-                // (the mean over the gap, plus the gravity of half of it).
-                const double n = static_cast<double>(e.fallTicksSince);
-                glm::dvec3 v = (next - e.fallLastServer) / n;
-                v.y -= 0.04 * n * 0.5;
+                const auto displacement = next - e.fallLastServer;
+                glm::dvec3 v;
+                if (!e.javaEdition && e.ballistic == kPrimedTnt) {
+                    // TNT moves after gravity, so the recovered next displacement
+                    // already includes the gravity that the next tick will apply.
+                    v = motion::EndVelocity(displacement, e.fallTicksSince, {kTntGravity, kTntDrag, kTntDrag},
+                                            0);
+                    v.y += kTntGravity;
+                } else {
+                    v = displacement / static_cast<double>(e.fallTicksSince);
+                    v.y -= 0.04 * e.fallTicksSince * 0.5;
+                }
                 if (glm::dot(v, v) < 100.0)
                     e.vel = v;
             }
@@ -114,7 +142,9 @@ namespace perlin::entity {
                 e.pos.y = e.prevPos.y = next.y;
                 e.vel.y = 0.0;
             }
-            if (glm::dot(miss, miss) > 4.0) {
+            // Mixing the new contact height with the old footprint can put
+            // the actor inside a step. Reconcile all axes at a Bedrock landing.
+            if (glm::dot(miss, miss) > 4.0 || (onGround && !e.javaEdition && e.ballistic == kPrimedTnt)) {
                 e.pos = e.prevPos = next;
                 e.fallCorrection = glm::dvec3(0.0);
             } else {
@@ -173,7 +203,7 @@ namespace perlin::entity {
                 if (e.projHaveServer && e.projTicksSince > 0 && !e.projMotionFresh && !onGround &&
                     dist2 > 1e-10 && e.projTicksSince <= motion::kMaxPredictionTicks) {
                     const auto velocity =
-                        motion::EndVelocity(delta, e.projTicksSince, profile, e.projInLiquid);
+                        motion::EndVelocity(delta, e.projTicksSince, profile, e.projWaterTicks);
                     if (glm::dot(velocity, velocity) < 4096.0) {
                         e.vel = velocity;
                         if (e.arrowShakeTicks == 0)
@@ -185,17 +215,19 @@ namespace perlin::entity {
                     (e.type == "minecraft:arrow" || e.type == "minecraft:thrown_trident");
                 if (stoppedSample && e.type == "minecraft:arrow")
                     e.arrowStopped = true;
+                const bool wasBlocked = e.projBlocked;
                 e.projMotionFresh = false;
                 e.projHaveServer = true;
                 e.projLastServer = next;
                 e.projTicksSince = 0;
+                e.projWaterTicks = 0;
                 e.projBlocked = false;
                 e.projGrounded = onGround || stoppedSample;
-                if (e.projGrounded)
+                if (e.projGrounded || e.arrowStopped)
                     e.vel = glm::dvec3(0.0);
                 // Large corrections/impacts are authoritative; small discrepancies
                 // are removed while the projectile continues flying, not by skipping a tick.
-                if (e.projGrounded || e.arrowStopped || glm::dot(jump, jump) > 4.0) {
+                if (e.projGrounded || e.arrowStopped || wasBlocked || glm::dot(jump, jump) > 4.0) {
                     e.pos = next;
                     if (glm::dot(jump, jump) > 144.0)
                         e.prevPos = next;
@@ -216,9 +248,11 @@ namespace perlin::entity {
                 e.projHaveServer = IsProjectile(e);
                 e.projLastServer = next;
                 e.projTicksSince = 0;
+                e.projWaterTicks = 0;
                 e.projBlocked = false;
                 e.projGrounded = onGround;
                 if (IsProjectile(e) && (kind == EntityTracker::MoveKind::Place || farTeleport)) {
+                    e.flightKnown = false;
                     e.arrowStopped = onGround;
                     e.arrowShakeTicks = 0;
                     if (onGround)
@@ -255,7 +289,7 @@ namespace perlin::entity {
             e.dying = false;
         Receive(e, next, motion::SignedPitch(pitch), yaw, headYaw, kind, ticks, forceCompletion, onGround);
         e.onGround = onGround;
-        motion::RepairTntContact(e, itemCollider);
+        motion::RepairTntContact(e, itemCollider, terrain);
         e.moveSerial++;
     }
 
@@ -284,6 +318,7 @@ namespace perlin::entity {
             e.onGround = onGround;
             if (onGround && IsProjectile(e)) {
                 e.projGrounded = true;
+                e.projCorrection = glm::dvec3(0.0);
                 e.vel = glm::dvec3(0.0);
             }
             return;
@@ -419,6 +454,7 @@ namespace perlin::entity {
                 e.headYaw = e.netHeadYaw = *headYaw;
             if (onGround && IsProjectile(e)) {
                 e.projGrounded = true;
+                e.projCorrection = glm::dvec3(0.0);
                 e.vel = glm::dvec3(0.0);
             }
             if (BallisticKind(e) != kNotBallistic) {
@@ -430,7 +466,7 @@ namespace perlin::entity {
                 }
             }
             e.onGround = onGround;
-            motion::RepairTntContact(e, itemCollider);
+            motion::RepairTntContact(e, itemCollider, terrain);
             return;
         }
         const bool keepContactY = !y && onGround && BallisticKind(e) == kPrimedTnt;
@@ -444,7 +480,7 @@ namespace perlin::entity {
         if (keepContactY)
             e.netPos.y = lastWireY;
         e.onGround = onGround;
-        motion::RepairTntContact(e, itemCollider);
+        motion::RepairTntContact(e, itemCollider, terrain);
         e.moveSerial++;
     }
 
@@ -470,6 +506,7 @@ namespace perlin::entity {
             e.prevYaw = e.yaw;
             e.prevHeadYaw = e.headYaw;
             e.ticked = true;
+            e.prevFlightAngles = e.flightAngles;
             if (e.javaEdition && (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat")) {
                 for (int side = 0; side < 2; ++side) {
                     const auto key = side == 0 ? "java_left_paddle" : "java_right_paddle";
@@ -571,17 +608,24 @@ namespace perlin::entity {
                 e.vel.y = 0.0;
         }
         if (IsProjectile(e)) {
-            e.projMotionFresh = true;
+            const bool moving = glm::dot(velocity, velocity) >= 1e-8;
+            // A zero spawn vector is not evidence against a subsequent position-only launch.
+            e.projMotionFresh = e.javaEdition || moving || e.projHaveServer;
             e.projMotionAge = 0;
             if (!e.projHaveServer) {
                 e.projHaveServer = true;
                 e.projLastServer = e.pos;
                 e.projTicksSince = 0;
             }
-            const bool moving = glm::dot(velocity, velocity) >= 1e-8;
-            e.projGrounded = onGround.value_or(!moving);
-            if (moving)
+            e.projGrounded = !moving || onGround.value_or(false);
+            if (e.projGrounded) {
+                e.projCorrection = glm::dvec3(0);
+                e.vel = glm::dvec3(0);
+            } else {
                 e.projBlocked = false;
+                if (!e.flightKnown)
+                    UpdateFlightAngles(e);
+            }
             if (e.type == "minecraft:arrow") {
                 e.arrowStopped = !moving || e.projGrounded;
                 if (!e.arrowStopped)
@@ -617,51 +661,87 @@ namespace perlin::entity {
         itemCollider = std::move(hit);
     }
 
-    void EntityTracker::SetProjectileLiquid(std::function<bool(double, double, double)> liquid) {
+    void EntityTracker::SetPredictionTerrain(motion::Terrain world) {
         std::lock_guard lock(mutex);
-        projectileLiquid = std::move(liquid);
+        terrain = std::move(world);
     }
 
     void EntityTracker::StepProjectileLocked(Entity& e) {
         e.projTicksSince = std::min(e.projTicksSince + 1, 1000000);
         e.projMotionAge = std::min(e.projMotionAge + 1, 1000000);
+        const bool stopped = e.arrowStopped || e.projGrounded || e.projBlocked ||
+                             std::min(e.projTicksSince, e.projMotionAge) > motion::kMaxPredictionTicks ||
+                             (e.javaEdition && glm::dot(e.vel, e.vel) < 1e-10);
+        const auto correction = e.projCorrection * 0.5;
+        if (stopped && glm::dot(correction, correction) <= 1e-10)
+            return;
         const auto p = *motion::Profile(e.type, e.javaEdition);
+        const double half = e.boxSent && e.boxWidth > 0 ? std::min(e.boxWidth * 0.5, 2.0) : p.width * 0.5;
+        const auto corrected = e.pos + correction;
+        const glm::dvec3 next =
+            e.javaEdition ? corrected + e.vel : glm::dvec3(glm::vec3(corrected) + glm::vec3(e.vel));
+        if (!e.javaEdition &&
+            (!terrain.Ready(e.pos, corrected, half) || (!stopped && !terrain.Ready(corrected, next, half)))) {
+            // Hold at the last safe position until the terrain or a new sample arrives.
+            if (e.projTicksSince == 1)
+                e.pos = e.prevPos = e.projLastServer;
+            e.projCorrection = glm::dvec3(0);
+            return;
+        }
         const auto blocked = [&](const glm::dvec3& at) {
             constexpr double r = 0.001;
             return itemCollider && itemCollider(at.x - r, at.y - r, at.z - r, at.x + r, at.y + r, at.z + r);
         };
-        const auto sweep = [&](const glm::dvec3& from, const glm::dvec3& delta) {
+        const auto sweep = [&](const glm::dvec3& from, const glm::dvec3& delta) -> std::optional<double> {
+            if (!e.javaEdition && terrain.query)
+                return terrain.Trace(from, delta);
             if (!itemCollider)
-                return 1.0;
+                return std::nullopt;
             constexpr double r = 0.001;
             const auto to = from + delta;
             if (!itemCollider(std::min(from.x, to.x) - r, std::min(from.y, to.y) - r,
                               std::min(from.z, to.z) - r, std::max(from.x, to.x) + r,
                               std::max(from.y, to.y) + r, std::max(from.z, to.z) + r))
-                return 1.0;
-            return motion::SweepFraction(from, delta, blocked);
+                return std::nullopt;
+            const double fraction = motion::SweepFraction(from, delta, blocked);
+            if (fraction < 1)
+                return fraction;
+            return std::nullopt;
         };
-        // Small corrections cannot tunnel through geometry either. When a
-        // prediction hits something, wait for the next authoritative sample.
-        const glm::dvec3 correction = e.projCorrection * 0.5;
         if (glm::dot(correction, correction) > 1e-10) {
-            const double fraction = sweep(e.pos, correction);
-            e.pos += correction * fraction;
+            if (const auto contact = sweep(e.pos, correction)) {
+                e.pos += correction * *contact;
+                e.projCorrection = glm::dvec3(0);
+                e.projBlocked = true;
+                return;
+            }
+            e.pos += correction;
             e.projCorrection -= correction;
         } else
             e.projCorrection = glm::dvec3(0.0);
-        if (e.arrowStopped || e.projGrounded || e.projBlocked ||
-            std::min(e.projTicksSince, e.projMotionAge) > motion::kMaxPredictionTicks ||
-            glm::dot(e.vel, e.vel) < 1e-10)
+        if (stopped)
             return;
-        e.projInLiquid = projectileLiquid && projectileLiquid(e.pos.x, e.pos.y, e.pos.z);
-        const double fraction = sweep(e.pos, e.vel);
-        e.pos += e.vel * fraction;
-        if (fraction < 1.0) {
-            e.projBlocked = true; // visual prediction only; server decides impact/bounce/despawn
+        const double height = e.boxSent && e.boxHeight > 0 ? std::min(e.boxHeight, 4.f) : p.height;
+        bool water = false;
+        if (terrain.query && p.airDrag != p.liquidDrag) {
+            if (e.javaEdition) {
+                const auto cell = glm::ivec3(glm::floor(e.pos));
+                water = terrain.query(cell.x, cell.y, cell.z).fluid != 0;
+            } else {
+                water = terrain.InWater(e.pos, half, height);
+            }
+        }
+        if (water && e.projTicksSince <= motion::kMaxPredictionTicks)
+            e.projWaterTicks |= 1u << (e.projTicksSince - 1);
+        if (const auto contact = sweep(e.pos, next - e.pos)) {
+            e.pos += (next - e.pos) * *contact;
+            e.projBlocked = true; // visual only; the server decides impact, bounce and removal
+            e.projCorrection = glm::dvec3(0);
             return;
         }
-        e.vel = motion::AdvanceVelocity(e.vel, p, e.projInLiquid);
+        UpdateFlightAngles(e);
+        e.pos = next;
+        e.vel = motion::AdvanceVelocity(e.vel, p, water, e.javaEdition);
     }
 
     // Predict the Bedrock actor between position packets, retaining the server's
@@ -669,15 +749,16 @@ namespace perlin::entity {
     void EntityTracker::StepBallisticLocked(Entity& e) {
         e.fallTicksSince = std::min(e.fallTicksSince + 1, 1000000);
         const bool tnt = e.ballistic == kPrimedTnt;
-        if (!itemCollider) {
-            // Before collision is available, only show received positions.
-            // Free-falling here creates permanent penetration on late chunk loads.
-            if (e.fallHaveServer)
-                e.pos = e.fallLastServer;
+        const double half = BallisticHalfWidth(e), height = BallisticHeight(e);
+        const auto corrected = e.pos + e.fallCorrection * 0.5;
+        if (!itemCollider || (!e.javaEdition && (!terrain.Ready(e.pos, corrected, half) ||
+                                                 !terrain.Ready(corrected, corrected + e.vel, half)))) {
+            // Missing support is indistinguishable from air while a column streams.
+            if (e.fallHaveServer && (!itemCollider || e.fallTicksSince == 1))
+                e.pos = e.prevPos = e.fallLastServer;
             e.fallCorrection = glm::dvec3(0.0);
             return;
         }
-        const double half = BallisticHalfWidth(e), height = BallisticHeight(e);
         const auto blocked = [&](const glm::dvec3& p) {
             return itemCollider &&
                    itemCollider(p.x - half, p.y, p.z - half, p.x + half, p.y + height, p.z + half);
@@ -694,7 +775,7 @@ namespace perlin::entity {
         };
         // Repair shallow support overlap before stepping; if the world is not
         // loaded or the actor is fully obstructed, wait for the next sample.
-        if (tnt && (!e.javaEdition || e.vel.y <= 0.0) && !motion::RepairTntContact(e, itemCollider))
+        if (tnt && (!e.javaEdition || e.vel.y <= 0.0) && !motion::RepairTntContact(e, itemCollider, terrain))
             return;
         glm::dvec3 p = e.pos;
         const glm::dvec3 pull = e.fallCorrection * 0.5;
@@ -718,7 +799,7 @@ namespace perlin::entity {
         if (e.fallServerGrounded)
             e.vel.y = 0.0;
         else if (tnt)
-            e.vel.y -= 0.04;
+            e.vel.y = e.javaEdition ? e.vel.y - 0.04 : static_cast<float>(e.vel.y) - kTntGravity;
         else
             e.vel.y = (e.vel.y - 0.04) * 0.98;
         bool grounded = e.fallServerGrounded;
@@ -741,7 +822,12 @@ namespace perlin::entity {
         moveAxis(1);
         moveAxis(0);
         moveAxis(2);
-        if (tnt) {
+        if (tnt && !e.javaEdition) {
+            glm::vec3 velocity = glm::vec3(e.vel) * kTntDrag;
+            if (grounded)
+                velocity *= glm::vec3(0.7f, -0.5f, 0.7f);
+            e.vel = velocity;
+        } else if (tnt) {
             e.vel *= 0.98;
             if (grounded) {
                 e.vel.x *= 0.7;

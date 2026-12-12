@@ -1,6 +1,11 @@
+set(PERLIN_PROJECTILE_MOTION_SOURCES
+    src/client/systems/model/ProjectileMotion.cpp
+    src/client/systems/model/RayBox.cpp)
+
 set(PERLIN_ENTITY_TRACKER_SOURCES
     src/client/systems/model/EntityTracker.cpp
-    src/client/systems/model/EntityMotion.cpp)
+    src/client/systems/model/EntityMotion.cpp
+    ${PERLIN_PROJECTILE_MOTION_SOURCES})
 
 set(PERLIN_ENTITY_RENDERER_SOURCES
     src/client/systems/entity/EntityRenderer.cpp

@@ -182,8 +182,7 @@ namespace perlin::entity {
             }
             v.pitch = v.pitch + math::WrapDegrees(e.pitch - v.pitch) * static_cast<float>(follow);
         }
-        if (projectile) {
-
+        if (projectile && e.javaEdition) {
             glm::dvec3 flight = e.vel;
             double len = glm::length(flight);
             if (!(len > 0.01 && len < 16.0)) {
@@ -201,6 +200,13 @@ namespace perlin::entity {
                 v.pitch = v.flightPitch;
             }
 
+        } else if (projectile && e.flightKnown) {
+            const auto angles =
+                glm::mix(e.prevFlightAngles, e.flightAngles, std::clamp(in.partialTick, 0.0f, 1.0f));
+            v.yaw = angles.x;
+            v.pitch = angles.y;
+        }
+        if (projectile) {
             v.headingPending = false; // never hide a newly spawned projectile
             v.headYaw = v.yaw;
             v.yawSpeed = 0.0f;
