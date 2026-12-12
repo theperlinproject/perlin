@@ -3,6 +3,7 @@
 #include "client/systems/entity/EntityQuery.hpp"
 #include "client/systems/entity/EntityScale.hpp"
 #include "client/systems/entity/JavaAnimation.hpp"
+#include "client/systems/particle/ParticleSystem.hpp"
 #include "client/systems/entity/BlockEntityView.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include <algorithm>
@@ -16,6 +17,84 @@ static void Check(bool ok, const char* why) {
         std::cerr << why << '\n';
         std::exit(1);
     }
+}
+
+static void TestJavaParticles() {
+    using namespace particle;
+    using java::ParticleSprite;
+    const auto pixels = JavaParticlePixels();
+    Check(pixels.size() == javaSheetWidth * javaSheetHeight * 4, "Java particle sheet dimensions");
+    for (int row = 1; row < 8; ++row) {
+        size_t visible = 0;
+        for (int y = row * 32; y < (row + 1) * 32; ++y) {
+            for (int x = 0; x < 32; ++x)
+                visible += pixels[4 * (y * javaSheetWidth + x) + 3] != 0;
+        }
+
+        Check(visible > 0 && visible < 1024, "particle mask has detail and transparency");
+    }
+
+    java::ParticleBurst burst;
+    burst.sprite = ParticleSprite::Shriek;
+    burst.delay = 2;
+    ParticleSystem particles;
+    WorldAccess world;
+    std::vector<Quad> quads;
+    Check(particles.SpawnJavaBurst(burst, 0, {}, 1) == 1, "spawn delayed shriek");
+    particles.Tick(world, {});
+    particles.Collect(0.5f, world, quads);
+    Check(quads.empty(), "hidden during shriek delay");
+    particles.Tick(world, {});
+    particles.Tick(world, {});
+    particles.Collect(1, world, quads);
+    Check(quads.size() == 2 && quads[0].shriekFace == 1 && quads[1].shriekFace == -1 &&
+              quads[0].terrainTile == javaParticleSheet && quads[0].centre.y == 0.1 &&
+              quads[0].half == 0.85f * (2.f / 30.f * 0.75f),
+          "shriek faces, rise and growth");
+    for (int i = 0; i < 30; ++i)
+        particles.Tick(world, {});
+
+    Check(!particles.Count(), "shriek expires after delay and lifetime");
+
+    burst = {};
+    burst.sprite = ParticleSprite::SonicBoom;
+    burst.offset[0] = 1;
+    burst.speed = 1;
+    particles.SpawnJavaBurst(burst, 0, {}, 1);
+    for (int i = 0; i < 8; ++i)
+        particles.Tick(world, {});
+
+    quads.clear();
+    particles.Collect(0, world, quads);
+    Check(quads.size() == 1 && quads[0].centre.x == 0 && quads[0].half == 1.5f &&
+              quads[0].u0 == (7 * 32 + 0.5f) / javaSheetWidth,
+          "stationary sonic boom advances frames");
+
+    particles.Clear();
+    burst.sprite = ParticleSprite::SculkCharge;
+    burst.roll = -0.75f;
+    particles.SpawnJavaBurst(burst, 0, {}, 1);
+    particles.Tick(world, {});
+    quads.clear();
+    particles.Collect(1, world, quads);
+    Check(quads.size() == 1 && quads[0].roll == burst.roll && quads[0].centre.x == 1,
+          "charge retains velocity and rotation");
+
+    particles.Clear();
+    burst.sprite = ParticleSprite::Sweep;
+    particles.SpawnJavaBurst(burst, 0, {}, 1);
+    quads.clear();
+    particles.Collect(0, world, quads);
+    Check(quads.size() == 1 && quads[0].half == 0.5f, "sweep scale");
+    for (int i = 0; i < 5; ++i)
+        particles.Tick(world, {});
+
+    Check(!particles.Count(), "sweep expires");
+    particles.AddJavaCrit(1, {}, 0.6f, 1.8f, true);
+    Check(particles.Count() > 0 && particles.Count() <= 16, "critical emitter starts immediately");
+    particles.Clear();
+    particles.Tick(world, {});
+    Check(!particles.Count(), "reset clears pending emissions");
 }
 
 static void TestJavaImpulsePrediction() {
@@ -78,6 +157,7 @@ static void TestJavaVehiclePrediction() {
 }
 
 int main() {
+    TestJavaParticles();
     TestJavaImpulsePrediction();
     TestJavaVehiclePrediction();
 

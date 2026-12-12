@@ -432,6 +432,11 @@ namespace perlin::particle {
                     tint.x = 1;
                 vel = glm::dvec3(0);
             }
+            if (p.sprite != java::ParticleSprite::Default) {
+                SpawnJavaSprite(p, pos, vel);
+                continue;
+            }
+
             if (kind == Kind::Terrain) {
                 TileChoice choice;
                 const int x = int(std::floor(pos.x)), y = int(std::floor(pos.y)), z = int(std::floor(pos.z));
@@ -459,12 +464,6 @@ namespace perlin::particle {
                     particle.endColour = glm::vec3(end[0], end[1], end[2]);
                 }
 
-                if (p.vibration) {
-                    particle.vibration = p.vibration;
-                    particle.lifetime = p.vibration->ticks;
-                    particle.fullbright = true;
-                    particle.physics = false;
-                }
             }
         }
         return count;
@@ -625,6 +624,11 @@ namespace perlin::particle {
     }
 
     void ParticleSystem::Step(Particle& p, const WorldAccess& world) {
+        if (p.delay > 0) {
+            --p.delay;
+            return;
+        }
+
         p.prev = p.pos;
         if (p.age++ >= p.lifetime) {
             p.age = p.lifetime + 1;
@@ -900,6 +904,9 @@ namespace perlin::particle {
     void ParticleSystem::Collect(float partial, const WorldAccess& world, std::vector<Quad>& out) const {
         out.reserve(out.size() + particles.size());
         for (const Particle& p : particles) {
+            if (p.delay > 0)
+                continue;
+
             Quad q;
             q.centre = p.prev + (p.pos - p.prev) * static_cast<double>(partial);
             const float t =
@@ -933,7 +940,18 @@ namespace perlin::particle {
                 colour = glm::mix(colour, *p.endColour, progress);
             }
 
-            q.abgr = Pack(colour * lit, p.alpha);
+            float alpha = p.alpha;
+            if (p.sprite == java::ParticleSprite::Shriek) {
+                q.half *= std::clamp(t * 0.75f, 0.f, 1.f);
+                alpha *= 1.f - std::clamp(t, 0.f, 1.f);
+            }
+
+            q.abgr = Pack(colour * lit, alpha);
+            if (p.sprite != java::ParticleSprite::Default) {
+                CollectJavaSprite(p, q, out);
+                continue;
+            }
+
             if (p.kind == Kind::Terrain) {
                 q.terrainTile = p.tile;
                 const float cu = std::floor(p.u) / 4.0f, cv = std::floor(p.v) / 4.0f;

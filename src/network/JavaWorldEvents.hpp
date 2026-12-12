@@ -90,6 +90,17 @@ namespace perlin::java {
         int ticks = 0;
     };
 
+    enum class ParticleSprite : uint8_t {
+        Default,
+        SculkCharge,
+        SculkPop,
+        SculkSoul,
+        Shriek,
+        SonicBoom,
+        Sweep,
+        Vibration,
+    };
+
     struct ParticleBurst {
         uint32_t id = 0;
         bool longDistance = false;
@@ -100,6 +111,9 @@ namespace perlin::java {
         std::optional<std::array<float, 3>> tint;
         std::optional<std::array<float, 3>> endTint;
         std::optional<VibrationTarget> vibration;
+        ParticleSprite sprite = ParticleSprite::Default;
+        float roll = 0;
+        int delay = 0;
         float scale = 1;
         size_t ExtraCount() const { return id == 36 ? 2 : (id == 37 || id == 38 || id == 46 ? 1 : 0); }
         uint16_t BlockState() const {

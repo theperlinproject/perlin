@@ -412,10 +412,27 @@ namespace perlin::java::v763 {
                 }
             }
         } else if (type == "sculk_charge") {
-            in.F32();
+            burst.sprite = ParticleSprite::SculkCharge;
+            burst.roll = in.F32();
+            if (!std::isfinite(burst.roll))
+                return false;
+        } else if (type == "sculk_charge_pop") {
+            burst.sprite = ParticleSprite::SculkPop;
+        } else if (type == "sculk_soul") {
+            burst.sprite = ParticleSprite::SculkSoul;
+        } else if (type == "sonic_boom") {
+            burst.sprite = ParticleSprite::SonicBoom;
+        } else if (type == "sweep_attack") {
+            burst.sprite = ParticleSprite::Sweep;
         } else if (type == "shriek") {
-            in.Var();
+            burst.sprite = ParticleSprite::Shriek;
+            const auto delay = in.Var();
+            if (delay > INT32_MAX)
+                return false;
+
+            burst.delay = int(delay);
         } else if (type == "vibration") {
+            burst.sprite = ParticleSprite::Vibration;
             VibrationTarget target;
             const auto source = in.String();
             if (source == "minecraft:block") {

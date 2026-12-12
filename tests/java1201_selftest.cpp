@@ -449,6 +449,40 @@ namespace {
                   burst.vibration->entity == 514 && burst.vibration->offset == 1.25f &&
                   burst.vibration->ticks == 9,
               "vibration entity target");
+
+        packet.bytes.resize(header);
+        packet.bytes[0] = 31;
+        packet.F32(-0.75f);
+        Reader charge{packet.bytes};
+        Check(v763::ReadParticle(charge, burst, block) && burst.sprite == ParticleSprite::SculkCharge &&
+                  burst.roll == -0.75f && !charge.Remaining() && !burst.vibration,
+              "sculk charge roll");
+        packet.bytes.resize(header);
+        packet.U32(0x7fc00000);
+        Reader invalidRoll{packet.bytes};
+        Check(!v763::ReadParticle(invalidRoll, burst, block), "reject nonfinite particle roll");
+
+        packet.bytes.resize(header);
+        packet.bytes[0] = 93;
+        packet.Var(257);
+        Reader shriek{packet.bytes};
+        Check(v763::ReadParticle(shriek, burst, block) && burst.sprite == ParticleSprite::Shriek &&
+                  burst.delay == 257 && !shriek.Remaining(),
+              "shriek delay uses VarInt");
+        packet.bytes.pop_back();
+        Reader shortDelay{packet.bytes};
+        Check(!v763::ReadParticle(shortDelay, burst, block), "incomplete shriek delay");
+
+        packet.bytes.resize(header);
+        for (const auto& [id, sprite] :
+             {std::pair{24, ParticleSprite::SonicBoom}, std::pair{30, ParticleSprite::SculkSoul},
+              std::pair{32, ParticleSprite::SculkPop}, std::pair{55, ParticleSprite::Sweep}}) {
+            packet.bytes[0] = id;
+            Reader payload{packet.bytes};
+            Check(v763::ReadParticle(payload, burst, block) && burst.sprite == sprite && !burst.delay &&
+                      !payload.Remaining(),
+                  "dedicated particle with no options");
+        }
     }
 
     void TestBoatPackets() {

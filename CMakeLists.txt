@@ -1244,6 +1244,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(block_palette_selftest PRIVATE cxx_std_23)
     add_test(NAME block_palette_selftest COMMAND block_palette_selftest "${CMAKE_CURRENT_SOURCE_DIR}/resources/data/blocks/block_states.json" "${CMAKE_CURRENT_SOURCE_DIR}/resources/data/blocks/block_versions.json")
     add_executable(entity_render_selftest tests/entity_render_selftest.cpp
+        src/client/systems/particle/ParticleSystem.cpp src/client/systems/particle/JavaParticles.cpp
         src/client/systems/entity/EntityQuery.cpp src/client/systems/model/EntityTracker.cpp src/client/systems/entity/BlockEntityView.cpp
         src/client/systems/model/BlockEntities.cpp src/client/systems/attachable/Geometry.cpp
         src/client/systems/attachable/Animation.cpp src/client/systems/attachable/Molang.cpp src/util/JsonValue.cpp
