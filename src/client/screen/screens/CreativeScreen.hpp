@@ -44,6 +44,8 @@ namespace perlin::ui {
         std::array<HudItem, 45> grid;
         std::array<HudItem, 36> slots;
         std::array<HudItem, 4> armor;
+        bool hasOffhand = false;
+        HudItem offhand;
         HudItem cursor;
         std::string hovered, search;
         float mouseX = 0, mouseY = 0, scroll = 0;

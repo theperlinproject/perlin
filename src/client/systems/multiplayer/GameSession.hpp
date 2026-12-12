@@ -1621,7 +1621,7 @@ namespace perlin {
         std::string JavaItemViewName(const java::Slot& s) const;
         bool JavaCustomPayload(const std::string& channel, java::Reader& in);
         const std::vector<java::Slot>& JavaCreativeStacks(int tab);
-        java::Slot JavaCatalogSlot(int index);
+        std::array<std::vector<java::Slot>, 12> javaCreativeTabs;
         void JavaCreativeSyncLocked();
         bool SendJavaCreativeSlotRaw(int slot, const java::Slot& item);
         void JavaCreativeDropLocked(const java::Slot& stack);

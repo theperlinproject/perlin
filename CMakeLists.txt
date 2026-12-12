@@ -1060,6 +1060,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(java1201_test_traits PRIVATE cxx_std_23)
 
     add_executable(java1122_session_selftest tests/java1122_session_selftest.cpp
+        src/network/JavaCreative.cpp
         src/network/JavaInventory.cpp src/util/JsonValue.cpp)
     target_include_directories(java1122_session_selftest PRIVATE src)
     target_compile_features(java1122_session_selftest PRIVATE cxx_std_23)
@@ -1158,6 +1159,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(java189_gui_backdrop_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_gui_backdrop_selftest COMMAND java189_gui_backdrop_selftest)
     add_executable(java1201_selftest tests/java1201_selftest.cpp
+        src/network/JavaCreative.cpp
         src/network/JavaChat.cpp
         src/network/JavaInventory.cpp src/util/JsonValue.cpp
         src/network/Java1201Chat.cpp src/network/Java1201Pack.cpp

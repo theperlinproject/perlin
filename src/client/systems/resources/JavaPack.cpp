@@ -635,6 +635,9 @@ namespace perlin::javapack {
                 Add(out, std::string("textures/entity/equipment/") +
                     (n4.back() == '1' ? "humanoid/" : "humanoid_leggings/") + material + ".png");
             }
+        } else if (path == "textures/entity/shield") {
+            Add(out, "textures/entity/shield_base_nopattern.png");
+            Add(out, "textures/entity/shield_base.png");
         } else if (path == "textures/gui/icons" || path == "textures/gui/widgets") {
             Add(out, path + ".png");
             if (path == "textures/gui/widgets")

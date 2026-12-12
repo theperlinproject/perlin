@@ -1,4 +1,5 @@
 #include "client/systems/sprites/SpecialItemModels.hpp"
+#include "client/systems/resources/TextureLoader.hpp"
 
 #include <algorithm>
 #include <array>
@@ -328,6 +329,34 @@ namespace perlin::ui::special {
         polygon(1, 0, 3, 2, u1, v1, u2, v2, {0, 0, -1});  // north
         polygon(5, 1, 2, 6, u2, v1, u4, v2, {1, 0, 0});   // east
         polygon(4, 5, 6, 7, u4, v1, u5, v2, {0, 0, 1});   // south
+    }
+
+    bool VisibleIcon(const std::vector<uint8_t>& pixels) {
+        for (size_t i = 3; i < pixels.size(); i += 4) {
+            if (pixels[i])
+                return true;
+        }
+
+        return false;
+    }
+
+    void ShieldIcon(Texture& out) {
+        out.width = out.height = 16;
+        out.pixels.assign(16 * 16 * 4, 0);
+        for (int y = 1; y < 15; ++y) {
+            const int inset = std::max(0, y - 10);
+            const int left = 2 + inset;
+            const int right = 13 - inset;
+            for (int x = left; x <= right; ++x) {
+                const bool rim = x == left || x == right || y == 1 || y == 14;
+                const int shade = (x - 2) % 3 == 0 ? 32 : 0;
+                auto* pixel = out.pixels.data() + (y * 16 + x) * 4;
+                pixel[0] = rim ? 186 : 150 - shade;
+                pixel[1] = rim ? 193 : 104 - shade;
+                pixel[2] = rim ? 201 : 61 - shade;
+                pixel[3] = 255;
+            }
+        }
     }
 
     bool Build(const itemdisplay::Entry& entry, const std::string& itemName, std::vector<Part>& out) {

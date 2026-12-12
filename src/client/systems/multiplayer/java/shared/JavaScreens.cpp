@@ -5,6 +5,7 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "network/Http.hpp"
 #include "network/JavaChat.hpp"
+#include "network/JavaCreative.hpp"
 #include "network/JavaCreative189.hpp"
 #include "network/JavaWindows.hpp"
 #include "util/JsonValue.hpp"
@@ -376,27 +377,14 @@ namespace perlin {
 
     // ------------------------------------------------------------ creative inventory
     const std::vector<java::Slot>& GameSession::JavaCreativeStacks(int tab) {
-        static std::array<std::vector<java::Slot>, 12> cache;
         tab = std::clamp(tab, 0, 11);
-        auto& list = cache[static_cast<size_t>(tab)];
-        const auto& t = java::creative189::kTabs[tab];
-        if (list.empty() && t.count)
-            for (int i = 0; i < t.count; ++i)
-                list.push_back(JavaCatalogSlot(t.first + i));
+        auto& list = javaCreativeTabs[static_cast<size_t>(tab)];
+        if (list.empty())
+            list = java::BuildCreativeTab(tab, javaInventory.hasOffhand ? javaInventory.shieldId : -1);
+
         return list;
     }
-    java::Slot GameSession::JavaCatalogSlot(int index) {
-        const auto& e = java::creative189::kEntries[index];
-        if (e.ench == 255)
-            return java::EncodeSlot(e.id, 1, e.meta, nullptr);
-        java::Nbt tag = java::Nbt::MakeCompound(), list = java::Nbt::MakeList(java::Nbt::Compound),
-                  one = java::Nbt::MakeCompound();
-        one.Set("lvl", java::Nbt::MakeShort(e.level));
-        one.Set("id", java::Nbt::MakeShort(e.ench));
-        list.list.push_back(std::move(one));
-        tag.Set("StoredEnchantments", std::move(list));
-        return java::EncodeSlot(e.id, 1, e.meta, &tag);
-    }
+
     std::vector<GameSession::ItemStackInfo> GameSession::JavaCreativeItems(int tab) {
         std::vector<ItemStackInfo> out;
         for (const auto& s : JavaCreativeStacks(tab))
@@ -410,7 +398,7 @@ namespace perlin {
     // Container.detectAndSendChanges on the player container with CreativeCrafting listening:
     // C10 for every slot that differs from the container's own copy.
     void GameSession::JavaCreativeSyncLocked() {
-        for (int i = 0; i < (IsJava1122() ? 46 : 45); ++i) {
+        for (int i = 0; i < javaInventory.PlayerSize(); ++i) {
             const auto& now = javaInventory.player[static_cast<size_t>(i)];
             auto& seen = javaCreativeSnapshot[static_cast<size_t>(i)];
             const bool same = (java::Empty(now) && java::Empty(seen)) || now == seen;
@@ -440,11 +428,14 @@ namespace perlin {
     }
     // GuiContainerCreative.handleMouseClick. `target`: 0 empty panel (slot -1), 1 outside
     // (-999), 2 tab item (index in the tab list), 3 hotbar slot of an item tab (0..8),
-    // 4 player container slot of the inventory tab (0..44), 5 the destroy slot.
+    // 4 player inventory slot (including 45 when available), 5 the destroy slot.
     void GameSession::JavaCreativeClick(int tab, int target, int index, int button, int clickType) {
         std::lock_guard lock(statusMutex);
         if (gameType != 1)
             return;
+        if (target == 4 && (index < 0 || index >= javaInventory.PlayerSize()))
+            return;
+
         const bool inventoryTab = tab == 11;
         const bool shift = clickType == 1;
         const int slotId = target == 1 ? -999 : target == 0 ? -1 : index;
@@ -466,7 +457,7 @@ namespace perlin {
                 }
             }
         } else if (target == 5 && shift) {
-            for (int j = 0; j < 45; ++j)
+            for (int j = 0; j < javaInventory.PlayerSize(); ++j)
                 SendJavaCreativeSlotRaw(j, {});
         } else if (inventoryTab) {
             if (target == 5)

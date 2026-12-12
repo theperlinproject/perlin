@@ -7,7 +7,14 @@
 #include <string>
 #include <vector>
 
+namespace perlin {
+    struct Texture;
+}
+
 namespace perlin::ui::special {
+    bool VisibleIcon(const std::vector<uint8_t>& pixels);
+    void ShieldIcon(Texture& out);
+
     // One textured piece of a Java special item model (shield, chest, banner, head, conduit, shulker box,
     // copper golem statue).
     struct Part {

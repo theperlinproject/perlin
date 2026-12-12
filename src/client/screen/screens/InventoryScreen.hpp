@@ -64,6 +64,9 @@ namespace perlin::screen {
         TimePoint javaOpenedFor{};
         std::string javaSignature;
         std::vector<int> javaShown;
+        int javaLoadedTab = -1;
+        std::vector<GameSession::ItemStackInfo> javaTabItems;
+        std::array<GameSession::ItemStackInfo, 12> javaTabIcons;
 
         const Host& host;
         TimePoint lastWarm{};

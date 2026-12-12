@@ -13,6 +13,7 @@
 #include "network/JavaConnection.hpp"
 #include "network/JavaTarget.hpp"
 #include "network/JavaInventory.hpp"
+#include "network/JavaCreative.hpp"
 #include "network/JavaWindows.hpp"
 #include "network/JavaPlayState.hpp"
 
@@ -53,6 +54,27 @@ namespace {
         std::string archive(static_cast<const char*>(data), length);
         mz_free(data);
         return archive;
+    }
+
+    void TestCreativeShield() {
+        Inventory inventory;
+        inventory.hasOffhand = true;
+        const int id = v763::ItemId("minecraft:shield");
+        inventory.shieldId = v763::ItemStack(id, 1).id;
+        const auto search = BuildCreativeTab(5, inventory.shieldId);
+        const auto combat = BuildCreativeTab(8, inventory.shieldId);
+        Check(search.back() == combat.back() && v763::SlotName(combat.back()) == "minecraft:shield",
+              "creative shield follows the 763 registry");
+
+        inventory.player[9] = combat.back();
+        inventory.Transfer(9);
+        Writer encoded;
+        Check(Empty(inventory.player[9]) && v763::WriteItem(encoded, inventory.player[45]),
+              "equip modern creative shield");
+        Reader input{encoded.bytes};
+        Check(input.U8() && input.Var() == unsigned(id) && input.U8() == 1 && input.U8() == 0 && input.ok &&
+                  !input.Remaining(),
+              "modern shield stack bytes");
     }
 
     void TestPackOffer() {
@@ -1529,6 +1551,7 @@ int main(int argc, char** argv) {
     Writer out;
     Check(v763::ReadItem(in, slot) && v763::WriteItem(out, slot) && out.bytes == item, "item round trip");
 
+    TestCreativeShield();
     TestPackOffer();
     TestChatFilters();
     TestSignedChat();

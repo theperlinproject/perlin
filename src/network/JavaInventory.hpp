@@ -285,6 +285,7 @@ namespace perlin::java {
     struct Inventory {
         std::array<Slot, 46> player{};
         bool hasOffhand = false;
+        int shieldId = 442;
         int PlayerSize() const { return hasOffhand ? 46 : 45; }
         std::vector<Slot> container;
         Slot cursor;

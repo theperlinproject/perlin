@@ -373,7 +373,7 @@ namespace perlin::java {
             } else if (const int type = ArmorType(before.id); type >= 0 && Empty(player[5 + type])) {
                 if (!merge(5 + type, 6 + type, false))
                     return {};
-            } else if (hasOffhand && before.id == 442 && index != 45 && Empty(player[45])) {
+            } else if (hasOffhand && before.id == shieldId && index != 45 && Empty(player[45])) {
                 if (!merge(45, 46, false))
                     return {};
             } else if (index >= 9 && index < 36) {

@@ -1,4 +1,4 @@
-// GuiContainerCreative for Java 1.8.9 sessions: twelve tabs filled from the client's own
+// Java creative inventory: twelve tabs filled from the client's own
 // creative lists, with every change sent as C10 by GameSession::JavaCreativeClick.
 #include "client/screen/screens/CreativeScreen.hpp"
 #include "client/screen/screens/CreativeScroll.hpp"
@@ -26,6 +26,8 @@ namespace perlin::screen {
         Target TargetFor(const std::string& id, int tab, const std::vector<int>& shown, int firstRow, bool outside) {
             if (id.empty()) return {outside ? 1 : 0, 0};
             if (id == "del") return {5, 0};
+            if (id == "off" && tab == 11)
+                return {4, 45};
             const int n = id.size() > 1 ? std::atoi(id.c_str() + 1) : -1;
             if (id[0] == 'g' && tab != 11) {
                 const int at = firstRow * 9 + n;
@@ -70,51 +72,64 @@ namespace perlin::screen {
         const auto now = Clock::now();
         if (javaOpenedFor != openedAt) {
             javaOpenedFor = openedAt;
+            javaLoadedTab = -1;
+            for (int tab = 0; tab < 12; ++tab)
+                javaTabIcons[tab] = live.JavaCreativeIcon(tab);
+
             javaSignature.clear();
             live.JavaCreativeOpened(); // initGui: onCraftGuiOpened on the player container
         }
         javaTab = std::clamp(javaTab, 0, 11);
-        // The list of the tab (search: filtered by the typed text).
+        if (javaLoadedTab != javaTab) {
+            javaTabItems = live.JavaCreativeItems(javaTab);
+            javaLoadedTab = javaTab;
+        }
+
         const auto& tabDef = java::creative189::kTabs[javaTab];
         javaShown.clear();
         const std::string needle = str::Lower(creative.search);
-        for (int i = 0; i < tabDef.count; ++i) {
+        for (size_t i = 0; i < javaTabItems.size(); ++i) {
             if (javaTab == 5 && !needle.empty()) {
-                const auto& e = java::creative189::kEntries[tabDef.first + i];
-                std::string text = str::Lower(e.name);
-                if (e.ench != 255) text += "\n" + str::Lower(ui::JavaEnchantmentName(e.ench, e.level));
-                if (!text.contains(needle)) continue;
+                std::string text = str::Lower(javaTabItems[i].name);
+                if (i < tabDef.count) {
+                    const auto& entry = java::creative189::kEntries[tabDef.first + i];
+                    text = str::Lower(entry.name);
+                    if (entry.ench != 255)
+                        text += "\n" + str::Lower(ui::JavaEnchantmentName(entry.ench, entry.level));
+                }
+                if (!text.contains(needle))
+                    continue;
             }
-            javaShown.push_back(i);
+
+            javaShown.push_back(static_cast<int>(i));
         }
+
         const int rows = static_cast<int>((javaShown.size() + 8) / 9);
         const bool scrollable = javaTab != 11 && rows > 5;
         if (!scrollable) javaScroll = 0.0f;
         else javaScroll = creative_scroll::Wheel(javaScroll, host.inputManager.Scroll(), rows);
         int firstRow = creative_scroll::FirstRow(javaScroll, rows);
 
-        static std::vector<GameSession::ItemStackInfo> lists[12];
-        static std::array<GameSession::ItemStackInfo, 12> icons;
-        static bool iconsReady = false;
-        if (!iconsReady) { for (int t = 0; t < 12; ++t) icons[static_cast<size_t>(t)] = live.JavaCreativeIcon(t); iconsReady = true; }
-        auto& items = lists[javaTab];
-        if (items.empty() && tabDef.count) items = live.JavaCreativeItems(javaTab);
-
         ui::JavaCreativeView v;
         v.tab = javaTab;
         for (int t = 0; t < 12; ++t) {
-            v.icons[static_cast<size_t>(t)] = ToHudItem(icons[static_cast<size_t>(t)]);
+            v.icons[static_cast<size_t>(t)] = ToHudItem(javaTabIcons[static_cast<size_t>(t)]);
             v.titles[static_cast<size_t>(t)] = kTitles[t];
         }
         for (int i = 0; i < 45; ++i) {
             const size_t at = static_cast<size_t>(firstRow * 9 + i);
-            if (javaTab != 11 && at < javaShown.size() && static_cast<size_t>(javaShown[at]) < items.size())
-                v.grid[static_cast<size_t>(i)] = ToHudItem(items[static_cast<size_t>(javaShown[at])]);
+            if (javaTab != 11 && at < javaShown.size() &&
+                static_cast<size_t>(javaShown[at]) < javaTabItems.size())
+                v.grid[static_cast<size_t>(i)] = ToHudItem(javaTabItems[static_cast<size_t>(javaShown[at])]);
         }
         const auto inv = live.GetInventory();
         for (int i = 0; i < 9; i++) v.slots[static_cast<size_t>(i)] = ToHudItem(inv.hotbar[i]);
         for (int i = 0; i < 27; i++) v.slots[static_cast<size_t>(9 + i)] = ToHudItem(inv.main[i]);
         for (int i = 0; i < 4; i++) v.armor[static_cast<size_t>(i)] = ToHudItem(inv.armor[i]);
+        v.hasOffhand =
+            live.IsJava1122() || live.ServerProtocol() == static_cast<int>(java::Version::Release1201);
+        if (v.hasOffhand)
+            v.offhand = ToHudItem(inv.offhand);
         v.cursor = ToHudItem(inv.cursor);
         v.search = creative.search;
         v.effects = host.hudState.effects;
@@ -191,8 +206,12 @@ namespace perlin::screen {
         const auto sig = [&](const ui::HudItem& it) { signature += it.name + ":" + std::to_string(it.count) + ":" + std::to_string(it.aux) + (it.enchanted ? "g;" : ";"); };
         for (const auto& it : v.slots) sig(it);
         for (const auto& it : v.armor) sig(it);
+        sig(v.offhand);
         sig(v.cursor);
-        if (refresh) javaSignature.clear();
+        if (refresh)
+            javaSignature.clear();
+        if (javaLoadedTab != javaTab)
+            return;
         if (signature != javaSignature || !hud.Overlay().HasOverlay()) {
             javaSignature = signature;
             std::string error;

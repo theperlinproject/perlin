@@ -208,6 +208,25 @@ namespace {
 namespace perlin::selftest {
     int CreativeInventory() {
         Checker t("creative_inventory_test");
+        {
+            ui::JavaCreativeView view;
+            view.tab = 11;
+            view.offhand.name = "minecraft:shield";
+            view.offhand.count = 1;
+            const auto legacy = ui::BuildJavaCreativeScreen(view, 640, 480);
+            t.Check(std::ranges::find(legacy.scene.nodes, "off", &ui::SceneNode::id) ==
+                        legacy.scene.nodes.end(),
+                    "1.8.9 has no creative offhand");
+
+            view.hasOffhand = true;
+            const auto modern = ui::BuildJavaCreativeScreen(view, 640, 480);
+            const auto slot = std::ranges::find(modern.scene.nodes, "off", &ui::SceneNode::id);
+            t.Check(slot != modern.scene.nodes.end() &&
+                        std::ranges::find(slot->children, view.offhand.Key(), &ui::SceneNode::key) !=
+                            slot->children.end(),
+                    "creative inventory draws the equipped shield");
+        }
+
         const int previousProtocol = net::context::ProtocolSlot().load(std::memory_order_relaxed);
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(protocol);

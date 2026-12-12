@@ -1282,8 +1282,15 @@ namespace perlin::ui {
         if (vanilla && key.find("!d") == std::string::npos) {
             const std::string base = IconBaseName(key);
             const itemdisplay::Entry& display = itemdisplay::LookupJava(base, itemdisplay::Context::Gui);
-            if (display.found && display.kind == itemdisplay::Entry::Kind::Special && BakeSpecialIcon(base, out))
+            if (display.found && display.kind == itemdisplay::Entry::Kind::Special &&
+                BakeSpecialIcon(base, out) && (base != "shield" || special::VisibleIcon(out.pixels)))
                 return true;
+
+            if (base == "shield" && (!s || s->generic || !special::VisibleIcon(s->rgba))) {
+                special::ShieldIcon(out);
+                return true;
+            }
+
             const bool blockModel = !display.found || display.kind == itemdisplay::Entry::Kind::Block;
             if (blockModel && blocks && blocks->Ready() && blocks->Models().FindItem(base) &&
                 BakeModelIcon(base, 0, 64, out, true))

@@ -634,7 +634,7 @@ namespace perlin {
             }
 
             bool changed = false;
-            if ((javaModern && (window == -2 || window == 0)) || (window == -2 && IsJava1122())) {
+            if (javaInventory.hasOffhand && (window == -2 || window == 0)) {
                 changed = javaInventory.Set(window, slot, std::move(item));
             } else if (window == -1) {
                 javaInventory.cursor = std::move(item);

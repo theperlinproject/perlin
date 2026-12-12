@@ -151,8 +151,11 @@ namespace perlin {
             std::lock_guard lock(statusMutex);
             javaInventory = {};
             javaInventory.hasOffhand = IsJava1122() || javaModern;
-            if (javaModern)
+            javaCreativeTabs = {};
+            if (javaModern) {
+                javaInventory.shieldId = java::v763::ItemStack(java::v763::ItemId("minecraft:shield"), 1).id;
                 javaInventory.takeCraftingResult = java::v763::TakeCraftingResult;
+            }
             javaCooldowns1122.clear();
             javaSlotViewCache = {};
             ResetJavaWindowLocked();

@@ -103,13 +103,15 @@ int main() {
     Image grassOverlay(32, 32);
     grassOverlay.fill(0, 0, 32, 6, 169, 169, 169);
 
-    const std::string files[][2] = {{"assets/minecraft/textures/gui/widgets.png", widgets.png()},
-                                    {"assets/minecraft/textures/gui/icons.png", icons.png()},
-                                    {"assets/minecraft/textures/block/oak_planks.png", oak.png()},
-                                    {"assets/minecraft/textures/blocks/stone.png", stone.png()},
-                                    {"assets/minecraft/textures/block/grass_block_side.png", grassSide.png()},
-                                    {"assets/minecraft/textures/block/grass_block_side_overlay.png", grassOverlay.png()},
-                                    {"pack.mcmeta", "{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}"}};
+    const std::string files[][2] = {
+        {"assets/minecraft/textures/gui/widgets.png", widgets.png()},
+        {"assets/minecraft/textures/entity/shield_base_nopattern.png", oak.png()},
+        {"assets/minecraft/textures/gui/icons.png", icons.png()},
+        {"assets/minecraft/textures/block/oak_planks.png", oak.png()},
+        {"assets/minecraft/textures/blocks/stone.png", stone.png()},
+        {"assets/minecraft/textures/block/grass_block_side.png", grassSide.png()},
+        {"assets/minecraft/textures/block/grass_block_side_overlay.png", grassOverlay.png()},
+        {"pack.mcmeta", "{\"pack\":{\"pack_format\":1,\"description\":\"x\"}}"}};
 
     {
         mz_zip_archive zip{};
@@ -147,6 +149,7 @@ int main() {
         std::string error;
         CHECK(pack.Open((tmp / "packs").string(), name, error));
         Texture t;
+        CHECK(pack.Load("textures/entity/shield.png", t) && Pixel(t, 3, 3, 150, 100, 50));
         CHECK(pack.Load("textures/ui/attack_track.png", t) && t.width == 16 && t.height == 4 &&
               Pixel(t, 0, 0, 10, 20, 30));
         CHECK(pack.Load("textures/ui/attack_fill.png", t) && Pixel(t, 15, 3, 40, 50, 60));
