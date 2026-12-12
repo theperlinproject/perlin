@@ -1300,8 +1300,8 @@ namespace perlin {
         bool RequestJavaCompletion(const std::string& text);
         std::optional<std::pair<std::string, std::vector<std::string>>> TakeJavaCompletion();
         bool RequestJavaStatistics();
-        std::vector<std::pair<std::string, std::string>> JavaAdvancementProgress() const;
-        void SetJavaAdvancementsOpen(bool open);
+        std::shared_ptr<const java::v763::AdvancementTree> JavaAdvancementTree();
+        void SetJavaAdvancementsOpen(bool open, const std::string& tab = {});
         Level& NetLevel() { return netLevel; }
         BlockEntityStore& BlockEntities() { return blockEntities; }
         const BlockEntityStore& BlockEntities() const { return blockEntities; }
@@ -1541,6 +1541,7 @@ namespace perlin {
         java::v763::ChatHistory javaChatHistory;
         java::v763::ChatSigner javaChatSigner;
         java::v763::PlayState javaPlay;
+        std::shared_ptr<const java::v763::AdvancementTree> javaAdvancementTree;
         java::v763::TrimRegistry javaTrims;
         std::unordered_map<uint32_t, std::vector<uint32_t>> javaPassengers;
         float javaEyeHeight = 1.62f;

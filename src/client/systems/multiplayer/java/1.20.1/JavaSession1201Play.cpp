@@ -15,32 +15,31 @@ namespace perlin {
         return names;
     }
 
-    std::vector<std::pair<std::string, std::string>> GameSession::JavaAdvancementProgress() const {
+    std::shared_ptr<const java::v763::AdvancementTree> GameSession::JavaAdvancementTree() {
         std::lock_guard lock(worldExtraMutex);
-        std::vector<std::pair<std::string, std::string>> rows;
-        for (const auto& [id, entry] : javaPlay.advancements) {
-            if (entry.title.empty() || (entry.hidden && !entry.Complete()))
-                continue;
+        if (!javaAdvancementTree)
+            javaAdvancementTree =
+                std::make_shared<java::v763::AdvancementTree>(javaPlay.BuildAdvancementTree());
 
-            auto title = entry.title;
-            if (!entry.requirements.empty()) {
-                title += " (" + std::to_string(entry.CompletedGroups()) + "/" +
-                         std::to_string(entry.requirements.size()) + ")";
-            }
-
-            rows.emplace_back(std::move(title), entry.description);
-        }
-
-        return rows;
+        return javaAdvancementTree;
     }
 
-    void GameSession::SetJavaAdvancementsOpen(bool open) {
+    void GameSession::SetJavaAdvancementsOpen(bool open, const std::string& tab) {
         if (!javaModern || !Initialized() || !JavaTransport())
             return;
 
         java::Writer packet;
         {
             std::lock_guard lock(worldExtraMutex);
+            if (open && !tab.empty()) {
+                const auto it = javaPlay.advancements.find(tab);
+                if (it == javaPlay.advancements.end() || !it->second.parent.empty() ||
+                    it->second.title.empty())
+                    return;
+
+                javaPlay.advancementTab = tab;
+                javaAdvancementTree.reset();
+            }
             if (!javaPlay.WriteAdvancementTab(packet, open))
                 return;
         }
@@ -289,12 +288,35 @@ namespace perlin {
 
             std::lock_guard lock(worldExtraMutex);
             javaPlay.advancementTab = std::move(tab);
+            javaAdvancementTree.reset();
             return true;
         }
 
         case 0x69: {
-            std::lock_guard lock(worldExtraMutex);
-            return javaPlay.ReadAdvancements(in);
+            std::vector<java::v763::AdvancementNotice> notices;
+            {
+                std::lock_guard lock(worldExtraMutex);
+                if (!javaPlay.ReadAdvancements(in, &notices))
+                    return false;
+
+                javaAdvancementTree.reset();
+            }
+
+            using java::v763::AdvancementFrame;
+            std::lock_guard lock(serverUiMutex);
+            for (auto& notice : notices) {
+                std::string title = "Advancement Made!";
+                if (notice.frame == AdvancementFrame::Challenge)
+                    title = "Challenge Complete!";
+                else if (notice.frame == AdvancementFrame::Goal)
+                    title = "Goal Reached!";
+
+                toasts.push_back({std::move(title), std::move(notice.title)});
+                if (toasts.size() > 8)
+                    toasts.pop_front();
+            }
+
+            return true;
         }
 
         case 0x6b:

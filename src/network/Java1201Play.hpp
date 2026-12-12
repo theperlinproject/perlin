@@ -109,12 +109,41 @@ namespace perlin::java::v763 {
         std::pair<std::string, std::string> SignedArgument(std::string_view command) const;
     };
 
+    enum class AdvancementFrame { Task, Challenge, Goal };
+
+    struct AdvancementNotice {
+        AdvancementFrame frame = AdvancementFrame::Task;
+        std::string title;
+    };
+
+    struct AdvancementNode {
+        int parent = -1;
+        float x = 0;
+        float y = 0;
+        AdvancementFrame frame = AdvancementFrame::Task;
+        std::string title;
+        std::string description;
+        std::string icon;
+        size_t completed = 0;
+        size_t total = 0;
+    };
+
+    struct AdvancementTree {
+        std::vector<std::pair<std::string, std::string>> tabs;
+        size_t selected = 0;
+        std::vector<AdvancementNode> nodes;
+    };
+
     struct Advancement {
         std::string parent;
         std::string title;
         std::string description;
         std::vector<std::vector<std::string>> requirements;
         std::map<std::string, int64_t> progress;
+        std::string icon;
+        AdvancementFrame frame = AdvancementFrame::Task;
+        float x = 0;
+        float y = 0;
         bool toast = false;
         bool hidden = false;
         size_t CompletedGroups() const;
@@ -157,7 +186,8 @@ namespace perlin::java::v763 {
         uint32_t combatDuration = 0;
 
         bool ReadTags(Reader& in);
-        bool ReadAdvancements(Reader& in);
+        bool ReadAdvancements(Reader& in, std::vector<AdvancementNotice>* notices = nullptr);
+        AdvancementTree BuildAdvancementTree() const;
         bool WriteAdvancementTab(Writer& out, bool open) const;
     };
 

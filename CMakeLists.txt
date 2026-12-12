@@ -1159,6 +1159,8 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_compile_features(java189_gui_backdrop_selftest PRIVATE cxx_std_23)
     add_test(NAME java189_gui_backdrop_selftest COMMAND java189_gui_backdrop_selftest)
     add_executable(java1201_selftest tests/java1201_selftest.cpp
+        src/client/ui/JavaAdvancements.cpp src/client/ui/SceneKit.cpp
+        src/client/ui/Scene.cpp src/client/systems/text/FormatCodes.cpp
         src/network/JavaCreative.cpp
         src/network/JavaChat.cpp
         src/network/JavaInventory.cpp src/util/JsonValue.cpp

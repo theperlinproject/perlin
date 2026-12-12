@@ -314,8 +314,10 @@ namespace perlin::screen {
                 javaStatsDrag.Reset();
                 if (this->view == 6)
                     live->RequestJavaStatistics();
-                else
+                else {
+                    advancementPanel = {};
                     live->SetJavaAdvancementsOpen(true);
+                }
 
                 this->signature.clear();
                 hud.Overlay().ClearOverlay();
@@ -355,31 +357,20 @@ namespace perlin::screen {
             signature.clear();
             return;
         }
+        if (view == 7)
+            return UpdateAdvancementTree(f);
+
         std::vector<ui::ListRow> rows;
-        const bool advancements = view == 7;
-        const auto title = advancements ? i18n::TrOr("gui.advancements", "Advancements")
-                                        : i18n::TrOr("gui.stats", "Statistics");
-
-        if (advancements) {
-            for (const auto& [name, description] : live->JavaAdvancementProgress()) {
-                auto& row = rows.emplace_back();
-                row.label = name;
-                row.sub = description;
-            }
-        } else {
-            for (const auto& [key, value] : live->JavaStatistics()) {
-                auto& row = rows.emplace_back();
-                row.label = i18n::TrOr(key.c_str(), key.c_str());
-                row.sub = std::to_string(value);
-            }
+        const auto title = i18n::TrOr("gui.stats", "Statistics");
+        for (const auto& [key, value] : live->JavaStatistics()) {
+            auto& row = rows.emplace_back();
+            row.label = i18n::TrOr(key.c_str(), key.c_str());
+            row.sub = std::to_string(value);
         }
 
-        if (rows.empty()) {
-            ui::ListRow r;
-            r.label = advancements ? i18n::TrOr("advancements.empty", "No advancements available")
-                                   : "Waiting for server statistics...";
-            rows.push_back(std::move(r));
-        }
+        if (rows.empty())
+            rows.emplace_back().label = "Waiting for server statistics...";
+
         const auto layout = ui::ComputeListLayout(static_cast<int>(rows.size()), guiW, guiH);
         javaStatsScroll =
             std::clamp(javaStatsScroll - host.inputManager.Scroll() * layout.pitch, 0.f, layout.maxScroll);
@@ -403,14 +394,47 @@ namespace perlin::screen {
         hud.Overlay().MouseMove(mx / float(scale), my / float(scale));
         hud.UpdateOverlay(fbW, fbH, services.options.guiScale);
         if (!dragged && !down && leftDown && clickReady && hud.Overlay().OverlayHover() == "listdone") {
-            if (advancements)
-                live->SetJavaAdvancementsOpen(false);
-
             view = 0;
             signature.clear();
             hud.Overlay().ClearOverlay();
         }
         leftDown = down;
+    }
+
+    void PauseScreen::UpdateAdvancementTree(PauseFrame& f) {
+        const auto tree = f.live->JavaAdvancementTree();
+        const float x = f.mx / f.scale;
+        const float y = f.my / f.scale;
+        const bool changed =
+            advancementPanel.Update(tree, f.guiW, f.guiH, x, y, f.down && !leftDown && f.clickReady, f.down,
+                                    host.inputManager.Scroll());
+        auto& overlay = f.hud.Overlay();
+        if (changed || !overlay.HasOverlay()) {
+            std::string error;
+            overlay.SetOverlay(
+                advancementPanel.Draw(i18n::TrOr("gui.advancements", "Advancements"),
+                                      i18n::TrOr("advancements.empty", "No advancements available"),
+                                      i18n::TrOr("gui.done", "Done")),
+                error);
+        }
+
+        overlay.MouseMove(x, y);
+        f.hud.UpdateOverlay(f.fbW, f.fbH, services.options.guiScale);
+        if (!f.down && leftDown && f.clickReady) {
+            const auto hover = overlay.OverlayHover();
+            if (hover == "listdone") {
+                f.live->SetJavaAdvancementsOpen(false);
+                view = 0;
+                signature.clear();
+                overlay.ClearOverlay();
+                advancementPanel = {};
+            } else if (tree->tabs.size() > 1 && (hover == "previous_tab" || hover == "next_tab")) {
+                const auto count = tree->tabs.size();
+                const auto delta = hover == "next_tab" ? 1 : count - 1;
+                f.live->SetJavaAdvancementsOpen(true, tree->tabs[(tree->selected + delta) % count].first);
+            }
+        }
+        leftDown = f.down;
     }
 
     void PauseScreen::UpdateJavaAdvancements(PauseFrame& f) {

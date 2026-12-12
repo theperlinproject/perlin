@@ -77,6 +77,7 @@ namespace perlin {
         javaChatHistory = {};
         javaChatSigner = {};
         javaPlay = {};
+        javaAdvancementTree.reset();
         javaTrims = {};
         javaRecipeOutputs.clear();
         javaChatPeers.clear();

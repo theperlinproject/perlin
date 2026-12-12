@@ -1054,15 +1054,24 @@ namespace perlin::java::v763 {
                 if (!ReadItem(in, icon))
                     return false;
 
-                in.Var();
+                if (!Empty(icon))
+                    entry.icon = SlotName(icon);
+
+                const auto frame = in.Var();
+                if (frame > static_cast<uint32_t>(AdvancementFrame::Goal))
+                    return false;
+
+                entry.frame = static_cast<AdvancementFrame>(frame);
                 const auto flags = in.U32();
                 entry.toast = (flags & 2) != 0;
                 entry.hidden = (flags & 4) != 0;
                 if (flags & 1)
                     in.String();
 
-                in.F32();
-                in.F32();
+                entry.x = std::floor(in.F32() * 28.f);
+                entry.y = std::floor(in.F32() * 27.f);
+                if (!std::isfinite(entry.x) || !std::isfinite(entry.y))
+                    return false;
             }
 
             std::set<std::string> criteria;
@@ -1127,7 +1136,55 @@ namespace perlin::java::v763 {
         return true;
     }
 
-    bool PlayState::ReadAdvancements(Reader& in) {
+    AdvancementTree PlayState::BuildAdvancementTree() const {
+        AdvancementTree tree;
+        std::map<std::string, std::vector<std::string>> children;
+        for (const auto& [id, entry] : advancements) {
+            if (!entry.parent.empty()) {
+                children[entry.parent].push_back(id);
+            } else if (!entry.title.empty()) {
+                if (id == advancementTab)
+                    tree.selected = tree.tabs.size();
+
+                tree.tabs.emplace_back(id, entry.title);
+            }
+        }
+
+        if (tree.tabs.empty())
+            return tree;
+
+        // Only walk nodes reachable from this root. Displayless criteria pass
+        // their nearest visible ancestor to their children.
+        std::vector<std::pair<std::string, int>> pending;
+        pending.emplace_back(tree.tabs[tree.selected].first, -1);
+        for (size_t i = 0; i < pending.size(); ++i) {
+            auto [id, parent] = pending[i];
+            const auto& entry = advancements.at(id);
+            if (!entry.title.empty() && (!entry.hidden || entry.Complete())) {
+                auto& node = tree.nodes.emplace_back();
+                node.parent = parent;
+                node.x = entry.x;
+                node.y = entry.y;
+                node.title = entry.title;
+                node.description = entry.description;
+                node.icon = entry.icon;
+                node.frame = entry.frame;
+                node.completed = entry.CompletedGroups();
+                node.total = entry.requirements.size();
+                parent = static_cast<int>(tree.nodes.size() - 1);
+            }
+
+            const auto found = children.find(id);
+            if (found != children.end()) {
+                for (const auto& child : found->second)
+                    pending.emplace_back(child, parent);
+            }
+        }
+
+        return tree;
+    }
+
+    bool PlayState::ReadAdvancements(Reader& in, std::vector<AdvancementNotice>* notices) {
         const bool reset = in.U8() != 0;
         const auto count = in.Var();
         if (count > in.Remaining() / 6)
@@ -1178,8 +1235,13 @@ namespace perlin::java::v763 {
 
         for (auto& [id, progress] : updates) {
             const auto entry = advancements.find(id);
-            if (entry != advancements.end())
-                entry->second.progress = std::move(progress);
+            if (entry == advancements.end())
+                continue;
+
+            auto& current = entry->second;
+            current.progress = std::move(progress);
+            if (notices && !reset && current.toast && current.Complete())
+                notices->push_back({current.frame, current.title});
         }
 
         return true;

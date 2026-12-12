@@ -5,6 +5,7 @@
 #include "network/JavaChat.hpp"
 #include "network/JavaEnchants.hpp"
 #include "network/Java1201Pack.hpp"
+#include "client/ui/JavaAdvancements.hpp"
 #include "network/Java1201Play.hpp"
 #include <miniz.h>
 #include <openssl/evp.h>
@@ -54,6 +55,79 @@ namespace {
         std::string archive(static_cast<const char*>(data), length);
         mz_free(data);
         return archive;
+    }
+
+    void TestAdvancementTree() {
+        Writer packet;
+        packet.Raw(Bytes{1, 1});
+        packet.String("test:root");
+        packet.Raw(Bytes{0, 1});
+        packet.String(R"({"text":"Start"})");
+        packet.String(R"({"text":"Get stone"})");
+        Check(v763::WriteItem(packet, v763::ItemStack(v763::ItemId("minecraft:stone"), 1)),
+              "advancement icon");
+        packet.Var(1);
+        packet.U32(2);
+        packet.F32(1.25f);
+        packet.F32(-0.5f);
+        packet.Var(1);
+        packet.String("stone");
+        packet.Raw(Bytes{1, 1});
+        packet.String("stone");
+        packet.Raw(Bytes{0, 0, 1});
+        packet.String("test:root");
+        packet.Var(1);
+        packet.String("stone");
+        packet.U8(1);
+        packet.U64(123);
+
+        v763::PlayState play;
+        std::vector<v763::AdvancementNotice> notices;
+        Reader reset{packet.bytes};
+        Check(play.ReadAdvancements(reset, &notices) && notices.empty(), "initial progress stays silent");
+        packet.bytes[0] = 0;
+        Reader update{packet.bytes};
+        Check(play.ReadAdvancements(update, &notices) && notices.size() == 1 &&
+                  notices[0].frame == v763::AdvancementFrame::Challenge && notices[0].title == "Start",
+              "challenge completion notification");
+        packet.bytes.pop_back();
+        Reader partial{packet.bytes};
+        Check(!play.ReadAdvancements(partial, &notices) && notices.size() == 1,
+              "truncated progress stays silent");
+
+        play.advancements["test:internal"].parent = "test:root";
+        auto& child = play.advancements["test:child"];
+        child.parent = "test:internal";
+        child.title = "Next";
+        child.icon = "minecraft:diamond";
+        child.x = 63;
+        child.y = 13;
+        auto& hidden = play.advancements["test:hidden"];
+        hidden.parent = "test:root";
+        hidden.hidden = true;
+        hidden.title = "Secret";
+        play.advancements["test:second"].title = "Second";
+        play.advancements["test:cycle"].parent = "test:cycle";
+        auto tree = std::make_shared<v763::AdvancementTree>(play.BuildAdvancementTree());
+        Check(tree->tabs.size() == 2 && tree->nodes.size() == 2 && tree->nodes[1].parent == 0 &&
+                  tree->nodes[0].icon == "minecraft:stone" && tree->nodes[0].x == 35 &&
+                  tree->nodes[0].y == -14,
+              "display coordinates, hidden nodes and parent links");
+
+        perlin::ui::AdvancementPanel panel;
+        Check(panel.Update(tree, 320, 240, 0, 0, false, false, 0), "initial advancement scene");
+        const auto scene = panel.Draw("Advancements", "Empty", "Done");
+        const auto& nodes = scene.scene.nodes;
+        const auto stone = std::ranges::find(nodes, "minecraft:stone;0", &perlin::ui::SceneNode::key);
+        const auto diamond = std::ranges::find(nodes, "minecraft:diamond;0", &perlin::ui::SceneNode::key);
+        Check(stone != nodes.end() && diamond != nodes.end() && diamond->x - stone->x == 28 &&
+                  diamond->y - stone->y == 27,
+              "draw a connected pair of item icons");
+        Check(panel.Update(tree, 320, 240, diamond->x + 8, diamond->y + 8, false, false, 0),
+              "hover changes the detail panel");
+        play.advancementTab = "test:second";
+        Check(play.BuildAdvancementTree().selected == 1 && play.BuildAdvancementTree().nodes.size() == 1,
+              "switch to another root");
     }
 
     void TestCreativeShield() {
@@ -1551,6 +1625,7 @@ int main(int argc, char** argv) {
     Writer out;
     Check(v763::ReadItem(in, slot) && v763::WriteItem(out, slot) && out.bytes == item, "item round trip");
 
+    TestAdvancementTree();
     TestCreativeShield();
     TestPackOffer();
     TestChatFilters();
