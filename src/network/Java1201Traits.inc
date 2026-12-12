@@ -2417,7 +2417,7 @@ constexpr BlockTraits properties[] = {
     {{599, 1}, {600, 1}, Contact::Fence, 0, 255, 0.0f, 0.6000000238418579f, 1.0f, 1.0f, 2.0f, 0.0f, 0.0f, true, false, false},
     {{0, 1}, {0, 1}, Contact::Normal, 0, 255, 0.0f, 0.6000000238418579f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, true, true, false},
     {{0, 1}, {0, 1}, Contact::Normal, 0, 255, 0.0f, 0.6000000238418579f, 1.0f, 1.0f, 0.4000000059604645f, 0.0f, 0.0f, true, true, true},
-    {{498, 1}, {0, 1}, Contact::Normal, 0, 255, 0.0f, 0.6000000238418579f, 0.4000000059604645f, 1.0f, 0.5f, 0.0f, 0.0f, true, false, false},
+    {{498, 1}, {0, 1}, Contact::SoulSand, 0, 255, 0.0f, 0.6000000238418579f, 0.4000000059604645f, 1.0f, 0.5f, 0.0f, 0.0f, true, false, false},
     {{0, 1}, {0, 1}, Contact::Normal, 0, 255, 0.0f, 0.6000000238418579f, 1.0f, 1.0f, 1.25f, 0.0f, 0.0f, true, true, true},
     {{0, 0}, {574, 1}, Contact::Normal, 0, 255, 0.0f, 0.6000000238418579f, 1.0f, 1.0f, -1.0f, 0.0f, 0.0f, false, false, false},
     {{0, 0}, {584, 1}, Contact::Normal, 0, 255, 0.0f, 0.6000000238418579f, 1.0f, 1.0f, -1.0f, 0.0f, 0.0f, false, false, false},

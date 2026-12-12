@@ -305,26 +305,34 @@ namespace perlin {
         view.aux = item.damage;
         view.damage = item.damage;
         view.networkId = item.id;
-        if (javaModern && item.id == 358) {
-            if (auto tag = java::SlotNbt(item)) {
-                if (const auto* map = tag->Find("map"))
-                    view.aux = static_cast<int>(map->i);
-            }
-        }
-
         if (item.id == 355 && !IsJava1122())
             view.aux = 14; // Java 1.8 beds are red; preserve wire slot metadata separately.
         if (item.id > 0 && item.id <= (IsJava1122() ? 255 : 197))
             view.blockRuntimeId = static_cast<uint32_t>(blockPalette.RuntimeId(
                 JavaBlock(static_cast<uint16_t>((item.id << 4) | (item.damage & 15)))));
-        auto details = java::DescribeSlot(item);
-        view.customName = java::LegacyDisplayText(details.name);
+        java::SlotDetails details;
+        if (javaModern) {
+            auto info = java::v763::DescribeItem(item);
+            view.nbtTags = info.tags;
+            view.enchanted = info.enchanted;
+            view.damage = info.damage;
+            if (item.id == 358 && info.map >= 0)
+                view.aux = info.map;
+
+            details = std::move(info.display);
+        } else {
+            details = java::DescribeSlot(item);
+            details.name = java::LegacyDisplayText(details.name);
+            for (auto& line : details.lore)
+                line = java::LegacyDisplayText(line);
+
+            view.enchanted = !details.enchants.empty();
+        }
+
+        view.customName = std::move(details.name);
         view.lore = std::move(details.lore);
-        for (auto& line : view.lore)
-            line = java::LegacyDisplayText(line);
         view.enchants = std::move(details.enchants);
         view.canDestroy = std::move(details.canDestroy);
-        view.enchanted = !view.enchants.empty();
         view.hasColor = details.color >= 0;
         view.color = details.color;
         return view;

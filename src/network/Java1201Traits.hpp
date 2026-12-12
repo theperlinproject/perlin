@@ -17,6 +17,7 @@ namespace perlin::java::v763 {
         Air,
         Slime,
         Honey,
+        SoulSand,
         Web,
         Climbable,
         Scaffolding,

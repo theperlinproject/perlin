@@ -785,6 +785,8 @@ namespace perlin {
             travel.minimumY = dimension.bottom * 16;
             travel.ultraWarm = dimension.ultraWarm;
             travel.leatherBoots = session.GetArmorItem(3).name == "minecraft:leather_boots";
+            travel.soulSpeed = session.SoulSpeedEnchant() > 0;
+            travel.swiftSneak = session.SwiftSneakEnchant();
         }
 
         bool blind = false;

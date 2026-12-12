@@ -11,6 +11,7 @@ CONTACTS = {
     "void_air": "Air",
     "slime_block": "Slime",
     "honey_block": "Honey",
+    "soul_sand": "SoulSand",
     "cobweb": "Web",
     "powder_snow": "PowderSnow",
     "sweet_berry_bush": "BerryBush",
@@ -71,6 +72,8 @@ def generate(data, reports):
             entry = data["states"][state["id"]]
             props = state.get("properties", {})
             offset = entry["offset"]
+            if offset[0] != 0:
+                assert abs(offset[0]) == abs(offset[2]) == entry["horizontal"]
             if entry["outline"] == [[0, 0, 0, 1, 1, 1]] and not entry["collision"]:
                 offset = [0, 0, 0]
 

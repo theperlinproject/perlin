@@ -703,6 +703,36 @@ namespace {
         Check(!v763::ReadTeamUpdate(partial, team), "truncated team");
     }
 
+    void TestItemDetails() {
+        auto tag = Nbt::MakeCompound();
+        auto display = Nbt::MakeCompound();
+        display.Set("Name", Nbt::MakeString(TextComponentJson("Pick")));
+        tag.Set("display", std::move(display));
+        tag.Set("Damage", Nbt::MakeShort(19));
+        auto enchants = Nbt::MakeList(Nbt::Compound);
+        auto enchant = Nbt::MakeCompound();
+        enchant.Set("id", Nbt::MakeString("minecraft:efficiency"));
+        enchant.Set("lvl", Nbt::MakeShort(4));
+        enchants.list.push_back(enchant);
+        enchant.Set("id", Nbt::MakeString("custom:efficiency"));
+        enchants.list.push_back(enchant);
+        tag.Set("Enchantments", enchants);
+
+        const auto pick = EncodeSlot(278, 1, 0, &tag);
+        const auto info = v763::DescribeItem(pick);
+        Check(info.damage == 19 && info.tags == 3 && info.display.name == "Pick",
+              "damage and component name");
+        Check(info.enchanted && info.display.enchants.size() == 1 &&
+                  info.display.enchants.front() == std::pair{32, 4},
+              "namespaced enchantment");
+        Check(pick.damage == 0 && EncodeSlot(278, 1, 0, &tag) == pick, "display preserves wire NBT");
+
+        auto book = Nbt::MakeCompound();
+        book.Set("StoredEnchantments", enchants);
+        const auto stored = v763::DescribeItem(EncodeSlot(403, 1, 0, &book));
+        Check(stored.enchanted && stored.display.enchants == info.display.enchants, "stored enchantments");
+    }
+
     void TestInventory() {
         Inventory inventory;
         Check(inventory.Size() == 45 && !inventory.At(45), "legacy player inventory");
@@ -796,6 +826,7 @@ int main(int argc, char** argv) {
     TestParticles();
     TestMovement();
     TestRegistry();
+    TestItemDetails();
     TestInventory();
     TestTeams();
     TestRegistryTraits();

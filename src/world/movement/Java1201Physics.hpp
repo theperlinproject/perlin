@@ -10,6 +10,8 @@ namespace perlin::physics::java1201 {
         bool dolphinsGrace = false;
         bool ultraWarm = false;
         bool leatherBoots = false;
+        bool soulSpeed = false;
+        int swiftSneak = 0;
         int minimumY = -64;
         int levitation = 0;
     };

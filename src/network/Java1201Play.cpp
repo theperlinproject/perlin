@@ -1,12 +1,75 @@
 #include "network/Java1201Play.hpp"
 #include "network/Java1201.hpp"
 #include "network/JavaChat.hpp"
+#include "network/JavaEnchants.hpp"
+#include "network/JavaPlayState.hpp"
 #include "network/JavaInventory.hpp"
 #include "network/Java1201Traits.hpp"
 #include "world/movement/Java189Mining.hpp"
 
 namespace perlin::java::v763 {
     namespace {
+        // Preserve the IDs used by the Java controller and the shared equipment readers.
+        // Entries without a gameplay ID point directly into the tooltip display list.
+        int EnchantmentId(std::string_view name) {
+            if (name.starts_with("minecraft:"))
+                name.remove_prefix(10);
+
+            constexpr int display = kDisplayOnlyEnchant;
+            static const std::unordered_map<std::string_view, int> ids = {
+                {"protection", 0},
+                {"fire_protection", 1},
+                {"feather_falling", 2},
+                {"blast_protection", 3},
+                {"projectile_protection", 4},
+                {"respiration", 5},
+                {"aqua_affinity", 6},
+                {"thorns", 7},
+                {"depth_strider", 8},
+                {"frost_walker", display + 25},
+                {"binding_curse", display + 27},
+                {"soul_speed", 36},
+                {"swift_sneak", 37},
+                {"sharpness", 16},
+                {"smite", 17},
+                {"bane_of_arthropods", 18},
+                {"knockback", 19},
+                {"fire_aspect", 20},
+                {"looting", 21},
+                {"sweeping", display + 41},
+                {"efficiency", 32},
+                {"silk_touch", 33},
+                {"unbreaking", 34},
+                {"fortune", 35},
+                {"power", 48},
+                {"punch", 49},
+                {"flame", 50},
+                {"infinity", 51},
+                {"luck_of_the_sea", 61},
+                {"lure", 62},
+                {"loyalty", display + 31},
+                {"impaling", display + 29},
+                {"riptide", display + 30},
+                {"channeling", display + 32},
+                {"multishot", display + 33},
+                {"quick_charge", display + 35},
+                {"piercing", display + 34},
+                {"mending", display + 26},
+                {"vanishing_curse", display + 28},
+            };
+
+            const auto entry = ids.find(name);
+            return entry == ids.end() ? -1 : entry->second;
+        }
+
+        int Integer(const json::Value& tag, std::string_view key, int fallback = 0) {
+            const auto* value = tag.Find(key);
+            if (!value || !value->IsNumber() || value->number < INT32_MIN || value->number > INT32_MAX)
+                return fallback;
+
+            return static_cast<int>(value->number);
+        }
+
         struct Tool {
             std::string_view suffix;
             std::string_view tag;
@@ -27,6 +90,60 @@ namespace perlin::java::v763 {
             return entry != group->second.end() &&
                    std::ranges::find(entry->second, block) != entry->second.end();
         }
+    }
+
+    ItemDetails DescribeItem(const Slot& slot) {
+        ItemDetails item;
+        if (slot.encoded.size() <= 5)
+            return item;
+
+        Reader in{std::span<const uint8_t>(slot.encoded).subspan(5)};
+        json::Value root;
+        if (!ReadJavaNbt(in, root) || !root.IsObject())
+            return item;
+
+        item.damage = std::max(0, Integer(root, "Damage"));
+        item.map = Integer(root, "map", -1);
+        item.tags = static_cast<int>(root.object.size());
+
+        auto& details = item.display;
+        if (const auto* display = root.Find("display")) {
+            details.color = Integer(*display, "color", -1);
+            if (const auto* name = display->Find("Name"); name && name->IsString())
+                details.name = ChatText(name->string);
+
+            if (const auto* lore = display->Find("Lore"); lore && lore->IsArray()) {
+                for (const auto& line : lore->array) {
+                    if (line.IsString() && details.lore.size() < 256)
+                        details.lore.push_back(ChatText(line.string));
+                }
+            }
+        }
+
+        if (const auto* blocks = root.Find("CanDestroy"); blocks && blocks->IsArray()) {
+            for (const auto& block : blocks->array) {
+                if (block.IsString() && details.canDestroy.size() < 256)
+                    details.canDestroy.push_back(block.string);
+            }
+        }
+
+        const auto* enchants = root.Find(slot.id == 403 ? "StoredEnchantments" : "Enchantments");
+        if (!enchants || !enchants->IsArray())
+            return item;
+
+        item.enchanted = !enchants->array.empty();
+        for (const auto& enchant : enchants->array) {
+            const auto* name = enchant.Find("id");
+            if (!name || !name->IsString())
+                continue;
+
+            const int id = EnchantmentId(name->string);
+            const int level = std::clamp(Integer(enchant, "lvl"), 0, 255);
+            if (id >= 0 && level > 0 && details.enchants.size() < 256)
+                details.enchants.emplace_back(id, level);
+        }
+
+        return item;
     }
 
     float MiningProgress(uint16_t state, const Tags& tags, const physics::java189::MiningConditions& input) {

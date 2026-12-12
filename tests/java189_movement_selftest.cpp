@@ -268,6 +268,29 @@ static void TestModernContacts() {
     }
 }
 
+static void TestModernEnchantedTravel() {
+    Terrain world;
+    auto normal = Player();
+    auto enchanted = normal;
+    Controls controls;
+    controls.sneak = true;
+    controls.forward = 1;
+    java1201::TravelInput travel;
+    travel.swiftSneak = 3;
+    java1201::Tick(normal, controls, {}, world);
+    java1201::Tick(enchanted, controls, travel, world);
+    Check(enchanted.z > normal.z, "swift sneak increases crouched movement");
+
+    world.modernStates[{0, 0, 0}] = 5851;
+    normal = Player(0.5, 0.875, 0.5);
+    normal.vz = 0.1;
+    enchanted = normal;
+    travel.soulSpeed = true;
+    java1201::Tick(normal, {}, {}, world);
+    java1201::Tick(enchanted, {}, travel, world);
+    Check(enchanted.vz > normal.vz && normal.vz > 0, "soul speed bypasses soul sand drag");
+}
+
 static void TestModernFlightAndLava() {
     Terrain world;
     world.ground = false;
@@ -369,6 +392,7 @@ int main() {
     TestModernSprint();
     TestModernBlockShapes();
     TestModernContacts();
+    TestModernEnchantedTravel();
     TestModernFlightAndLava();
     TestModernTravel();
 

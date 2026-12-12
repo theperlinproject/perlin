@@ -10,7 +10,7 @@ namespace perlin::physics::java1201 {
         // Leave the cached block and its outline intact when resolving a movement query.
         class PlayerWorld final : public World {
         public:
-            PlayerWorld(const World& source, const State& player, bool descending, bool leatherBoots);
+            PlayerWorld(const World& source, const State& player, bool descending, const TravelInput& input);
             BlockShape Query(int x, int y, int z) const override;
             BlockShape CollisionQuery(int x, int y, int z) const override;
             bool CollisionColumnPresent(int x, int z) const override;
@@ -21,14 +21,19 @@ namespace perlin::physics::java1201 {
             const World& source;
             const State& player;
             bool descending;
-            bool leatherBoots;
+            const TravelInput& input;
         };
 
-        PlayerWorld::PlayerWorld(const World& source, const State& player, bool descending, bool leatherBoots)
-            : source(source), player(player), descending(descending), leatherBoots(leatherBoots) {}
+        PlayerWorld::PlayerWorld(const World& source, const State& player, bool descending,
+                                 const TravelInput& input)
+            : source(source), player(player), descending(descending), input(input) {}
 
         BlockShape PlayerWorld::Query(int x, int y, int z) const {
-            return source.Query(x, y, z);
+            auto shape = source.Query(x, y, z);
+            if (shape.surface == 4 && input.soulSpeed)
+                shape.speedFactor = 1.0f;
+
+            return shape;
         }
 
         bool PlayerWorld::CollisionColumnPresent(int x, int z) const {
@@ -49,7 +54,7 @@ namespace perlin::physics::java1201 {
             if (shape.powderSnow) {
                 if (player.fallDistance > 2.5f)
                     shape.boxes = {{0, 0, 0, 1, 0.9f, 1}};
-                else if (leatherBoots && above && !descending)
+                else if (input.leatherBoots && above && !descending)
                     shape.boxes = {{0, 0, 0, 1, 1, 1}};
                 else
                     shape.boxes.clear();
@@ -339,8 +344,9 @@ namespace perlin::physics::java1201 {
             float right = controls.strafe;
 
             if (state.collisionHeight <= 1.5f) {
-                forward *= 0.3f;
-                right *= 0.3f;
+                const float speed = std::clamp(0.3f + 0.15f * input.swiftSneak, 0.0f, 1.0f);
+                forward *= speed;
+                right *= speed;
             }
 
             if (controls.usingItem) {
@@ -690,6 +696,9 @@ namespace perlin::physics::java1201 {
         case Contact::Slime:
             shape.surface = 1;
             break;
+        case Contact::SoulSand:
+            shape.surface = 4;
+            break;
         case Contact::Bed:
             shape.surface = 2;
             break;
@@ -858,7 +867,7 @@ namespace perlin::physics::java1201 {
 
     void Tick(State& state, const java189::Controls& controls, const TravelInput& input,
               const World& source) {
-        const PlayerWorld world(source, state, controls.sneak, input.leatherBoots);
+        const PlayerWorld world(source, state, controls.sneak, input);
         const bool flying = controls.flying || controls.noClip;
         const auto feet =
             world.Query(java189::Floor(state.x), java189::Floor(state.y), java189::Floor(state.z));

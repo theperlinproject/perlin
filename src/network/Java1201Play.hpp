@@ -13,6 +13,16 @@ namespace perlin::physics::java189 {
 }
 
 namespace perlin::java::v763 {
+    struct ItemDetails {
+        SlotDetails display;
+        int damage = 0;
+        int map = -1;
+        int tags = 0;
+        bool enchanted = false;
+    };
+
+    ItemDetails DescribeItem(const Slot& slot);
+
     struct AttackCooldown {
         double speed = 4.0;
         uint64_t ticks = 0;
