@@ -68,11 +68,69 @@ namespace perlin::physics::java1201 {
             return shape;
         }
 
+        constexpr double shapeEpsilon = 1e-7;
+        constexpr double stepHeight = 0.6f;
+
+        // Some shapes extend past the cell that owns them, including piston rods and fences.
+        // Query one more cell on every face and retain only intersecting boxes.
+        bool Gather(const World& world, const Box& region, std::vector<Box>* obstacles = nullptr) {
+            if (const auto* entities = world.CollisionEntityBoxes()) {
+                for (const auto& entity : *entities) {
+                    if (!java189::Intersects(region, entity))
+                        continue;
+
+                    if (!obstacles)
+                        return true;
+
+                    obstacles->push_back(entity);
+                }
+            }
+
+            const int minX = java189::Floor(region.x0 - shapeEpsilon) - 1;
+            const int minY = std::max(-64, java189::Floor(region.y0 - shapeEpsilon) - 1);
+            const int minZ = java189::Floor(region.z0 - shapeEpsilon) - 1;
+            const int maxX = java189::Floor(region.x1 + shapeEpsilon) + 1;
+            const int maxY = std::min(319, java189::Floor(region.y1 + shapeEpsilon) + 1);
+            const int maxZ = java189::Floor(region.z1 + shapeEpsilon) + 1;
+
+            for (int z = minZ; z <= maxZ; ++z) {
+                for (int y = minY; y <= maxY; ++y) {
+                    for (int x = minX; x <= maxX; ++x) {
+                        if (!world.CollisionColumnPresent(x, z))
+                            continue;
+
+                        const auto shape = world.CollisionQuery(x, y, z);
+                        if (shape.Empty())
+                            continue;
+
+                        const auto offset = shape.OffsetAt(x, y, z);
+                        for (const auto& box : shape.boxes) {
+                            const auto obstacle =
+                                box.Offset(x + double(offset.x), y + double(offset.y), z + double(offset.z));
+                            if (!java189::Intersects(region, obstacle))
+                                continue;
+
+                            if (!obstacles)
+                                return true;
+
+                            obstacles->push_back(obstacle);
+                        }
+                    }
+                }
+            }
+
+            return obstacles && !obstacles->empty();
+        }
+
+        double HorizontalDistanceSquared(const SweepResult& result) {
+            return result.x * result.x + result.z * result.z;
+        }
+
         void Resize(State& state, const World& world, float height) {
             auto box = java189::Body(state);
             box.y1 = box.y0 + height;
 
-            if (height > state.collisionHeight && java189::AnyCollision(world, box))
+            if (height > state.collisionHeight && Gather(world, box))
                 return;
 
             state.collisionHeight = height;
@@ -104,67 +162,69 @@ namespace perlin::physics::java1201 {
         }
 
         double ClipAxis(const std::vector<Box>& obstacles, const Box& body, double distance, int axis) {
+            const double lower[] = {body.x0, body.y0, body.z0};
+            const double upper[] = {body.x1, body.y1, body.z1};
+            const int first = (axis + 1) % 3;
+            const int second = (axis + 2) % 3;
+
             for (const auto& obstacle : obstacles) {
-                if (std::abs(distance) < 1e-7)
+                if (std::abs(distance) < shapeEpsilon)
                     return 0;
 
-                distance = java189::Clip(obstacle, body, distance, axis);
+                const double start[] = {obstacle.x0, obstacle.y0, obstacle.z0};
+                const double end[] = {obstacle.x1, obstacle.y1, obstacle.z1};
+
+                // The reference locates the occupied cells just inside each face.
+                // A grazing overlap on either transverse axis can be below this tolerance.
+                if (upper[first] - shapeEpsilon < start[first] || lower[first] + shapeEpsilon >= end[first] ||
+                    upper[second] - shapeEpsilon < start[second] ||
+                    lower[second] + shapeEpsilon >= end[second])
+                    continue;
+
+                if (distance > 0 && upper[axis] - shapeEpsilon < start[axis]) {
+                    const double gap = start[axis] - upper[axis];
+                    if (gap >= -shapeEpsilon)
+                        distance = std::min(distance, gap);
+                } else if (distance < 0 && lower[axis] + shapeEpsilon >= end[axis]) {
+                    const double gap = end[axis] - lower[axis];
+                    if (gap <= shapeEpsilon)
+                        distance = std::max(distance, gap);
+                }
             }
 
             return distance;
         }
 
-        java189::Travel Slide(const World& world, Box body, double x, double y, double z) {
-            const auto obstacles = java189::Collision(world, java189::Expand(body, x, y, z));
-            y = ClipAxis(obstacles, body, y, 1);
-            body = java189::Offset(body, 0, y, 0);
+        SweepResult Step(const World& world, const Box& body, double x, double y, double z,
+                         const SweepResult& flat) {
+            auto step = Sweep(world, body, x, stepHeight, z);
+            const auto swept = body.Expand(x, 0, z);
+            const double rise = Sweep(world, swept, 0, stepHeight, 0).y;
 
-            // The dominant horizontal component moves first. Ties resolve along X.
-            if (std::abs(x) < std::abs(z)) {
-                z = ClipAxis(obstacles, body, z, 2);
-                body = java189::Offset(body, 0, 0, z);
-                x = ClipAxis(obstacles, body, x, 0);
-                body = java189::Offset(body, x, 0, 0);
-            } else {
-                x = ClipAxis(obstacles, body, x, 0);
-                body = java189::Offset(body, x, 0, 0);
-                z = ClipAxis(obstacles, body, z, 2);
-                body = java189::Offset(body, 0, 0, z);
-            }
-
-            return {body, x, y, z};
-        }
-
-        java189::Travel Step(const World& world, const Box& body, double x, double y, double z,
-                             const java189::Travel& flat) {
-            auto step = Slide(world, body, x, java189::kStep, z);
-            const auto swept = java189::Expand(body, x, 0, z);
-            const double rise = Slide(world, swept, 0, java189::kStep, 0).y;
-
-            if (rise < java189::kStep) {
-                auto partial = Slide(world, java189::Offset(body, 0, rise, 0), x, 0, z);
+            if (rise < stepHeight) {
+                auto partial = Sweep(world, body.Offset(0, rise, 0), x, 0, z);
                 partial.y = rise;
-                if (java189::HorizontalSq(partial) > java189::HorizontalSq(step))
+                if (HorizontalDistanceSquared(partial) > HorizontalDistanceSquared(step))
                     step = partial;
             }
 
-            if (java189::HorizontalSq(step) <= java189::HorizontalSq(flat))
+            if (HorizontalDistanceSquared(step) <= HorizontalDistanceSquared(flat))
                 return flat;
 
-            const auto descent = Slide(world, step.box, 0, y - step.y, 0);
+            const auto descent = Sweep(world, step.box, 0, y - step.y, 0);
             step.y += descent.y;
             step.box = descent.box;
             return step;
         }
 
         void StayOnLedge(const World& world, const Box& body, double& x, double& z) {
-            while (x != 0 && !java189::Supported(world, body, x, 0, java189::kStep))
+            while (x != 0 && !Gather(world, body.Offset(x, -stepHeight, 0)))
                 x = java189::TowardsZero(x, 0.05);
 
-            while (z != 0 && !java189::Supported(world, body, 0, z, java189::kStep))
+            while (z != 0 && !Gather(world, body.Offset(0, -stepHeight, z)))
                 z = java189::TowardsZero(z, 0.05);
 
-            while (x != 0 && z != 0 && !java189::Supported(world, body, x, z, java189::kStep)) {
+            while (x != 0 && z != 0 && !Gather(world, body.Offset(x, -stepHeight, z))) {
                 x = java189::TowardsZero(x, 0.05);
                 z = java189::TowardsZero(z, 0.05);
             }
@@ -271,12 +331,12 @@ namespace perlin::physics::java1201 {
             if (sneak && y <= 0 && state.onGround)
                 StayOnLedge(world, body, x, z);
 
-            auto travel = Slide(world, body, x, y, z);
+            auto travel = Sweep(world, body, x, y, z);
             const bool canStep = state.onGround || (y < 0 && y != travel.y);
             if (canStep && (travel.x != x || travel.z != z))
                 travel = Step(world, body, x, y, z, travel);
 
-            if (java189::HorizontalSq(travel) + travel.y * travel.y > 1e-7) {
+            if (HorizontalDistanceSquared(travel) + travel.y * travel.y > 1e-7) {
                 state.x += travel.x;
                 state.y += travel.y;
                 state.z += travel.z;
@@ -474,7 +534,7 @@ namespace perlin::physics::java1201 {
         bool CanEmerge(const World& world, const State& state, double startY) {
             const double rise = state.vy + 0.6f - state.y + startY;
             const auto body = java189::Offset(java189::Body(state), state.vx, rise, state.vz);
-            if (java189::AnyCollision(world, body))
+            if (Gather(world, body))
                 return false;
 
             for (int x = java189::Floor(body.x0); x < std::ceil(body.x1); ++x) {
@@ -664,6 +724,29 @@ namespace perlin::physics::java1201 {
         }
     }
 
+    SweepResult Sweep(const World& world, Box body, double x, double y, double z) {
+        std::vector<Box> obstacles;
+        Gather(world, body.Expand(x, y, z), &obstacles);
+
+        y = ClipAxis(obstacles, body, y, 1);
+        body = body.Offset(0, y, 0);
+
+        // The dominant horizontal component moves first. Ties resolve along X.
+        if (std::abs(x) < std::abs(z)) {
+            z = ClipAxis(obstacles, body, z, 2);
+            body = body.Offset(0, 0, z);
+            x = ClipAxis(obstacles, body, x, 0);
+            body = body.Offset(x, 0, 0);
+        } else {
+            x = ClipAxis(obstacles, body, x, 0);
+            body = body.Offset(x, 0, 0);
+            z = ClipAxis(obstacles, body, z, 2);
+            body = body.Offset(0, 0, z);
+        }
+
+        return {body, x, y, z};
+    }
+
     BlockShape Collision(uint16_t state, int x, int z) {
         using java::v763::Contact;
         BlockShape shape;
@@ -850,7 +933,7 @@ namespace perlin::physics::java1201 {
         boat.vz += java189::JavaCos(boat.yaw * 0.017453292f) * thrust;
 
         // Boats have no player step-up. Clip the complete hull against the swept volume.
-        const auto travel = Slide(world, hull, boat.vx, boat.vy, boat.vz);
+        const auto travel = Sweep(world, hull, boat.vx, boat.vy, boat.vz);
         boat.x += travel.x;
         boat.y += travel.y;
         boat.z += travel.z;

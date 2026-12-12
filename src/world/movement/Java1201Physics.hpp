@@ -28,6 +28,15 @@ namespace perlin::physics::java1201 {
         bool riding = false;
     };
 
+    struct SweepResult {
+        Box box;
+        double x;
+        double y;
+        double z;
+    };
+
+    SweepResult Sweep(const World& world, Box body, double x, double y, double z);
+
     BlockShape Collision(uint16_t state, int x, int z);
     std::vector<Box> Selection(uint16_t state, int x, int z);
 

@@ -1,4 +1,4 @@
-"""Reproduce the isolated input and corner vectors in java189_movement_selftest."""
+"""Reproduce the isolated input, corner and edge vectors in java189_movement_selftest."""
 
 import argparse
 import hashlib
@@ -59,7 +59,7 @@ def input_vectors(entity, vector):
         print("vector", forward, right, yaw, speed, *components(result))
 
 
-def corner_sweeps(entity, vector):
+def collision_sweeps(entity, vector):
     bounds = JClass("eed")
     method = entity.getDeclaredMethod("a", vector.class_, bounds.class_, JClass("java.util.List").class_)
     method.setAccessible(True)
@@ -74,6 +74,16 @@ def corner_sweeps(entity, vector):
         result = method.invoke(None, vector(x, 0, z), body, shapes)
         print("corner", x, z, *components(result))
 
+    for overlap in (0.0, 5e-8, 2e-7):
+        for x, z, delta in (
+            (0.5, 1 - radius + overlap, 0.4),
+            (1 - radius + overlap, 1.5, 0.4),
+            (2 + radius - overlap, 1.5, -0.4),
+        ):
+            body = bounds(x - radius, 1.0, z - radius, x + radius, 1 + JFloat(1.8), z + radius)
+            result = method.invoke(None, vector(delta, 0, 0), body, shapes)
+            print("edge", overlap, x, z, delta, *components(result))
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -85,7 +95,7 @@ def main():
     entity = JClass("bfj").class_
     vector = JClass("eei")
     input_vectors(entity, vector)
-    corner_sweeps(entity, vector)
+    collision_sweeps(entity, vector)
 
 
 if __name__ == "__main__":

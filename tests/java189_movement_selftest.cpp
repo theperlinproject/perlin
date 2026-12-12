@@ -131,6 +131,43 @@ static void TestModernInputVectors() {
     }
 }
 
+static void TestModernEdges() {
+    Terrain world;
+    world.ground = false;
+    world.entities.push_back({1, 1, 1, 2, 3, 2});
+
+    // Raw displacements from the 1.20.1 client before its minimum movement check.
+    constexpr double radius = 0.6f / 2.0;
+    constexpr double correction = 0x1.ad7f29c000000p-25;
+    constexpr double samples[][4] = {
+        {0.0, 0.4, 0, 0},
+        {5e-8, 0.4, -correction, correction},
+        {2e-7, 0x1.9999980000000p-3, 0.4, -0.4},
+    };
+
+    for (const auto& [overlap, grazing, positive, negative] : samples) {
+        const double left = 1 - radius + overlap;
+        const double right = 2 + radius - overlap;
+        const auto parallel = Body(Player(0.5, 1, left));
+        const auto fromLeft = Body(Player(left, 1, 1.5));
+        const auto fromRight = Body(Player(right, 1, 1.5));
+        Check(java1201::Sweep(world, parallel, 0.4, 0, 0).x == grazing, "grazing a voxel face");
+        Check(java1201::Sweep(world, fromLeft, 0.4, 0, 0).x == positive, "positive voxel sweep");
+        Check(java1201::Sweep(world, fromRight, -0.4, 0, 0).x == negative, "negative voxel sweep");
+    }
+
+    world.entities.clear();
+    world.modernStates[{1, 1, 0}] = 2029;
+    const auto body = Body(Player(0.4, 1, 0.5));
+    const auto clipped = java1201::Sweep(world, body, 0.1, 0, 0);
+    Check(clipped.box.x1 == 0.75, "east piston rod reaches outside its owning cell");
+
+    world.modernStates.clear();
+    const auto distant = Body(Player(16777216.5, 1, 0.5));
+    world.entities.push_back({16777217, 1, 0, 16777218, 2, 1});
+    Check(java1201::Sweep(world, distant, 0.5, 0, 0).box.x1 == 16777217, "double precision entity contact");
+}
+
 static void TestModernCorners() {
     Terrain world;
     world.blocks[{1, 1, 1}] = 16;
@@ -397,6 +434,7 @@ int main() {
     TestJavaBoat();
     TestModernInputVectors();
     TestModernCorners();
+    TestModernEdges();
     TestModernSprint();
     TestModernBlockShapes();
     TestModernContacts();
