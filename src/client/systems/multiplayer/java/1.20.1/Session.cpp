@@ -85,7 +85,8 @@ namespace perlin::java::session::v1201 {
         return emit(position);
     }
 
-    bool Session::ReadMetadata(Reader& in, std::string_view, bool, bool, std::vector<Metadata>& out) const {
-        return v763::MetadataFields(in, out);
+    bool Session::ReadMetadata(Reader& in, std::string_view type, bool player, bool,
+                               std::vector<Metadata>& out) const {
+        return v763::MetadataFields(in, out, player ? "minecraft:player" : type);
     }
 }

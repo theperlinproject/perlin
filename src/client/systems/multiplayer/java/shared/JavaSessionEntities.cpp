@@ -83,9 +83,13 @@ namespace perlin {
         entity::Entity e;
         const bool known = entities.Find(eid, e);
         uint64_t flags = known ? e.flags : 0;
-        const bool modern = IsJava1122();
+        const bool modern = IsJava1122() || javaModern;
         const bool local = eid == runtimeId;
-        const uint64_t baseMask = modern ? (63ull & ~uint64_t(entity::flag::UsingItem)) | entity::flag::Gliding : 63ull;
+        uint64_t baseMask = 63ull;
+        if (modern)
+            baseMask = (baseMask & ~uint64_t(entity::flag::UsingItem)) | entity::flag::Gliding;
+        if (javaModern)
+            baseMask |= entity::flag::Swimming;
         uint64_t touched = 0;
         if (local && modern) {
             std::lock_guard lock(attrMutex);
@@ -93,7 +97,42 @@ namespace perlin {
         }
         bool changed = false;
         for (const auto& m : metadata) {
-            if (modern && m.index == java::v1122::kRocketAttachmentMetadata && m.type == 1) {
+            if (javaModern && m.index == 11 && m.type == 1) {
+                entities.SetVariant(eid, m.integer, std::nullopt, std::nullopt);
+                continue;
+            }
+
+            if (javaModern && m.type == 8 && (m.index == 12 || m.index == 13)) {
+                entities.SetProperty(eid, m.index == 12 ? "java_left_paddle" : "java_right_paddle",
+                                     m.integer ? 1.f : 0.f);
+                continue;
+            }
+
+            if (javaModern && m.type == 20 && m.index == 6 && e.isPlayer) {
+                switch (m.integer) {
+                case 1: // Fall flying
+                case 3: // Swimming
+                case 4: // Spin attack
+                    entities.SetBoundingBox(eid, 0.6f, 0.6f);
+                    break;
+                case 2: // Sleeping
+                case 7: // Dying
+                    entities.SetBoundingBox(eid, 0.2f, 0.2f);
+                    break;
+                case 5: // Crouching
+                    entities.SetBoundingBox(eid, 0.6f, 1.5f);
+                    break;
+                default:
+                    entities.SetBoundingBox(eid, 0.6f, 1.8f);
+                    break;
+                }
+
+                continue;
+            }
+
+            const bool rocket = javaModern ? m.index == 9 && m.type == 19
+                                           : m.index == java::v1122::kRocketAttachmentMetadata && m.type == 1;
+            if (modern && rocket) {
                 std::lock_guard lock(worldExtraMutex);
                 if (m.integer > 0 && uint64_t(m.integer) == runtimeId)
                     javaAttachedRockets.insert(eid);
@@ -105,12 +144,15 @@ namespace perlin {
                 flags = (flags & ~baseMask) | (static_cast<uint8_t>(m.integer) & baseMask & 63ull);
                 if (modern && (m.integer & 0x80))
                     flags |= entity::flag::Gliding;
+                if (javaModern && (m.integer & 0x10))
+                    flags |= entity::flag::Swimming;
                 touched |= baseMask;
                 changed = true;
                 if (eid == runtimeId)
                     javaSprintState = (m.integer & 8) ? 1 : 0;
             } // EntityPlayerSP.isSprinting reads this flag.
-            if (modern && m.index == java::v1122::kActiveHandMetadata && m.type == 0) {
+            const auto activeHand = javaModern ? 8 : java::v1122::kActiveHandMetadata;
+            if (modern && m.index == activeHand && m.type == 0) {
                 const bool active = (m.integer & 1) != 0;
                 flags = active ? flags | entity::flag::UsingItem : flags & ~uint64_t(entity::flag::UsingItem);
                 touched |= entity::flag::UsingItem;
@@ -179,17 +221,24 @@ namespace perlin {
                 (e.type == "minecraft:slime" || e.type == "minecraft:magma_cube"))
                 entities.SetScale(eid, static_cast<float>(std::clamp(m.integer, 1, 127)));
             if (m.index == 10 && m.type == 5 && e.type == "minecraft:item" && m.item.id >= 0) {
-                const auto name = javaModern ? JavaItemView(m.item).name : modern ? java::v1122::ItemName(m.item.id, m.item.damage) : java::ItemName(m.item.id, m.item.damage);
+                const auto name = javaModern ? JavaItemView(m.item).name
+                                  : modern   ? java::v1122::ItemName(m.item.id, m.item.damage)
+                                             : java::ItemName(m.item.id, m.item.damage);
                 uint32_t block = 0;
                 if (m.item.id <= (modern ? 255 : 197))
                     block = static_cast<uint32_t>(blockPalette.RuntimeId(
                         JavaBlock(static_cast<uint16_t>((m.item.id << 4) | (m.item.damage & 15)))));
                 entities.AddItem(eid, eid, e.pos, name, m.item.count, m.item.damage, block, false);
             }
-            if (m.type == 5 && e.type == "minecraft:item_frame" && m.index == 8) {
-                entities.SetHeld(eid, modern ? java::v1122::ItemName(m.item.id, m.item.damage) : java::ItemName(m.item.id, m.item.damage), m.item.damage);
+            const bool frame = e.type == "minecraft:item_frame" ||
+                               (javaModern && e.type == "minecraft:glow_item_frame");
+            if (frame && m.type == 5 && m.index == 8) {
+                const auto name = javaModern ? JavaItemView(m.item).name
+                                  : modern   ? java::v1122::ItemName(m.item.id, m.item.damage)
+                                             : java::ItemName(m.item.id, m.item.damage);
+                entities.SetHeld(eid, name, m.item.damage);
             }
-            if (m.type == 0 && e.type == "minecraft:item_frame" && m.index == 9) {
+            if (frame && m.type == 0 && m.index == 9) {
                 entities.SetProperty(eid, "item_frame_rotation", static_cast<float>(m.integer & 7));
             }
         }

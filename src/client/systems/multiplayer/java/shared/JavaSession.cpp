@@ -989,7 +989,7 @@ namespace perlin {
                 }
 
                 javaPassengers.erase(eid);
-                if (IsJava1122()) {
+                if (IsJava1122() || javaModern) {
                     std::lock_guard lock(worldExtraMutex);
                     javaAttachedRockets.erase(eid);
                 }

@@ -916,7 +916,11 @@ namespace perlin {
             const auto eid = in.Var();
             std::vector<java::Metadata> fields;
 
-            if (!modern::MetadataFields(in, fields))
+            entity::Entity target;
+            const bool known = entities.Find(eid, target);
+            const bool player = eid == runtimeId || (known && target.isPlayer);
+            const std::string_view type = player ? std::string_view("minecraft:player") : target.type;
+            if (!modern::MetadataFields(in, fields, type) || in.Remaining())
                 return false;
 
             ApplyJavaMetadata(eid, fields);

@@ -885,7 +885,7 @@ namespace perlin {
 
             if (!flying && !riding && !state.onGround && !state.inWater && !travel.levitation &&
                 session.GetArmorItem(1).name == "minecraft:elytra") {
-                travel.glide = state.gliding;
+                travel.glide = state.gliding || session.ServerGliding();
 
                 if (!travel.glide && jump && !jumpHeld) {
                     java::Writer command;
@@ -919,12 +919,13 @@ namespace perlin {
             if (modern && asleep)
                 physics::java1122::ResizePose(state, world, false, true, false);
         } else if (rideLock) {
+            auto seat = glm::dvec3(rideX, rideY, rideZ);
             if (java1201 && riding)
-                session.TickJavaBoat(world, forward, strafe);
+                seat = session.TickJavaBoat(world, forward, strafe).value_or(seat);
 
-            state.x = rideX;
-            state.y = rideY;
-            state.z = rideZ;
+            state.x = seat.x;
+            state.y = seat.y;
+            state.z = seat.z;
             state.vx = state.vy = state.vz = 0;
             state.hasBox = false;
         } else {
@@ -936,6 +937,9 @@ namespace perlin {
             physics::java189::BorderedWorld bounded(world, session.JavaBorder(), state, entityBoxes);
             if (java1201) {
                 physics::java1201::Tick(state, controls, travel, bounded);
+                if (state.gliding)
+                    physics::java1122::BoostAttachedRockets(state, javaPitch, session.JavaAttachedRocketCount());
+
                 gliding = state.gliding;
                 swimming = state.swimming;
                 crawling = state.crawling;

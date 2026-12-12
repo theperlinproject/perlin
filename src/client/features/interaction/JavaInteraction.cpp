@@ -422,7 +422,12 @@ namespace perlin::interaction {
                 return bx > x0 && ax < x1 && by > y0 && ay < y1 && bz > z0 && az < z1;
             };
             const auto& st = player.State();
-            if (hits(st.x - 0.3, st.y, st.z - 0.3, st.x + 0.3, st.y + (live.IsJava1122() ? double(st.collisionHeight) : 1.8), st.z + 0.3)) return false;
+            const bool modern = live.ServerProtocol() == static_cast<int>(java::Version::Release1201);
+            const double height = (modern || live.IsJava1122()) ? double(st.collisionHeight) : 1.8;
+            const double radius = modern ? physics::java189::kHalfWidth : 0.3;
+            if (hits(st.x - radius, st.y, st.z - radius, st.x + radius, st.y + height, st.z + radius))
+                return false;
+
             if (view.entities)
                 for (const entity::Entity& e : *view.entities) {
                     if (e.runtimeId == live.GetRuntimeId() || (!anyEntity && !Blocks(e))) continue;

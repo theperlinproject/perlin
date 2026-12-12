@@ -221,7 +221,7 @@ namespace perlin {
             javaMovementAttribute.SetSprinting(sprint);
         }
         bool JavaRidingHorse() const;
-        void TickJavaBoat(const physics::World& world, float forward, float strafe);
+        std::optional<glm::dvec3> TickJavaBoat(const physics::World& world, float forward, float strafe);
         void SetJavaLookBlock(std::optional<std::array<int, 3>> block) {
             std::lock_guard lock(worldExtraMutex);
             javaLookBlock = block;

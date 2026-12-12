@@ -769,6 +769,14 @@ namespace perlin::physics::java1201 {
         return previous != sprinting;
     }
 
+    std::array<double, 3> BoatSeat(float yaw, bool chest, bool bamboo, bool multiple, bool driver) {
+        const float distance = multiple ? (driver ? 0.2f : -0.6f) : (chest ? 0.15f : 0.0f);
+        const float angle = -yaw * 0.017453292f - 1.5707964f;
+        const float height = static_cast<float>((bamboo ? 0.25 : -0.1) - 0.35);
+        return {double(distance) * java189::JavaCos(angle), height,
+                -double(distance) * java189::JavaSin(angle)};
+    }
+
     void TickBoat(State& boat, float& turn, const World& world, float forward, float strafe) {
         constexpr double radius = 1.375 / 2;
         constexpr double height = 0.5625;

@@ -86,7 +86,7 @@ namespace perlin::java::v763 {
     bool ReadOffers(Reader& in, std::vector<Trade>& offers);
     bool WriteSign(Writer& out, int x, int y, int z, bool front, std::string_view text);
     bool ReadTeamUpdate(Reader& in, TeamUpdate& update);
-    bool MetadataFields(Reader& in, std::vector<Metadata>& fields);
+    bool MetadataFields(Reader& in, std::vector<Metadata>& fields, std::string_view entity = {});
     bool ReadItem(Reader& in, Slot& item);
     bool WriteItem(Writer& out, const Slot& item);
     uint64_t Position(int x, int y, int z);

@@ -169,7 +169,9 @@ namespace perlin {
     }
 
     size_t GameSession::JavaAttachedRocketCount() const {
-        if (!IsJava1122()) return 0;
+        if (!javaModern && !IsJava1122())
+            return 0;
+
         std::lock_guard lock(worldExtraMutex);
         return javaAttachedRockets.size();
     }
@@ -313,33 +315,45 @@ namespace perlin {
         p.Var(static_cast<uint32_t>(power));
         return SendJava(0x0b, p);
     }
-    // PlayerControllerMP.isRidingHorse.
-    void GameSession::TickJavaBoat(const physics::World& world, float forward, float strafe) {
+    std::optional<glm::dvec3> GameSession::TickJavaBoat(const physics::World& world, float forward,
+                                                        float strafe) {
         entity::Entity vehicle;
         const auto uid = ridingUid.load();
-        if (!javaModern || !uid || javaControlledVehicle != uid || !entities.Find(uid, vehicle) ||
+        if (!javaModern || !uid || !entities.Find(uid, vehicle) ||
             (vehicle.type != "minecraft:boat" && vehicle.type != "minecraft:chest_boat"))
-            return;
+            return std::nullopt;
 
-        physics::State boat;
-        boat.x = vehicle.pos.x;
-        boat.y = vehicle.pos.y;
-        boat.z = vehicle.pos.z;
-        boat.vx = vehicle.vel.x;
-        boat.vy = vehicle.vel.y;
-        boat.vz = vehicle.vel.z;
-        boat.yaw = vehicle.yaw;
+        const bool driver = javaControlledVehicle == uid;
+        if (driver) {
+            physics::State boat;
+            boat.x = vehicle.pos.x;
+            boat.y = vehicle.pos.y;
+            boat.z = vehicle.pos.z;
+            boat.vx = vehicle.vel.x;
+            boat.vy = vehicle.vel.y;
+            boat.vz = vehicle.vel.z;
+            boat.yaw = vehicle.yaw;
 
-        std::vector<physics::Box> boxes;
-        entities.SnapshotJavaCollisionBoxes(uid, boxes, true);
-        physics::java189::BorderedWorld bounded(world, JavaBorder(), boat, boxes);
-        physics::java1201::TickBoat(boat, javaBoatTurn, bounded, forward, strafe);
+            std::vector<physics::Box> boxes;
+            entities.SnapshotJavaCollisionBoxes(uid, boxes, true);
+            physics::java189::BorderedWorld bounded(world, JavaBorder(), boat, boxes);
+            physics::java1201::TickBoat(boat, javaBoatTurn, bounded, forward, strafe);
 
-        if (!java::ValidPositionLook({{boat.x, boat.y, boat.z}, boat.yaw, vehicle.pitch}))
-            return;
+            if (!java::ValidPositionLook({{boat.x, boat.y, boat.z}, boat.yaw, vehicle.pitch}))
+                return std::nullopt;
 
-        entities.Move(uid, {boat.x, boat.y, boat.z}, vehicle.pitch, boat.yaw, boat.yaw, boat.onGround);
-        entities.SetMotion(uid, {boat.vx, boat.vy, boat.vz}, boat.onGround);
+            vehicle.pos = {boat.x, boat.y, boat.z};
+            vehicle.yaw = boat.yaw;
+            entities.Move(uid, vehicle.pos, vehicle.pitch, boat.yaw, boat.yaw, boat.onGround);
+            entities.SetMotion(uid, {boat.vx, boat.vy, boat.vz}, boat.onGround);
+        }
+
+        const auto riders = javaPassengers.find(static_cast<uint32_t>(uid));
+        const bool multiple = riders != javaPassengers.end() && riders->second.size() > 1;
+        const bool chest = vehicle.type == "minecraft:chest_boat";
+        const bool bamboo = vehicle.variant == 8;
+        const auto offset = physics::java1201::BoatSeat(vehicle.yaw, chest, bamboo, multiple, driver);
+        return vehicle.pos + glm::dvec3(offset[0], offset[1], offset[2]);
     }
 
     bool GameSession::SendJavaBoat(const movement::MoveInput& input) {

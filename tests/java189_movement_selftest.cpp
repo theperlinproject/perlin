@@ -56,6 +56,14 @@ static State Player(double x = .5, double y = 1, double z = .5) {
     return s;
 }
 static void TestJavaBoat() {
+    const auto solo = java1201::BoatSeat(0, false, false, false, true);
+    Check(solo[0] == 0 && solo[1] == double(-0.45f) && solo[2] == 0, "solo boat seat");
+    const auto front = java1201::BoatSeat(0, false, false, true, true);
+    const auto rear = java1201::BoatSeat(0, false, false, true, false);
+    Check(front[2] == double(0.2f) && rear[2] == double(-0.6f), "two boat seats");
+    const auto raft = java1201::BoatSeat(90, true, true, false, true);
+    Check(raft[0] == double(-0.15f) && raft[1] == double(-0.1f), "rotated chest raft seat");
+
     Terrain world;
     auto boat = Player();
     float turn = 0;

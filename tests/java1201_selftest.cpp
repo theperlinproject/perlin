@@ -129,6 +129,34 @@ namespace {
         Check(history.Seen().empty(), "delete pending signature after standalone acknowledgement");
     }
 
+    void TestEntityMetadata() {
+        std::vector<Metadata> fields;
+        const Bytes player{6, 20, 5, 8, 0, 3, 17, 0, 127, 255};
+        Reader pose{player};
+        Check(v763::MetadataFields(pose, fields, "minecraft:player") && fields.size() == 3 &&
+                  fields[0].type == 20 && fields[0].integer == 5 && fields[1].index == 8 &&
+                  fields[2].index == 10 && fields[2].integer == 127,
+              "player pose, active hand and skin layers");
+
+        fields.clear();
+        const Bytes boat{11, 1, 8, 12, 8, 1, 13, 8, 0, 255};
+        Reader vehicle{boat};
+        Check(v763::MetadataFields(vehicle, fields, "minecraft:chest_boat") && fields.size() == 3 &&
+                  fields[0].integer == 8 && fields[1].integer == 1 && fields[2].integer == 0,
+              "bamboo chest raft and paddles");
+
+        fields.clear();
+        Reader unrelated{boat};
+        Check(v763::MetadataFields(unrelated, fields, "minecraft:minecart") && fields.empty(),
+              "metadata with the same index on a different entity");
+
+        const Bytes rocket{9, 19, 43, 255};
+        Reader attachment{rocket};
+        Check(v763::MetadataFields(attachment, fields, "minecraft:firework_rocket") && fields.size() == 1 &&
+                  fields.front().integer == 42,
+              "optional firework attachment");
+    }
+
     void TestAttackCooldown() {
         v763::AttackCooldown cooldown;
         Slot held;
@@ -820,6 +848,7 @@ int main(int argc, char** argv) {
     Check(v763::ReadItem(in, slot) && v763::WriteItem(out, slot) && out.bytes == item, "item round trip");
 
     TestSignedChat();
+    TestEntityMetadata();
     TestAttackCooldown();
     TestRecipeBook();
     TestPlayData();
