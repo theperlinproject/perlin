@@ -29,9 +29,15 @@ namespace {
             if (quad.bx != x || quad.by != 0 || quad.bz != z)
                 continue;
             const auto face = std::span(mesh.Vertices()).subspan(i * 4, 4);
-            const bool raised = std::ranges::any_of(face, [](const Vertex& v) { return v.y > 0.0f; });
-            const bool north = std::ranges::all_of(face, [z](const Vertex& v) { return v.z == z; });
-            const bool entirelyRaised = std::ranges::all_of(face, [](const Vertex& v) { return v.y > 0.0f; });
+            const bool raised = std::ranges::any_of(face, [](const Vertex& v) {
+                return v.y > 0.0f;
+            });
+            const bool north = std::ranges::all_of(face, [z](const Vertex& v) {
+                return v.z == z;
+            });
+            const bool entirelyRaised = std::ranges::all_of(face, [](const Vertex& v) {
+                return v.y > 0.0f;
+            });
             if (top ? entirelyRaised : raised && north)
                 return face;
         }
@@ -78,8 +84,8 @@ int main(int argc, char** argv) {
     const auto lava = LiquidId("minecraft:lava", 0);
     const auto& waterLook = blocks.Look(water);
     const auto& lavaLook = blocks.Look(lava);
-    if (!waterLook.top || !waterLook.side || waterLook.top == waterLook.side ||
-        !lavaLook.top || !lavaLook.side || lavaLook.top == lavaLook.side)
+    if (!waterLook.top || !waterLook.side || waterLook.top == waterLook.side || !lavaLook.top ||
+        !lavaLook.side || lavaLook.top == lavaLook.side)
         return 2;
 
     Level level;
@@ -108,7 +114,8 @@ int main(int argc, char** argv) {
     constexpr float waterRim = (4.0f / 9.0f) / 3;
     constexpr float joinedWater = (5.0f / 9.0f) / 4;
     constexpr float joinedLava = (84.0f / 9.0f) / 13;
-    if (!CheckTop(mesh, 4, 4, blocks.Look(falling).top, {fallingRim, fallingRim, fallingRim, fallingRim}, still)) {
+    if (!CheckTop(mesh, 4, 4, blocks.Look(falling).top, {fallingRim, fallingRim, fallingRim, fallingRim},
+                  still)) {
         std::cerr << "A disconnected diagonal or falling depth changed the water rim\n";
         return 1;
     }
@@ -124,8 +131,9 @@ int main(int argc, char** argv) {
     }
 
     const auto columnSide = Face(mesh, 11, 2, false);
-    if (!Face(mesh, 11, 2, true).empty() ||
-        !std::ranges::any_of(columnSide, [](const Vertex& v) { return v.y == 1.0f && Near(v.v, 0.0f); })) {
+    if (!Face(mesh, 11, 2, true).empty() || !std::ranges::any_of(columnSide, [](const Vertex& v) {
+            return v.y == 1.0f && Near(v.v, 0.0f);
+        })) {
         std::cerr << "A covered liquid block has a gap below the next block\n";
         return 1;
     }

@@ -86,7 +86,8 @@ namespace perlin::ui {
     PanelLayout ComputePanelLayout(const PanelModel& m, int guiW, int guiH);
     inline Scrollbar PanelScrollbar(const PanelLayout& l, int total, int scroll) {
         return MakeScrollbar(l.x + l.w - 7, l.rowsTop, l.visibleRows * l.rowH, total * l.rowH,
-                             static_cast<float>(scroll), static_cast<float>(std::max(0, total - l.visibleRows)), 8);
+                             static_cast<float>(scroll),
+                             static_cast<float>(std::max(0, total - l.visibleRows)), 8);
     }
     SceneDoc BuildPanel(const PanelModel& m, int guiW, int guiH);
     inline constexpr const char* kPanelTabPrefix = "pn_tab";
@@ -103,7 +104,11 @@ namespace perlin::ui {
         bool hideHud = true;
         std::vector<double> keyMs[3];
         std::vector<double> markerMs;
-        struct Clip { int kind; double start, end; std::string label; };
+        struct Clip {
+            int kind;
+            double start, end;
+            std::string label;
+        };
         std::vector<Clip> clips;
         int inspectorTab = 3, mediaSelection = -1;
         bool dirty = false, canUndo = false, canRedo = false;
@@ -115,7 +120,8 @@ namespace perlin::ui {
     };
     inline Scrollbar EditorSideScrollbar(const EditorLayout& l, int total, int scroll) {
         return MakeScrollbar(l.guiW - 7, l.rowsTop, l.sideVisibleRows * l.rowH, total * l.rowH,
-                             static_cast<float>(scroll), static_cast<float>(std::max(0, total - l.sideVisibleRows)), 8);
+                             static_cast<float>(scroll),
+                             static_cast<float>(std::max(0, total - l.sideVisibleRows)), 8);
     }
     struct EditorHit {
         std::string id;

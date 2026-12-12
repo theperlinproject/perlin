@@ -7,7 +7,9 @@
 #include <numbers>
 
 namespace perlin::entity::bedrock {
-    namespace { constexpr float pi = std::numbers::pi_v<float>; }
+    namespace {
+        constexpr float pi = std::numbers::pi_v<float>;
+    }
     float WalkStep(float horizontal, bool onGround, bool sneaking) {
         return onGround && !sneaking && horizontal <= 8.0f ? horizontal * 0.6f : 0.0f;
     }

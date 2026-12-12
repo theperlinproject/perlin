@@ -598,16 +598,31 @@ namespace {
             std::fprintf(stderr, "MISMATCH %s (seed %d)\n", what, seed);
     }
     bool Same(const std::vector<perlin::UiVertex>& a, const std::vector<perlin::UiVertex>& b) {
-        return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(perlin::UiVertex)) == 0);
+        return a.size() == b.size() &&
+               (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(perlin::UiVertex)) == 0);
     }
 
     bool gObf = false;
     std::string RandText(std::mt19937& g) {
-        static const char* const pieces[] = {"Hello", "World", "\xc2\xa7" "cRed", "\xc2\xa7" "lBold", "a b c", "WWWWWWWWWWWWWWWWWW", "x", "", "long line of sign text that wraps", "\xc2\xa7" "r"};
+        static const char* const pieces[] = {"Hello",
+                                             "World",
+                                             "\xc2\xa7"
+                                             "cRed",
+                                             "\xc2\xa7"
+                                             "lBold",
+                                             "a b c",
+                                             "WWWWWWWWWWWWWWWWWW",
+                                             "x",
+                                             "",
+                                             "long line of sign text that wraps",
+                                             "\xc2\xa7"
+                                             "r"};
         std::string s;
         const int n = static_cast<int>(g() % 5);
         for (int i = 0; i < n; i++)
-            s += (gObf && g() % 3 == 0) ? "\xc2\xa7" "kobf" : pieces[g() % (sizeof(pieces) / sizeof(*pieces))];
+            s += (gObf && g() % 3 == 0) ? "\xc2\xa7"
+                                          "kobf"
+                                        : pieces[g() % (sizeof(pieces) / sizeof(*pieces))];
         return s;
     }
 }
@@ -618,7 +633,9 @@ int main() {
     for (int seed = 1; seed <= 400; seed++) {
         gObf = seed > 300;
         std::mt19937 g(static_cast<uint32_t>(seed));
-        auto rf = [&](float lo, float hi) { return lo + (hi - lo) * static_cast<float>(g() % 10001) / 10000.0f; };
+        auto rf = [&](float lo, float hi) {
+            return lo + (hi - lo) * static_cast<float>(g() % 10001) / 10000.0f;
+        };
         std::vector<pe::BlockEntityDraw> draws;
         const int n = static_cast<int>(g() % 40);
         for (int i = 0; i < n; i++) {
@@ -641,7 +658,8 @@ int main() {
             d.backGlow = g() & 1;
             const int pc = static_cast<int>(g() % 4);
             for (int k = 0; k < pc; k++)
-                d.patterns.emplace_back(std::string("pat") + std::to_string(g() % 5), static_cast<int>(g() % 16));
+                d.patterns.emplace_back(std::string("pat") + std::to_string(g() % 5),
+                                        static_cast<int>(g() % 16));
             draws.push_back(std::move(d));
         }
         for (int mode = 0; mode < 4; mode++) {
@@ -657,10 +675,17 @@ int main() {
             }
             const uint32_t salt = g();
             sc.sectionReached = [salt](int x, int y, int z) {
-                return ((static_cast<uint32_t>(x * 73856093) ^ static_cast<uint32_t>(y * 19349663) ^ static_cast<uint32_t>(z * 83492791) ^ salt) % 5) != 0;
+                return ((static_cast<uint32_t>(x * 73856093) ^ static_cast<uint32_t>(y * 19349663) ^
+                         static_cast<uint32_t>(z * 83492791) ^ salt) %
+                        5) != 0;
             };
-            sc.light = [](const glm::dvec3& p) { return glm::vec3(0.2f + 0.05f * static_cast<float>(std::fmod(std::abs(p.x), 16.0)), 0.6f, 0.9f); };
-            sc.lightLevels = [](const glm::dvec3& p) { return glm::ivec2(static_cast<int>(std::abs(p.x)) % 16, static_cast<int>(std::abs(p.z)) % 16); };
+            sc.light = [](const glm::dvec3& p) {
+                return glm::vec3(0.2f + 0.05f * static_cast<float>(std::fmod(std::abs(p.x), 16.0)), 0.6f,
+                                 0.9f);
+            };
+            sc.lightLevels = [](const glm::dvec3& p) {
+                return glm::ivec2(static_cast<int>(std::abs(p.x)) % 16, static_cast<int>(std::abs(p.z)) % 16);
+            };
             sc.worldTicks = rf(0, 1000);
             sc.packLit = (mode & 2) != 0;
             sc.signTextAvailable = (seed % 7) != 0;
@@ -682,7 +707,8 @@ int main() {
                 for (; wi != want.beds.end() && gi != got.beds.end(); ++wi, ++gi) {
                     if (wi->first != gi->first)
                         Fail("bed key/order", seed);
-                    if (!Same(wi->second.first, gi->second.vertices) || wi->second.second != gi->second.indices)
+                    if (!Same(wi->second.first, gi->second.vertices) ||
+                        wi->second.second != gi->second.indices)
                         Fail("bed mesh", seed);
                     if (sc.packLit && want.light[&wi->second.first] != gi->second.light)
                         Fail("bed light", seed);
@@ -723,14 +749,17 @@ int main() {
             };
             if (!textSame() || want.text.second != got.text.indices) {
                 if (failures < 3)
-                    std::fprintf(stderr, "text: orig v=%zu i=%zu new v=%zu i=%zu mode=%d\n", want.text.first.size(),
-                                 want.text.second.size(), got.text.vertices.size(), got.text.indices.size(), mode);
+                    std::fprintf(stderr, "text: orig v=%zu i=%zu new v=%zu i=%zu mode=%d\n",
+                                 want.text.first.size(), want.text.second.size(), got.text.vertices.size(),
+                                 got.text.indices.size(), mode);
                 if (failures < 3)
                     for (size_t q = 0; q < want.text.first.size() && q < got.text.vertices.size(); q++)
-                        if (std::memcmp(&want.text.first[q], &got.text.vertices[q], sizeof(perlin::UiVertex)) != 0) {
+                        if (std::memcmp(&want.text.first[q], &got.text.vertices[q],
+                                        sizeof(perlin::UiVertex)) != 0) {
                             const auto& a = want.text.first[q];
                             const auto& b = got.text.vertices[q];
-                            std::fprintf(stderr, "v%zu orig %g %g %g %08x %g %g | new %g %g %g %08x %g %g\n", q, a.x, a.y, a.z, a.abgr, a.u, a.v, b.x, b.y, b.z, b.abgr, b.u, b.v);
+                            std::fprintf(stderr, "v%zu orig %g %g %g %08x %g %g | new %g %g %g %08x %g %g\n",
+                                         q, a.x, a.y, a.z, a.abgr, a.u, a.v, b.x, b.y, b.z, b.abgr, b.u, b.v);
                             break;
                         }
                 Fail("text mesh", seed);
@@ -750,12 +779,15 @@ int main() {
         if (!none.text.vertices.empty())
             Fail("text built without a font", 0);
     }
-    if (std::string(pe::BedBlockName(0)) != "minecraft:white_bed" || std::string(pe::BedBlockName(15)) != "minecraft:black_bed" ||
-        pe::BedTextureName(8) != "bed_silver.png" || std::string(pe::SkullBlockName("textures/entity/zombie/zombie")) != "minecraft:zombie_head" ||
+    if (std::string(pe::BedBlockName(0)) != "minecraft:white_bed" ||
+        std::string(pe::BedBlockName(15)) != "minecraft:black_bed" ||
+        pe::BedTextureName(8) != "bed_silver.png" ||
+        std::string(pe::SkullBlockName("textures/entity/zombie/zombie")) != "minecraft:zombie_head" ||
         std::string(pe::SkullBlockName("x_ender_chest")) != "minecraft:ender_chest")
         Fail("name helpers", 0);
-    std::printf("block_entity_meshes_difftest: %ld scenes compared, nonEmpty beds=%ld skulls=%ld text=%ld, failures=%d\n",
-                compared, nonEmptyBeds, nonEmptySkulls, nonEmptyText, failures);
+    std::printf(
+        "block_entity_meshes_difftest: %ld scenes compared, nonEmpty beds=%ld skulls=%ld text=%ld, failures=%d\n",
+        compared, nonEmptyBeds, nonEmptySkulls, nonEmptyText, failures);
     if (nonEmptyBeds == 0 || nonEmptySkulls == 0 || nonEmptyText == 0) {
         std::fprintf(stderr, "test is vacuous\n");
         return 1;

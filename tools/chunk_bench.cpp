@@ -144,7 +144,8 @@ namespace {
         }
         size_t consumed = 0;
         if (!ChunkCodec::ParseSubChunk(fixture.wire.data(), fixture.wire.size(), fixture.parsed, consumed) ||
-            consumed != fixture.wire.size() || fixture.parsed.storages.size() != (fixture.hasLiquid ? 2u : 1u))
+            consumed != fixture.wire.size() ||
+            fixture.parsed.storages.size() != (fixture.hasLiquid ? 2u : 1u))
             return false;
         ChunkCodec::CellIds expanded{};
         if (!ChunkCodec::Expand(fixture.parsed.storages[0], expanded) || expanded != ids)
@@ -156,12 +157,14 @@ namespace {
     using Corpus = std::vector<std::array<Fixture, 2>>;
 
     bool BuildCorpus(const Options& options, Corpus& corpus) {
-        const std::array<std::string_view, 6> kinds{"uniform", "two", "packed3", "packed5", "wide", "waterlogged"};
+        const std::array<std::string_view, 6> kinds{"uniform", "two",  "packed3",
+                                                    "packed5", "wide", "waterlogged"};
         const size_t count = options.fixture == "mixed" ? kinds.size() : 1;
         corpus.resize(count);
         for (size_t i = 0; i < count; ++i)
             for (unsigned variant = 0; variant < 2; ++variant)
-                if (!BuildFixture(options.fixture == "mixed" ? kinds[i] : options.fixture, variant, corpus[i][variant]))
+                if (!BuildFixture(options.fixture == "mixed" ? kinds[i] : options.fixture, variant,
+                                  corpus[i][variant]))
                     return false;
         return true;
     }
@@ -227,7 +230,8 @@ namespace {
                         const Fixture& fixture = At(corpus, section, iteration);
                         if (commits) {
                             const int cx = static_cast<int>(section / Chunk::SECTION_COUNT);
-                            const int absY = static_cast<int>(section % Chunk::SECTION_COUNT) + Chunk::MIN_Y / 16;
+                            const int absY =
+                                static_cast<int>(section % Chunk::SECTION_COUNT) + Chunk::MIN_Y / 16;
                             level.SetSubChunk(cx, 0, absY, fixture.cells.data(),
                                               fixture.hasLiquid ? fixture.liquid.data() : nullptr);
                         } else if (workload == "expand") {
@@ -239,7 +243,8 @@ namespace {
                         } else {
                             SubChunkData parsed;
                             size_t consumed = 0;
-                            if (!ChunkCodec::ParseSubChunk(fixture.wire.data(), fixture.wire.size(), parsed, consumed) ||
+                            if (!ChunkCodec::ParseSubChunk(fixture.wire.data(), fixture.wire.size(), parsed,
+                                                           consumed) ||
                                 consumed != fixture.wire.size()) {
                                 failed = true;
                                 continue;
@@ -301,10 +306,10 @@ namespace {
                     "\"reader_sample_rate\":%u,\"reader_p50_ns\":%llu,\"reader_p95_ns\":%llu,"
                     "\"reader_p99_ns\":%llu,\"reader_max_ns\":%llu,\"reader_checksum\":\"%016llx\"}\n",
                     workload.c_str(), options.fixture.c_str(), options.sections, options.iterations,
-                    options.workers, static_cast<unsigned long long>(operations), static_cast<long long>(elapsed),
-                    nsPerSection, static_cast<unsigned long long>(checksum), failed ? "false" : "true",
-                    static_cast<unsigned long long>(readCount), latencies.size(), options.sampleRate,
-                    static_cast<unsigned long long>(Percentile(latencies, 50)),
+                    options.workers, static_cast<unsigned long long>(operations),
+                    static_cast<long long>(elapsed), nsPerSection, static_cast<unsigned long long>(checksum),
+                    failed ? "false" : "true", static_cast<unsigned long long>(readCount), latencies.size(),
+                    options.sampleRate, static_cast<unsigned long long>(Percentile(latencies, 50)),
                     static_cast<unsigned long long>(Percentile(latencies, 95)),
                     static_cast<unsigned long long>(Percentile(latencies, 99)),
                     static_cast<unsigned long long>(latencies.empty() ? 0 : latencies.back()),
@@ -328,7 +333,10 @@ int main(int argc, char** argv) {
         options.sections = static_cast<unsigned>(corpus.size() * 2);
         options.iterations = 2;
         options.workers = 1;
-        return Run("expand", corpus, options) && Run("decode", corpus, options) && Run("commit", corpus, options) ? 0 : 1;
+        return Run("expand", corpus, options) && Run("decode", corpus, options) &&
+                       Run("commit", corpus, options)
+                   ? 0
+                   : 1;
     }
     if (options.workload != "all")
         return Run(options.workload, corpus, options) ? 0 : 1;

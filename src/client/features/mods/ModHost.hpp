@@ -49,7 +49,9 @@ namespace perlin::gpu {
 namespace perlin {
     class BlockPalette;
     class TexturePack;
-    namespace replay { class Studio; }
+    namespace replay {
+        class Studio;
+    }
     struct LocalBreakState {
         bool active = false;
         int x = 0, y = 0, z = 0;
@@ -144,7 +146,9 @@ namespace perlin {
         void DropModLighting(const std::string& plugin);
         void SyncModLightingWorld(Level* level, int dimension);
         void CollectModLights(std::vector<dynlight::Light>& out);
-        bool ModFullbright() const { return deps.lighting && deps.lighting->PluginFullbright(); }
+        bool ModFullbright() const {
+            return deps.lighting && deps.lighting->PluginFullbright();
+        }
         void SetupModExtensions();
         void DropModExtensions(const std::string& plugin);
         void PumpModExtensions();
@@ -210,7 +214,7 @@ namespace perlin {
 #if PERLIN_API_REVISION >= 8
         std::atomic<uint32_t> remoteApiRevision{0};
 #endif
-        GameSession* modChannelSession=nullptr;
+        GameSession* modChannelSession = nullptr;
         void PumpModChannel(GameSession* live, mods::ModManager& mm);
         Level* modLevel = nullptr;
         ui::Hud* modHud = nullptr;
@@ -222,7 +226,10 @@ namespace perlin {
             Level* level = nullptr;
             int dimension = -1;
             uint64_t generation = 0;
-            struct Point { double x,y,z; float level; };
+            struct Point {
+                double x, y, z;
+                float level;
+            };
             std::map<std::string, std::vector<Point>> points;
         } modLighting;
         struct ModAdvanced {
@@ -299,7 +306,7 @@ namespace perlin {
             std::string customOwner, customTitle;
             bool customOpen = false;
             std::string customFocus;
-            bool customTabDown=false,customActivateDown=false;
+            bool customTabDown = false, customActivateDown = false;
             std::vector<std::string> tooltipLines;
             std::set<std::string> loadingHidden;
             std::map<std::string, abi::SkinOverrideData> skins;
@@ -313,15 +320,18 @@ namespace perlin {
         } modHooks;
         struct ExtensionState {
             std::mutex mutex;
-            bool assetsDirty=false;
-            std::map<std::string,std::set<uint64_t>> voices;
-            std::map<std::string,audio::Volumes> mixers;
-            std::map<abi::ScreenRoute,std::string> replacements;
-            std::map<std::string,std::pair<TimePoint,abi::PostEffectData>> effects;
-            struct OwnedChunk { std::string owner; uint64_t incarnation; };
-            std::map<std::pair<int,int>,OwnedChunk> chunks;
-            Level* chunkLevel=nullptr;
-            uint64_t chunkGeneration=0;
+            bool assetsDirty = false;
+            std::map<std::string, std::set<uint64_t>> voices;
+            std::map<std::string, audio::Volumes> mixers;
+            std::map<abi::ScreenRoute, std::string> replacements;
+            std::map<std::string, std::pair<TimePoint, abi::PostEffectData>> effects;
+            struct OwnedChunk {
+                std::string owner;
+                uint64_t incarnation;
+            };
+            std::map<std::pair<int, int>, OwnedChunk> chunks;
+            Level* chunkLevel = nullptr;
+            uint64_t chunkGeneration = 0;
         } extension;
 #if PERLIN_API_REVISION >= 9
         mods::PluginAsync pluginAsync{mods::PluginDataCodec};

@@ -26,7 +26,8 @@ namespace perlin {
     }
 
     void Input::OnMouseDown(int button, bool physical) {
-        if (button < 0 || button >= 8) return;
+        if (button < 0 || button >= 8)
+            return;
         // A press is a released-to-held transition. A duplicate backend down
         // notification must not restart item use or placement on another frame.
         if (buttons[button & 7].exchange(true, std::memory_order_relaxed))
@@ -35,8 +36,10 @@ namespace perlin {
     }
 
     void Input::OnMouseUp(int button, bool physical) {
-        if (button < 0 || button >= 8) return;
-        if (!buttons[button].exchange(false, std::memory_order_relaxed)) return;
+        if (button < 0 || button >= 8)
+            return;
+        if (!buttons[button].exchange(false, std::memory_order_relaxed))
+            return;
         events.enqueue({InputEvent::MouseUp, button, mouseX, mouseY, physical, IsKeyDown(Key::Shift)});
     }
 

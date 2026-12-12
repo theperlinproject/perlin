@@ -4,7 +4,7 @@
 #include <cstring>
 
 namespace perlin::gpu {
-    template<class Matrix> class ViewProjectionCache {
+    template <class Matrix> class ViewProjectionCache {
     public:
         const Matrix& Get(const Matrix& projection, const Matrix& view) {
             static_assert(sizeof(Matrix) == sizeof(projection_));
@@ -19,6 +19,7 @@ namespace perlin::gpu {
             }
             return product_;
         }
+
     private:
         std::array<float, 16> projection_{}, view_{};
         Matrix product_{};

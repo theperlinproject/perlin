@@ -144,7 +144,9 @@ namespace perlin {
         }
         for (const PackRef& p : packs) {
             const std::string lowered = str::Lower(p.id);
-            if (std::ranges::any_of(next, [&](const std::string& d) { return d.contains(lowered); }))
+            if (std::ranges::any_of(next, [&](const std::string& d) {
+                    return d.contains(lowered);
+                }))
                 continue;
             const std::string packRoot = Extract(p.zipPath, p.id, p.contentKey);
             if (!packRoot.empty())

@@ -28,8 +28,8 @@ namespace perlin::worldview {
             return enter;
         }
 
-        std::optional<glm::vec3> CameraClip(const BlockPalette& palette, const Level& level, const LevelCollision& col, glm::vec3 from,
-                                            glm::vec3 to) {
+        std::optional<glm::vec3> CameraClip(const BlockPalette& palette, const Level& level,
+                                            const LevelCollision& col, glm::vec3 from, glm::vec3 to) {
             glm::ivec3 cell(static_cast<int>(std::floor(from.x)), static_cast<int>(std::floor(from.y)),
                             static_cast<int>(std::floor(from.z)));
             const glm::ivec3 last(static_cast<int>(std::floor(to.x)), static_cast<int>(std::floor(to.y)),
@@ -47,8 +47,7 @@ namespace perlin::worldview {
             for (int visited = 0; visited < 200; ++visited) {
                 physics::BlockShape shape = col.Query(cell.x, cell.y, cell.z);
                 bool loaded = false;
-                const std::string& name =
-                    palette.Name(level.GetBlock(cell.x, cell.y, cell.z, loaded));
+                const std::string& name = palette.Name(level.GetBlock(cell.x, cell.y, cell.z, loaded));
                 if (name.ends_with("copper_grate"))
                     shape.boxes.clear();
                 else if (name == "minecraft:soul_sand" || name == "minecraft:mud")
@@ -75,11 +74,11 @@ namespace perlin::worldview {
         }
     }
 
-
     ViewEnvironment::ViewEnvironment(Deps d)
-        : modHost(d.modHost), blockPalette(d.blockPalette), lightCache(d.lightCache), replayStudio(d.replayStudio),
-          levelRenderer(d.levelRenderer), camera(d.camera), loop(d.loop), debugOverlay(d.debugOverlay),
-          replayCtl(d.replayCtl), session(d.session), dimensionChanged(std::move(d.dimensionChanged)) {}
+        : modHost(d.modHost), blockPalette(d.blockPalette), lightCache(d.lightCache),
+          replayStudio(d.replayStudio), levelRenderer(d.levelRenderer), camera(d.camera), loop(d.loop),
+          debugOverlay(d.debugOverlay), replayCtl(d.replayCtl), session(d.session),
+          dimensionChanged(std::move(d.dimensionChanged)) {}
 
     void ViewEnvironment::UpdatePreviewWorld(FrameContext& f) {
         auto& frameStart = f.frameStart;
@@ -99,7 +98,7 @@ namespace perlin::worldview {
         }
         modHost.ModClientTime(worldTicks);
         if (preview && !previewLevel) {
-        if (lastNote == std::chrono::steady_clock::time_point{})
+            if (lastNote == std::chrono::steady_clock::time_point{})
                 lastNote = frameStart;
             if (frameStart - lastNote > std::chrono::seconds(3)) {
                 lastNote = frameStart;
@@ -161,8 +160,9 @@ namespace perlin::worldview {
                                 }
                                 q = c + 1;
                             }
-                            std::ranges::sort(states,
-                                              [](const auto& a, const auto& b) { return a.first < b.first; });
+                            std::ranges::sort(states, [](const auto& a, const auto& b) {
+                                return a.first < b.first;
+                            });
                         }
                         const uint16_t id = palette.Intern(BlockPalette::HashState(full, states));
                         previewLevel->SetBlock(static_cast<int>(std::floor(camera.x)) + dx,
@@ -261,7 +261,7 @@ namespace perlin::worldview {
         headInLava = eyeInLava;
         {
             const auto nowPortal = std::chrono::steady_clock::now();
-        if (lastPortalAt == std::chrono::steady_clock::time_point{})
+            if (lastPortalAt == std::chrono::steady_clock::time_point{})
                 lastPortalAt = nowPortal;
             const float portalDt =
                 std::min(0.1f, std::chrono::duration<float>(nowPortal - lastPortalAt).count());

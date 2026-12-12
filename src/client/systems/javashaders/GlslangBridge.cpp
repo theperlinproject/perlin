@@ -18,7 +18,9 @@ namespace perlin::jshader {
     namespace {
         std::once_flag gInit;
         void Init() {
-            std::call_once(gInit, [] { glslang::InitializeProcess(); });
+            std::call_once(gInit, [] {
+                glslang::InitializeProcess();
+            });
         }
 
         EShLanguage Lang(Stage s) {
@@ -40,7 +42,8 @@ namespace perlin::jshader {
             if (off || spirv.empty())
                 return;
             spvtools::Optimizer optimizer(SPV_ENV_VULKAN_1_1);
-            optimizer.SetMessageConsumer([](spv_message_level_t, const char*, const spv_position_t&, const char*) {});
+            optimizer.SetMessageConsumer(
+                [](spv_message_level_t, const char*, const spv_position_t&, const char*) {});
             optimizer.RegisterPerformancePasses();
             spvtools::OptimizerOptions options;
             options.set_run_validator(false);
@@ -54,8 +57,12 @@ namespace perlin::jshader {
 
         class NoIncluder : public glslang::TShader::Includer {
         public:
-            IncludeResult* includeSystem(const char*, const char*, size_t) override { return nullptr; }
-            IncludeResult* includeLocal(const char*, const char*, size_t) override { return nullptr; }
+            IncludeResult* includeSystem(const char*, const char*, size_t) override {
+                return nullptr;
+            }
+            IncludeResult* includeLocal(const char*, const char*, size_t) override {
+                return nullptr;
+            }
             void releaseInclude(IncludeResult*) override {}
         };
     }
@@ -220,8 +227,12 @@ namespace perlin::jshader {
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         for (char& c : renderer)
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        const auto starts = [](const std::string& s, const char* p) { return s.starts_with(p); };
-        const auto has = [](const std::string& s, const char* p) { return s.contains(p); };
+        const auto starts = [](const std::string& s, const char* p) {
+            return s.starts_with(p);
+        };
+        const auto has = [](const std::string& s, const char* p) {
+            return s.contains(p);
+        };
 
         if (starts(vendor, "ati") || starts(vendor, "amd") || has(vendor, "amd") || has(vendor, "radeon"))
             m[starts(vendor, "ati") ? "MC_GL_VENDOR_ATI" : "MC_GL_VENDOR_AMD"] = "";

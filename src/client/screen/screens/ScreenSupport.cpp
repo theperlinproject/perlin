@@ -25,7 +25,9 @@ namespace perlin::screen {
     }
 
     bool EscapeTyped(const std::vector<InputManager::Typed>& typed) {
-        return std::ranges::any_of(typed, [](const InputManager::Typed& t) { return IsEscape(t); });
+        return std::ranges::any_of(typed, [](const InputManager::Typed& t) {
+            return IsEscape(t);
+        });
     }
 
     void DumpGenerated(const std::string& relative, std::string_view text) {

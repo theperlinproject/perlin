@@ -165,8 +165,10 @@ namespace perlin::replay {
             const replay::ffmpeg::Codec* codec = v.derived.codec;
             std::string label = codec ? codec->label : v.cfg.codec;
             if (codec && v.catalog.available && !v.catalog.HasEncoder(codec->encoder)) {
-                const bool alternative = std::ranges::any_of(
-                    codec->fallbackEncoders, [&](const std::string& f) { return v.catalog.HasEncoder(f); });
+                const bool alternative =
+                    std::ranges::any_of(codec->fallbackEncoders, [&](const std::string& f) {
+                        return v.catalog.HasEncoder(f);
+                    });
                 if (!alternative)
                     label += " (missing)";
             }

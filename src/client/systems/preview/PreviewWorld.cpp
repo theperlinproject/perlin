@@ -121,8 +121,9 @@ namespace perlin {
                                             }
                                     at = semi + 1;
                                 }
-                                std::ranges::sort(
-                                    states, [](const auto& x, const auto& y) { return x.first < y.first; });
+                                std::ranges::sort(states, [](const auto& x, const auto& y) {
+                                    return x.first < y.first;
+                                });
                                 chosen.first = BlockPalette::HashState(b.second, states);
                             }
                             picked.push_back(chosen);
@@ -238,7 +239,9 @@ namespace perlin {
                        torch = ids.Get("torch", "\"torch_facing_direction\":[\"s\",\"top\"]"),
                        lava = ids.Get("lava", "\"liquid_depth\":[\"i\",0]");
         constexpr int kSea = 62;
-        auto set = [&](int x, int y, int z, uint16_t id) { level.SetBlock(x, y, z, id); };
+        auto set = [&](int x, int y, int z, uint16_t id) {
+            level.SetBlock(x, y, z, id);
+        };
 
         for (int cx = -radius; cx < radius; cx++)
             for (int cz = -radius; cz < radius; cz++)

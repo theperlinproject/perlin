@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const loader=fs.readFileSync(new URL('../web/static/perlin-loader.js',import.meta.url),'utf8');
+const loader=fs.readFileSync(new URL('../platforms/web/static/perlin-loader.js',import.meta.url),'utf8');
 const source=loader.slice(loader.indexOf('  function canvasViewport('),loader.indexOf('  async function start()'));
 let bounds={width:1083,height:776}, events=0, observed, jobs=[], clock=1, fallbacks=0, released=0, revoked=[];
 function node(){ return {children:[],listeners:{},appendChild(c){this.children.push(c);c.parent=this;},remove(){this.parent.children=this.parent.children.filter(c=>c!==this);},addEventListener(k,fn){this.listeners[k]=fn;},get firstElementChild(){return this.children[0]}}; }

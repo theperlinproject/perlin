@@ -32,7 +32,9 @@ namespace perlin {
                 v.s = e.text;
                 states.emplace_back(e.key, std::move(v));
             }
-            std::ranges::sort(states, [](const auto& a, const auto& b) { return a.first < b.first; });
+            std::ranges::sort(states, [](const auto& a, const auto& b) {
+                return a.first < b.first;
+            });
             std::string name = block.name;
             if (!name.empty() && !name.contains(':'))
                 name = "minecraft:" + name;
@@ -91,12 +93,12 @@ namespace perlin {
     }
 
     size_t RegisterCustomItems(const std::vector<proto::ItemstatesEntry>& items,
-                              std::map<std::string, itemcooldown::Definition, std::less<>>& cooldowns) {
+                               std::map<std::string, itemcooldown::Definition, std::less<>>& cooldowns) {
         size_t count = 0;
         for (const proto::ItemstatesEntry& item : items) {
             json::Value nbt;
-            const bool hasComponents = !item.nbt.bytes.empty() &&
-                                       NetworkNbtToJson(item.nbt.bytes, nbt) && nbt.IsObject();
+            const bool hasComponents =
+                !item.nbt.bytes.empty() && NetworkNbtToJson(item.nbt.bytes, nbt) && nbt.IsObject();
             auto cooldown = itemcooldown::BuiltinDefinition(item.name);
             if (!cooldown && hasComponents)
                 if (auto component = itemcooldown::ComponentDefinition(FindKey(nbt, "minecraft:cooldown")))
@@ -263,7 +265,9 @@ namespace perlin {
                 st.reserve(axes.size());
                 for (size_t i = 0; i < axes.size(); i++)
                     st.emplace_back(axes[i].name, axes[i].values[idx[i]]);
-                std::ranges::sort(st, [](const auto& a, const auto& b) { return a.first < b.first; });
+                std::ranges::sort(st, [](const auto& a, const auto& b) {
+                    return a.first < b.first;
+                });
                 const int32_t stateHash = BlockPalette::HashState(entry.name, st);
                 palette.LearnState(stateHash, entry.name, st);
                 run.hashes.push_back(stateHash);
@@ -284,7 +288,8 @@ namespace perlin {
             customDump += "\"" + entry.name + "\": " + def.json + ",\n";
             CustomBlockCollision collision;
             int emission = -1, dampening = -1;
-            if (const json::Value* components = nbt.Find("components"); components && components->IsObject()) {
+            if (const json::Value* components = nbt.Find("components");
+                components && components->IsObject()) {
                 collision.base = ParseBlockBoxComponent(components->Find("minecraft:collision_box"));
                 collision.selection = ParseBlockBoxComponent(components->Find("minecraft:selection_box"));
                 collision.randomOffset =

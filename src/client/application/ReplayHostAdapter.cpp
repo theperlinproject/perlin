@@ -1,9 +1,9 @@
 #include "client/application/ReplayHostAdapter.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenManager.hpp"
-#include "client/screen/screens/LoadingScreen.hpp"
-#include "client/screen/screens/PauseScreen.hpp"
-#include "client/screen/screens/TitleScreen.hpp"
+#include "client/screen/screens/connection/LoadingScreen.hpp"
+#include "client/screen/screens/pause/PauseScreen.hpp"
+#include "client/screen/screens/title/TitleScreen.hpp"
 
 namespace perlin {
     void ReplayHostAdapter::FramebufferSize(int& w, int& h) {

@@ -71,18 +71,25 @@ namespace perlin::attachable {
                     int count = 0;
                     for (const Json& corner : poly.array) {
                         if (count == 4 || !corner.IsArray() || corner.array.size() < 3) {
-                            count = 0; break;
+                            count = 0;
+                            break;
                         }
                         const auto index = [](const Json& v, const std::vector<Json>* list) -> long {
                             const double n = v.NumberOr(-1);
-                            if (!list || !std::isfinite(n) || n < 0 || n >= static_cast<double>(list->size()) ||
-                                n >= static_cast<double>(std::numeric_limits<long>::max()) || std::trunc(n) != n) return -1;
+                            if (!list || !std::isfinite(n) || n < 0 ||
+                                n >= static_cast<double>(list->size()) ||
+                                n >= static_cast<double>(std::numeric_limits<long>::max()) ||
+                                std::trunc(n) != n)
+                                return -1;
                             return static_cast<long>(n);
                         };
                         const long pi = index(corner.array[0], positions);
                         const long ni = index(corner.array[1], normals);
                         const long ui = index(corner.array[2], uvs);
-                        if (pi < 0 || (uvs && ui < 0)) { count = 0; break; }
+                        if (pi < 0 || (uvs && ui < 0)) {
+                            count = 0;
+                            break;
+                        }
                         p[count] = at3(positions, pi, glm::vec3(0.0f));
                         n[count] = at3(normals, ni, glm::vec3(0.0f));
                         uv[count] = at2(uvs, ui);
@@ -224,7 +231,8 @@ namespace perlin::attachable {
                 if (!desc || !desc->Find("identifier"))
                     continue;
                 g.id = desc->Find("identifier")->StringOr("");
-                if (g.id.empty()) continue;
+                if (g.id.empty())
+                    continue;
                 if (const size_t colon = g.id.find(":geometry."); colon != std::string::npos) {
                     g.parentId = g.id.substr(colon + 1);
                     g.id.resize(colon);
@@ -236,8 +244,10 @@ namespace perlin::attachable {
                                       ? static_cast<float>(desc->Find("texture_height")->NumberOr(64))
                                       : 64.0f;
                 if (!g.parentId.empty()) {
-                    if (!desc->Find("texture_width")) g.textureWidth = 0;
-                    if (!desc->Find("texture_height")) g.textureHeight = 0;
+                    if (!desc->Find("texture_width"))
+                        g.textureWidth = 0;
+                    if (!desc->Find("texture_height"))
+                        g.textureHeight = 0;
                 }
                 if (const Json* bones = entry.Find("bones"); bones && bones->IsArray())
                     ParseBones(*bones, g);
@@ -278,8 +288,9 @@ namespace perlin::attachable {
             for (size_t i = 0; i < g.bones.size(); i++)
                 byName[g.bones[i].name] = i;
             static const std::pair<const char*, const char*> kImplicit[] = {
-                {"hat", "head"},           {"jacket", "body"},         {"leftsleeve", "leftarm"},
-                {"rightsleeve", "rightarm"}, {"leftpants", "leftleg"},  {"rightpants", "rightleg"},
+                {"hat", "head"},           {"jacket", "body"},
+                {"leftsleeve", "leftarm"}, {"rightsleeve", "rightarm"},
+                {"leftpants", "leftleg"},  {"rightpants", "rightleg"},
                 {"leftitem", "leftarm"},   {"rightitem", "rightarm"}};
             for (Bone& b : g.bones) {
                 if (!g.legacy || !b.parentName.empty())
@@ -351,7 +362,9 @@ namespace perlin::attachable {
                                 }
                                 // Inflated cubes over a solid parent bone add a layer to it (sheep wool);
                                 // a layer bone, like geometry.humanoid's hidden hat, is replaced instead
-                                const auto inflated = [](const Cube& c) { return c.inflate > 0.0f; };
+                                const auto inflated = [](const Cube& c) {
+                                    return c.inflate > 0.0f;
+                                };
                                 const bool overlay = g.legacy && !b.cubes.empty() && !m.cubes.empty() &&
                                                      std::ranges::all_of(b.cubes, inflated) &&
                                                      std::ranges::none_of(m.cubes, inflated);
@@ -388,7 +401,8 @@ namespace perlin::attachable {
         auto it = geometries.find(id);
         if (it == geometries.end()) {
             const auto colon = id.find(":geometry.");
-            if (colon != std::string::npos) it = geometries.find(id.substr(0, colon));
+            if (colon != std::string::npos)
+                it = geometries.find(id.substr(0, colon));
         }
         return it == geometries.end() || !it->second.linked ? nullptr : &it->second;
     }
@@ -557,7 +571,8 @@ namespace perlin::attachable {
         static const char* const kLayers[] = {"hat",         "jacket",    "leftsleeve",
                                               "rightsleeve", "leftpants", "rightpants"};
         const float sx = static_cast<float>(width) / (source.textureWidth > 0 ? source.textureWidth : 64.0f),
-                    sy = static_cast<float>(height) / (source.textureHeight > 0 ? source.textureHeight : 64.0f);
+                    sy = static_cast<float>(height) /
+                         (source.textureHeight > 0 ? source.textureHeight : 64.0f);
         const auto alphaAt = [&](int x, int y) -> int {
             if (x < 0 || y < 0 || x >= width || y >= height)
                 return 0;
@@ -791,7 +806,8 @@ namespace perlin::attachable {
         }
     }
 
-    void BuildSkin(const Geometry& g, bool mirrorTextures, std::vector<SkinVertex>& out, std::vector<SkinBox>& boxes) {
+    void BuildSkin(const Geometry& g, bool mirrorTextures, std::vector<SkinVertex>& out,
+                   std::vector<SkinBox>& boxes) {
         out.clear();
         boxes.assign(g.bones.size(), SkinBox{});
         std::vector<Quad> quads;
@@ -832,8 +848,10 @@ namespace perlin::attachable {
 
     void ComputeBoneMatrices(const Geometry& g, const Pose& pose, const glm::mat4* rootParent,
                              const BoneWorlds* attach, std::vector<glm::mat4>& out, BoneMatrixMemo* memo) {
-        if (memo && g.bones.size() > 512) memo = nullptr;
-        if (memo) memo->entries.resize(g.bones.size());
+        if (memo && g.bones.size() > 512)
+            memo = nullptr;
+        if (memo)
+            memo->entries.resize(g.bones.size());
         out.resize(g.bones.size());
         for (size_t i = 0; i < g.bones.size(); i++) {
             const Bone& b = g.bones[i];
@@ -845,18 +863,19 @@ namespace perlin::attachable {
                 if (const auto it = pose.find(b.name); it != pose.end())
                     x = it->second;
                 const auto compute = [&] {
-                    return glm::translate(glm::mat4(1.0f), x.position) * glm::translate(glm::mat4(1.0f), b.pivot) *
-                           EulerZYX(b.rotation + x.rotation) * glm::scale(glm::mat4(1.0f), x.scale) *
-                           glm::translate(glm::mat4(1.0f), -b.pivot);
+                    return glm::translate(glm::mat4(1.0f), x.position) *
+                           glm::translate(glm::mat4(1.0f), b.pivot) * EulerZYX(b.rotation + x.rotation) *
+                           glm::scale(glm::mat4(1.0f), x.scale) * glm::translate(glm::mat4(1.0f), -b.pivot);
                 };
                 glm::mat4 local;
                 if (memo) {
                     auto& entry = memo->entries[i];
-                    const std::array<float, 15> key{
-                        b.pivot.x, b.pivot.y, b.pivot.z, b.rotation.x, b.rotation.y, b.rotation.z,
-                        x.position.x, x.position.y, x.position.z, x.rotation.x, x.rotation.y, x.rotation.z,
-                        x.scale.x, x.scale.y, x.scale.z};
-                    if (!entry.valid || std::memcmp(entry.key.data(), key.data(), key.size() * sizeof(float)) != 0) {
+                    const std::array<float, 15> key{b.pivot.x,    b.pivot.y,    b.pivot.z,    b.rotation.x,
+                                                    b.rotation.y, b.rotation.z, x.position.x, x.position.y,
+                                                    x.position.z, x.rotation.x, x.rotation.y, x.rotation.z,
+                                                    x.scale.x,    x.scale.y,    x.scale.z};
+                    if (!entry.valid ||
+                        std::memcmp(entry.key.data(), key.data(), key.size() * sizeof(float)) != 0) {
                         entry.key = key;
                         entry.local = compute();
                         entry.valid = true;
@@ -873,7 +892,8 @@ namespace perlin::attachable {
     }
 
     size_t MaskSkinBones(const Geometry& g, const BoneFilter& visible, std::span<glm::mat4> matrices) {
-        if (matrices.size() != g.bones.size()) return 0;
+        if (matrices.size() != g.bones.size())
+            return 0;
         size_t shown = 0;
         for (size_t i = 0; i < g.bones.size(); i++) {
             const Bone& b = g.bones[i];
@@ -889,7 +909,8 @@ namespace perlin::attachable {
 
     bool BoneWorldFromMatrices(const Geometry& g, std::span<const glm::mat4> matrices,
                                const std::string& name, glm::mat4& out, glm::vec3& pivot) {
-        if (matrices.size() != g.bones.size()) return false;
+        if (matrices.size() != g.bones.size())
+            return false;
         for (size_t i = 0; i < g.bones.size(); ++i) {
             if (g.bones[i].name == name) {
                 out = matrices[i];
@@ -900,8 +921,8 @@ namespace perlin::attachable {
         return false;
     }
 
-    size_t SkinBones(const Geometry& g, const Pose& pose, const BoneFilter& visible, const glm::mat4* rootParent,
-                     const BoneWorlds* attach, std::vector<glm::mat4>& out) {
+    size_t SkinBones(const Geometry& g, const Pose& pose, const BoneFilter& visible,
+                     const glm::mat4* rootParent, const BoneWorlds* attach, std::vector<glm::mat4>& out) {
         ComputeBoneMatrices(g, pose, rootParent, attach, out);
         return MaskSkinBones(g, visible, out);
     }

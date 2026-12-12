@@ -57,11 +57,8 @@ namespace perlin {
         };
 
         constexpr Named kMouse[] = {
-            {Mouse::Left, "left"},
-            {Mouse::Right, "right"},
-            {Mouse::Middle, "middle"},
-            {Mouse::Back, "back"},
-            {Mouse::Forward, "forward"},
+            {Mouse::Left, "left"}, {Mouse::Right, "right"},     {Mouse::Middle, "middle"},
+            {Mouse::Back, "back"}, {Mouse::Forward, "forward"},
         };
 
         constexpr const char* kKeyPrefix = "key.keyboard.";

@@ -27,8 +27,12 @@ namespace perlin::ui {
 
         bool Initialize(RenderContext& renderer, const std::string& vanillaRoot, const std::string& dataDir,
                         bool allowEmpty = false);
-        void RequestReload() { reloadRequested = true; }
-        bool HasLevelUi() const { return tree != nullptr; }
+        void RequestReload() {
+            reloadRequested = true;
+        }
+        bool HasLevelUi() const {
+            return tree != nullptr;
+        }
         void Shutdown();
         void UnloadLevelUi();
 
@@ -45,22 +49,42 @@ namespace perlin::ui {
             w = hgt = rect.size;
             return true;
         }
-        bool Ready() const { return backend.Ready() && tree != nullptr; }
-        UiBackend& Overlay() { return backend; }
+        bool Ready() const {
+            return backend.Ready() && tree != nullptr;
+        }
+        UiBackend& Overlay() {
+            return backend;
+        }
         void UpdateOverlay(int framebufferW, int framebufferH, int guiScaleOption);
         void FireUiEvent(const std::string& name) {
             animHost.Fire(name);
             animHost.animating = true;
         }
-        int OverlayScale() const { return scale; }
-        float GuiWidth() const { return guiW; }
-        float GuiHeight() const { return guiH; }
-        int Scale() const { return scale; }
-        const SceneDoc& LastDocument() const { return lastDoc; }
-        size_t Rebuilds() const { return rebuilds; }
-        void Reload() { reloadRequested = true; }
+        int OverlayScale() const {
+            return scale;
+        }
+        float GuiWidth() const {
+            return guiW;
+        }
+        float GuiHeight() const {
+            return guiH;
+        }
+        int Scale() const {
+            return scale;
+        }
+        const SceneDoc& LastDocument() const {
+            return lastDoc;
+        }
+        size_t Rebuilds() const {
+            return rebuilds;
+        }
+        void Reload() {
+            reloadRequested = true;
+        }
         void SetJavaStyle(bool java);
-        const std::vector<std::string>& ChatVisibilityExpressions() const { return chatVisibilityExpressions; }
+        const std::vector<std::string>& ChatVisibilityExpressions() const {
+            return chatVisibilityExpressions;
+        }
         bool Overrides(const std::string& ns) const {
             return tree && library->RootCount() > 3 && library->DefinedBefore(ns, library->RootCount() - 3);
         }
@@ -68,7 +92,8 @@ namespace perlin::ui {
     private:
         struct Prepared;
         static std::unique_ptr<Prepared> Prepare(std::string data, std::string vanilla,
-             std::vector<std::string> server, uint32_t generation, uint64_t textureGeneration, int slot);
+                                                 std::vector<std::string> server, uint32_t generation,
+                                                 uint64_t textureGeneration, int slot);
         bool Publish(std::unique_ptr<Prepared> ready);
         bool Rebuild();
         bool PollRebuild();

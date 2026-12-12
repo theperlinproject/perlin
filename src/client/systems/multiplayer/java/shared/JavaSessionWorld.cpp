@@ -1,9 +1,9 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
-#include "network/JavaChunks.hpp"
-#include "network/Java1122Registry.hpp"
-#include "network/JavaPlayState.hpp"
-#include "network/JavaLegacyBlocks.hpp"
+#include "network/java/JavaChunks.hpp"
+#include "network/java/1.12.2/Java1122Registry.hpp"
+#include "network/java/JavaPlayState.hpp"
+#include "network/java/JavaLegacyBlocks.hpp"
 #include "world/level/block/BlockPalette.hpp"
 
 #include <algorithm>
@@ -20,13 +20,14 @@ namespace perlin {
     uint16_t GameSession::JavaBlock(uint16_t value) {
         if (value == 0)
             return 0;
-        if (value >= javaBlocks.size())
+        if (value >= javaPlay.blocks.size())
             return JavaBlock(16);
-        if (javaBlocksKnown[value])
-            return javaBlocks[value];
+        if (javaPlay.blocksKnown[value])
+            return javaPlay.blocks[value];
         auto& palette = blockPalette;
         const auto name = IsJava1122() ? java::v1122::BlockName(value) : java::LegacyBlock(value);
-        int32_t hash = palette.FindHashMatching(name, IsJava1122() ? java::v1122::BlockProperties(value) : java::LegacyProperties(value));
+        int32_t hash = palette.FindHashMatching(name, IsJava1122() ? java::v1122::BlockProperties(value)
+                                                                   : java::LegacyProperties(value));
         if (!hash && (value >> 4) == 30)
             hash = palette.FindHash("minecraft:cobweb", "", "");
         if (!hash && (value >> 4) == 165)
@@ -38,27 +39,28 @@ namespace perlin {
         if (!hash && name != "minecraft:air")
             hash = palette.FindHash("minecraft:stone", "", "");
         uint16_t local = name == "minecraft:air" ? 0 : palette.Intern(hash);
-        javaBlocks[value] = local;
-        javaBlocksKnown[value] = true;
+        javaPlay.blocks[value] = local;
+        javaPlay.blocksKnown[value] = true;
         return local;
     }
     void GameSession::RefreshJavaAppearance(int x, int y, int z, JavaBlockSnapshotReader& reader) {
         const auto raw = reader.Get(x, y, z);
         if (!raw || !java::ContextualBlock(*raw))
             return;
-        const auto key = java::LegacyAppearanceKey(
-            *raw, [&](int dx, int dy, int dz) { return reader.Get(x + dx, y + dy, z + dz).value_or(0); });
-        auto found = javaAppearanceCache.find(key);
+        const auto key = java::LegacyAppearanceKey(*raw, [&](int dx, int dy, int dz) {
+            return reader.Get(x + dx, y + dy, z + dz).value_or(0);
+        });
+        auto found = javaPlay.appearanceCache.find(key);
         uint16_t mapped;
-        if (found != javaAppearanceCache.end())
+        if (found != javaPlay.appearanceCache.end())
             mapped = found->second;
         else {
             const auto appearance = java::LegacyAppearance(key);
             auto& palette = blockPalette;
             auto hash = palette.FindHashMatching(appearance.first, appearance.second);
             mapped = hash ? palette.Intern(hash) : JavaBlock(*raw);
-            if (javaAppearanceCache.size() < 16384)
-                javaAppearanceCache.emplace(key, mapped);
+            if (javaPlay.appearanceCache.size() < 16384)
+                javaPlay.appearanceCache.emplace(key, mapped);
         }
         netLevel.SetJavaAppearance(x, y, z, mapped);
     }
@@ -87,14 +89,14 @@ namespace perlin {
     }
 
     void GameSession::PredictJavaPlace(int x, int y, int z, uint16_t state) {
-        if (javaModern) {
+        if (javaPlay.modern) {
             const auto states = netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
-            if (!states || !javaSequence)
+            if (!states || !javaPlay.sequence)
                 return;
 
-            const java::v763::VerifiedBlock original{
-                netLevel.GetBlock(x, y, z), states->Get(x, y, z), states->WireState(x, y, z)};
-            javaPredictions.Predict({x, y, z}, javaSequence, original, javaPosition);
+            const java::v763::VerifiedBlock original{netLevel.GetBlock(x, y, z), states->Get(x, y, z),
+                                                     states->WireState(x, y, z)};
+            javaPlay.predictions.Predict({x, y, z}, javaPlay.sequence, original, javaPlay.position);
             netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state, state == 0 ? 0 : UINT16_MAX);
             return;
         }
@@ -103,8 +105,8 @@ namespace perlin {
     }
 
     void GameSession::SetJavaWorldBlock(int x, int y, int z, uint16_t state) {
-        const int bottom = javaModern ? javaDimension.bottom * 16 : 0;
-        const int top = javaModern ? bottom + javaDimension.sections * 16 : 256;
+        const int bottom = javaPlay.modern ? javaPlay.dimension.bottom * 16 : 0;
+        const int top = javaPlay.modern ? bottom + javaPlay.dimension.sections * 16 : 256;
         if (y < bottom || y >= top)
             return;
 
@@ -113,7 +115,7 @@ namespace perlin {
             blockEntities.Remove(x, y, z);
         netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state);
 
-        if (javaModern)
+        if (javaPlay.modern)
             return;
 
         JavaBlockSnapshotReader reader(netLevel);
@@ -124,7 +126,7 @@ namespace perlin {
         RefreshJavaAppearance(x, y + 1, z, reader);
     }
     bool GameSession::JavaColumn1122(java::Reader& in) {
-        auto column = java::v1122::ReadColumn(in, javaSkyLight);
+        auto column = java::v1122::ReadColumn(in, javaPlay.skyLight);
         if (!column || !SaneColumn(column->x, column->z))
             return false;
         // Validate NBT before replacing the previous world column.
@@ -147,13 +149,13 @@ namespace perlin {
                 return static_cast<int>(value->number);
             };
             auto x = coord("x"), y = coord("y"), z = coord("z");
-            if (!x || !y || !z || *y < 0 || *y >= 256 || *x < column->x * 16 ||
-                *x >= column->x * 16 + 16 || *z < column->z * 16 || *z >= column->z * 16 + 16)
+            if (!x || !y || !z || *y < 0 || *y >= 256 || *x < column->x * 16 || *x >= column->x * 16 + 16 ||
+                *z < column->z * 16 || *z >= column->z * 16 + 16)
                 continue;
             tiles.push_back({*x, *y, *z, std::move(nbt)});
         }
         java::Reader empty{};
-        if (!JavaColumn(empty, column->x, column->z, column->mask, javaSkyLight, column->full, &*column))
+        if (!JavaColumn(empty, column->x, column->z, column->mask, javaPlay.skyLight, column->full, &*column))
             return false;
         if (column->full)
             blockEntities.RemoveChunk(column->x, column->z);
@@ -171,10 +173,14 @@ namespace perlin {
         JavaChunkStates states;
         std::vector<std::array<int, 3>> contextual;
         const auto section = [&](int y, const auto& cells) {
-            if (std::ranges::any_of(cells, [](auto state) { return state != 0; }))
+            if (std::ranges::any_of(cells, [](auto state) {
+                    return state != 0;
+                }))
                 states.sections[y] = std::make_shared<const JavaChunkStates::Section>(cells);
             std::array<uint16_t, 4096> mapped{};
-            java::ReorderSection(cells, mapped, [&](uint16_t state) { return JavaBlock(state); });
+            java::ReorderSection(cells, mapped, [&](uint16_t state) {
+                return JavaBlock(state);
+            });
             netLevel.SetSubChunk(x, z, y, mapped.data());
             for (int i = 0; i < 4096; ++i)
                 if (java::ContextualBlock(cells[i]))
@@ -229,7 +235,7 @@ namespace perlin {
             RefreshJavaColumnBorder(x, z);
             netLevel.SetJavaLighting(x, z, std::move(lighting), full);
             netLevel.MarkComplete(x, z);
-            ++chunksReceived;
+            ++loadProgress.chunksReceived;
         }
         return ok;
     }

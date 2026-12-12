@@ -10,11 +10,21 @@ namespace perlin::physics::bds {
 
     inline Float3 GlideVelocity(Float3 velocity, Rotation previous, Rotation current, bool slowFalling,
                                 bool boost, float& fallDistance) {
-        const auto mul = [](float a, float b) { return detail::Round(a * b); };
-        const auto add = [](float a, float b) { return detail::Round(a + b); };
-        const auto sub = [](float a, float b) { return detail::Round(a - b); };
-        const auto div = [](float a, float b) { return detail::Round(a / b); };
-        const auto sine = [](float coordinate) { return CurrentSineEntry(SineIndex(coordinate)); };
+        const auto mul = [](float a, float b) {
+            return detail::Round(a * b);
+        };
+        const auto add = [](float a, float b) {
+            return detail::Round(a + b);
+        };
+        const auto sub = [](float a, float b) {
+            return detail::Round(a - b);
+        };
+        const auto div = [](float a, float b) {
+            return detail::Round(a / b);
+        };
+        const auto sine = [](float coordinate) {
+            return CurrentSineEntry(SineIndex(coordinate));
+        };
         if (velocity.y > -0.5f)
             fallDistance = 1.0f;
         const float yaw = InterpolateAngle(previous.yaw, current.yaw, 1.0f);

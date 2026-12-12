@@ -211,7 +211,9 @@ int main() {
         stationary.CollectOutsideChunks(i % 2, 0, 12, found);
     const auto after = Clock::now();
     assert(found.empty());
-    auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+    auto ms = [](auto a, auto b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
     std::cout << "publisher differential prunes=" << prunes
               << "; 30000 world operations; 20000 equipment snapshots; 200000 cache hits\n";
     std::cout << "441 loaded columns, " << repetitions << " no-eviction checks: full scan "

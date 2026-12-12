@@ -67,7 +67,8 @@ int main() {
         fg.Spawned(0, 64, 0);
         while (fg.Current() != Phase::Done)
             fg.Frame(0.01, 1);
-        Check(fg.GeneratedFrames() == fg.FrameTimes().size(), "generated frames counted only while recording");
+        Check(fg.GeneratedFrames() == fg.FrameTimes().size(),
+              "generated frames counted only while recording");
     }
 
     {
@@ -99,25 +100,34 @@ int main() {
         r.Frame(0.6);
         Check(r.Current() == Phase::Recording, "full recording duration after warmup overshoot");
         r.Frame(0.4);
-        Check(r.Current() == Phase::Done && Near(Compute(r.FrameTimes()).seconds, 1.0), "exact measured span");
+        Check(r.Current() == Phase::Done && Near(Compute(r.FrameTimes()).seconds, 1.0),
+              "exact measured span");
         Telemetry t;
-        t.Observe(1280,720,1,8,8,50,4,true,true);
-        t.Observe(1024,720,.8f,6,6,60,5,false,false);
-        Check(t.samples == 2 && t.unfocusedFrames == 1 && t.resolutionChanges == 1 && t.shaderNotReadyFrames == 1 &&
-              t.minEffectiveDistance == 6 && t.minGrantedDistance == 6 && t.meshedAtStart == 50 && t.meshedAtEnd == 60 && t.peakPending == 5,
+        t.Observe(1280, 720, 1, 8, 8, 50, 4, true, true);
+        t.Observe(1024, 720, .8f, 6, 6, 60, 5, false, false);
+        Check(t.samples == 2 && t.unfocusedFrames == 1 && t.resolutionChanges == 1 &&
+                  t.shaderNotReadyFrames == 1 && t.minEffectiveDistance == 6 && t.minGrantedDistance == 6 &&
+                  t.meshedAtStart == 50 && t.meshedAtEnd == 60 && t.peakPending == 5,
               "telemetry detects invalid comparison conditions");
         std::vector<double> varied(198, 5);
-        varied.push_back(20); varied.push_back(100);
+        varied.push_back(20);
+        varied.push_back(100);
         auto stats = Compute(varied);
-        Check(Near(stats.slowest1Fps, 1000.0 / 60.0) && Near(stats.low1Fps, 30), "conventional and legacy low FPS definitions");
+        Check(Near(stats.slowest1Fps, 1000.0 / 60.0) && Near(stats.low1Fps, 30),
+              "conventional and legacy low FPS definitions");
     }
     const std::string json = ToJson(Report{});
     Check(json.find("\"frame_generation\"") != std::string::npos &&
               json.find("\"shown_fps\"") != std::string::npos,
           "json frame generation fields");
     Check(json.find("\"low_1_percent_fps\"") != std::string::npos, "json fields");
-    Check(json.find("frame_times_ms") != std::string::npos && json.find("telemetry") != std::string::npos, "v2 report fields");
-    Check(json.find("hiz_dispatches") != std::string::npos && json.find("local_index_frames") != std::string::npos && json.find("late_sky_frames") != std::string::npos && json.find("bloom_masked_frames") != std::string::npos, "GPU workload counters");
+    Check(json.find("frame_times_ms") != std::string::npos && json.find("telemetry") != std::string::npos,
+          "v2 report fields");
+    Check(json.find("hiz_dispatches") != std::string::npos &&
+              json.find("local_index_frames") != std::string::npos &&
+              json.find("late_sky_frames") != std::string::npos &&
+              json.find("bloom_masked_frames") != std::string::npos,
+          "GPU workload counters");
     std::printf("%s\n", failures ? "benchmark selftest FAILED" : "benchmark selftest ok");
     return failures ? 1 : 0;
 }

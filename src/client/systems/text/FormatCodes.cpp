@@ -1,6 +1,5 @@
 #include "client/systems/text/FormatCodes.hpp"
 
-
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -11,7 +10,10 @@ namespace perlin::ui {
     static bool BuiltinFormatCodeColor(char code, uint32_t& rgb);
 
     bool FormatCodeColor(char code, uint32_t& rgb) {
-        if (code == '~') { rgb = 0x5555FF; return true; }
+        if (code == '~') {
+            rgb = 0x5555FF;
+            return true;
+        }
         if (!BuiltinFormatCodeColor(code, rgb))
             return false;
         FormatColorOverride(code, rgb);

@@ -71,7 +71,7 @@ class IdentityTests(unittest.TestCase):
         self.assertIn('-PappVersionCode="$GITHUB_RUN_NUMBER"', workflow)
         self.assertIn('--version-code "$GITHUB_RUN_NUMBER"', workflow)
         self.assertLess(workflow.index('android_signing.py "${args[@]}"'), workflow.index('actions/upload-artifact'))
-        gradle = (ROOT / 'android/app/build.gradle').read_text()
+        gradle = (ROOT / 'platforms/android/app/build.gradle').read_text()
         self.assertIn("applicationId 'io.perlin.client'", gradle)
         self.assertIn('else if (allowDebugReleaseSigning)', gradle)
         self.assertIn('if (!hasReleaseSigning && !allowDebugReleaseSigning)', gradle)

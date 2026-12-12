@@ -2,7 +2,7 @@
 
 ## Scope and reverse-engineering evidence
 
-Reference: supplied Minecraft.Windows.exe, product/file version 1.26.65.1, protocol schema 2225 in `protocol/bedrock-1.26.60.json`. The SHA-256, image base, CodeView metadata, string locations, and instruction/function RVAs are preserved in `dd-ui-client-evidence.json`. These are results of static PE inspection and disassembly, not source code or a complete decompilation. No Microsoft executable or executable code is included in this archive.
+Reference: supplied Minecraft.Windows.exe, product/file version 1.26.65.1, protocol schema 2225 in `tools/protogen/specs/bedrock-1.26.60.json`. The SHA-256, image base, CodeView metadata, string locations, and instruction/function RVAs are preserved in `dd-ui-client-evidence.json`. These are results of static PE inspection and disassembly, not source code or a complete decompilation. No Microsoft executable or executable code is included in this archive.
 
 - JSON UI: references to anchor, size, grid, binding, and rendering property names were located in the client binary. The layout corrections use documented semantics for these properties, rather than claiming every native layout algorithm has been recovered.
 - DDUI: the custom form and message box code references the names `custom_form_data_{}` and `message_box_data_{}`, and constructs the `modalForm` property. Row and message fields were identified from string references and immediate values in disassembly. The path spelling and model conversion are compatibility hypotheses until confirmed against live packets.

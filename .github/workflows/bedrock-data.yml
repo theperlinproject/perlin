@@ -2,7 +2,7 @@ name: bedrock-data
 
 # Follow theperlinproject/bedrock-data: when its latest release has block data Perlin does not have yet,
 # open (or update) a pull request with it. When the release is a newer protocol than Perlin speaks, the
-# pull request says so and lists the wire changes, which still need porting to protocol/.
+# pull request says so and lists the wire changes, which still need porting to tools/protogen/specs/.
 on:
   schedule:
     - cron: "15 * * * *"

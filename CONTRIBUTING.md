@@ -8,7 +8,7 @@ Examples include `fix(singleplayer): skip Microsoft sign-in prompts` and `docs: 
 
 ## Building
 
-See the [README](README.md) for dependencies and CMake options, and `docs/platforms.md` for what each platform ships.
+Start at [CMakePresets.json](CMakePresets.json) for the available configurations. The [source layout](docs/source-layout.md) explains the build modules and platform projects. See [platforms](docs/platforms.md) for what each platform ships.
 
 Tests are off by default:
 
@@ -28,7 +28,7 @@ See [Source layout](docs/source-layout.md) for the session, renderer and screen 
 - Shared helpers have one home: string handling is `src/util/Strings.hpp`, paths `src/util/Paths.hpp`, file I/O `src/util/FileIo.hpp`. Before writing a local `Trim`, `Lower` or `StartsWith`, check those and the standard library (`std::string_view::starts_with`, `ends_with` and `contains` cover the prefix and substring cases).
 - Avoid legacy Windows SDK macro names (`near`, `far`, `small`, `NEAR`, `FAR`) as C/C++ identifiers. `tools/check_win32_identifiers.py` checks this at configure time on every platform; do not globally undefine SDK macros.
 - Comments only where the code cannot say it: non-obvious algorithms, platform requirements, thread-safety and lifetime rules, protocol behavior.
-- A change that fixes a bug or adds behaviour comes with a test in `tests/`; add the target to `CMakeLists.txt` next to the others.
+- A change that fixes a bug or adds behaviour comes with a test in `tests/`; register the target in the relevant [test module](cmake/tests/).
 
 ## Plugins and the API
 

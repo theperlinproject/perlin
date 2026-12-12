@@ -47,8 +47,12 @@ namespace {
 
     class FakeLogin : public AccountService::Login {
     public:
-        FakeLogin(Script& s, std::string p) : script(s), path(std::move(p)) { script.opened++; }
-        bool HasSavedLogin() const override { return script.hasSaved; }
+        FakeLogin(Script& s, std::string p) : script(s), path(std::move(p)) {
+            script.opened++;
+        }
+        bool HasSavedLogin() const override {
+            return script.hasSaved;
+        }
         void Cancel() override {
             script.cancels++;
             cancelled = true;
@@ -76,9 +80,12 @@ namespace {
                 error = "expired";
             return script.savedOk;
         }
-        std::shared_ptr<perlin::xbox::Account> Native() const override { return nullptr; }
+        std::shared_ptr<perlin::xbox::Account> Native() const override {
+            return nullptr;
+        }
         bool FetchGamertag(std::string& tag, std::string& error) override {
-            if (script.duringFetch) script.duringFetch();
+            if (script.duringFetch)
+                script.duringFetch();
             if (!script.fetchOk) {
                 error = "no tag";
                 return false;
@@ -104,8 +111,8 @@ namespace {
 
         explicit Rig(bool online = false, const std::string& player = {}, const std::string& tag = "t") {
             static std::atomic<int> n{0};
-            dir = fs::temp_directory_path() / ("perlin_acct_" + tag + std::to_string(n++) + "_" +
-                                               std::to_string(std::random_device{}()));
+            dir = fs::temp_directory_path() /
+                  ("perlin_acct_" + tag + std::to_string(n++) + "_" + std::to_string(std::random_device{}()));
             fs::remove_all(dir);
             fs::create_directories(dir);
             Make(online, player);
@@ -132,8 +139,12 @@ namespace {
                 return true;
             };
             AccountService::Hooks h;
-            h.showSignInCode = [this](const std::string& u, const std::string& co) { shown.emplace_back(u, co); };
-            h.log = [this](const std::string& m) { logs.push_back(m); };
+            h.showSignInCode = [this](const std::string& u, const std::string& co) {
+                shown.emplace_back(u, co);
+            };
+            h.log = [this](const std::string& m) {
+                logs.push_back(m);
+            };
             service = std::make_unique<AccountService>(std::move(c), std::move(h));
         }
         void Drain() {
@@ -143,7 +154,9 @@ namespace {
                 job();
             }
         }
-        bool Exists(const std::string& rel) const { return fs::exists(dir / rel); }
+        bool Exists(const std::string& rel) const {
+            return fs::exists(dir / rel);
+        }
     };
 
     std::string Slurp(const fs::path& p) {
@@ -269,7 +282,9 @@ namespace {
             r.queue.push_back(std::move(j));
             return true;
         };
-        c.signInUnavailable = [] { return std::string("no relay"); };
+        c.signInUnavailable = [] {
+            return std::string("no relay");
+        };
         AccountService svc(std::move(c), {});
         svc.BeginSignIn();
         const auto view = svc.SignInProgress();
@@ -424,7 +439,9 @@ namespace {
         };
         std::atomic<bool> prompted{false};
         AccountService::Hooks h;
-        h.showSignInCode = [&](const std::string&, const std::string&) { prompted = true; };
+        h.showSignInCode = [&](const std::string&, const std::string&) {
+            prompted = true;
+        };
         {
             AccountService svc(std::move(c), std::move(h));
             svc.BeginSignIn();
@@ -450,7 +467,9 @@ namespace {
         c.openLogin = [&](const std::string& p) -> std::shared_ptr<AccountService::Login> {
             return std::make_shared<FakeLogin>(r.script, p);
         };
-        c.submit = [](std::function<void()>) { return false; };
+        c.submit = [](std::function<void()>) {
+            return false;
+        };
         AccountService svc(std::move(c), {});
         svc.BeginSignIn();
         CHECK(svc.SignInProgress().state == AccountService::SignInState::Failed);
@@ -492,8 +511,10 @@ namespace {
         CHECK(connect.login && connect.authPath == r.service->ActiveAuthPath());
         CHECK(connect.nameAccountId == r.service->ActiveId());
         std::vector<std::string> prompts;
-        const auto outcome = r.service->SignInForConnect(
-            connect, [&](const std::string&, const std::string& code) { prompts.push_back(code); });
+        const auto outcome =
+            r.service->SignInForConnect(connect, [&](const std::string&, const std::string& code) {
+                prompts.push_back(code);
+            });
         CHECK(outcome.signedIn && outcome.error.empty());
         CHECK(prompts.size() == 1 && prompts[0] == "ABCD");
         r.service->Poll();
@@ -523,7 +544,8 @@ namespace {
         r.script.signInOk = false;
         r.script.fetchOk = true;
         auto connect = r.service->OpenConnectLogin();
-        const auto outcome = r.service->SignInForConnect(connect, [](const std::string&, const std::string&) {});
+        const auto outcome =
+            r.service->SignInForConnect(connect, [](const std::string&, const std::string&) {});
         CHECK(!outcome.signedIn && outcome.error == "denied");
         CHECK(!r.service->Poll());
         CHECK(r.service->Active()->name.empty());
@@ -548,12 +570,12 @@ namespace {
         CHECK(service.EditionError(false).find("Bedrock account") != std::string::npos);
         CHECK(!service.HasBedrockAccount());
         CHECK(!service.Link(java));
-        service.SetSkin(java,"linked-skin.png","linked-cape.png");
+        service.SetSkin(java, "linked-skin.png", "linked-cape.png");
         CHECK(service.Link(bedrock));
-        CHECK(service.ForEdition(false)->skin=="linked-skin.png");
-        CHECK(service.ForEdition(false)->cape=="linked-cape.png");
-        service.SetSkin(bedrock,"new-skin.png","");
-        CHECK(service.ForEdition(true)->skin=="new-skin.png");
+        CHECK(service.ForEdition(false)->skin == "linked-skin.png");
+        CHECK(service.ForEdition(false)->cape == "linked-cape.png");
+        service.SetSkin(bedrock, "new-skin.png", "");
+        CHECK(service.ForEdition(true)->skin == "new-skin.png");
         CHECK(service.ForEdition(true)->cape.empty());
         CHECK(service.ActiveId() == java);
         CHECK(service.ForEdition(false)->id == bedrock);
@@ -562,8 +584,8 @@ namespace {
         CHECK(service.EditionError(true).empty());
         CHECK(service.HasBedrockAccount());
         CHECK(service.BedrockAuthPath().ends_with("accounts/auth-bedrock.json"));
-        auto bedrockLogin=service.OpenConnectLogin(service.ForEdition(false));
-        auto javaLogin=service.OpenConnectLogin(service.ForEdition(true));
+        auto bedrockLogin = service.OpenConnectLogin(service.ForEdition(false));
+        auto javaLogin = service.OpenConnectLogin(service.ForEdition(true));
         CHECK(bedrockLogin.authPath.ends_with("accounts/auth-bedrock.json"));
         CHECK(javaLogin.authPath.ends_with("accounts/java-auth-java.json"));
         CHECK(bedrockLogin.authPath != javaLogin.authPath);
@@ -574,7 +596,8 @@ namespace {
         r.Make(false, "");
         CHECK(r.service->ActiveId() == java);
         CHECK(r.service->ForEdition(false)->id == bedrock);
-        CHECK(r.service->ForEdition(false)->skin=="new-skin.png"&&r.service->ForEdition(true)->skin=="new-skin.png");
+        CHECK(r.service->ForEdition(false)->skin == "new-skin.png" &&
+              r.service->ForEdition(true)->skin == "new-skin.png");
         CHECK(r.service->Unlink(bedrock));
         CHECK(r.service->ForEdition(false) == nullptr);
         CHECK(r.service->Link(bedrock));

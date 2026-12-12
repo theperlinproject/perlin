@@ -13,13 +13,14 @@ namespace perlin::gpu {
     // tessellator's chosen diagonal by gathering 0,1,2,5 from each source
     // index sextet, rather than allocating an intermediate vertex-order array.
     inline std::array<uint32_t, 4> QuadSources(const uint32_t* q, uint32_t limit) noexcept {
-        return {std::min(q[0], limit - 1), std::min(q[1], limit - 1),
-                std::min(q[2], limit - 1), std::min(q[5], limit - 1)};
+        return {std::min(q[0], limit - 1), std::min(q[1], limit - 1), std::min(q[2], limit - 1),
+                std::min(q[5], limit - 1)};
     }
 
     inline void GatherTerrainBytes(uint8_t* dst, const uint8_t* src, uint32_t limit,
                                    std::span<const uint32_t> indices, size_t srcStride, size_t dstStride) {
-        if (!limit || !dstStride) return;
+        if (!limit || !dstStride)
+            return;
         for (size_t i = 0; i + 5 < indices.size();) {
             const auto q = QuadSources(indices.data() + i, limit);
             // Adjacent ordinary quads can share a single bulk copy when the
@@ -29,8 +30,9 @@ namespace perlin::gpu {
                 uint64_t nextVertex = uint64_t{q[3]} + 1;
                 while (end + 5 < indices.size() && nextVertex + 3 < limit) {
                     const uint32_t* next = indices.data() + end;
-                    if (next[0] != nextVertex || next[1] != nextVertex + 1 ||
-                        next[2] != nextVertex + 2 || next[5] != nextVertex + 3) break;
+                    if (next[0] != nextVertex || next[1] != nextVertex + 1 || next[2] != nextVertex + 2 ||
+                        next[5] != nextVertex + 3)
+                        break;
                     nextVertex += 4;
                     end += 6;
                 }
@@ -49,9 +51,11 @@ namespace perlin::gpu {
     }
 
     inline void GatherTerrainVertices(uint8_t* dst, std::span<const Vertex> vertices,
-                                      std::span<const uint32_t> indices, uint32_t stride, bool half, bool halfPosition = false) {
+                                      std::span<const uint32_t> indices, uint32_t stride, bool half,
+                                      bool halfPosition = false) {
         const auto limit = static_cast<uint32_t>(vertices.size());
-        if (!limit) return;
+        if (!limit)
+            return;
         if (halfPosition) {
             for (size_t i = 0; i + 5 < indices.size(); i += 6)
                 for (uint32_t v : QuadSources(indices.data() + i, limit)) {

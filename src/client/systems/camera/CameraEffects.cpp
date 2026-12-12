@@ -55,8 +55,7 @@ namespace perlin {
         case 0:
         case 32:
             return t;
-        case 1:
-        {
+        case 1: {
             const float angle = kPi * t * (0.2f + 2.5f * t * t * t);
             const float sine = physics::bds::CurrentSineEntry(physics::bds::SineIndex(angle * 10430.378f));
             return (sine * std::pow(1.0f - t, 2.2f) + t) * (1.0f + 1.2f * (1.0f - t));
@@ -217,7 +216,9 @@ namespace perlin {
             const float elapsed = static_cast<float>(now - fadeT0);
             for (auto& key : fadeKeys)
                 key.time -= elapsed;
-            std::erase_if(fadeKeys, [](const FadeKey& key) { return key.time < 0.0f; });
+            std::erase_if(fadeKeys, [](const FadeKey& key) {
+                return key.time < 0.0f;
+            });
         }
         if (!fadeKeys.empty())
             fadeKeys.insert(fadeKeys.begin(), FadeKey{0.0f, current});
@@ -284,7 +285,7 @@ namespace perlin {
     CameraSpline CameraEffects::SplineAt(int index) const {
         std::lock_guard lock(mutex);
         return index >= 0 && static_cast<size_t>(index) < splines.size() ? splines[static_cast<size_t>(index)]
-                                                                           : CameraSpline{};
+                                                                         : CameraSpline{};
     }
 
     void CameraEffects::Set(const CameraSet& set) {
@@ -293,12 +294,18 @@ namespace perlin {
             return;
 
         const auto builtinKind = [](const std::string& name) {
-            if (name == "minecraft:first_person") return Kind::FirstPerson;
-            if (name == "minecraft:third_person") return Kind::ThirdPerson;
-            if (name == "minecraft:third_person_front") return Kind::ThirdPersonFront;
-            if (name == "minecraft:follow_orbit") return Kind::FollowOrbit;
-            if (name == "minecraft:fixed_boom" || name == "minecraft:third_person_boom") return Kind::FixedBoom;
-            if (name == "minecraft:free") return Kind::Free;
+            if (name == "minecraft:first_person")
+                return Kind::FirstPerson;
+            if (name == "minecraft:third_person")
+                return Kind::ThirdPerson;
+            if (name == "minecraft:third_person_front")
+                return Kind::ThirdPersonFront;
+            if (name == "minecraft:follow_orbit")
+                return Kind::FollowOrbit;
+            if (name == "minecraft:fixed_boom" || name == "minecraft:third_person_boom")
+                return Kind::FixedBoom;
+            if (name == "minecraft:free")
+                return Kind::Free;
             return Kind::None;
         };
         CameraSet r = set;
@@ -325,28 +332,46 @@ namespace perlin {
                 k = builtinKind(cur.name);
             for (size_t i = 0; i < pos.size(); ++i)
                 if (!pos[i]) {
-                    if (cur.positionComponents[i]) pos[i] = cur.positionComponents[i];
-                    else if (cur.position) pos[i] = (*cur.position)[static_cast<int>(i)];
+                    if (cur.positionComponents[i])
+                        pos[i] = cur.positionComponents[i];
+                    else if (cur.position)
+                        pos[i] = (*cur.position)[static_cast<int>(i)];
                 }
             for (size_t i = 0; i < rot.size(); ++i)
                 if (!rot[i]) {
-                    if (cur.rotationComponents[i]) rot[i] = cur.rotationComponents[i];
-                    else if (cur.rotation) rot[i] = (*cur.rotation)[static_cast<int>(i)];
+                    if (cur.rotationComponents[i])
+                        rot[i] = cur.rotationComponents[i];
+                    else if (cur.rotation)
+                        rot[i] = (*cur.rotation)[static_cast<int>(i)];
                 }
-            if (!off && cur.offset) off = cur.offset;
-            if (!ent && cur.entityOffset) ent = cur.entityOffset;
-            if (!speed && cur.rotationSpeed) speed = cur.rotationSpeed;
-            if (!radius && cur.trackingRadius) radius = cur.trackingRadius;
-            if (!orbit && cur.radius) orbit = cur.radius;
-            if (!snap && cur.snapToTarget) snap = cur.snapToTarget;
-            if (!cont && cur.continueTargeting) cont = cur.continueTargeting;
-            if (!horizontal && cur.horizontalLimit) horizontal = cur.horizontalLimit;
-            if (!vertical && cur.verticalLimit) vertical = cur.verticalLimit;
-            if (!scheme && cur.controlScheme) scheme = cur.controlScheme;
-            if (!listener && cur.audioListener) listener = cur.audioListener;
-            if (!effects && cur.playerEffects) effects = cur.playerEffects;
-            if (!yawMin && cur.yawLimitMin) yawMin = cur.yawLimitMin;
-            if (!yawMax && cur.yawLimitMax) yawMax = cur.yawLimitMax;
+            if (!off && cur.offset)
+                off = cur.offset;
+            if (!ent && cur.entityOffset)
+                ent = cur.entityOffset;
+            if (!speed && cur.rotationSpeed)
+                speed = cur.rotationSpeed;
+            if (!radius && cur.trackingRadius)
+                radius = cur.trackingRadius;
+            if (!orbit && cur.radius)
+                orbit = cur.radius;
+            if (!snap && cur.snapToTarget)
+                snap = cur.snapToTarget;
+            if (!cont && cur.continueTargeting)
+                cont = cur.continueTargeting;
+            if (!horizontal && cur.horizontalLimit)
+                horizontal = cur.horizontalLimit;
+            if (!vertical && cur.verticalLimit)
+                vertical = cur.verticalLimit;
+            if (!scheme && cur.controlScheme)
+                scheme = cur.controlScheme;
+            if (!listener && cur.audioListener)
+                listener = cur.audioListener;
+            if (!effects && cur.playerEffects)
+                effects = cur.playerEffects;
+            if (!yawMin && cur.yawLimitMin)
+                yawMin = cur.yawLimitMin;
+            if (!yawMax && cur.yawLimitMax)
+                yawMax = cur.yawLimitMax;
             if (!starting && cur.startingRotation) {
                 starting = cur.startingRotation;
                 applyStarting = applyInheritedStarting || index == static_cast<size_t>(set.presetIndex);
@@ -368,10 +393,14 @@ namespace perlin {
             k = Kind::Free;
         const bool orbitCamera = k == Kind::FollowOrbit || k == Kind::FixedBoom;
         auto& saved = presetOverrides[name];
-        if (set.position) saved.position = set.position;
-        if (set.rotation) saved.rotation = glm::vec2(std::clamp(set.rotation->x, -90.0f, 90.0f), set.rotation->y);
-        if (set.offset) saved.offset = glm::clamp(*set.offset, glm::vec2(-64.0f), glm::vec2(64.0f));
-        if (set.entityOffset) saved.entityOffset = glm::clamp(*set.entityOffset, glm::vec3(-64.0f), glm::vec3(64.0f));
+        if (set.position)
+            saved.position = set.position;
+        if (set.rotation)
+            saved.rotation = glm::vec2(std::clamp(set.rotation->x, -90.0f, 90.0f), set.rotation->y);
+        if (set.offset)
+            saved.offset = glm::clamp(*set.offset, glm::vec2(-64.0f), glm::vec2(64.0f));
+        if (set.entityOffset)
+            saved.entityOffset = glm::clamp(*set.entityOffset, glm::vec3(-64.0f), glm::vec3(64.0f));
         if (set.useDefault) {
             saved.position.reset();
             saved.rotation.reset();
@@ -404,8 +433,8 @@ namespace perlin {
             r.facing.reset();
         }
         const bool wasShown = setActive || splineActive || targetActive;
-        const bool samePreset = setActive && resolved.presetIndex == set.presetIndex &&
-                                kind == k && activePresetName == name;
+        const bool samePreset =
+            setActive && resolved.presetIndex == set.presetIndex && kind == k && activePresetName == name;
         orbitRotationPending = orbitCamera && (!samePreset || (set.rotation && !set.useDefault) ||
                                                (set.useDefault && set.removeIgnoreStartingValues));
         resolved = r;
@@ -560,9 +589,11 @@ namespace perlin {
         const int i = std::min(static_cast<int>(f), n - 2);
         const float u = f - static_cast<float>(i);
         if (!smooth)
-            return c[static_cast<size_t>(i)] + (c[static_cast<size_t>(i) + 1] - c[static_cast<size_t>(i)]) * u;
+            return c[static_cast<size_t>(i)] +
+                   (c[static_cast<size_t>(i) + 1] - c[static_cast<size_t>(i)]) * u;
         const glm::vec3 p0 = c[static_cast<size_t>(std::max(i - 1, 0))], p1 = c[static_cast<size_t>(i)],
-                        p2 = c[static_cast<size_t>(i) + 1], p3 = c[static_cast<size_t>(std::min(i + 2, n - 1))];
+                        p2 = c[static_cast<size_t>(i) + 1],
+                        p3 = c[static_cast<size_t>(std::min(i + 2, n - 1))];
         const float u2 = u * u, u3 = u2 * u;
         return 0.5f * ((2.0f * p1) + (-p0 + p2) * u + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * u2 +
                        (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * u3);
@@ -646,9 +677,8 @@ namespace perlin {
                     for (size_t i = 1; i < k.size(); i++)
                         if (secs <= k[i].time) {
                             const float span = std::max(k[i].time - k[i - 1].time, 1e-4f);
-                            p = k[i - 1].value +
-                                (k[i].value - k[i - 1].value) *
-                                    EaseValue(k[i - 1].ease, (secs - k[i - 1].time) / span);
+                            p = k[i - 1].value + (k[i].value - k[i - 1].value) *
+                                                     EaseValue(k[i - 1].ease, (secs - k[i - 1].time) / span);
                             break;
                         }
             }
@@ -682,7 +712,8 @@ namespace perlin {
             }
             poseNow = goal;
             poseValid = have = true;
-        } else if (setActive && (kind == Kind::Free || kind == Kind::FollowOrbit || kind == Kind::FixedBoom)) {
+        } else if (setActive &&
+                   (kind == Kind::Free || kind == Kind::FollowOrbit || kind == Kind::FixedBoom)) {
             const CameraSet& r = resolved;
             const bool orbit = kind == Kind::FollowOrbit || kind == Kind::FixedBoom;
             if (orbit) {
@@ -694,7 +725,8 @@ namespace perlin {
                 if (yawLimitMin && yawLimitMax) {
                     const float yaw = math::WrapDegrees(orbitRotation.y - 90.0f);
                     orbitRotation.y = std::clamp(yaw, std::min(*yawLimitMin, *yawLimitMax),
-                                                 std::max(*yawLimitMin, *yawLimitMax)) + 90.0f;
+                                                 std::max(*yawLimitMin, *yawLimitMax)) +
+                                      90.0f;
                 }
                 goal.pitch = orbitRotation.x;
                 goal.yaw = orbitRotation.y;
@@ -784,7 +816,8 @@ namespace perlin {
                         poseNow.pitch = want.pitch;
                     } else {
                         const float step = rotationSpeed * dt;
-                        const float ay = math::WrapDegrees(want.yaw - poseNow.yaw), ap = want.pitch - poseNow.pitch;
+                        const float ay = math::WrapDegrees(want.yaw - poseNow.yaw),
+                                    ap = want.pitch - poseNow.pitch;
                         const float length = std::hypot(ay, ap);
                         const float fraction = length > step && length > 0.0f ? step / length : 1.0f;
                         poseNow.yaw += ay * fraction;

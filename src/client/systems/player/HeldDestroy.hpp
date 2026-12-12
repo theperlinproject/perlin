@@ -40,12 +40,11 @@ namespace perlin::helddestroy {
             breakDistance = distance;
         }
 
-        template <class Break>
-        bool Tick(uint64_t tick, Break&& breakBlock) {
+        template <class Break> bool Tick(uint64_t tick, Break&& breakBlock) {
             bool broke = false;
             const auto attempt = [&](const Hit& hit) {
-                if (lastBreakTick && (hit.moving ? hit.distance - breakDistance < 1.0
-                                                 : tick - *lastBreakTick < 5))
+                if (lastBreakTick &&
+                    (hit.moving ? hit.distance - breakDistance < 1.0 : tick - *lastBreakTick < 5))
                     return;
                 if (!breakBlock(hit.target))
                     return;

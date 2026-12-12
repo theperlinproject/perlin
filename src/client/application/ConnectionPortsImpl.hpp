@@ -1,6 +1,6 @@
 #pragma once
 #include "client/features/servers/ServerBrowser.hpp"
-#include "client/screen/screens/ConnectionPorts.hpp"
+#include "client/screen/screens/connection/ConnectionPorts.hpp"
 #include "client/systems/replay/ReplayController.hpp"
 
 #include <atomic>

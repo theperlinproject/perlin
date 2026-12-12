@@ -1,0 +1,133 @@
+plugins {
+    id 'com.android.application'
+}
+
+def sdlDir = (project.findProperty('sdlDir') ?: "${rootDir}/sdl").toString()
+def opensslBase = (project.findProperty('opensslBase') ?: '').toString()
+def abiList = (project.findProperty('abis') ?: 'arm64-v8a').toString().split(',').collect { it.trim() }.findAll { !it.isEmpty() }.unique()
+if (abiList.isEmpty() || abiList.any { !(it in ['arm64-v8a', 'armeabi-v7a', 'x86_64']) }) {
+    throw new GradleException('Perlin supports arm64-v8a, armeabi-v7a and x86_64 on Android')
+}
+// Do not ship mixed ABI APKs: each build has a matching self-updater asset.
+if (abiList.size() != 1) {
+    throw new GradleException('Build one ABI per APK using -Pabis=arm64-v8a, -Pabis=armeabi-v7a or -Pabis=x86_64')
+}
+def useCcache = (project.findProperty('ccache') ?: 'false').toString() == 'true'
+def appVersionCode = (project.findProperty('appVersionCode') ?: '1').toString().toInteger()
+def appVersionName = (project.findProperty('appVersionName') ?: '1.0.0').toString()
+if (appVersionCode < 1 || appVersionCode > 2100000000) {
+    throw new GradleException('Perlin Android versionCode must be between 1 and 2100000000')
+}
+
+// Official APKs must keep their signing identity. Debug signing is for explicit
+// development builds only, never a fallback for a missing release keystore.
+def releaseSigning = ['PERLIN_KEYSTORE', 'PERLIN_KEYSTORE_PASSWORD', 'PERLIN_KEY_ALIAS', 'PERLIN_KEY_PASSWORD']
+        .collectEntries { name -> [(name): System.getenv(name)] }
+def hasReleaseSigning = releaseSigning.values().every { it }
+if (!hasReleaseSigning && releaseSigning.values().any { it }) {
+    throw new GradleException('Incomplete Perlin Android signing configuration; supply all four PERLIN_KEYSTORE / PERLIN_KEY_* variables')
+}
+def allowDebugReleaseSigning = (project.findProperty('allowDebugReleaseSigning') ?: 'false').toString() == 'true'
+
+def buildCommit = (project.findProperty('buildCommit') ?: '').toString()
+def updateRepo = (project.findProperty('updateRepo') ?: '').toString()
+
+android {
+    namespace = 'io.perlin.client'
+    compileSdk 35
+    if (project.hasProperty('ndkVersion')) {
+        ndkVersion = project.property('ndkVersion').toString()
+    }
+
+    defaultConfig {
+        applicationId 'io.perlin.client'
+        minSdk 26
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersionName
+        ndk {
+            abiFilters(*abiList)
+        }
+        externalNativeBuild {
+            cmake {
+                abiFilters(*abiList)
+                arguments '-DANDROID_PLATFORM=android-26',
+                        '-DANDROID_STL=c++_static',
+                        "-DPERLIN_ANDROID_OPENSSL_BASE=${opensslBase}",
+                        "-DPERLIN_REQUIRE_FFMPEG=${System.getenv('GITHUB_ACTIONS') == 'true' ? 'ON' : 'OFF'}",
+                        "-DCPM_SDL3_SOURCE=${sdlDir}",
+                        "-DPERLIN_BUILD_COMMIT=${buildCommit}",
+                        "-DPERLIN_UPDATE_REPO=${updateRepo}"
+                if (useCcache) {
+                    arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+                }
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file('../../../CMakeLists.txt')
+            version = (project.findProperty('cmakeVersion') ?: '3.31.5').toString()
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDir "${sdlDir}/android-project/app/src/main/java"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile file(releaseSigning['PERLIN_KEYSTORE'])
+                storePassword releaseSigning['PERLIN_KEYSTORE_PASSWORD']
+                keyAlias releaseSigning['PERLIN_KEY_ALIAS']
+                keyPassword releaseSigning['PERLIN_KEY_PASSWORD']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            } else if (allowDebugReleaseSigning) {
+                signingConfig signingConfigs.debug
+            }
+            externalNativeBuild {
+                cmake {
+                    arguments '-DCMAKE_BUILD_TYPE=Release'
+                }
+            }
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+// Keep assembleDebug and IDE sync usable without production signing secrets.
+// Fail release assembly rather than quietly generating a different certificate.
+def checkReleaseSigning = tasks.register('checkPerlinReleaseSigning') {
+    doLast {
+        if (!hasReleaseSigning && !allowDebugReleaseSigning) {
+            throw new GradleException('Release signing key required. See docs/auto-update.md; for private development APKs only, use -PallowDebugReleaseSigning=true')
+        }
+        if (hasReleaseSigning && !file(releaseSigning['PERLIN_KEYSTORE']).isFile()) {
+            throw new GradleException('Perlin Android release keystore does not exist')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    dependsOn checkReleaseSigning
+}

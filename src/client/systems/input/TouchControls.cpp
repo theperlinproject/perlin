@@ -24,7 +24,8 @@ namespace perlin {
         constexpr int64_t kAimForever = INT64_MAX / 2;
 
         int64_t NowMs() {
-            return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+            return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch())
+                .count();
         }
         constexpr const char* kButtonNames[] = {"jump", "sneak", "attack", "use", "sprint", "pause",
                                                 "chat", "f5",    "f3",     "tab", "f1",     "inventory"};
@@ -67,11 +68,10 @@ namespace perlin {
 
     void TouchControls::SetState(const TouchState& s) {
         std::lock_guard lock(mutex);
-        const bool relayout =
-            s.hudScale != state.hudScale || s.scale != state.scale || s.dpad != state.dpad ||
-            s.interaction != state.interaction || s.dpadGap != state.dpadGap ||
-            s.debugButtons != state.debugButtons || s.leftHanded != state.leftHanded ||
-            (!editing && s.layout != state.layout);
+        const bool relayout = s.hudScale != state.hudScale || s.scale != state.scale ||
+                              s.dpad != state.dpad || s.interaction != state.interaction ||
+                              s.dpadGap != state.dpadGap || s.debugButtons != state.debugButtons ||
+                              s.leftHanded != state.leftHanded || (!editing && s.layout != state.layout);
         const bool startEditing = s.editing && !lastStateEditing && !editing;
         lastStateEditing = s.editing;
         const bool stopEditing = !s.editing && editing;
@@ -196,8 +196,8 @@ namespace perlin {
         };
         const float mid = (static_cast<float>(row.size()) - 1.0f) * 0.5f;
         for (size_t k = 0; k < row.size(); k++) {
-            set(row[k], W * 0.5f + (static_cast<float>(k) - mid) * pitch, topY, 0.0f, actionFor(row[k]), Kind::Tap,
-                "", true);
+            set(row[k], W * 0.5f + (static_cast<float>(k) - mid) * pitch, topY, 0.0f, actionFor(row[k]),
+                Kind::Tap, "", true);
             layout[row[k]].r = r * std::max(0.4f, Place(kButtonNames[row[k]]).scale);
         }
 
@@ -207,8 +207,8 @@ namespace perlin {
         hotbarH = 22.0f * scale;
         hotbarX = W * 0.5f - hotbarW * 0.5f;
         hotbarY = H - hotbarH;
-        set(Inventory, hotbarX + hotbarW + 9.0f * scale, H - hotbarH * 0.5f, 0.0f, Action::Inventory, Kind::Tap,
-            "...", true);
+        set(Inventory, hotbarX + hotbarW + 9.0f * scale, H - hotbarH * 0.5f, 0.0f, Action::Inventory,
+            Kind::Tap, "...", true);
         layout[Inventory].cx = hotbarX + hotbarW + 9.0f * scale;
         layout[Inventory].cy = H - hotbarH * 0.5f;
         layout[Inventory].r = 10.0f * scale;
@@ -309,9 +309,11 @@ namespace perlin {
     }
 
     void TouchControls::Erase(int64_t id) {
-        fingers.erase(
-            std::remove_if(fingers.begin(), fingers.end(), [&](const Finger& f) { return f.id == id; }),
-            fingers.end());
+        fingers.erase(std::remove_if(fingers.begin(), fingers.end(),
+                                     [&](const Finger& f) {
+                                         return f.id == id;
+                                     }),
+                      fingers.end());
     }
 
     Binding TouchControls::PressAction(Input& input, Action action) {
@@ -569,8 +571,9 @@ namespace perlin {
             return;
         }
         if (!Gameplay(input)) {
-            const bool havePointer =
-                std::ranges::any_of(fingers, [](const Finger& o) { return o.role == Role::Pointer; });
+            const bool havePointer = std::ranges::any_of(fingers, [](const Finger& o) {
+                return o.role == Role::Pointer;
+            });
             if (!havePointer) {
                 f.role = Role::Pointer;
                 f.pressPending = true;
@@ -593,7 +596,8 @@ namespace perlin {
             f.role = Role::None;
         } else if (stickHidden) {
             f.role = Role::Look;
-        } else if (state.dpad && !stickActive && std::fabs(x - stickCX) <= stickR && std::fabs(y - stickCY) <= stickR) {
+        } else if (state.dpad && !stickActive && std::fabs(x - stickCX) <= stickR &&
+                   std::fabs(y - stickCY) <= stickR) {
             f.role = Role::Stick;
             stickActive = true;
             UpdateDpad(input, x, y);
@@ -618,8 +622,8 @@ namespace perlin {
             f.aim = true;
             f.downAt = Clock::now();
             aimFinger = id;
-            input.SetTouchAim(x / static_cast<float>(std::max(1, width)), y / static_cast<float>(std::max(1, height)),
-                              kAimForever);
+            input.SetTouchAim(x / static_cast<float>(std::max(1, width)),
+                              y / static_cast<float>(std::max(1, height)), kAimForever);
         }
         fingers.push_back(f);
     }
@@ -787,16 +791,19 @@ namespace perlin {
             return;
         }
         if (gameplay && aimFinger >= 0) {
-            if (Finger* f = Find(aimFinger); f && f->aim && !f->holding && !f->moved &&
-                                              Clock::now() - f->downAt >= std::chrono::milliseconds(static_cast<int>(
-                                                                              state.holdDelay * 1000.0f))) {
+            if (Finger* f = Find(aimFinger);
+                f && f->aim && !f->holding && !f->moved &&
+                Clock::now() - f->downAt >=
+                    std::chrono::milliseconds(static_cast<int>(state.holdDelay * 1000.0f))) {
                 f->holding = true;
                 input.SetTouchHold(true);
             }
         }
         if (pendingPointerUp > 0 && Clock::now() >= pointerUpAt) {
             pendingPointerUp = 0;
-            if (!std::ranges::any_of(fingers, [](const Finger& o) { return o.role == Role::Pointer && !o.pressPending; }))
+            if (!std::ranges::any_of(fingers, [](const Finger& o) {
+                    return o.role == Role::Pointer && !o.pressPending;
+                }))
                 input.OnMouseUp(Mouse::Left, false);
         }
         if (!gameplay) {

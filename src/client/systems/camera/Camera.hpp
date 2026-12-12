@@ -18,11 +18,13 @@ namespace perlin {
         float farPlane = 600.0f;
         PerspectiveMode mode = PerspectiveMode::FirstPerson;
 
-        void CycleMode() { mode = static_cast<PerspectiveMode>((static_cast<int>(mode) + 1) % 3); }
+        void CycleMode() {
+            mode = static_cast<PerspectiveMode>((static_cast<int>(mode) + 1) % 3);
+        }
 
-        void Rotate(float yawDelta, float pitchDelta, bool javaEdition=false) {
+        void Rotate(float yawDelta, float pitchDelta, bool javaEdition = false) {
             yaw += yawDelta;
-            const float limit=javaEdition?90.0f:89.0f;
+            const float limit = javaEdition ? 90.0f : 89.0f;
             pitch = glm::clamp(pitch + pitchDelta, -limit, limit);
         }
 
@@ -85,7 +87,9 @@ namespace perlin {
             proj = Projection();
         }
 
-        glm::mat4 RelativeViewProjection() const { return Projection() * RelativeView(); }
+        glm::mat4 RelativeViewProjection() const {
+            return Projection() * RelativeView();
+        }
 
         glm::mat4 ViewProjection() const {
             glm::mat4 view, proj;

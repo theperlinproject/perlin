@@ -11,12 +11,20 @@ namespace perlin::replay::ffmpeg {
         ~Downloader();
         static bool Supported();
         void Start();
-        bool Running() const { return running.load(); }
-        bool Finished() const { return finished.load(); }
-        bool Succeeded() const { return succeeded.load(); }
+        bool Running() const {
+            return running.load();
+        }
+        bool Finished() const {
+            return finished.load();
+        }
+        bool Succeeded() const {
+            return succeeded.load();
+        }
         float Progress() const;
         std::string Status();
-        void Cancel() { cancel = true; }
+        void Cancel() {
+            cancel = true;
+        }
         void Join();
 
     private:

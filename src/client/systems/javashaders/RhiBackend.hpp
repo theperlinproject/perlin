@@ -48,6 +48,7 @@ namespace perlin::jshader {
 
     DxbcCompiler SystemDxbcCompiler();
 
-    std::string MergeHlslSamplers(const std::string& hlsl,
-                                  const std::function<std::string(const std::string& texture, bool comparison)>& keyOf);
+    std::string
+    MergeHlslSamplers(const std::string& hlsl,
+                      const std::function<std::string(const std::string& texture, bool comparison)>& keyOf);
 }

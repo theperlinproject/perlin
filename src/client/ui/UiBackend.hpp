@@ -19,15 +19,21 @@ namespace perlin::ui {
 
         bool Initialize(RenderContext& renderer);
         void Shutdown();
-        bool Ready() const { return ready; }
+        bool Ready() const {
+            return ready;
+        }
         using ImageSource = std::function<bool(const std::string& url, std::string& bytes)>;
         void SetImageSource(ImageSource source);
 
         void Resize(int guiW, int guiH, int scale);
         bool SetDocument(const Scene& scene, std::string& error);
-        bool SetDocument(const SceneDoc& doc, std::string& error) { return SetDocument(doc.scene, error); }
+        bool SetDocument(const SceneDoc& doc, std::string& error) {
+            return SetDocument(doc.scene, error);
+        }
         bool SetOverlay(const Scene& scene, std::string& error);
-        bool SetOverlay(const SceneDoc& doc, std::string& error) { return SetOverlay(doc.scene, error); }
+        bool SetOverlay(const SceneDoc& doc, std::string& error) {
+            return SetOverlay(doc.scene, error);
+        }
         void ClearOverlay();
         // Detached outgoing forms render without participating in hover or input.
         bool DetachOverlay(std::chrono::steady_clock::time_point deadline);
@@ -35,10 +41,14 @@ namespace perlin::ui {
         void ClearExitOverlay();
         bool HasExitOverlay() const;
         bool SetPluginLayer(const Scene& scene, std::string& error);
-        bool SetPluginLayer(const SceneDoc& doc, std::string& error) { return SetPluginLayer(doc.scene, error); }
+        bool SetPluginLayer(const SceneDoc& doc, std::string& error) {
+            return SetPluginLayer(doc.scene, error);
+        }
         void ClearPluginLayer();
         bool SetServerLayer(const Scene& scene, std::string& error);
-        bool SetServerLayer(const SceneDoc& doc, std::string& error) { return SetServerLayer(doc.scene, error); }
+        bool SetServerLayer(const SceneDoc& doc, std::string& error) {
+            return SetServerLayer(doc.scene, error);
+        }
         void ClearServerLayer();
         bool HasPluginLayer() const;
         bool HasOverlay() const;

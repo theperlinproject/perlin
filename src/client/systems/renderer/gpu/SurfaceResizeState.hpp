@@ -5,7 +5,9 @@
 namespace perlin::gpu {
     struct SurfaceExtent {
         uint32_t width = 0, height = 0;
-        constexpr bool Valid() const { return width != 0 && height != 0; }
+        constexpr bool Valid() const {
+            return width != 0 && height != 0;
+        }
         constexpr bool operator==(const SurfaceExtent&) const = default;
     };
 
@@ -38,7 +40,9 @@ namespace perlin::gpu {
             }
         }
 
-        void RequireRecreate() { recreate = true; }
+        void RequireRecreate() {
+            recreate = true;
+        }
 
         void Acquired(bool success, bool promptRecovery) {
             if (success) {
@@ -49,14 +53,16 @@ namespace perlin::gpu {
                 ++failures;
             // Recover promptly from out-of-date Vulkan/WebGPU surfaces; if failure persists, back off.
             if (promptRecovery ? (failures == 1 || failures % 8 == 0)
-                       : (failures == 45 || failures == 360 || failures % 3000 == 0))
+                               : (failures == 45 || failures == 360 || failures % 3000 == 0))
                 recreate = true;
         }
 
         bool ReadyFor(SurfaceExtent desired) const {
             return !suspended && !recreate && desired.Valid() && accepted == desired;
         }
-        uint32_t Failures() const { return failures; }
+        uint32_t Failures() const {
+            return failures;
+        }
 
     private:
         SurfaceExtent accepted{};
@@ -64,8 +70,8 @@ namespace perlin::gpu {
         uint32_t failures = 0;
     };
 
-    constexpr bool SurfaceFrameMatches(SurfaceExtent planned, SurfaceExtent acquired,
-                                       bool depthValid, bool sameFormat) {
+    constexpr bool SurfaceFrameMatches(SurfaceExtent planned, SurfaceExtent acquired, bool depthValid,
+                                       bool sameFormat) {
         return depthValid && sameFormat && planned.Valid() && planned == acquired;
     }
 }

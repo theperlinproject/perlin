@@ -64,20 +64,29 @@ namespace perlin::ui {
 
         static constexpr int kAutoZ = INT32_MIN;
         void BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
-                      const std::string& id, bool clip, float scroll = 0.0f, const BoxSound& sound = {}, bool inheritedClip = false);
+                      const std::string& id, bool clip, float scroll = 0.0f, const BoxSound& sound = {},
+                      bool inheritedClip = false);
         void EndBox();
         // A zero-size box at the origin whose subtree draws to the named UI layer ("debug"); close with EndBox.
         void BeginLayer(int z, const std::string& layer);
 
         void BeginSection();
         void EndSection(const std::string& name);
-        std::map<std::string, std::vector<SceneNode>>& Sections() { return sections; }
+        std::map<std::string, std::vector<SceneNode>>& Sections() {
+            return sections;
+        }
 
-        std::vector<SceneNode>& Nodes() { return main; }
-        size_t Elements() const { return count; }
+        std::vector<SceneNode>& Nodes() {
+            return main;
+        }
+        size_t Elements() const {
+            return count;
+        }
 
     private:
-        SceneBuilder& Builder() { return sectionBuilder ? *sectionBuilder : mainBuilder; }
+        SceneBuilder& Builder() {
+            return sectionBuilder ? *sectionBuilder : mainBuilder;
+        }
 
         std::vector<SceneNode> main;
         SceneBuilder mainBuilder;
@@ -102,7 +111,8 @@ namespace perlin::ui {
     struct FormContentGate {
         bool validated = false;
         bool Accept(FormContentState state) {
-            if (state == FormContentState::Present) validated = true;
+            if (state == FormContentState::Present)
+                validated = true;
             return validated || state == FormContentState::Pending;
         }
     };
@@ -117,17 +127,33 @@ namespace perlin::ui {
             renderers[name] = std::move(renderer);
         }
         SceneDoc Emit(const LNode& root, float guiW, float guiH, EmitLayout layout = EmitLayout::Hud);
-        const std::vector<std::string>& UnknownRenderers() const { return unknown; }
-        void SetSlotNamer(std::function<std::string(const LNode&)> namer) { slotNamer = std::move(namer); }
-        void SetElements(std::unordered_map<std::string, std::string> map) { elements = std::move(map); }
-        void SetScroll(float value) { scroll = value; }
-        float ContentHeight() const { return contentHeight; }
-        float ViewportHeight() const { return viewportHeight; }
+        const std::vector<std::string>& UnknownRenderers() const {
+            return unknown;
+        }
+        void SetSlotNamer(std::function<std::string(const LNode&)> namer) {
+            slotNamer = std::move(namer);
+        }
+        void SetElements(std::unordered_map<std::string, std::string> map) {
+            elements = std::move(map);
+        }
+        void SetScroll(float value) {
+            scroll = value;
+        }
+        float ContentHeight() const {
+            return contentHeight;
+        }
+        float ViewportHeight() const {
+            return viewportHeight;
+        }
         struct ScrollThumb {
-            float top=0, height=0, trackTop=0, trackHeight=0, range=0, x=0, width=0;
-            Scrollbar Bar() const { return {x, trackTop, width, trackHeight, top, height, range}; }
+            float top = 0, height = 0, trackTop = 0, trackHeight = 0, range = 0, x = 0, width = 0;
+            Scrollbar Bar() const {
+                return {x, trackTop, width, trackHeight, top, height, range};
+            }
         };
-        const ScrollThumb& Thumb() const { return thumb; }
+        const ScrollThumb& Thumb() const {
+            return thumb;
+        }
 
         void SetEditText(
             std::function<bool(const LNode&, std::string& text, std::string& placeholder, bool& focused)>

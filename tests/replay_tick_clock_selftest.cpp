@@ -23,7 +23,10 @@ int main() {
         size_t next = 0;
         auto advance = [&](double at) {
             clock.AdvanceTo(
-                at, [&](double d) { now += d; },
+                at,
+                [&](double d) {
+                    now += d;
+                },
                 [&] {
                     CHECK(std::abs(now - 50.0 * (observed.size() + 1)) < 1e-7);
                     observed.push_back(packetCount);

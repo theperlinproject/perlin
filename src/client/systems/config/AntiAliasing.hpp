@@ -13,7 +13,9 @@ namespace perlin::antialiasing {
                 return i;
         return 0;
     }
-    constexpr int Clamp(int quality) { return kLevels[Index(quality)]; }
+    constexpr int Clamp(int quality) {
+        return kLevels[Index(quality)];
+    }
     constexpr int FromStored(int quality, bool legacyRgss) {
         return quality < 0 ? (legacyRgss ? 4 : 0) : Clamp(quality);
     }
@@ -23,16 +25,22 @@ namespace perlin::antialiasing {
     inline int FromSlider(float fraction) {
         if (!std::isfinite(fraction))
             return 0;
-        return kLevels[static_cast<size_t>(std::lround(std::clamp(fraction, 0.0f, 1.0f) *
-                                                       (kLevels.size() - 1)))];
+        return kLevels[static_cast<size_t>(
+            std::lround(std::clamp(fraction, 0.0f, 1.0f) * (kLevels.size() - 1)))];
     }
     constexpr int Parse(std::string_view value) {
-        if (value == "off" || value == "0") return 0;
-        if (value == "1") return 1;
-        if (value == "2") return 2;
-        if (value == "4") return 4;
-        if (value == "8") return 8;
-        if (value == "16") return 16;
+        if (value == "off" || value == "0")
+            return 0;
+        if (value == "1")
+            return 1;
+        if (value == "2")
+            return 2;
+        if (value == "4")
+            return 4;
+        if (value == "8")
+            return 8;
+        if (value == "16")
+            return 16;
         return -1;
     }
 }

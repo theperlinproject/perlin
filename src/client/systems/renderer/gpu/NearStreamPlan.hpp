@@ -37,11 +37,17 @@ namespace perlin::gpu {
                 const float dz = std::max({r.minZ - camera[2], camera[2] - r.maxZ, 0.0f});
                 const float d2 = dx * dx + dy * dy + dz * dz;
                 // Generous relative and absolute margins around the boundary.
-                if (d2 <= kNearSquared * 1.01f + 1.0f) mayNear[r.bucket] = 1;
-                if (d2 >= kNearSquared * 0.99f - 1.0f) mayFar[r.bucket] = 1;
+                if (d2 <= kNearSquared * 1.01f + 1.0f)
+                    mayNear[r.bucket] = 1;
+                if (d2 >= kNearSquared * 0.99f - 1.0f)
+                    mayFar[r.bucket] = 1;
             }
         }
-        bool Near(uint32_t bucket) const { return bucket >= mayNear.size() || mayNear[bucket]; }
-        bool Far(uint32_t bucket) const { return bucket >= mayFar.size() || mayFar[bucket]; }
+        bool Near(uint32_t bucket) const {
+            return bucket >= mayNear.size() || mayNear[bucket];
+        }
+        bool Far(uint32_t bucket) const {
+            return bucket >= mayFar.size() || mayFar[bucket];
+        }
     };
 }

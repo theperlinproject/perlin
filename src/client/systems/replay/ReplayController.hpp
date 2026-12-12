@@ -30,48 +30,94 @@ namespace perlin::replay {
         };
         bool StartRecording(const LiveInfo& info, const std::string& perlinVersion, std::string& error);
         bool StopRecording(std::string& outPath, std::string& error);
-        bool Recording() const { return recorder.Active(); }
-        uint32_t RecordingMs() const { return recorder.ElapsedMs(); }
-        uint64_t RecordingBytes() const { return recorder.BytesWritten(); }
-        void AddMarker(const std::string& name) { recorder.AddMarker(name); }
+        bool Recording() const {
+            return recorder.Active();
+        }
+        uint32_t RecordingMs() const {
+            return recorder.ElapsedMs();
+        }
+        uint64_t RecordingBytes() const {
+            return recorder.BytesWritten();
+        }
+        void AddMarker(const std::string& name) {
+            recorder.AddMarker(name);
+        }
         static bool RecoverInterrupted(std::string& recoveredPath);
 
         bool Open(const std::string& path, std::string& error);
         void Close();
-        bool Playing() const { return reader != nullptr; }
-        const Metadata& Meta() const { return meta; }
-        const std::string& Path() const { return path; }
+        bool Playing() const {
+            return reader != nullptr;
+        }
+        const Metadata& Meta() const {
+            return meta;
+        }
+        const std::string& Path() const {
+            return path;
+        }
         void Rewind();
-        void SetClientSink(std::function<void(const Record&)> sink) { clientSink = std::move(sink); }
+        void SetClientSink(std::function<void(const Record&)> sink) {
+            clientSink = std::move(sink);
+        }
         bool Advance(double dtMs, const std::function<void(const Record&)>& inject, double budgetMs,
                      const std::function<void(double)>& advanceClock = {});
         void Seek(double ms);
-        bool SeekPending() const { return seekTarget >= 0; }
-        double SeekTargetMs() const { return seekTarget >= 0 ? seekTarget : timeMs; }
-        bool NeedsRestart() const { return restartRequested; }
-        void ClearRestart() { restartRequested = false; }
-        double TimeMs() const { return timeMs; }
-        uint32_t DurationMs() const { return meta.durationMs; }
-        double Speed() const { return speed; }
-        void SetSpeed(double s) { speed = s < 0.01 ? 0.01 : (s > 64 ? 64 : s); }
-        bool Paused() const { return paused; }
-        void SetPaused(bool p) { paused = p; }
-        bool AtEnd() const { return ended; }
+        bool SeekPending() const {
+            return seekTarget >= 0;
+        }
+        double SeekTargetMs() const {
+            return seekTarget >= 0 ? seekTarget : timeMs;
+        }
+        bool NeedsRestart() const {
+            return restartRequested;
+        }
+        void ClearRestart() {
+            restartRequested = false;
+        }
+        double TimeMs() const {
+            return timeMs;
+        }
+        uint32_t DurationMs() const {
+            return meta.durationMs;
+        }
+        double Speed() const {
+            return speed;
+        }
+        void SetSpeed(double s) {
+            speed = s < 0.01 ? 0.01 : (s > 64 ? 64 : s);
+        }
+        bool Paused() const {
+            return paused;
+        }
+        void SetPaused(bool p) {
+            paused = p;
+        }
+        bool AtEnd() const {
+            return ended;
+        }
         struct StoredPack {
             std::string file, uuid, key;
         };
         std::vector<StoredPack> StoredPacks();
-        Pose RecordedPose() const { return recorded; }
+        Pose RecordedPose() const {
+            return recorded;
+        }
         Pose InterpolatedPose() const;
-        bool CatchingUp() const { return seekTarget >= 0; }
-        const std::vector<Marker>& Markers() const { return meta.markers; }
+        bool CatchingUp() const {
+            return seekTarget >= 0;
+        }
+        const std::vector<Marker>& Markers() const {
+            return meta.markers;
+        }
         void AddPlaybackMarker(const std::string& name, uint32_t atMs);
         bool SaveMarkers(std::string& error);
         bool SaveArchiveFile(const std::string& name, const std::string& content, std::string& error);
         std::string ReadArchiveFile(const std::string& name) {
             return reader ? reader->ReadFile(name) : std::string();
         }
-        Reader* GetReader() { return reader.get(); }
+        Reader* GetReader() {
+            return reader.get();
+        }
 
         CameraMode cameraMode = CameraMode::Free;
 
@@ -82,7 +128,8 @@ namespace perlin::replay {
         Recorder recorder;
         std::vector<LiveInfo::Pack> recordingPacks;
         StateCache cache;
-        std::mutex tapGate; // Snapshot and recording start must be atomic relative to inbound/injected packets.
+        std::mutex
+            tapGate; // Snapshot and recording start must be atomic relative to inbound/injected packets.
         std::atomic<uint64_t> generation{0};
         std::string workDir;
 

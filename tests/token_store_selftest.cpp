@@ -43,13 +43,19 @@ namespace {
             fs::remove_all(path);
             fs::create_directories(path);
         }
-        ~Dir() { fs::remove_all(path); }
-        std::string File() const { return (path / "auth.json").string(); }
+        ~Dir() {
+            fs::remove_all(path);
+        }
+        std::string File() const {
+            return (path / "auth.json").string();
+        }
     };
 
     struct FakeClock final : auth::Clock {
         std::atomic<int64_t> nanos{1790000000LL * 1000000000LL};
-        int64_t NowNanos() const override { return nanos.load(); }
+        int64_t NowNanos() const override {
+            return nanos.load();
+        }
     };
 
     auth::TokenStore::Options Opts(std::shared_ptr<const auth::Clock> clock = nullptr, int lockMs = 5000) {
@@ -78,7 +84,9 @@ static void TestSingleFlight() {
                 [&](const auth::State&, auth::Mutator& commit, std::string&) {
                     produced++;
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                    commit = [](auth::State& s) { s.data.xsts["a"] = {"tok", "uhs", "", "", 4000000000}; };
+                    commit = [](auth::State& s) {
+                        s.data.xsts["a"] = {"tok", "uhs", "", "", 4000000000};
+                    };
                     return true;
                 },
                 error);
@@ -97,7 +105,9 @@ static void TestSingleFlight() {
 static void TestFailureIsSharedAndPublishesNothing() {
     Dir dir("failure");
     auth::TokenStore store(dir.File(), Opts());
-    store.Publish([](auth::State& s) { s.data.xsts["keep"] = {"old", "u", "", "", 4000000000}; });
+    store.Publish([](auth::State& s) {
+        s.data.xsts["keep"] = {"old", "u", "", "", 4000000000};
+    });
     const std::string before = file::Read(dir.File());
     std::atomic<int> produced{0};
     std::atomic<int> failed{0};
@@ -106,7 +116,10 @@ static void TestFailureIsSharedAndPublishesNothing() {
         threads.emplace_back([&] {
             std::string error;
             const bool r = store.Ensure(
-                "xsts:b", {auth::TokenStore::Scope::Process, true, nullptr}, [](const auth::State& s) { return s.data.xsts.count("b") > 0; },
+                "xsts:b", {auth::TokenStore::Scope::Process, true, nullptr},
+                [](const auth::State& s) {
+                    return s.data.xsts.count("b") > 0;
+                },
                 [&](const auth::State&, auth::Mutator& commit, std::string& why) {
                     produced++;
                     std::this_thread::sleep_for(std::chrono::milliseconds(80));
@@ -128,10 +141,15 @@ static void TestFailureIsSharedAndPublishesNothing() {
     CHECK(store.Current()->data.xsts.count("keep") == 1 && store.Current()->data.xsts.count("b") == 0);
     std::string error;
     CHECK(store.Ensure(
-        "xsts:b", {auth::TokenStore::Scope::Process, true, nullptr}, [](const auth::State& s) { return s.data.xsts.count("b") > 0; },
+        "xsts:b", {auth::TokenStore::Scope::Process, true, nullptr},
+        [](const auth::State& s) {
+            return s.data.xsts.count("b") > 0;
+        },
         [&](const auth::State&, auth::Mutator& commit, std::string&) {
             produced++;
-            commit = [](auth::State& s) { s.data.xsts["b"] = {"ok", "u", "", "", 4000000000}; };
+            commit = [](auth::State& s) {
+                s.data.xsts["b"] = {"ok", "u", "", "", 4000000000};
+            };
             return true;
         },
         error));
@@ -146,11 +164,16 @@ static void TestCrossProcessSerialisation() {
     auto run = [&](auth::TokenStore& store) {
         std::string error;
         store.Ensure(
-            "sisu", {auth::TokenStore::Scope::Account, true, nullptr}, [](const auth::State& s) { return !s.data.sisu.title.token.empty(); },
+            "sisu", {auth::TokenStore::Scope::Account, true, nullptr},
+            [](const auth::State& s) {
+                return !s.data.sisu.title.token.empty();
+            },
             [&](const auth::State&, auth::Mutator& commit, std::string&) {
                 produced++;
                 std::this_thread::sleep_for(std::chrono::milliseconds(150));
-                commit = [](auth::State& s) { s.data.sisu.title.token = "title"; };
+                commit = [](auth::State& s) {
+                    s.data.sisu.title.token = "title";
+                };
                 return true;
             },
             error);
@@ -170,18 +193,27 @@ static void TestNestedCrossKeys() {
     auth::TokenStore store(dir.File(), Opts());
     std::string error;
     const bool ok = store.Ensure(
-        "outer", {auth::TokenStore::Scope::Account, true, nullptr}, [](const auth::State& s) { return !s.data.sisu.user.token.empty(); },
+        "outer", {auth::TokenStore::Scope::Account, true, nullptr},
+        [](const auth::State& s) {
+            return !s.data.sisu.user.token.empty();
+        },
         [&](const auth::State&, auth::Mutator& commit, std::string& why) {
             if (!store.Ensure(
                     "inner", {auth::TokenStore::Scope::Account, true, nullptr},
-                    [](const auth::State& s) { return !s.data.deviceToken.empty(); },
+                    [](const auth::State& s) {
+                        return !s.data.deviceToken.empty();
+                    },
                     [](const auth::State&, auth::Mutator& c, std::string&) {
-                        c = [](auth::State& s) { s.data.deviceToken = "dev"; };
+                        c = [](auth::State& s) {
+                            s.data.deviceToken = "dev";
+                        };
                         return true;
                     },
                     why))
                 return false;
-            commit = [](auth::State& s) { s.data.sisu.user.token = "user"; };
+            commit = [](auth::State& s) {
+                s.data.sisu.user.token = "user";
+            };
             return true;
         },
         error);
@@ -224,9 +256,13 @@ static void TestConsistentSnapshotsUnderStress() {
                 std::string error;
                 store.Ensure(
                     "k" + std::to_string(n % 5), {auth::TokenStore::Scope::Process, false, nullptr},
-                    [](const auth::State&) { return false; },
+                    [](const auth::State&) {
+                        return false;
+                    },
                     [&](const auth::State&, auth::Mutator& commit, std::string&) {
-                        commit = [](auth::State& s) { s.nsalAt++; };
+                        commit = [](auth::State& s) {
+                            s.nsalAt++;
+                        };
                         return true;
                     },
                     error);
@@ -251,7 +287,10 @@ static void TestShutdownReleasesWaiters() {
     std::thread leader([&] {
         std::string error;
         store->Ensure(
-            "slow", {auth::TokenStore::Scope::Process, true, nullptr}, [](const auth::State& s) { return s.data.xsts.count("s") > 0; },
+            "slow", {auth::TokenStore::Scope::Process, true, nullptr},
+            [](const auth::State& s) {
+                return s.data.xsts.count("s") > 0;
+            },
             [&](const auth::State&, auth::Mutator&, std::string& why) {
                 while (!release)
                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -267,8 +306,14 @@ static void TestShutdownReleasesWaiters() {
         waiters.emplace_back([&] {
             std::string error;
             const bool ok = store->Ensure(
-                "slow", {auth::TokenStore::Scope::Process, true, nullptr}, [](const auth::State& s) { return s.data.xsts.count("s") > 0; },
-                [](const auth::State&, auth::Mutator&, std::string&) { return false; }, error);
+                "slow", {auth::TokenStore::Scope::Process, true, nullptr},
+                [](const auth::State& s) {
+                    return s.data.xsts.count("s") > 0;
+                },
+                [](const auth::State&, auth::Mutator&, std::string&) {
+                    return false;
+                },
+                error);
             if (!ok && error == "cancelled")
                 cancelled++;
         });
@@ -314,13 +359,19 @@ namespace {
     }
 
     bool Ensure(auth::TokenStore& store, Scope scope, const std::string& key, const std::string& token,
-                std::atomic<int>& produced, int sleepMs, std::string& error, const std::atomic<bool>* cancel = nullptr) {
+                std::atomic<int>& produced, int sleepMs, std::string& error,
+                const std::atomic<bool>* cancel = nullptr) {
         return store.Ensure(
-            key, {scope, true, cancel}, [key](const auth::State& s) { return s.data.xsts.count(key) > 0; },
+            key, {scope, true, cancel},
+            [key](const auth::State& s) {
+                return s.data.xsts.count(key) > 0;
+            },
             [&, key, token](const auth::State&, auth::Mutator& commit, std::string&) {
                 produced++;
                 std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
-                commit = [key, token](auth::State& s) { s.data.xsts[key].token = token; };
+                commit = [key, token](auth::State& s) {
+                    s.data.xsts[key].token = token;
+                };
                 return true;
             },
             error);
@@ -330,8 +381,12 @@ namespace {
         std::map<std::string, std::string> secrets;
         bool available = true;
         bool failStore = false;
-        const char* Name() const override { return "fake vault"; }
-        bool Available() override { return available; }
+        const char* Name() const override {
+            return "fake vault";
+        }
+        bool Available() override {
+            return available;
+        }
         Result Load(const std::string& id, std::string& secret) override {
             if (!available)
                 return Result::Unavailable;
@@ -347,7 +402,9 @@ namespace {
             secrets[id] = secret;
             return true;
         }
-        void Erase(const std::string& id) override { secrets.erase(id); }
+        void Erase(const std::string& id) override {
+            secrets.erase(id);
+        }
     };
 
     auth::TokenStore::Options VaultOpts(std::shared_ptr<auth::SecretVault> vault, int lockMs = 3000) {
@@ -398,8 +455,12 @@ static void TestKeyScopeExactlyOnceAcrossStores() {
     std::atomic<int> produced{0};
     std::string e1, e2;
     bool ok1 = false, ok2 = false;
-    std::thread a([&] { ok1 = Ensure(one, Scope::Key, "xsts:rp", "t", produced, 200, e1); });
-    std::thread b([&] { ok2 = Ensure(two, Scope::Key, "xsts:rp", "t", produced, 200, e2); });
+    std::thread a([&] {
+        ok1 = Ensure(one, Scope::Key, "xsts:rp", "t", produced, 200, e1);
+    });
+    std::thread b([&] {
+        ok2 = Ensure(two, Scope::Key, "xsts:rp", "t", produced, 200, e2);
+    });
     a.join();
     b.join();
     CHECK(ok1 && ok2);
@@ -426,8 +487,12 @@ static void TestDifferentKeysProgressTogether() {
     std::string e1, e2;
     bool ok1 = false, ok2 = false;
     const auto begin = Clock::now();
-    std::thread a([&] { ok1 = Ensure(one, Scope::Key, "xsts:rpA", "a", produced, 400, e1); });
-    std::thread b([&] { ok2 = Ensure(two, Scope::Key, "xsts:rpB", "b", produced, 400, e2); });
+    std::thread a([&] {
+        ok1 = Ensure(one, Scope::Key, "xsts:rpA", "a", produced, 400, e1);
+    });
+    std::thread b([&] {
+        ok2 = Ensure(two, Scope::Key, "xsts:rpB", "b", produced, 400, e2);
+    });
     a.join();
     b.join();
     CHECK(ok1 && ok2);
@@ -447,10 +512,18 @@ static void TestAccountsAreIndependent() {
     std::vector<int> ok(4, 0);
     const auto begin = Clock::now();
     std::vector<std::thread> threads;
-    threads.emplace_back([&] { ok[0] = Ensure(a1, Scope::Account, "sisu", "A", producedA, 400, errors[0]); });
-    threads.emplace_back([&] { ok[1] = Ensure(a2, Scope::Account, "sisu", "A", producedA, 400, errors[1]); });
-    threads.emplace_back([&] { ok[2] = Ensure(b1, Scope::Account, "sisu", "B", producedB, 400, errors[2]); });
-    threads.emplace_back([&] { ok[3] = Ensure(b2, Scope::Account, "sisu", "B", producedB, 400, errors[3]); });
+    threads.emplace_back([&] {
+        ok[0] = Ensure(a1, Scope::Account, "sisu", "A", producedA, 400, errors[0]);
+    });
+    threads.emplace_back([&] {
+        ok[1] = Ensure(a2, Scope::Account, "sisu", "A", producedA, 400, errors[1]);
+    });
+    threads.emplace_back([&] {
+        ok[2] = Ensure(b1, Scope::Account, "sisu", "B", producedB, 400, errors[2]);
+    });
+    threads.emplace_back([&] {
+        ok[3] = Ensure(b2, Scope::Account, "sisu", "B", producedB, 400, errors[3]);
+    });
     for (auto& t : threads)
         t.join();
     CHECK(ok[0] && ok[1] && ok[2] && ok[3]);
@@ -490,19 +563,26 @@ static void TestSignOutOnlyAffectsOneAccountAndDropsLatePublish() {
     bool lateOk = true;
     std::thread late([&] {
         lateOk = a.Ensure(
-            "xsts:late", {Scope::Key, true, nullptr}, [](const auth::State& s) { return s.data.xsts.count("xsts:late") > 0; },
+            "xsts:late", {Scope::Key, true, nullptr},
+            [](const auth::State& s) {
+                return s.data.xsts.count("xsts:late") > 0;
+            },
             [&](const auth::State&, auth::Mutator& commit, std::string&) {
                 started = true;
                 while (!release)
                     std::this_thread::sleep_for(std::chrono::milliseconds(5));
-                commit = [](auth::State& s) { s.data.xsts["xsts:late"].token = "stale"; };
+                commit = [](auth::State& s) {
+                    s.data.xsts["xsts:late"].token = "stale";
+                };
                 return true;
             },
             error);
     });
     while (!started)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    std::thread out([&] { a.Clear(); });
+    std::thread out([&] {
+        a.Clear();
+    });
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     release = true;
     late.join();
@@ -548,7 +628,9 @@ static void TestCancellationWhileWaitingForCoordination() {
     const int keyFd = open(KeyLockPath(dir.File(), "xsts:k").c_str(), O_RDWR | O_CREAT, 0600);
     CHECK(keyFd >= 0 && flock(keyFd, LOCK_EX | LOCK_NB) == 0);
     flock(fd, LOCK_UN);
-    std::thread keyWaiter([&] { ok = Ensure(store, Scope::Key, "xsts:k", "t", produced, 0, error, &cancelKey); });
+    std::thread keyWaiter([&] {
+        ok = Ensure(store, Scope::Key, "xsts:k", "t", produced, 0, error, &cancelKey);
+    });
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     cancelKey = true;
     keyWaiter.join();
@@ -637,7 +719,9 @@ static void TestMigrationFromPlaintextToVault() {
     }
     auth::TokenStore reopened(dir.File(), VaultOpts(vault));
     CHECK(reopened.Current()->data.refreshToken == "refresh-secret-value");
-    reopened.Publish([](auth::State& s) { s.data.deviceId = "device-1"; });
+    reopened.Publish([](auth::State& s) {
+        s.data.deviceId = "device-1";
+    });
     CHECK(Slurp(dir.File()).find("device-1") == std::string::npos);
     auth::TokenStore again(dir.File(), VaultOpts(vault));
     CHECK(again.Current()->data.deviceId == "device-1");
@@ -678,7 +762,9 @@ static void TestVaultUnavailableFallsBackToPrivateFile() {
     vault->available = false;
     {
         auth::TokenStore store(dir.File(), VaultOpts(vault));
-        store.Publish([](auth::State& s) { s.data.refreshToken = "plain-token"; });
+        store.Publish([](auth::State& s) {
+            s.data.refreshToken = "plain-token";
+        });
         const std::string disk = Slurp(dir.File());
         CHECK(!auth::IsEncrypted(disk));
         CHECK(disk.find("plain-token") != std::string::npos);
@@ -694,7 +780,9 @@ static void TestVaultUnavailableFallsBackToPrivateFile() {
     CHECK(auth::IsEncrypted(Slurp(dir.File())));
 
     auth::TokenStore nullVault(dir.File() + "2", Opts());
-    nullVault.Publish([](auth::State& s) { s.data.refreshToken = "p2"; });
+    nullVault.Publish([](auth::State& s) {
+        s.data.refreshToken = "p2";
+    });
     CHECK(Slurp(dir.File() + "2").find("p2") != std::string::npos);
 }
 
@@ -703,7 +791,9 @@ static void TestEncryptedCacheWhileVaultLockedIsPreserved() {
     auto vault = std::make_shared<FakeVault>();
     {
         auth::TokenStore store(dir.File(), VaultOpts(vault));
-        store.Publish([](auth::State& s) { s.data.refreshToken = "encrypted-token"; });
+        store.Publish([](auth::State& s) {
+            s.data.refreshToken = "encrypted-token";
+        });
     }
     const std::string original = Slurp(dir.File());
     CHECK(auth::IsEncrypted(original));
@@ -713,7 +803,9 @@ static void TestEncryptedCacheWhileVaultLockedIsPreserved() {
         CHECK(store.Current()->data.refreshToken.empty());
         CHECK(store.Locked());
         CHECK(Slurp(dir.File()) == original);
-        store.Publish([](auth::State& s) { s.data.refreshToken = "new-signin"; });
+        store.Publish([](auth::State& s) {
+            s.data.refreshToken = "new-signin";
+        });
         CHECK(Slurp(dir.File() + ".locked") == original);
         CHECK(Slurp(dir.File()).find("new-signin") != std::string::npos);
     }
@@ -725,7 +817,9 @@ static void TestCorruptSecureStorageData() {
         auto vault = std::make_shared<FakeVault>();
         {
             auth::TokenStore store(dir.File(), VaultOpts(vault));
-            store.Publish([](auth::State& s) { s.data.refreshToken = "t"; });
+            store.Publish([](auth::State& s) {
+                s.data.refreshToken = "t";
+            });
         }
         std::string disk = Slurp(dir.File());
         disk[disk.size() - 20] = static_cast<char>(disk[disk.size() - 20] ^ 0x5a);
@@ -734,7 +828,9 @@ static void TestCorruptSecureStorageData() {
         CHECK(store.Current()->data.refreshToken.empty());
         CHECK(fs::exists(dir.File() + ".corrupt"));
         CHECK(!store.Locked());
-        store.Publish([](auth::State& s) { s.data.refreshToken = "fresh"; });
+        store.Publish([](auth::State& s) {
+            s.data.refreshToken = "fresh";
+        });
         auth::TokenStore again(dir.File(), VaultOpts(vault));
         CHECK(again.Current()->data.refreshToken == "fresh");
     }
@@ -743,7 +839,9 @@ static void TestCorruptSecureStorageData() {
         auto vault = std::make_shared<FakeVault>();
         {
             auth::TokenStore store(dir.File(), VaultOpts(vault));
-            store.Publish([](auth::State& s) { s.data.refreshToken = "t"; });
+            store.Publish([](auth::State& s) {
+                s.data.refreshToken = "t";
+            });
         }
         vault->secrets.clear();
         auth::TokenStore store(dir.File(), VaultOpts(vault));
@@ -756,7 +854,9 @@ static void TestCorruptSecureStorageData() {
         auto vault = std::make_shared<FakeVault>();
         {
             auth::TokenStore store(dir.File(), VaultOpts(vault));
-            store.Publish([](auth::State& s) { s.data.refreshToken = "t"; });
+            store.Publish([](auth::State& s) {
+                s.data.refreshToken = "t";
+            });
         }
         std::string disk = Slurp(dir.File());
         std::ofstream(dir.File(), std::ios::binary) << disk.substr(0, 14);
@@ -773,8 +873,12 @@ static void TestVaultKeysAreScopedPerAccount() {
     const std::string fileB = (dir.path / "b.json").string();
     auth::TokenStore a(fileA, VaultOpts(vault));
     auth::TokenStore b(fileB, VaultOpts(vault));
-    a.Publish([](auth::State& s) { s.data.refreshToken = "A"; });
-    b.Publish([](auth::State& s) { s.data.refreshToken = "B"; });
+    a.Publish([](auth::State& s) {
+        s.data.refreshToken = "A";
+    });
+    b.Publish([](auth::State& s) {
+        s.data.refreshToken = "B";
+    });
     CHECK(vault->secrets.size() == 2);
     CHECK(vault->secrets[fileA] != vault->secrets[fileB]);
     a.Clear();

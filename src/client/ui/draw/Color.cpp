@@ -28,28 +28,33 @@ namespace perlin::ui::draw {
     bool ParseColor(std::string_view text, Color& out) {
         const auto trim = [](std::string_view s) {
             const auto first = s.find_first_not_of(" \t\r\n");
-            if (first == std::string_view::npos) return std::string_view{};
+            if (first == std::string_view::npos)
+                return std::string_view{};
             return s.substr(first, s.find_last_not_of(" \t\r\n") - first + 1);
         };
         text = trim(text);
         const bool rgba = text.starts_with("rgba(");
         if (rgba || text.starts_with("rgb(")) {
-            if (text.back() != ')') return false;
+            if (text.back() != ')')
+                return false;
             text.remove_prefix(rgba ? 5 : 4);
             text.remove_suffix(1);
             std::array<uint8_t, 4> bytes{0, 0, 0, 255};
             const unsigned n = rgba ? 4 : 3;
             for (unsigned i = 0; i < n; ++i) {
                 const auto comma = text.find(',');
-                if ((comma == std::string_view::npos) != (i + 1 == n)) return false;
+                if ((comma == std::string_view::npos) != (i + 1 == n))
+                    return false;
                 const auto part = trim(text.substr(0, comma));
-                if (part.empty()) return false;
+                if (part.empty())
+                    return false;
                 unsigned value = 0;
                 const auto parsed = std::from_chars(part.data(), part.data() + part.size(), value);
                 if (parsed.ec != std::errc{} || parsed.ptr != part.data() + part.size() || value > 255)
                     return false;
                 bytes[i] = static_cast<uint8_t>(value);
-                if (comma != std::string_view::npos) text.remove_prefix(comma + 1);
+                if (comma != std::string_view::npos)
+                    text.remove_prefix(comma + 1);
             }
             out = {bytes[0], bytes[1], bytes[2], bytes[3]};
             return true;
@@ -78,7 +83,9 @@ namespace perlin::ui::draw {
     }
 
     uint32_t PackPremultiplied(Color c) {
-        const auto mul = [&](uint8_t v) { return static_cast<uint32_t>((v * c.a + 127) / 255); };
+        const auto mul = [&](uint8_t v) {
+            return static_cast<uint32_t>((v * c.a + 127) / 255);
+        };
         return (static_cast<uint32_t>(c.a) << 24) | (mul(c.b) << 16) | (mul(c.g) << 8) | mul(c.r);
     }
 }

@@ -15,7 +15,7 @@
 #include "util/GamePerformance.hpp"
 #include "util/Paths.hpp"
 #include "util/Platform.hpp"
-#include "network/JavaTarget.hpp"
+#include "network/java/JavaTarget.hpp"
 
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_main.h>
@@ -47,8 +47,8 @@
 
 // Driver-level hybrid-GPU preferences; the OS/user adapter choice still wins.
 extern "C" {
-    __declspec(dllexport) DWORD NvOptimusEnablement = 1;
-    __declspec(dllexport) DWORD AmdPowerXpressRequestHighPerformance = 1;
+__declspec(dllexport) DWORD NvOptimusEnablement = 1;
+__declspec(dllexport) DWORD AmdPowerXpressRequestHighPerformance = 1;
 }
 #endif
 
@@ -85,14 +85,17 @@ namespace {
             const std::time_t now = std::time(nullptr);
             char stamp[64];
             std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
-            std::fprintf(f, "%s %s%s\n", stamp, what, perlin::gfxdebug::Attached() ? " (graphics debugger attached)" : "");
+            std::fprintf(f, "%s %s%s\n", stamp, what,
+                         perlin::gfxdebug::Attached() ? " (graphics debugger attached)" : "");
             std::fclose(f);
         }
     }
 
 #if !defined(PERLIN_UWP) && !defined(__NetBSD__) && !defined(__OpenBSD__)
     struct BootMarker {
-        BootMarker() { BootMark("process started"); }
+        BootMarker() {
+            BootMark("process started");
+        }
     } gBootMarker;
 #endif
 
@@ -137,7 +140,8 @@ namespace {
                 return ANDROID_LOG_FATAL;
             if (line.find("error") != std::string_view::npos || line.find("failed") != std::string_view::npos)
                 return ANDROID_LOG_ERROR;
-            if (line.find("warning") != std::string_view::npos || line.find("could not") != std::string_view::npos)
+            if (line.find("warning") != std::string_view::npos ||
+                line.find("could not") != std::string_view::npos)
                 return ANDROID_LOG_WARN;
             return ANDROID_LOG_INFO;
         }
@@ -161,7 +165,8 @@ namespace {
         if (!std::filesystem::exists(path, ec))
             return;
         const std::filesystem::path p(path);
-        const std::filesystem::path previous = p.parent_path() / (p.stem().string() + ".prev" + p.extension().string());
+        const std::filesystem::path previous =
+            p.parent_path() / (p.stem().string() + ".prev" + p.extension().string());
         std::filesystem::remove(previous, ec);
         std::filesystem::rename(p, previous, ec);
     }
@@ -317,28 +322,32 @@ namespace {
             SetLastError(ERROR_SUCCESS);
             const DWORD capacity = GetEnvironmentVariableA(name, nullptr, 0);
             if (!capacity) {
-                if (GetLastError() == ERROR_SUCCESS) return std::string{};
+                if (GetLastError() == ERROR_SUCCESS)
+                    return std::string{};
                 return {};
             }
             std::string value(capacity, '\0');
             const DWORD size = GetEnvironmentVariableA(name, value.data(), capacity);
-            if (size >= capacity) return {};
+            if (size >= capacity)
+                return {};
             value.resize(size);
             return value;
         };
         environment.profile = crt.profile || readNative("PERLIN_PROFILE").has_value();
         environment.views = crt.views || readNative("PERLIN_PROFILE_VIEWS").has_value();
-        if (auto native = readNative("PERLIN_FRAME_STATS")) environment.stats = std::move(native);
+        if (auto native = readNative("PERLIN_FRAME_STATS"))
+            environment.stats = std::move(native);
 #endif
         ConfigureProfile(request, environment);
         const auto& settings = Profile();
-        const char* mode = request.mode == ProfileMode::Normal ? "normal-cli" :
-                           request.mode == ProfileMode::Views ? "views-cli" : "environment";
+        const char* mode = request.mode == ProfileMode::Normal  ? "normal-cli"
+                           : request.mode == ProfileMode::Views ? "views-cli"
+                                                                : "environment";
         std::printf("[diagnostics] profile_config=v2 profile=%s frame_stats=%g profile_views=%s source=%s "
                     "env_profile=%s env_frame_stats=%s env_profile_views=%s\n",
-                    settings.enabled ? "true" : "false", settings.statsSeconds, settings.views ? "true" : "false", mode,
-                    environment.profile ? "present" : "absent", environment.stats ? "present" : "absent",
-                    environment.views ? "present" : "absent");
+                    settings.enabled ? "true" : "false", settings.statsSeconds,
+                    settings.views ? "true" : "false", mode, environment.profile ? "present" : "absent",
+                    environment.stats ? "present" : "absent", environment.views ? "present" : "absent");
         if (settings.invalidStatsEnv)
             std::printf("[diagnostics] invalid PERLIN_FRAME_STATS; using 5 seconds (valid range 1..300)\n");
         std::fflush(stdout);
@@ -396,10 +405,12 @@ namespace {
                 char* end = nullptr;
                 args.headlessTimeout = std::strtod(argv[++i], &end);
                 if (!end || *end || !(args.headlessTimeout > 0) || args.headlessTimeout > 8640000) {
-                    std::fprintf(stderr, "Invalid headless timeout\n"); std::exit(2);
+                    std::fprintf(stderr, "Invalid headless timeout\n");
+                    std::exit(2);
                 }
             } else if (arg == "--replay" || arg == "--export-config" || arg == "--headless-timeout") {
-                std::fprintf(stderr, "Missing option value: %s\n", arg.c_str()); std::exit(2);
+                std::fprintf(stderr, "Missing option value: %s\n", arg.c_str());
+                std::exit(2);
             } else if (arg == "--hidden")
                 args.hidden = true;
             else if (arg == "--control-port" && i + 1 < argc) {
@@ -440,8 +451,7 @@ namespace {
                     args.benchmarkCommands = text.str();
                     std::replace(args.benchmarkCommands.begin(), args.benchmarkCommands.end(), '\n', ';');
                 }
-            }
-            else if (arg == "--benchmark-path" && i + 1 < argc)
+            } else if (arg == "--benchmark-path" && i + 1 < argc)
                 args.benchmarkStill = std::string(argv[++i]) == "still";
             else if (arg == "--help" || arg == "-h") {
                 std::printf(
@@ -482,11 +492,13 @@ namespace {
         if ((args.exportRequested && args.replayPath.empty()) ||
             (!args.replayPath.empty() && !args.server.empty()) ||
             (args.headlessTimeout > 0 && !args.headless)) {
-            std::fprintf(stderr, "Invalid replay/headless option combination\n"); std::exit(2);
+            std::fprintf(stderr, "Invalid replay/headless option combination\n");
+            std::exit(2);
         }
 #if defined(__EMSCRIPTEN__) || defined(PERLIN_MOBILE)
         if (args.headless || !args.replayPath.empty()) {
-            std::fprintf(stderr, "Batch launch options require a desktop build\n"); std::exit(2);
+            std::fprintf(stderr, "Batch launch options require a desktop build\n");
+            std::exit(2);
         }
 #endif
         return args;
@@ -529,7 +541,8 @@ namespace {
         const size_t fileSize = static_cast<size_t>(st.st_size);
         const auto* eh = reinterpret_cast<const Elf64_Ehdr*>(base);
         if (std::memcmp(eh->e_ident, ELFMAG, SELFMAG) != 0 || eh->e_ident[EI_CLASS] != ELFCLASS64 ||
-            eh->e_shoff == 0 || eh->e_shoff + static_cast<size_t>(eh->e_shnum) * sizeof(Elf64_Shdr) > fileSize) {
+            eh->e_shoff == 0 ||
+            eh->e_shoff + static_cast<size_t>(eh->e_shnum) * sizeof(Elf64_Shdr) > fileSize) {
             munmap(map, fileSize);
             return;
         }
@@ -554,8 +567,9 @@ namespace {
             munmap(map, fileSize);
             return;
         }
-        std::sort(symbols->begin(), symbols->end(),
-                  [](const CrashSymbol& a, const CrashSymbol& b) { return a.addr < b.addr; });
+        std::sort(symbols->begin(), symbols->end(), [](const CrashSymbol& a, const CrashSymbol& b) {
+            return a.addr < b.addr;
+        });
         gCrashSymbols.store(symbols.release(), std::memory_order_release);
     }
 
@@ -794,7 +808,7 @@ namespace {
             UnwindState state{warm, 0, 4};
             _Unwind_Backtrace(UnwindFrame, &state);
         }
-        struct sigaction action {};
+        struct sigaction action{};
         action.sa_sigaction = AndroidCrash;
         action.sa_flags = SA_SIGINFO | SA_ONSTACK;
         sigemptyset(&action.sa_mask);
@@ -812,11 +826,11 @@ namespace {
         dladdr(reinterpret_cast<void*>(&LogAndroidDevice), &self);
         std::printf("[boot] native library %s\n", self.dli_fname ? self.dli_fname : "?");
         std::printf("[boot] device %s %s (%s), Android %s (API %s), %s, %u cores\n",
-                    AndroidProperty("ro.product.manufacturer").c_str(), AndroidProperty("ro.product.model").c_str(),
-                    AndroidProperty("ro.board.platform").c_str(),
+                    AndroidProperty("ro.product.manufacturer").c_str(),
+                    AndroidProperty("ro.product.model").c_str(), AndroidProperty("ro.board.platform").c_str(),
                     AndroidProperty("ro.build.version.release").c_str(),
-                    AndroidProperty("ro.build.version.sdk").c_str(), AndroidProperty("ro.product.cpu.abi").c_str(),
-                    std::thread::hardware_concurrency());
+                    AndroidProperty("ro.build.version.sdk").c_str(),
+                    AndroidProperty("ro.product.cpu.abi").c_str(), std::thread::hardware_concurrency());
     }
 }
 #endif
@@ -831,7 +845,9 @@ namespace {
                            : category == SDL_LOG_CATEGORY_INPUT  ? "sdl-input"
                            : category == SDL_LOG_CATEGORY_SYSTEM ? "sdl-system"
                                                                  : "sdl";
-        const char* level = priority >= SDL_LOG_PRIORITY_ERROR ? "error: " : priority == SDL_LOG_PRIORITY_WARN ? "warning: " : "";
+        const char* level = priority >= SDL_LOG_PRIORITY_ERROR  ? "error: "
+                            : priority == SDL_LOG_PRIORITY_WARN ? "warning: "
+                                                                : "";
         std::printf("[%s] %s%s\n", area, level, message ? message : "");
     }
 }
@@ -913,21 +929,22 @@ int main(int argc, char** argv) {
         if (std::string(argv[i]) == "--uibench" && i + 1 < argc)
             return perlin::RunUiBench(argv[i + 1], i + 2 < argc ? std::atoi(argv[i + 2]) : 3);
         else if (std::string(argv[i]) == "--meshbench")
-            return perlin::RunMeshBench(i + 1 < argc ? std::atoi(argv[i + 1]) : 6, i + 2 < argc ? std::atoi(argv[i + 2]) : 3);
+            return perlin::RunMeshBench(i + 1 < argc ? std::atoi(argv[i + 1]) : 6,
+                                        i + 2 < argc ? std::atoi(argv[i + 2]) : 3);
     auto launchArgs = ParseArgs(argc, argv);
     ConfigureLaunchProfiling(launchArgs.profile);
 #if defined(__ANDROID__)
-    std::printf("[android] abi=%s pointer_bits=%zu wasm_runtime=%s\n",
-        perlin::platform::kAndroidAbi, sizeof(void*) * 8,
-        perlin::platform::kAndroidArm32 ? "wasm3" : "WasmEdge");
+    std::printf("[android] abi=%s pointer_bits=%zu wasm_runtime=%s\n", perlin::platform::kAndroidAbi,
+                sizeof(void*) * 8, perlin::platform::kAndroidArm32 ? "wasm3" : "WasmEdge");
     std::fflush(stdout);
 #endif
 #ifndef __EMSCRIPTEN__
-    if (!launchArgs.headless) perlin::ProcessTasks().Run([] {
-        const std::string exe = perlin::paths::ExePath();
-        perlin::discord::RegisterUrlScheme("perlin", exe);
-        perlin::discord::RegisterLaunch("1568359857915039784", exe);
-    });
+    if (!launchArgs.headless)
+        perlin::ProcessTasks().Run([] {
+            const std::string exe = perlin::paths::ExePath();
+            perlin::discord::RegisterUrlScheme("perlin", exe);
+            perlin::discord::RegisterLaunch("1568359857915039784", exe);
+        });
 #endif
     std::printf("[boot] embedded resources registered\n");
 #ifndef __EMSCRIPTEN__
@@ -964,7 +981,8 @@ int main(int argc, char** argv) {
     platform.Run();
     platform.Shutdown();
     perlin::ProcessTasks().Shutdown();
-    if (!launchArgs.headless) perlin::update::OnExit();
+    if (!launchArgs.headless)
+        perlin::update::OnExit();
     return platform.exitCode.load();
 #endif
 }

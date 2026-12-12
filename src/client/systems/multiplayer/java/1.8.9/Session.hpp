@@ -1,14 +1,20 @@
 #pragma once
+#include "network/java/JavaSlot.hpp"
 #include "client/systems/multiplayer/java/Session.hpp"
 
 namespace perlin::java::session::v189 {
+    Packet EncodeUse(const std::optional<BlockHit>& hit, const Slot& held);
+
     class Session final : public session::Session {
     public:
-        Version Protocol() const override { return Version::Release189; }
-        uint32_t IncomingHandler(uint32_t id) const override { return id; }
+        Version Protocol() const override;
+        uint32_t IncomingHandler(uint32_t id) const override;
         std::optional<Packet> EncodeShared(uint32_t id, const Writer& body) const override;
-        void ResetMovement() override { movement = {}; }
-        float ReportedYaw() const override { return movement.last.yaw; }
+        Packet EncodeInteract(uint32_t target, bool offhand, const std::optional<std::array<float, 3>>& point,
+                              bool sneaking = false) const override;
+        Packet EncodeSwing(bool offhand) const override;
+        void ResetMovement() override;
+        float ReportedYaw() const override;
         bool EmitMovement(const PositionLook& pose, bool ground, const Emit& emit, bool& emitted) override;
         bool ReadCorrection(Reader& in, const PositionLook& previous, Correction& out) const override;
         bool EmitCorrection(const Correction& correction, const Emit& emit) const override;

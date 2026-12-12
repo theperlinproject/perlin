@@ -11,7 +11,9 @@
 namespace {
     using namespace perlin;
 
-    uint32_t Bits(float value) { return std::bit_cast<uint32_t>(value); }
+    uint32_t Bits(float value) {
+        return std::bit_cast<uint32_t>(value);
+    }
 
     bool Has(const proto::PlayerAuthInputPacket& packet, proto::InputData flag) {
         return std::ranges::find(packet.inputData, flag) != packet.inputData.end();
@@ -55,7 +57,9 @@ namespace {
             });
         }
 
-        ~Rig() { session.SetSentTap({}); }
+        ~Rig() {
+            session.SetSentTap({});
+        }
 
         void Place(float vertical, bool grounded = false) {
             physics::State state;
@@ -105,8 +109,7 @@ namespace {
             const auto& state = player.State();
             t.Check(packet.tick == session.LastAuthTick() &&
                         Bits(packet.delta.y) == Bits(static_cast<float>(state.vy)) &&
-                        Bits(packet.position.y) ==
-                            Bits(static_cast<float>(state.y) + kPlayerEyeHeight),
+                        Bits(packet.position.y) == Bits(static_cast<float>(state.y) + kPlayerEyeHeight),
                     "wire tick, vertical velocity and eye position reflect the completed simulation");
             return packet;
         }
@@ -121,10 +124,8 @@ namespace perlin::selftest {
             // gravity/drag operations, independently of the Perlin helpers.
             // They prove this bounded packet-to-physics path, not whole-client
             // equivalence for any of these protocol profiles.
-            for (const auto& [vertical, expected] :
-                 std::array<std::pair<float, uint32_t>, 3>{{{-0.25f, 0xbe827525u},
-                                                           {0.0f, 0xbda0902eu},
-                                                           {0.25f, 0x3e2a9931u}}}) {
+            for (const auto& [vertical, expected] : std::array<std::pair<float, uint32_t>, 3>{
+                     {{-0.25f, 0xbe827525u}, {0.0f, 0xbda0902eu}, {0.25f, 0x3e2a9931u}}}) {
                 Rig rig(protocol);
                 rig.Effect(27, 0, 100);
                 rig.Place(vertical);
@@ -139,8 +140,8 @@ namespace perlin::selftest {
                 Rig rig(protocol);
                 rig.Effect(27, 0, -1);
                 rig.Place(-0.25f);
-                constexpr std::array<uint32_t, 6> descent{
-                    0xbe827525u, 0xbe84ddb5u, 0xbe8739f0u, 0xbe898a15u, 0xbe8bce63u, 0xbe8e0716u};
+                constexpr std::array<uint32_t, 6> descent{0xbe827525u, 0xbe84ddb5u, 0xbe8739f0u,
+                                                          0xbe898a15u, 0xbe8bce63u, 0xbe8e0716u};
                 for (uint32_t expected : descent)
                     t.Equal(Bits(rig.Step(t).delta.y), expected,
                             "an infinite slow-falling packet remains active over successive movement frames");
@@ -183,8 +184,9 @@ namespace perlin::selftest {
                         "a live levitation packet modifies the resolved glide velocity after glide drag");
                 rig.Effect(27, 0, -1);
                 rig.Place(0);
-                t.Equal(Bits(rig.Step(t).delta.y), 0x3c06f049u,
-                        "slow-falling glide acceleration and post-move levitation both affect the wire velocity");
+                t.Equal(
+                    Bits(rig.Step(t).delta.y), 0x3c06f049u,
+                    "slow-falling glide acceleration and post-move levitation both affect the wire velocity");
                 rig.Effect(24, 0, 0, proto::MobEffectPacketEventId::Remove);
                 rig.Place(0);
                 t.Equal(Bits(rig.Step(t).delta.y), 0xbb1081c3u,
@@ -206,8 +208,7 @@ namespace perlin::selftest {
                         "an equal amplifier with shorter duration preserves elapsed remaining time");
                 rig.Effect(24, 2, 60, proto::MobEffectPacketEventId::Update);
                 const auto longer = rig.Effect(24);
-                t.Check(longer && longer->ticks == 60,
-                        "an equal amplifier may extend the active duration");
+                t.Check(longer && longer->ticks == 60, "an equal amplifier may extend the active duration");
                 rig.Effect(24, 3, 2, proto::MobEffectPacketEventId::Update);
                 const auto stronger = rig.Effect(24);
                 t.Check(stronger && stronger->amplifier == 3 && stronger->ticks == 2,

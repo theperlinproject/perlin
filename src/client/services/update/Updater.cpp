@@ -1,12 +1,20 @@
 #ifdef PERLIN_UWP
 #include "client/services/update/Updater.hpp"
 namespace perlin::update {
-    bool Supported() { return false; }
-    std::string BuildLabel() { return "Xbox UWP (sideload)"; }
+    bool Supported() {
+        return false;
+    }
+    std::string BuildLabel() {
+        return "Xbox UWP (sideload)";
+    }
     void OnStartup() {}
     void Start(bool) {}
-    Status Current() { return {State::Disabled, 0, {}, "Install a newer signed AppX through Xbox Device Portal."}; }
-    bool Act() { return false; }
+    Status Current() {
+        return {State::Disabled, 0, {}, "Install a newer signed AppX through Xbox Device Portal."};
+    }
+    bool Act() {
+        return false;
+    }
     void OnExit() {}
 }
 #else
@@ -170,7 +178,8 @@ namespace perlin::update {
             // updates them, and the folder is not writable anyway.
             std::error_code ec;
             const std::string exe = paths::ExeDir();
-            if (!exe.empty() && std::filesystem::exists(std::filesystem::path(exe) / "package-managed.txt", ec))
+            if (!exe.empty() &&
+                std::filesystem::exists(std::filesystem::path(exe) / "package-managed.txt", ec))
                 return true;
 #endif
             return false;

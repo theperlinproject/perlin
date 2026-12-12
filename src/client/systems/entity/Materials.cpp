@@ -47,7 +47,7 @@ namespace perlin::entity {
         m.glint = def.Define("GLINT");
         m.hurtTint = def.Define("USE_OVERLAY") && !additive;
         const bool layer = def.Define("PERLIN_EMISSIVE_LAYER");
-        m.emissive = layer || additive                ? 2
+        m.emissive = layer || additive                 ? 2
                      : def.Define("USE_ONLY_EMISSIVE") ? 3
                      : def.Define("USE_EMISSIVE")      ? 1
                                                        : 0;

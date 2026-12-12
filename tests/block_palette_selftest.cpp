@@ -28,7 +28,8 @@ int main(int argc, char** argv) {
     };
     const int32_t andesite = runtimeOf("minecraft:andesite");
     const int32_t sandstone = runtimeOf("minecraft:sandstone");
-    Check(palette.Name(palette.InternRuntime(andesite)) == "minecraft:andesite", "andesite runtime ID did not resolve");
+    Check(palette.Name(palette.InternRuntime(andesite)) == "minecraft:andesite",
+          "andesite runtime ID did not resolve");
     Check(palette.PlacementRuntimeId("minecraft:andesite", andesite) == andesite,
           "a matching held block was not placed as sent");
     Check(palette.PlacementRuntimeId("minecraft:andesite", sandstone) == andesite,
@@ -106,8 +107,10 @@ int main(int argc, char** argv) {
             palette.SetSequential(sequential);
             for (int face = 2; face <= 5; ++face) {
                 const uint16_t placed = palette.LadderFacing(face);
-                Check(palette.Name(placed) == "minecraft:ladder", "ladder placement resolved to another block");
-                Check(palette.StateInt(placed, "facing_direction", -1) == face, "ladder placement used the wrong face");
+                Check(palette.Name(placed) == "minecraft:ladder",
+                      "ladder placement resolved to another block");
+                Check(palette.StateInt(placed, "facing_direction", -1) == face,
+                      "ladder placement used the wrong face");
                 Check(palette.InternRuntime(palette.RuntimeId(placed)) == placed,
                       "ladder facing does not round trip through the active runtime palette");
             }

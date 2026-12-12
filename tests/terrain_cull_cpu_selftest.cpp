@@ -24,9 +24,9 @@ namespace {
     }
 
     void Face(Tessellator& t, int d, float x, float y, float z, RenderLayer layer) {
-        static const float axes[6][2][3] = {
-            {{0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}}, {{1, 0, 0}, {0, 0, 1}},
-            {{0, 0, 1}, {1, 0, 0}}, {{0, 1, 0}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}}};
+        static const float axes[6][2][3] = {{{0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}},
+                                            {{1, 0, 0}, {0, 0, 1}}, {{0, 0, 1}, {1, 0, 0}},
+                                            {{0, 1, 0}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}}};
         static const float origin[6][3] = {{1, 0, 0}, {0, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 0, 1}, {0, 0, 0}};
         const float* a = axes[d][0];
         const float* b = axes[d][1];
@@ -48,10 +48,12 @@ namespace {
         std::vector<float> hiz;
     };
 
-    void Run(const gpu::GpuTerrain& terrain, Buffers& b, uint32_t mode, uint32_t hizValid, int coarseReuse = -1) {
+    void Run(const gpu::GpuTerrain& terrain, Buffers& b, uint32_t mode, uint32_t hizValid,
+             int coarseReuse = -1) {
         const gpu::GpuTerrain::DebugView d = terrain.Debug();
         GlobalParams_0 g{};
-        auto* records = const_cast<SectionRecord_0*>(reinterpret_cast<const SectionRecord_0*>(terrain.RecordData()));
+        auto* records =
+            const_cast<SectionRecord_0*>(reinterpret_cast<const SectionRecord_0*>(terrain.RecordData()));
         g.records_0 = {records, terrain.RecordCount()};
         std::vector<Vector<uint32_t, 2>> buckets(d.bucketCount);
         for (uint32_t i = 0; i < d.bucketCount; i++)
@@ -87,7 +89,8 @@ namespace {
         push.sliceFirst_0 = b.sliceFirst;
         push.sliceEnd_0 = b.sliceEnd;
         for (int i = 0; i < 6; i++)
-            push.shadowPlanes_0[i] = Vector<float, 4>{b.planes[i][0], b.planes[i][1], b.planes[i][2], b.planes[i][3]};
+            push.shadowPlanes_0[i] =
+                Vector<float, 4>{b.planes[i][0], b.planes[i][1], b.planes[i][2], b.planes[i][3]};
         g.push_0 = &push;
         ComputeVaryingInput vi{};
         vi.startGroupID = {0, 0, 0};
@@ -105,9 +108,14 @@ namespace {
         Tally t;
         for (uint32_t k = 0; k < d.bucketCount; k++) {
             const auto tally = [&](bool nearStream) {
-                const uint32_t n = b.counts[(nearStream ? 3u * d.bucketCount : late ? d.bucketCount : 0u) + k];
-                const uint32_t base = d.buckets[k * 2] + (nearStream ? d.commandCapacity : 0u), cap = d.buckets[k * 2 + 1];
-                if (n > cap) t.inside = false;
+                const uint32_t n = b.counts[(nearStream ? 3u * d.bucketCount
+                                             : late     ? d.bucketCount
+                                                        : 0u) +
+                                            k];
+                const uint32_t base = d.buckets[k * 2] + (nearStream ? d.commandCapacity : 0u),
+                               cap = d.buckets[k * 2 + 1];
+                if (n > cap)
+                    t.inside = false;
                 for (uint32_t i = 0; i < std::min(n, cap); i++) {
                     const uint32_t* c = (late ? b.late.data() : b.early.data()) + size_t{base + i} * 5;
                     t.indices += c[0];
@@ -116,7 +124,8 @@ namespace {
                 }
             };
             tally(false);
-            if (!late) tally(true);
+            if (!late)
+                tally(true);
         }
         return t;
     }
@@ -156,10 +165,11 @@ int main(int argc, char** argv) {
                 t.EnterSection(sy);
                 const int n = static_cast<int>(rng() % 30);
                 for (int i = 0; i < n; i++) {
-                    const RenderLayer layer = rng() % 4 == 0 ? RenderLayer::Cutout
+                    const RenderLayer layer = rng() % 4 == 0   ? RenderLayer::Cutout
                                               : rng() % 3 == 0 ? RenderLayer::CutoutCull
                                                                : RenderLayer::Solid;
-                    Face(t, static_cast<int>(rng() % 6), static_cast<float>(cx * 16 + static_cast<int>(rng() % 16)),
+                    Face(t, static_cast<int>(rng() % 6),
+                         static_cast<float>(cx * 16 + static_cast<int>(rng() % 16)),
                          static_cast<float>(sy * 16 + static_cast<int>(rng() % 16)),
                          static_cast<float>(cz * 16 + static_cast<int>(rng() % 16)), layer);
                 }
@@ -171,7 +181,8 @@ int main(int argc, char** argv) {
     bool match = true, inside = true;
     int frames = 0;
     for (int trial = 0; trial < 25; trial++) {
-        const glm::vec3 eye(static_cast<float>(static_cast<int>(rng() % 160) - 80), static_cast<float>(rng() % 60),
+        const glm::vec3 eye(static_cast<float>(static_cast<int>(rng() % 160) - 80),
+                            static_cast<float>(rng() % 60),
                             static_cast<float>(static_cast<int>(rng() % 160) - 80));
         const glm::vec3 at(static_cast<float>(static_cast<int>(rng() % 40) - 20), 0.0f,
                            static_cast<float>(static_cast<int>(rng() % 40) - 20));
@@ -237,8 +248,10 @@ int main(int argc, char** argv) {
                 for (uint32_t x = 0; x < dw; x++) {
                     float m = 1.0f;
                     for (uint32_t k = 0; k < 4; k++) {
-                        const uint32_t sx = std::min(x * 2 + (k & 1), sw - 1), sy = std::min(y * 2 + (k >> 1), sh - 1);
-                        m = std::min(m, level == 0 ? depth[sy * 256 + sx] : b.hiz[d.hizOffsets[level - 1] + sy * sw + sx]);
+                        const uint32_t sx = std::min(x * 2 + (k & 1), sw - 1),
+                                       sy = std::min(y * 2 + (k >> 1), sh - 1);
+                        m = std::min(m, level == 0 ? depth[sy * 256 + sx]
+                                                   : b.hiz[d.hizOffsets[level - 1] + sy * sw + sx]);
                     }
                     b.hiz[d.hizOffsets[level] + y * dw + x] = m;
                 }
@@ -299,13 +312,14 @@ int main(int argc, char** argv) {
 
     {
         Buffers b;
-        const float box[6][4] = {{1, 0, 0, 40}, {-1, 0, 0, 40}, {0, 1, 0, 40}, {0, -1, 0, 40}, {0, 0, 1, 40}, {0, 0, -1, 40}};
+        const float box[6][4] = {{1, 0, 0, 40},  {-1, 0, 0, 40}, {0, 1, 0, 40},
+                                 {0, -1, 0, 40}, {0, 0, 1, 40},  {0, 0, -1, 40}};
         std::memcpy(b.planes, box, sizeof(box));
         uint64_t expected = 0;
         for (uint32_t i = 0; i < terrain.RecordCount(); i++) {
             const auto& r = terrain.RecordData()[i];
-            if (r.bucket != ~0u && r.maxX >= -40 && r.minX <= 40 && r.maxY >= -40 && r.minY <= 40 && r.maxZ >= -40 &&
-                r.minZ <= 40)
+            if (r.bucket != ~0u && r.maxX >= -40 && r.minX <= 40 && r.maxY >= -40 && r.minY <= 40 &&
+                r.maxZ >= -40 && r.minZ <= 40)
                 expected++;
         }
         const gpu::GpuTerrain::DebugView d = terrain.Debug();

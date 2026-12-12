@@ -18,7 +18,8 @@
 #include <pthread.h>
 #include <pthread/qos.h>
 #include <time.h>
-#elif (defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)) && !defined(__EMSCRIPTEN__)
+#elif (defined(__linux__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)) &&         \
+    !defined(__EMSCRIPTEN__)
 #include <sys/resource.h>
 #include <time.h>
 #if defined(__linux__)
@@ -37,20 +38,27 @@ namespace perlin::performance {
 #if defined(_WIN32) && !defined(PERLIN_UWP)
         int ClassRank(DWORD value) {
             switch (value) {
-            case IDLE_PRIORITY_CLASS: return 1;
-            case BELOW_NORMAL_PRIORITY_CLASS: return 2;
-            case NORMAL_PRIORITY_CLASS: return 3;
-            case ABOVE_NORMAL_PRIORITY_CLASS: return 4;
-            case HIGH_PRIORITY_CLASS: return 5;
-            case REALTIME_PRIORITY_CLASS: return 6;
-            default: return 0;
+            case IDLE_PRIORITY_CLASS:
+                return 1;
+            case BELOW_NORMAL_PRIORITY_CLASS:
+                return 2;
+            case NORMAL_PRIORITY_CLASS:
+                return 3;
+            case ABOVE_NORMAL_PRIORITY_CLASS:
+                return 4;
+            case HIGH_PRIORITY_CLASS:
+                return 5;
+            case REALTIME_PRIORITY_CLASS:
+                return 6;
+            default:
+                return 0;
             }
         }
 
         struct ProcessPolicy {
             DWORD originalClass = 0, appliedClass = 0;
 #if defined(PROCESS_POWER_THROTTLING_CURRENT_VERSION) && defined(PROCESS_POWER_THROTTLING_EXECUTION_SPEED)
-            using InfoFn = BOOL (WINAPI*)(HANDLE, PROCESS_INFORMATION_CLASS, LPVOID, DWORD);
+            using InfoFn = BOOL(WINAPI*)(HANDLE, PROCESS_INFORMATION_CLASS, LPVOID, DWORD);
             InfoFn setInfo = nullptr;
             PROCESS_POWER_THROTTLING_STATE originalPower{};
             bool powerChanged = false;
@@ -62,21 +70,28 @@ namespace perlin::performance {
                 if (ClassRank(originalClass) && ClassRank(originalClass) < ClassRank(want)) {
                     if (SetPriorityClass(process, want)) {
                         appliedClass = want;
-                        std::printf("[performance] process priority: %s\n", mode == Mode::High ? "high" : "above normal");
+                        std::printf("[performance] process priority: %s\n",
+                                    mode == Mode::High ? "high" : "above normal");
                     } else {
-                        std::printf("[performance] process priority request denied (Win32 %lu)\n", static_cast<unsigned long>(GetLastError()));
+                        std::printf("[performance] process priority request denied (Win32 %lu)\n",
+                                    static_cast<unsigned long>(GetLastError()));
                     }
                 } else {
-                    std::printf("[performance] existing process priority retained (0x%lx)\n", static_cast<unsigned long>(originalClass));
+                    std::printf("[performance] existing process priority retained (0x%lx)\n",
+                                static_cast<unsigned long>(originalClass));
                 }
 #if defined(PROCESS_POWER_THROTTLING_CURRENT_VERSION) && defined(PROCESS_POWER_THROTTLING_EXECUTION_SPEED)
                 // Get and Set are optional at runtime; preserve all existing power bits.
                 const HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
-                const auto getInfo = kernel ? reinterpret_cast<InfoFn>(GetProcAddress(kernel, "GetProcessInformation")) : nullptr;
-                setInfo = kernel ? reinterpret_cast<InfoFn>(GetProcAddress(kernel, "SetProcessInformation")) : nullptr;
+                const auto getInfo =
+                    kernel ? reinterpret_cast<InfoFn>(GetProcAddress(kernel, "GetProcessInformation"))
+                           : nullptr;
+                setInfo = kernel ? reinterpret_cast<InfoFn>(GetProcAddress(kernel, "SetProcessInformation"))
+                                 : nullptr;
                 originalPower = {};
                 originalPower.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
-                if (getInfo && setInfo && getInfo(process, ProcessPowerThrottling, &originalPower, sizeof(originalPower))) {
+                if (getInfo && setInfo &&
+                    getInfo(process, ProcessPowerThrottling, &originalPower, sizeof(originalPower))) {
                     auto requested = originalPower;
                     requested.ControlMask |= PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
                     requested.StateMask &= ~PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
@@ -84,7 +99,8 @@ namespace perlin::performance {
                         powerChanged = true;
                         std::printf("[performance] HighQoS requested; execution-speed throttling disabled\n");
                     } else {
-                        std::printf("[performance] HighQoS request denied (Win32 %lu)\n", static_cast<unsigned long>(GetLastError()));
+                        std::printf("[performance] HighQoS request denied (Win32 %lu)\n",
+                                    static_cast<unsigned long>(GetLastError()));
                     }
                 } else {
                     std::printf("[performance] process power policy unavailable; leaving OS defaults\n");
@@ -96,13 +112,17 @@ namespace perlin::performance {
             void Leave() {
                 HANDLE process = GetCurrentProcess();
 #if defined(PROCESS_POWER_THROTTLING_CURRENT_VERSION) && defined(PROCESS_POWER_THROTTLING_EXECUTION_SPEED)
-                if (powerChanged && !setInfo(process, ProcessPowerThrottling, &originalPower, sizeof(originalPower)))
-                    std::printf("[performance] could not restore power policy (Win32 %lu)\n", static_cast<unsigned long>(GetLastError()));
+                if (powerChanged &&
+                    !setInfo(process, ProcessPowerThrottling, &originalPower, sizeof(originalPower)))
+                    std::printf("[performance] could not restore power policy (Win32 %lu)\n",
+                                static_cast<unsigned long>(GetLastError()));
                 powerChanged = false;
 #endif
                 // Do not undo a priority change made externally while the game was focused.
-                if (appliedClass && GetPriorityClass(process) == appliedClass && !SetPriorityClass(process, originalClass))
-                    std::printf("[performance] could not restore process priority (Win32 %lu)\n", static_cast<unsigned long>(GetLastError()));
+                if (appliedClass && GetPriorityClass(process) == appliedClass &&
+                    !SetPriorityClass(process, originalClass))
+                    std::printf("[performance] could not restore process priority (Win32 %lu)\n",
+                                static_cast<unsigned long>(GetLastError()));
                 appliedClass = originalClass = 0;
             }
         } processPolicy;
@@ -130,15 +150,20 @@ namespace perlin::performance {
                 applied = THREAD_PRIORITY_ABOVE_NORMAL;
 #else
                 applied = ClassRank(GetPriorityClass(GetCurrentProcess())) >= ClassRank(HIGH_PRIORITY_CLASS)
-                    ? THREAD_PRIORITY_NORMAL : THREAD_PRIORITY_ABOVE_NORMAL;
+                              ? THREAD_PRIORITY_NORMAL
+                              : THREAD_PRIORITY_ABOVE_NORMAL;
 #endif
-                changed = original != THREAD_PRIORITY_ERROR_RETURN && original < applied && SetThreadPriority(thread, applied);
+                changed = original != THREAD_PRIORITY_ERROR_RETURN && original < applied &&
+                          SetThreadPriority(thread, applied);
                 if (changed)
-                    std::printf("[performance] critical thread %lu priority raised to %d\n", static_cast<unsigned long>(GetCurrentThreadId()), applied);
+                    std::printf("[performance] critical thread %lu priority raised to %d\n",
+                                static_cast<unsigned long>(GetCurrentThreadId()), applied);
                 else if (original != THREAD_PRIORITY_ERROR_RETURN && original < applied)
-                    std::printf("[performance] critical thread priority request denied (Win32 %lu)\n", static_cast<unsigned long>(GetLastError()));
+                    std::printf("[performance] critical thread priority request denied (Win32 %lu)\n",
+                                static_cast<unsigned long>(GetLastError()));
 #elif defined(__APPLE__)
-                if (pthread_get_qos_class_np(pthread_self(), &original, &relative) == 0 && original != QOS_CLASS_USER_INTERACTIVE)
+                if (pthread_get_qos_class_np(pthread_self(), &original, &relative) == 0 &&
+                    original != QOS_CLASS_USER_INTERACTIVE)
                     changed = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) == 0;
 #elif defined(__linux__) && !defined(__EMSCRIPTEN__)
                 const auto tid = static_cast<id_t>(syscall(SYS_gettid));
@@ -149,7 +174,9 @@ namespace perlin::performance {
                     changed = setpriority(PRIO_PROCESS, tid, applied) == 0;
                     if (!changed && !deniedLogged) {
                         deniedLogged = true;
-                        std::printf("[performance] critical thread nice boost not granted (errno %d); using OS scheduler\n", errno);
+                        std::printf(
+                            "[performance] critical thread nice boost not granted (errno %d); using OS scheduler\n",
+                            errno);
                     }
                 }
 #endif
@@ -157,11 +184,14 @@ namespace perlin::performance {
             void Leave() {
                 if (changed) {
 #if defined(_WIN32)
-                    if (GetThreadPriority(GetCurrentThread()) == applied && !SetThreadPriority(GetCurrentThread(), original))
-                        std::printf("[performance] could not restore thread priority (Win32 %lu)\n", static_cast<unsigned long>(GetLastError()));
+                    if (GetThreadPriority(GetCurrentThread()) == applied &&
+                        !SetThreadPriority(GetCurrentThread(), original))
+                        std::printf("[performance] could not restore thread priority (Win32 %lu)\n",
+                                    static_cast<unsigned long>(GetLastError()));
 #elif defined(__APPLE__)
                     // UNSPECIFIED cannot be set explicitly; use the normal QoS class instead.
-                    pthread_set_qos_class_self_np(original == QOS_CLASS_UNSPECIFIED ? QOS_CLASS_DEFAULT : original, relative);
+                    pthread_set_qos_class_self_np(
+                        original == QOS_CLASS_UNSPECIFIED ? QOS_CLASS_DEFAULT : original, relative);
 #elif defined(__linux__) && !defined(__EMSCRIPTEN__)
                     const auto tid = static_cast<id_t>(syscall(SYS_gettid));
                     errno = 0;
@@ -187,7 +217,9 @@ namespace perlin::performance {
     Session::Session(bool foreground) {
         focus = {RequestedMode(), false};
         running = true;
-        std::printf("[performance] foreground policy: %s\n", focus.mode == Mode::Off ? "off" : focus.mode == Mode::High ? "high (opt-in)" : "auto");
+        std::printf("[performance] foreground policy: %s\n", focus.mode == Mode::Off    ? "off"
+                                                             : focus.mode == Mode::High ? "high (opt-in)"
+                                                                                        : "auto");
         SetForeground(foreground);
     }
 
@@ -215,9 +247,15 @@ namespace perlin::performance {
         }
     }
 
-    bool ForegroundActive() noexcept { return foregroundActive.load(std::memory_order_acquire); }
-    void SyncCriticalThread() { criticalThread.Update(ForegroundActive()); }
-    void RestoreCriticalThread() { criticalThread.Update(false); }
+    bool ForegroundActive() noexcept {
+        return foregroundActive.load(std::memory_order_acquire);
+    }
+    void SyncCriticalThread() {
+        criticalThread.Update(ForegroundActive());
+    }
+    void RestoreCriticalThread() {
+        criticalThread.Update(false);
+    }
 
     bool TryWaitUntil(std::chrono::steady_clock::time_point deadline) {
 #if defined(_WIN32) && !defined(PERLIN_UWP)
@@ -227,8 +265,12 @@ namespace perlin::performance {
         // A per-thread, one-shot high-resolution timer avoids changing system-wide
         // timer resolution or keeping the CPU busy in the capped-FPS wait.
         struct Timer {
-            HANDLE handle = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002u, TIMER_MODIFY_STATE | SYNCHRONIZE);
-            ~Timer() { if (handle) CloseHandle(handle); }
+            HANDLE handle =
+                CreateWaitableTimerExW(nullptr, nullptr, 0x00000002u, TIMER_MODIFY_STATE | SYNCHRONIZE);
+            ~Timer() {
+                if (handle)
+                    CloseHandle(handle);
+            }
         };
         static thread_local Timer timer;
         if (!timer.handle)
@@ -239,7 +281,8 @@ namespace perlin::performance {
         using HundredNs = duration<std::int64_t, std::ratio<1, 10000000>>;
         LARGE_INTEGER due{};
         due.QuadPart = -std::max<std::int64_t>(1, ceil<HundredNs>(remaining).count());
-        return SetWaitableTimer(timer.handle, &due, 0, nullptr, nullptr, FALSE) && WaitForSingleObject(timer.handle, INFINITE) == WAIT_OBJECT_0;
+        return SetWaitableTimer(timer.handle, &due, 0, nullptr, nullptr, FALSE) &&
+               WaitForSingleObject(timer.handle, INFINITE) == WAIT_OBJECT_0;
 #else
         (void)deadline;
         return false;
@@ -250,10 +293,15 @@ namespace perlin::performance {
 #if defined(_WIN32) && !defined(PERLIN_UWP)
         FILETIME create{}, exit{}, kernel{}, user{};
         if (GetThreadTimes(GetCurrentThread(), &create, &exit, &kernel, &user)) {
-            const auto ticks = [](FILETIME ft) { return (std::uint64_t(ft.dwHighDateTime) << 32) | ft.dwLowDateTime; };
+            const auto ticks = [](FILETIME ft) {
+                return (std::uint64_t(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+            };
             return double(ticks(kernel) + ticks(user)) / 10000.0;
         }
-#elif !defined(__EMSCRIPTEN__) && (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)) && defined(CLOCK_THREAD_CPUTIME_ID)
+#elif !defined(__EMSCRIPTEN__) &&                                                                            \
+    (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) ||             \
+     defined(__NetBSD__)) &&                                                                                 \
+    defined(CLOCK_THREAD_CPUTIME_ID)
         timespec ts{};
         if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0)
             return double(ts.tv_sec) * 1000.0 + double(ts.tv_nsec) / 1e6;

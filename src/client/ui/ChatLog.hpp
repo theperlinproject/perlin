@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/input/InputManager.hpp"
-#include "network/JavaChat.hpp"
+#include "network/java/JavaChat.hpp"
 #include "client/ui/Scrollbar.hpp"
 #include "client/systems/model/CommandInfo.hpp"
 #include "client/systems/model/HudState.hpp"
@@ -72,7 +72,9 @@ namespace perlin::ui {
 
         void Open(const std::string& prefill, uint64_t nowMs);
         void Close();
-        bool IsOpen() const { return open; }
+        bool IsOpen() const {
+            return open;
+        }
         void UseServerCompletion(bool enabled) {
             if (serverCompletion != enabled) {
                 serverCompletion = enabled;
@@ -89,7 +91,9 @@ namespace perlin::ui {
         };
         Result Type(const std::vector<InputManager::Typed>& typed, float wheel);
         bool DragHistory(float guiH, float x, float y, bool pressed, bool down);
-        void CancelHistoryDrag() { historyDrag.Reset(); }
+        void CancelHistoryDrag() {
+            historyDrag.Reset();
+        }
 
         void Fill(HudState& s, uint64_t tick, uint64_t nowMs, bool preview = false) const;
 
@@ -109,8 +113,12 @@ namespace perlin::ui {
             mutable bool coordinateClicksReady = false;
             mutable std::vector<HudState::ChatLine::Click> urlClicks, coordinateClicks;
         };
-        int WrapWidth() const { return std::max(1, static_cast<int>(layout.width / layout.scale)); }
-        int PageLines() const { return std::max(1, layout.focusedLines); }
+        int WrapWidth() const {
+            return std::max(1, static_cast<int>(layout.width / layout.scale));
+        }
+        int PageLines() const {
+            return std::max(1, layout.focusedLines);
+        }
         void AppendWrapped(const std::string& text, uint64_t tick,
                            const std::vector<java::ChatAction>& actions = {});
         void Rewrap();

@@ -1,5 +1,5 @@
 #pragma once
-#include "network/JavaTextures.hpp"
+#include "network/java/JavaTextures.hpp"
 #include "client/systems/model/EntityTracker.hpp"
 #include <memory>
 namespace perlin::java {

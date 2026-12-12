@@ -15,7 +15,7 @@ foreach(entry IN LISTS PERLIN_PROTOCOL_LEGACY)
     string(REPLACE "=" ";" pair "${entry}")
     list(GET pair 0 legacy_protocol)
     list(GET pair 1 legacy_version)
-    set(legacy_spec "${CMAKE_CURRENT_SOURCE_DIR}/protocol/legacy/bedrock-${legacy_version}.json")
+    set(legacy_spec "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/legacy/bedrock-${legacy_version}.json")
     list(APPEND PERLIN_PROTOCOL_LEGACY_SPECS "${legacy_spec}")
     list(APPEND PERLIN_PROTOCOL_LEGACY_ARGS --legacy "${legacy_protocol}=${legacy_spec}")
     list(APPEND PERLIN_PROTOCOL_SOURCES "${PERLIN_PROTOCOL_OUT}/Bridge${legacy_protocol}.cpp")
@@ -31,8 +31,8 @@ set(PERLIN_PROTOCOL_JSON "${PERLIN_PROTOCOL_OUT}/PacketJson.cpp")
 add_custom_command(
     OUTPUT ${PERLIN_PROTOCOL_HEADERS} ${PERLIN_PROTOCOL_SOURCES} ${PERLIN_PROTOCOL_ROUNDTRIP} ${PERLIN_PROTOCOL_JSON}
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/protogen.py"
-            --spec "${CMAKE_CURRENT_SOURCE_DIR}/protocol/bedrock-1.26.70.json"
-            --overrides "${CMAKE_CURRENT_SOURCE_DIR}/protocol/overrides.json"
+            --spec "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/bedrock-1.26.70.json"
+            --overrides "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/overrides.json"
             --out "${PERLIN_PROTOCOL_OUT}"
             --parts ${PERLIN_PROTOCOL_CODEC_COUNT}
             --legacy-parts ${PERLIN_PROTOCOL_LEGACY_PARTS}
@@ -40,8 +40,10 @@ add_custom_command(
             --version ${PERLIN_PROTOCOL_VERSION}
             ${PERLIN_PROTOCOL_LEGACY_ARGS}
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/protogen.py"
-            "${CMAKE_CURRENT_SOURCE_DIR}/protocol/bedrock-1.26.70.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/protocol/overrides.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/bridge.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/schema.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/bedrock-1.26.70.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/protogen/specs/overrides.json"
             ${PERLIN_PROTOCOL_LEGACY_SPECS}
     COMMENT "Generating protocol codecs"
     VERBATIM)

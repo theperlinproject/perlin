@@ -9,7 +9,10 @@ using Action = SurfaceResizeState::Action;
 namespace {
     int failed = 0;
     void Check(bool ok, const char* why) {
-        if (!ok) { std::fprintf(stderr, "FAIL: %s\n", why); ++failed; }
+        if (!ok) {
+            std::fprintf(stderr, "FAIL: %s\n", why);
+            ++failed;
+        }
     }
 }
 
@@ -25,19 +28,22 @@ int main() {
     Check(!state.ReadyFor(wide), "failed resize must not commit size");
     Check(state.Plan(wide, true, true, false, true) == Action::Recreate, "retry failed resize at boundary");
     state.Complete(wide, false);
-    Check(state.Plan(wide, true, false, false, true) == Action::Recreate, "failed recreation remains pending");
+    Check(state.Plan(wide, true, false, false, true) == Action::Recreate,
+          "failed recreation remains pending");
     state.Complete(wide, true);
     Check(state.ReadyFor(wide), "successful retry ready");
     Check(state.Plan({0, 0}, false, true, false, true) == Action::Suspend, "minimize zero extent");
     Check(!state.ReadyFor(wide), "no generated frame while minimized");
     Check(state.Plan(wide, false, true, false, true) == Action::Suspend, "minimize with stale positive size");
-    Check(state.Plan(wide, true, true, false, true) == Action::Recreate, "restore same size recreates Vulkan chain");
+    Check(state.Plan(wide, true, true, false, true) == Action::Recreate,
+          "restore same size recreates Vulkan chain");
     state.Complete(wide, true);
     Check(state.Plan(wide, true, true, true, true) == Action::Recreate, "native window replacement");
     state.Complete(wide, true);
     state.Acquired(false, true);
     Check(!state.ReadyFor(wide), "out of date Vulkan image invalidates present");
-    Check(state.Plan(wide, true, true, false, true) == Action::Recreate, "recover at next frame, not inside failed frame");
+    Check(state.Plan(wide, true, true, false, true) == Action::Recreate,
+          "recover at next frame, not inside failed frame");
     state.Complete(wide, true);
     for (int n = 2; n <= 8; ++n) {
         state.Acquired(false, true);
@@ -60,7 +66,8 @@ int main() {
             state.Complete(e, true);
         }
         Check(state.ReadyFor(e), "rapid resize commits new request");
-        Check(state.Plan(e, true, true, false, true) == Action::Keep, "no repeated resize for unchanged request");
+        Check(state.Plan(e, true, true, false, true) == Action::Keep,
+              "no repeated resize for unchanged request");
     }
     Check(SurfaceFrameMatches(original, original, true, true), "matching image and depth");
     Check(!SurfaceFrameMatches(original, wide, true, true), "late acquired extent mismatch rejected");
@@ -70,8 +77,10 @@ int main() {
     SurfaceResizeState other;
     other.Complete(wide, true);
     Check(other.Plan(wide, false, true, false, false) == Action::Suspend, "other backend minimized");
-    Check(other.Plan(wide, true, true, false, false) == Action::Keep, "other backend resumes without unnecessary recreation");
-    if (failed) return 1;
+    Check(other.Plan(wide, true, true, false, false) == Action::Keep,
+          "other backend resumes without unnecessary recreation");
+    if (failed)
+        return 1;
     std::puts("surface_resize_selftest ok (10000 rapid resize cycles)");
     return 0;
 }

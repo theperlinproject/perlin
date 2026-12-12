@@ -9,13 +9,13 @@ namespace perlin {
     void GameSession::RegisterPlayerRuleHandlers() {
         On<UpdateAbilitiesPacket>([this](const UpdateAbilitiesPacket& p) {
             {
-                std::lock_guard<std::mutex> lk(tabMutex);
-                permByUid[p.entityUniqueId] = static_cast<int>(p.permissionLevel);
-                for (TabPlayer& t : tabPlayers)
+                std::lock_guard<std::mutex> lk(serverUi.tabMutex);
+                serverUi.permByUid[p.entityUniqueId] = static_cast<int>(p.permissionLevel);
+                for (TabPlayer& t : serverUi.tabPlayers)
                     if (t.uid == p.entityUniqueId)
                         t.perm = static_cast<int>(p.permissionLevel);
             }
-            if (runtimeId == 0 || p.entityUniqueId != uniqueId)
+            if (motionState.runtimeId == 0 || p.entityUniqueId != motionState.uniqueId)
                 return;
             // SerializedAbilitiesData replaces each named layer. Its resolved
             // value comes from the highest set layer, independent of wire order.
@@ -43,69 +43,72 @@ namespace perlin {
                 const auto* layer = source(bit);
                 return layer && (layer->enabled & (1u << bit)) != 0;
             };
-            mayFly = enabled(10);
-            mayMine = enabled(1);
-            instabuild = enabled(11);
-            isFlying = enabled(9);
-            noClip = enabled(17);
+            playerState.mayFly = enabled(10);
+            playerState.mayMine = enabled(1);
+            playerState.instabuild = enabled(11);
+            playerState.isFlying = enabled(9);
+            playerState.noClip = enabled(17);
             // An unset ability resolves to the native null ability's zero
             // value; it does not retain the previous packet's speed.
             const auto* fly = source(13);
             const auto* vertical = source(19);
             const auto* walk = source(14);
-            flySpeed = fly ? fly->flySpeed : 0.0f;
-            vFlySpeed = vertical ? vertical->verticalFlySpeed : 0.0f;
-            walkSpeed = walk ? walk->walkSpeed : 0.0f;
-            ++abilitiesSeq;
+            playerState.flySpeed = fly ? fly->flySpeed : 0.0f;
+            playerState.vFlySpeed = vertical ? vertical->verticalFlySpeed : 0.0f;
+            playerState.walkSpeed = walk ? walk->walkSpeed : 0.0f;
+            ++playerState.abilitiesSeq;
             if (PERLIN_ENV("PERLIN_NETWORK_DEBUG"))
-                Log("bedrock", "abilities mayFly={} flying={} noclip={} fly={}", mayFly, isFlying, noClip,
-                flySpeed);
+                Log("bedrock", "abilities mayFly={} flying={} noclip={} fly={}", playerState.mayFly,
+                    playerState.isFlying, playerState.noClip, playerState.flySpeed);
         });
 
         On<UpdatePlayerGameTypePacket>([this](const UpdatePlayerGameTypePacket& p) {
-            if (uniqueId != 0 && p.playerUniqueId != uniqueId)
+            if (motionState.uniqueId != 0 && p.playerUniqueId != motionState.uniqueId)
                 return;
-            gameType = static_cast<int>(p.gamemode);
+            playerState.gameType = static_cast<int>(p.gamemode);
             int worldGameType;
             {
-                std::lock_guard<std::mutex> lk(worldMutex);
-                worldGameType = world.worldGameMode;
+                std::lock_guard<std::mutex> lk(worldState.settingsMutex);
+                worldGameType = worldState.settings.worldGameMode;
             }
             ApplyGameTypeAbilities(worldGameType);
         });
         On<SetDefaultGameTypePacket>([this](const SetDefaultGameTypePacket& p) {
             const int mode = static_cast<int>(p.gamemode);
             {
-                std::lock_guard<std::mutex> lk(worldMutex);
-                world.worldGameMode = mode;
+                std::lock_guard<std::mutex> lk(worldState.settingsMutex);
+                worldState.settings.worldGameMode = mode;
             }
-            if (gameType == 5) ApplyGameTypeAbilities(mode);
+            if (playerState.gameType == 5)
+                ApplyGameTypeAbilities(mode);
         });
 
         On<UpdateAdventureSettingsPacket>([this](const UpdateAdventureSettingsPacket& p) {
-            std::lock_guard<std::mutex> lk(worldMutex);
-            adventure = {p.noPvm, p.noMvp, p.immutableWorld, p.showNameTags, p.autoJump};
+            std::lock_guard<std::mutex> lk(worldState.settingsMutex);
+            worldState.adventure = {p.noPvm, p.noMvp, p.immutableWorld, p.showNameTags, p.autoJump};
         });
 
         On<OnScreenTextureAnimationPacket>([this](const OnScreenTextureAnimationPacket& p) {
             ui::EffectInfo info;
-            if (p.animationType > 0x7fffffffu || !ui::GetEffectInfo(static_cast<int>(p.animationType), info)) return;
-            std::lock_guard<std::mutex> lk(worldMutex);
-            if (screenAnimation.effect != kTotemScreenAnimation)
-                screenAnimation = {static_cast<int>(p.animationType), std::chrono::steady_clock::now()};
+            if (p.animationType > 0x7fffffffu || !ui::GetEffectInfo(static_cast<int>(p.animationType), info))
+                return;
+            std::lock_guard<std::mutex> lk(worldState.settingsMutex);
+            if (worldState.screenAnimation.effect != kTotemScreenAnimation)
+                worldState.screenAnimation = {static_cast<int>(p.animationType),
+                                              std::chrono::steady_clock::now()};
         });
 
         On<ShowCreditsPacket>([this](const ShowCreditsPacket& p) {
-            if (p.status == 0 && (runtimeId == 0 || p.runtimeEntityId == runtimeId))
-                creditsRequested = true;
+            if (p.status == 0 && (motionState.runtimeId == 0 || p.runtimeEntityId == motionState.runtimeId))
+                worldState.creditsRequested = true;
         });
 
         On<SetPlayerGameTypePacket>([this](const SetPlayerGameTypePacket& p) {
-            gameType = static_cast<int>(p.gamemode);
+            playerState.gameType = static_cast<int>(p.gamemode);
             int worldGameType;
             {
-                std::lock_guard<std::mutex> lk(worldMutex);
-                worldGameType = world.worldGameMode;
+                std::lock_guard<std::mutex> lk(worldState.settingsMutex);
+                worldGameType = worldState.settings.worldGameMode;
             }
             ApplyGameTypeAbilities(worldGameType);
         });
@@ -117,15 +120,15 @@ namespace perlin {
 
         On<CommandOutputPacket>([this](const CommandOutputPacket& p) {
             {
-                std::lock_guard lock(commandResultMutex);
-                ++commandResult.received;
-                commandResult.success = p.successCount;
-                commandResult.output.clear();
+                std::lock_guard lock(serverUi.commandMutex);
+                ++serverUi.commandResult.received;
+                serverUi.commandResult.success = p.successCount;
+                serverUi.commandResult.output.clear();
                 for (const auto& message : p.output) {
-                    commandResult.output += message.messageId;
+                    serverUi.commandResult.output += message.messageId;
                     for (const auto& parameter : message.parameters)
-                        commandResult.output += " " + parameter;
-                    commandResult.output += '\n';
+                        serverUi.commandResult.output += " " + parameter;
+                    serverUi.commandResult.output += '\n';
                 }
             }
             std::cout << "[bedrock] CommandOutput success=" << p.successCount << " msgs=" << p.output.size();

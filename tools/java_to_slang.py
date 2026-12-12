@@ -15,10 +15,14 @@ Usage:
     java_to_slang.py --pack <shaderpack dir> --program gbuffers_terrain \
         --world world0 --out out.slang
 """
+
 import argparse
 import re
 import sys
 from pathlib import Path
+
+import slang_rewrite as rewrite
+
 
 class Preproc:
     """Minimal GLSL preprocessor: #define/#undef, #if/#ifdef/#ifndef/#elif/#else/
@@ -64,8 +68,13 @@ class Preproc:
             return "0"
 
         e = re.sub(r"[A-Za-z_]\w*", num, e)
-        e = e.replace("!=", " NEQ ").replace("&&", " and ").replace("||", " or ").replace("!", " not ").replace(
-            " NEQ ", " != ")
+        e = (
+            e.replace("!=", " NEQ ")
+            .replace("&&", " and ")
+            .replace("||", " or ")
+            .replace("!", " not ")
+            .replace(" NEQ ", " != ")
+        )
         try:
             return 1 if eval(e, {"__builtins__": {}}, {}) else 0
         except Exception:
@@ -103,6 +112,7 @@ class Preproc:
         text = path.read_text(encoding="utf-8", errors="replace")
         out: list[str] = []
         stack: list[dict] = []
+
         def on() -> bool:
             return all(f["on"] for f in stack)
 
@@ -126,7 +136,11 @@ class Preproc:
                 depth += raw.count("{") - raw.count("}")
                 depth = max(0, depth)
             line = raw.strip()
-            m = re.match(r"#\s*(if|ifdef|ifndef|elif|else|endif|define|undef|include|version|pragma|line|error)\b(.*)$", line, re.S)
+            m = re.match(
+                r"#\s*(if|ifdef|ifndef|elif|else|endif|define|undef|include|version|pragma|line|error)\b(.*)$",
+                line,
+                re.S,
+            )
             if not m:
                 if on():
                     out.append(self.expand(raw))
@@ -165,7 +179,7 @@ class Preproc:
                     value = re.sub(r"/\*.*?\*/", "", value).strip()
                     if "(" in name:
                         fname = name.split("(")[0]
-                        params = name[name.index("("):]
+                        params = name[name.index("(") :]
                         self.funcmacros[fname] = (params, value, depth)
                     self.define(name, value, depth)
             elif d == "undef" and on():
@@ -174,7 +188,9 @@ class Preproc:
                 self.funcmacros.pop(gone, None)
             elif d == "include" and on():
                 inc = self._include_path(rest.strip().strip('"'), here)
-                self.included.append(str(inc.relative_to(self.root)) if inc.is_relative_to(self.root) else str(inc))
+                self.included.append(
+                    str(inc.relative_to(self.root)) if inc.is_relative_to(self.root) else str(inc)
+                )
                 if inc.is_file():
                     out.append(f"// @included {rest}")
                     out.append(self.run(inc, inc))
@@ -183,7 +199,9 @@ class Preproc:
 
         return "\n".join(out)
 
+
 STUB_DEFINE_RE = re.compile(r"#\s*define\s+(\w+)")
+
 
 def preprocess_stage(pack: Path, world: str, program: str, stage: str) -> tuple[str, Preproc]:
     """Run the pack's own .vsh/.fsh stub (holds the stage defines) through Preproc."""
@@ -198,18 +216,32 @@ def preprocess_stage(pack: Path, world: str, program: str, stage: str) -> tuple[
     pp.define("VERTEX_SHADER" if stage == "vertex" else "FRAGMENT_SHADER")
     return pp.run(stub, stub), pp
 
+
 DECL_RE = re.compile(
     r"^\s*(flat\s+|centroid\s+|smooth\s+|noperspective\s+)?(attribute|varying|uniform|in|out|inout)\s+"
     r"(sampler\w+|image\w+|void|bool|int|uint|float|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|mat[234]x[234])\s+([^;]+);",
     re.M,
 )
 
-LEGACY_BUILTINS = ["gl_Vertex", "gl_Normal", "gl_Color", "gl_MultiTexCoord0", "gl_MultiTexCoord1",
-                   "gl_ModelViewMatrix", "gl_ProjectionMatrix", "gl_NormalMatrix",
-                   "gl_TextureMatrix", "gl_FragCoord", "gl_FragDepth"]
+LEGACY_BUILTINS = [
+    "gl_Vertex",
+    "gl_Normal",
+    "gl_Color",
+    "gl_MultiTexCoord0",
+    "gl_MultiTexCoord1",
+    "gl_ModelViewMatrix",
+    "gl_ProjectionMatrix",
+    "gl_NormalMatrix",
+    "gl_TextureMatrix",
+    "gl_FragCoord",
+    "gl_FragDepth",
+]
 GL_FRAGDATA_RE = re.compile(r"gl_FragData\s*\[\s*(\d+)\s*\]")
-TEXTURE_FN_RE = re.compile(r"\b(texture2DProj|texture2DLod|texture2D|textureProj|texelFetch|shadow2D|shadow2DProj|textureLod)\b")
+TEXTURE_FN_RE = re.compile(
+    r"\b(texture2DProj|texture2DLod|texture2D|textureProj|texelFetch|shadow2D|shadow2DProj|textureLod)\b"
+)
 SAMPLER_DECL_RE = re.compile(r"uniform\s+sampler\w+\s+(\w+)")
+
 
 def inventory(source: str) -> dict:
     reps: dict[str, set] = {"legacy": set(), "fragdata": set(), "texfns": set(), "samplers": set()}
@@ -229,9 +261,17 @@ def inventory(source: str) -> dict:
             chunk = chunk.strip()
             nm = re.match(r"(\w+)(\s*\[\s*(\w*)\s*\])?(\s*=\s*[^,]+)?$", chunk)
             if nm:
-                decls.append({"qual": qual.strip(), "storage": storage, "type": ty,
-                              "name": nm.group(1), "array": nm.group(3) or ""})
+                decls.append(
+                    {
+                        "qual": qual.strip(),
+                        "storage": storage,
+                        "type": ty,
+                        "name": nm.group(1),
+                        "array": nm.group(3) or "",
+                    }
+                )
     return {"refs": reps, "decls": decls}
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
@@ -241,12 +281,21 @@ def main() -> int:
     ap.add_argument("--out", help="write combined preprocessed inventory instead of converting")
     ap.add_argument("--inventory", action="store_true", help="only report builtins/uniforms/varyings per stage")
     ap.add_argument("--emit", help="write converted .slang program to this path")
-    ap.add_argument("-D", "--define", action="append", default=[],
-                    help="pack option macro override, e.g. -DRAIN_PUDDLES=2 (repeatable)")
-    ap.add_argument("--check", action="store_true",
-                    help="validate stage bodies with glslangValidator via a GLSL harness")
-    ap.add_argument("--fullscreen", action="store_true",
-                    help="position-only VsIn for composite/deferred/final passes; uvs derive from the fullscreen triangle")
+    ap.add_argument(
+        "-D",
+        "--define",
+        action="append",
+        default=[],
+        help="pack option macro override, e.g. -DRAIN_PUDDLES=2 (repeatable)",
+    )
+    ap.add_argument(
+        "--check", action="store_true", help="validate stage bodies with glslangValidator via a GLSL harness"
+    )
+    ap.add_argument(
+        "--fullscreen",
+        action="store_true",
+        help="position-only VsIn for composite/deferred/final passes; uvs derive from the fullscreen triangle",
+    )
     args = ap.parse_args()
 
     pack = Path(args.pack)
@@ -275,6 +324,7 @@ def main() -> int:
         print()
     if args.check:
         import tempfile
+
         with tempfile.TemporaryDirectory() as td:
             rc = check_program(pack, args.program, args.world, Path(td))
         if rc:
@@ -283,642 +333,28 @@ def main() -> int:
         Path(args.out).write_text(results["vertex"][0] + "\n" + results["fragment"][0])
     if args.emit:
         import json as _json
-        rep = emit_program(pack, args.program, args.world, Path(args.emit),
-                           dict(d.split("=", 1) for d in (args.define or [])), fullscreen=args.fullscreen)
+
+        rep = emit_program(
+            pack,
+            args.program,
+            args.world,
+            Path(args.emit),
+            dict(d.split("=", 1) for d in (args.define or [])),
+            fullscreen=args.fullscreen,
+        )
         print("--- emission report ---")
         print(_json.dumps(rep, indent=1)[:4000])
     return 0
 
-VERTEX_INPUTS = [
 
-    ("vec3", "a_position", 0, ["gl_Vertex"]),
-    ("vec3", "a_normal", 1, ["gl_Normal"]),
-    ("vec4", "a_color0", 2, ["gl_Color"]),
-    ("vec2", "a_texcoord0", 4, ["gl_MultiTexCoord0"]),
-    ("vec4", "a_texcoord1", 5, ["gl_MultiTexCoord1"]),
-    ("vec4", "a_mcEntity", 8, ["mc_Entity"]),
-    ("vec4", "a_mcMidTexCoord", 9, ["mc_midTexCoord"]),
-    ("vec4", "a_atTangent", 10, ["at_tangent"]),
-    ("float", "a_mcChunkFade", 11, ["mc_chunkFade"]),
-]
-
-PACKED_INPUTS = {
-    "a_normal": ("float4", "a_nPacked", 1, [
-        "vs_stage::a_normal = normalize({src}.xyz * 2.0 - 1.0);",
-    ]),
-    "a_mcEntity": ("float", "a_ePacked", 8, [
-        "vs_stage::a_mcEntity = float4({src}, 0.0, 0.0, 0.0);",
-    ]),
-    "a_mcMidTexCoord": ("float2", "a_mPacked", 9, [
-        "vs_stage::a_mcMidTexCoord = float4({src}, 0.0, 0.0);",
-    ]),
-
-    "a_atTangent": ("float", "a_tPacked", 10, [
-        "{ float ti = floor({src}); float ix = floor(ti * 0.5); float hd = (ti - ix * 2.0) * 2.0 - 1.0;",
-        "  float3 ax = ix < 0.5 ? float3(1.0, 0.0, 0.0) : ix < 1.5 ? float3(-1.0, 0.0, 0.0) :",
-        "      ix < 2.5 ? float3(0.0, 1.0, 0.0) : ix < 3.5 ? float3(0.0, -1.0, 0.0) :",
-        "      ix < 4.5 ? float3(0.0, 0.0, 1.0) : float3(0.0, 0.0, -1.0);",
-        "  vs_stage::a_atTangent = float4(ax, hd); }",
-    ]),
-
-    "a_mcChunkFade": (None, None, None, [
-        "vs_stage::a_mcChunkFade = 1.0;",
-    ]),
-}
-
-SAMPLER_SLOTS = {
-
-    "tex": "s_atlas",
-    "lightmap": "s_lightmap",
-    "shadowtex0": "s_shadow",
-    "shadowtex1": "s_shadowB",
-    "shadowcolor0": "s_shadowTint",
-    "shadowcolor1": "s_shadowTintB",
-    "depthtex0": "s_sceneDepth",
-    "depthtex1": "s_depth",
-    "noisetex": "s_noise",
-    "normals": "s_normals",
-    "specular": "s_specular",
-    "gaux2": "s_gaux2",
-    "gaux4": "s_gaux4",
-    **{f"colortex{i}": f"s_colortex{i}" for i in range(16)},
-}
-
-GLSL_TO_SLANG_TYPE = {
-    "bool": "bool", "int": "int", "uint": "uint", "float": "float",
-    "vec2": "float2", "vec3": "float3", "vec4": "float4",
-    "ivec2": "int2", "ivec3": "int3", "ivec4": "int4",
-    "uvec2": "uint2", "uvec3": "uint3", "uvec4": "uint4",
-    "bvec2": "bool2", "bvec3": "bool3", "bvec4": "bool4",
-    "mat2": "float2x2", "mat3": "float3x3", "mat4": "float4x4",
-}
-
-# WGSL does not allow bool or vectors of bool in uniform/storage buffers.
-# Keep the GLSL type inside each stage, but transport flags as 32-bit integers
-# (the same representation already used by the host's SetI uniform uploads).
-BOOLEAN_UNIFORM_TYPES = {"bool": "int", "bvec2": "int2", "bvec3": "int3", "bvec4": "int4"}
-
-
-def uniform_buffer_type(ty: str) -> str:
-    return BOOLEAN_UNIFORM_TYPES.get(ty, GLSL_TO_SLANG_TYPE.get(ty, f"/* UNKNOWN:{ty} */ float4"))
-
-
-def uniform_feed(namespace: str, name: str, ty: str, arr: str) -> str:
-    suffix = "[i]" if arr else ""
-    value = f"u_j{name}{suffix}"
-    if ty in BOOLEAN_UNIFORM_TYPES:
-        zero = "0" if ty == "bool" else f"{BOOLEAN_UNIFORM_TYPES[ty]}(0)"
-        value = f"({value} != {zero})"
-    assignment = f"{namespace}::{name}{suffix} = {value};"
-    return f"    for (int i = 0; i < {arr}; ++i) {{ {assignment} }}" if arr else f"    {assignment}"
-
-LEGACY_MATRIX = {
-    "gl_ModelViewMatrix": "u_jModelViewMatrix",
-    "gl_ProjectionMatrix": "u_jProjectionMatrix",
-    "gl_NormalMatrix": "u_jNormalMatrix",
-    "gl_TextureMatrix0": "u_jTextureMatrix0",
-    "gl_TextureMatrix1": "u_jTextureMatrix1",
-}
-
-def _strip_global_decl(line: str, depth: int):
-    """If line is a global attribute/varying/in/uniform/precision decl, return
-    ('kind', name, rest). Function-parameter qualifiers live at depth > 0
-    and are never stripped."""
-    if depth != 0:
-        return None
-    m = re.match(
-        r"\s*((?:smooth|flat|noperspective|invariant|centroid|sample|patch)\s+)?(attribute|varying|uniform)\s+"
-        r"(sampler\w+|image\w+|void|bool|int|uint|float|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|mat[234]x[234])\s+([^;]+);",
-        line)
-    if m:
-        return ("decl", m.group(2), m.group(3), m.group(4).strip())
-    m = re.match(r"\s*((?:smooth|flat|noperspective|invariant|centroid|sample|patch)\s+)?(in|out)\s+(\w+)\s+([^;]+);",
-                 line)
-    if m and m.group(3) in GLSL_TO_SLANG_TYPE:
-        return ("io", m.group(2), m.group(3), m.group(4).strip(), (m.group(1) or "").strip())
-    if re.match(r"\s*precision\s+\w+\s+\w+\s*;", line):
-        return ("precision", "", "", "")
-    return None
-
-def _split_names(chunk: str):
-    for part in chunk.split(","):
-        part = part.strip()
-        part = re.sub(r"\s*=.*$", "", part).strip()
-        m = re.match(r"(\w+)(\s*\[\s*(\w*)\s*\])?$", part)
-        if m:
-            yield m.group(1), m.group(3) or ""
-
-def rewrite_stage(source: str, sampler_map: dict[str, str]):
-    """Strip re-declared interface, rename builtins/samplers. Returns
-    (body, uniforms, samplers, vary_out, vary_in) where vary_* are
-    (qual, type, name) triples."""
-    uniforms: dict[str, tuple[str, str]] = {}
-    samplers: set[str] = set()
-    vary: list[tuple[str, str, str, str]] = []
-    extra_matrices: dict[str, str] = {}
-    body_lines: list[str] = []
-    depth = 0
-    for raw in source.splitlines():
-        info = _strip_global_decl(raw, depth)
-        depth += raw.count("{") - raw.count("}")
-        if info is None:
-            body_lines.append(raw)
-            continue
-        kind = info[0]
-        if kind == "precision":
-            continue
-        if len(info) == 5:
-            _, storage, ty, chunk, qual = info
-        else:
-            _, storage, ty, chunk = info
-            qual = ""
-        if "sampler" in ty or "image" in ty:
-            for name, _arr in _split_names(chunk):
-                samplers.add(name)
-            continue
-        if storage in ("attribute",):
-            continue
-        if storage in ("varying", "in", "out"):
-            for _n, _a in _split_names(chunk):
-                vary.append((qual, storage, ty, _n))
-            continue
-        if storage == "uniform":
-            for name, arr in _split_names(chunk):
-                uniforms[name] = (ty, arr)
-            continue
-        body_lines.append(raw)
-    return "\n".join(body_lines), uniforms, samplers, vary
-
-def render_defines(pp, already: set | None = None) -> str:
-    """Re-emit defines the pack needs at compile time (function-like helpers
-    and multi-line option blocks). Object-like option macros were expanded
-    inline already; re-emitting them is harmless."""
-    wanted: dict[str, str] = {}
-    for name, value, ddepth in pp.defined_order:
-        if name in wanted:
-            continue
-        if name in ("VERTEX_SHADER", "FRAGMENT_SHADER"):
-            continue
-        if "(" not in name:
-            continue
-        if name.split("(")[0] not in pp.funcmacros:
-            continue
-        if ddepth != 0:
-            continue
-        wanted[name] = value
-
-    changed = True
-    while changed:
-        changed = False
-        for name, value in list(wanted.items()):
-            for ident in set(re.findall(r"[A-Za-z_]\w*", value)):
-                if ident in wanted or ident in ("VERTEX_SHADER", "FRAGMENT_SHADER"):
-                    continue
-                if ident in pp.macros and "(" + ident not in str(pp.defined_order):
-                    for n2, v2, _d2 in pp.defined_order:
-                        if n2 == ident or n2.startswith(ident + "("):
-                            wanted[n2] = v2
-                            changed = True
-                            break
-    out = []
-    for name, value in wanted.items():
-        if already is not None:
-            if name in already:
-                continue
-            already.add(name)
-        out.append(f"#define {name} {value.replace(chr(10), ' \\\n')}")
-    return "\n".join(out)
-
-def _rename_builtins(body: str, needed_matrices: dict[str, str]) -> str:
-    def sub(pat, rep):
-        nonlocal body
-        body = re.sub(pat, rep, body)
-    sub(r"\bmc_Entity\b", "a_mcEntity")
-    sub(r"\bmc_midTexCoord\b", "a_mcMidTexCoord")
-    sub(r"\bat_tangent\b", "a_atTangent")
-    sub(r"\bmc_chunkFade\b", "a_mcChunkFade")
-    sub(r"\bgl_Vertex\b", "vec4(a_position, 1.0)")
-    sub(r"\bgl_Normal\b", "a_normal")
-    sub(r"\bgl_Color\b", "a_color0")
-    sub(r"\bgl_MultiTexCoord0\b", "vec4(a_texcoord0, 0.0, 1.0)")
-
-    sub(r"\bgl_MultiTexCoord1\b", "javaLightCoord(a_texcoord1)")
-
-    if re.search(r"\bftransform\s*\(\s*\)", body):
-        needed_matrices["gl_ProjectionMatrix"] = LEGACY_MATRIX["gl_ProjectionMatrix"]
-        needed_matrices["gl_ModelViewMatrix"] = LEGACY_MATRIX["gl_ModelViewMatrix"]
-        sub(r"\bftransform\s*\(\s*\)", "(u_jProjectionMatrix * u_jModelViewMatrix * vec4(a_position, 1.0))")
-
-    sub(r"\bsampler2D\b", "Texture2D")
-
-    sub(r"\bgl_Fog\.start\b", "u_jFogStart")
-    sub(r"\bgl_Fog\.scale\b", "u_jFogScale")
-    for java, member in LEGACY_MATRIX.items():
-        base = java.replace("gl_TextureMatrix", "gl_TextureMatrix")
-        if base.startswith("gl_TextureMatrix"):
-            continue
-        if re.search(r"\b" + re.escape(java) + r"\b", body):
-            needed_matrices[java] = member
-            sub(r"\b" + re.escape(java) + r"\b", member)
-    for idx in ("0", "1"):
-        if re.search(r"gl_TextureMatrix\s*\[\s*" + idx + r"\s*\]", body):
-            member = f"u_jTextureMatrix{idx}"
-            needed_matrices[f"gl_TextureMatrix[{idx}]"] = member
-            sub(r"gl_TextureMatrix\s*\[\s*" + idx + r"\s*\]", member)
-    sub(r"\btexture2DProj\s*\(", "javaTextureProj(")
-    sub(r"\btextureProj\s*\(", "javaTextureProj(")
-    sub(r"\bshadow2DProj\s*\(", "javaShadow2DProj(")
-    def _swiz(m):
-        return "." + m.group(1).replace("s", "x").replace("t", "y").replace("p", "z").replace("q", "w")
-    body = re.sub(r"\.([stpq]{1,4})(?![A-Za-z0-9_])", _swiz, body)
-    sub(r"\bshadow2D\s*\(", "javaShadow2D(")
-    sub(r"\bgl_FragData\s*\[\s*(\d+)\s*\]", r"gl_FragData\1")
-    sub(r"\bvoid\s+main\s*\(\s*\)", "void stageMain()")
-    return body
-
-def _size_global_arrays(body: str) -> str:
-    """Unsized global array with constructor init is not slang: size it.
-    Slang-only (valid GLSL as-is, so the check harness skips this)."""
-    while True:
-        m = re.search(r"\bvec3\[\]\s+(\w+)\s*=\s*vec3\[\]\s*\(", body)
-        if not m:
-            break
-        depth, i = 0, m.end() - 1
-        while i < len(body):
-            if body[i] == "(":
-                depth += 1
-            elif body[i] == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
-        inner = body[m.end():i]
-        elems = len(re.findall(r"(?<![A-Za-z0-9_])vec3\s*\(", inner))
-        body = (body[:m.start()] + f"static const vec3 {m.group(1)}[{max(elems, 1)}] = {{" + inner + "};"
-                + body[i + 1:])
-    return body
-
-def _slang_ctors(body: str) -> str:
-    """GLSL matrix constructor spellings -> slang (mat2 is not a slang type).
-    Slang-only: plain GLSL accepts mat2(...)."""
-    for a, b in (("mat2", "float2x2"), ("mat2x3", "float2x3"), ("mat2x4", "float2x4"),
-                 ("mat3x2", "float3x2"), ("mat3x4", "float3x4"),
-                 ("mat4x2", "float4x2"), ("mat4x3", "float4x3")):
-        body = re.sub(r"\b" + a + r"\s*\(", b + "(", body)
-    return body
-
-def _slang_globals(body: str) -> str:
-    """Keep namespace globals writable without modifying function parameters."""
-    clean = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: "\n" * m.group().count("\n"), body, flags=re.S)
-    out = []
-    depth = parens = 0
-    for raw, code in zip(body.splitlines(), clean.splitlines()):
-        stripped = code.strip()
-        if depth == 0 and parens == 0 and re.match(
-                r"(const\s+)?(bool|int|uint|float|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|mat[234]x[234]|float[234]x[234])\s+[A-Za-z_]\w*\b", stripped):
-            head = stripped.split("=", 1)[0].split(";")[0]
-            if "(" not in head:
-                raw = "static " + raw.lstrip()
-        out.append(raw)
-        depth += code.count("{") - code.count("}")
-        parens += code.count("(") - code.count(")")
-    return "\n".join(out)
-
-def _defer_global_initializers(body: str) -> str:
-    """Pack globals depend on uniforms assigned by the entry-point wrapper."""
-    assignments = []
-    pattern = r"^static (bool|int|uint|float|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|float[234](?:x[234])?)\s+(\w+(?:\[[^\]]*\])?\s*=[^;]+);"
-    def rewrite(match):
-        parts, start, depth = [], 0, 0
-        text = match.group(2)
-        for i, char in enumerate(text):
-            if char in "([{": depth += 1
-            elif char in ")]}": depth -= 1
-            elif char == "," and depth == 0:
-                parts.append(text[start:i]); start = i + 1
-        parts.append(text[start:])
-        decls = []
-        for part in parts:
-            if "=" in part:
-                lhs, rhs = part.split("=", 1)
-                name = lhs.strip().split("[")[0]
-                assignments.append(f"    {name} = {rhs.strip()};")
-                decls.append(lhs.strip())
-            else:
-                decls.append(part.strip())
-        return "static " + match.group(1) + " " + ", ".join(decls) + ";"
-    body = re.sub(pattern, rewrite, body, flags=re.M)
-    return body.replace("void stageMain() {", "void stageMain() {\n" + "\n".join(assignments), 1)
-
-def _rename_samplers(body: str, sampler_map: dict[str, str]) -> str:
-    for java, slot in sorted(sampler_map.items(), key=lambda kv: -len(kv[0])):
-        body = re.sub(r"(?<![A-Za-z0-9_])" + re.escape(java) + r"(?![A-Za-z0-9_])", slot, body)
-
-    body = re.sub(r"\bjavaShadow2D\s*\(\s*([A-Za-z0-9_]+)\s*,",
-                  r"javaShadow2D(\1, \1_s,", body)
-    body = re.sub(r"\bjavaShadow2DProj\s*\(\s*([A-Za-z0-9_]+)\s*,",
-                  r"javaShadow2DProj(\1, \1_s,", body)
-    return body
-
-def _in_spans(spans: list[tuple[int, int]], pos: int) -> bool:
-    return any(a <= pos < b for a, b in spans)
-
-def _rewrite_atlas_taps(body: str) -> str:
-    """tex taps became s_atlas (a 2D array): resample with the tile layer.
-    jLayer is a generated varying decoded from a_texcoord1 (see emission)."""
-    spans = _comment_spans(body)
-    out: list[str] = []
-    i = 0
-    pat = re.compile(r"\btexture2DLod\s*\(\s*s_atlas\s*,|\btexture2D\s*\(\s*s_atlas\s*,")
-    while True:
-        m = pat.search(body, i)
-        if not m:
-            out.append(body[i:])
-            break
-        if _in_spans(spans, m.start()):
-            out.append(body[i:m.end()])
-            i = m.end()
-            continue
-        out.append(body[i:m.start()])
-        name = "texture2DArrayLod" if m.group(0).startswith("texture2DLod") else "texture2DArray"
-        j = m.end()
-        depth = 1
-        args: list[str] = []
-        cur = ""
-        while j < len(body) and depth:
-            ch = body[j]
-            if ch == "(":
-                depth += 1
-                cur += ch
-            elif ch == ")":
-                depth -= 1
-                if depth:
-                    cur += ch
-            elif ch == "," and depth == 1:
-                args.append(cur)
-                cur = ""
-            else:
-                cur += ch
-            j += 1
-        args.append(cur)
-        uv = args[0].strip()
-        if name == "texture2DArrayLod":
-            out.append(f"perlinAtlasLod(float3({uv}, jLayer), {args[1].strip()})")
-        else:
-            out.append(f"perlinAtlas(float3({uv}, jLayer))")
-        i = j
-    return "".join(out)
-
-def _comment_spans(body: str) -> list[tuple[int, int]]:
-    spans: list[tuple[int, int]] = []
-    i = 0
-    while i < len(body):
-        if body.startswith("/*", i):
-            j = body.find("*/", i + 2)
-            j = len(body) if j < 0 else j + 2
-            spans.append((i, j))
-            i = j
-        elif body.startswith("//", i):
-            j = body.find("\n", i)
-            j = len(body) if j < 0 else j
-            spans.append((i, j))
-            i = j
-        elif body[i] in "\"'":
-            q = body[i]
-            j = i + 1
-            while j < len(body) and body[j] != q:
-                j += 2 if body[j] == "\\" else 1
-            spans.append((i, min(j + 1, len(body))))
-            i = min(j + 1, len(body))
-        else:
-            i += 1
-    return spans
-
-def _split_top(body: str, start: int) -> tuple[list[str], int]:
-    """Split a parenthesized argument list starting at '(' (balanced scan).
-    Returns (args, index just past ')')."""
-    assert body[start] == "("
-    args: list[str] = []
-    cur = ""
-    depth = 0
-    j = start
-    while j < len(body):
-        ch = body[j]
-        if ch == "(":
-            depth += 1
-            if depth > 1:
-                cur += ch
-        elif ch == ")":
-            depth -= 1
-            if not depth:
-                args.append(cur)
-                return args, j + 1
-            cur += ch
-        elif ch == "," and depth == 1:
-            args.append(cur)
-            cur = ""
-        else:
-            cur += ch
-        j += 1
-    return args, j
-
-def _rewrite_calls(body: str) -> str:
-    """Fix call shapes slang rejects but Iris accepts: sampler params need an
-    explicit sampler (dual-param form), lessThan needs an operator, and
-    vector ==/!= in conditions needs all()/any()."""
-
-    out: list[str] = []
-    i = 0
-    spans = _comment_spans(body)
-    pat = re.compile(r"\b(lessThan|greaterThan)\s*\(")
-    while True:
-        m = pat.search(body, i)
-        if not m:
-            out.append(body[i:])
-            break
-        if _in_spans(spans, m.start()):
-            out.append(body[i:m.end()])
-            i = m.end()
-            continue
-        out.append(body[i:m.start()])
-        args, j = _split_top(body, m.end() - 1)
-        op = "<" if m.group(1) == "lessThan" else ">"
-        if len(args) == 2:
-            out.append(f"(({args[0].strip()}){op}({args[1].strip()}))")
-        else:
-            out.append(m.group(0))
-        i = j
-    body = "".join(out)
-
-    out = []
-    i = 0
-    spans = _comment_spans(body)
-    pat = re.compile(r"\btextureSize\s*\(")
-    while True:
-        m = pat.search(body, i)
-        if not m:
-            out.append(body[i:])
-            break
-        if _in_spans(spans, m.start()):
-            out.append(body[i:m.end()])
-            i = m.end()
-            continue
-        out.append(body[i:m.start()])
-        args, j = _split_top(body, m.end() - 1)
-        if len(args) == 2:
-            out.append(f"javaTextureSize({args[0].strip()}, {args[1].strip()})")
-        else:
-            out.append(m.group(0))
-            j = m.end()
-        i = j
-    body = "".join(out)
-
-    sampler_funcs: dict[str, list[int]] = {}
-    spans = _comment_spans(body)
-    for m in re.finditer(r"[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*\s+([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{", body):
-
-        if _in_spans(spans, m.start(1)):
-            continue
-        fname = m.group(1)
-        if fname.startswith("java"):
-            continue
-        parts, _ = _split_top("(" + m.group(2) + ")", 0)
-        idx = [k for k, a in enumerate(parts) if re.search(r"\bTexture2D\s+[A-Za-z_]\w*\s*$", a.strip())]
-        if idx:
-            sampler_funcs[fname] = idx
-    if sampler_funcs:
-        names = sorted(sampler_funcs, key=len, reverse=True)
-        call = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(map(re.escape, names)) + r")\s*\(")
-        chunks: list[str] = []
-        k = 0
-        for m in call.finditer(body):
-            if _in_spans(spans, m.start()):
-                continue
-            chunks.append(body[k:m.start()])
-            k = m.start()
-
-            before = body[max(0, m.start() - 64):m.start()]
-            is_def = bool(re.search(r"[A-Za-z_]\w*\s+$", before))
-            args, j = _split_top(body, m.end() - 1)
-            if is_def:
-                parts = [a.strip() for a in args]
-                extra = []
-                for n in sampler_funcs[m.group(1)]:
-                    pname = parts[n].split()[-1]
-                    extra.append(f"SamplerState {pname}_s")
-                chunks.append(m.group(1) + "(" + ", ".join(parts + extra) + ")")
-            else:
-                extra = []
-                for n in sampler_funcs[m.group(1)]:
-                    if n < len(args) and re.fullmatch(r"[A-Za-z_]\w*", args[n].strip()):
-                        extra.append(args[n].strip() + "_s")
-                chunks.append(m.group(0) + ", ".join(args + extra) + ")")
-            k = j
-        chunks.append(body[k:])
-        body = "".join(chunks)
-    return body
-
-def _scan_balanced(body: str, start: int, spans: list[tuple[int, int]] | None = None) -> tuple[str, int]:
-    """Text inside the parens opening at start, plus the index just past the
-    matching close. Unlike _split_top this keeps commas intact."""
-    assert body[start] == "("
-    depth = 0
-    j = start
-    while j < len(body):
-        if spans is not None and _in_spans(spans, j):
-            j += 1
-            continue
-        ch = body[j]
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if not depth:
-                return body[start + 1:j], j + 1
-        j += 1
-    return body[start + 1:j], j
-
-def _wrap_cond_equality(body: str) -> str:
-    """`if (a == b)` over vectors is a bvec in slang: wrap top-level ==/!= in
-    all()/any(). Scalars are unaffected (all/any are identity there)."""
-    out: list[str] = []
-    i = 0
-    spans = _comment_spans(body)
-    pat = re.compile(r"\b(if|while)\s*\(")
-    while True:
-        m = pat.search(body, i)
-        if not m:
-            out.append(body[i:])
-            break
-        if _in_spans(spans, m.start()):
-            out.append(body[i:m.end()])
-            i = m.end()
-            continue
-        out.append(body[i:m.end()])
-        cond, j = _scan_balanced(body, m.end() - 1, spans)
-        rebuilt = " || ".join(" && ".join(_wrap_one_cmp(seg) for seg in _split_logic(part, "&&"))
-                               for part in _split_logic(cond, "||"))
-        out.append(rebuilt + ")")
-        i = j
-    return "".join(out)
-
-def _split_logic(cond: str, op: str) -> list[str]:
-    parts: list[str] = []
-    cur = ""
-    depth = 0
-    k = 0
-    while k < len(cond):
-        ch = cond[k]
-        if ch in "([":
-            depth += 1
-            cur += ch
-        elif ch in ")]":
-            depth = max(0, depth - 1)
-            cur += ch
-        elif depth == 0 and cond.startswith(op, k):
-            parts.append(cur)
-            cur = ""
-            k += len(op)
-            continue
-        else:
-            cur += ch
-        k += 1
-    parts.append(cur)
-    return parts
-
-def _looks_vector(expr: str) -> bool:
-    e = expr.strip()
-
-    if re.search(r"\.[xyzwrgbastpq]{2,4}\b", e):
-        return True
-    if re.search(r"\b(vec[234]|ivec[234]|uvec[234]|bvec[234]|float[234]|int[234]|uint[234])\s*\(", e):
-        return True
-    return False
-
-def _wrap_one_cmp(seg: str) -> str:
-    depth = 0
-    k = 0
-    while k < len(seg):
-        ch = seg[k]
-        if ch in "([":
-            depth += 1
-        elif ch in ")]":
-            depth = max(0, depth - 1)
-        elif depth == 0 and seg.startswith("==", k):
-            a, b = seg[:k], seg[k + 2:]
-            if _looks_vector(a) or _looks_vector(b):
-                return f"all(({a.strip()}) == ({b.strip()}))"
-            return seg
-        elif depth == 0 and seg.startswith("!=", k):
-            a, b = seg[:k], seg[k + 2:]
-            if _looks_vector(a) or _looks_vector(b):
-                return f"any(({a.strip()}) != ({b.strip()}))"
-            return seg
-        k += 1
-    return seg
-
-def emit_program(pack: Path, program: str, world: str, out: Path,
-                 extra_defines: dict[str, str] | None = None, fullscreen: bool = False):
+def emit_program(
+    pack: Path,
+    program: str,
+    world: str,
+    out: Path,
+    extra_defines: dict[str, str] | None = None,
+    fullscreen: bool = False,
+):
     srcs, pps = {}, {}
     for stage in ("vertex", "fragment"):
         src, pp = preprocess_stage(pack, world, program, stage)
@@ -942,15 +378,27 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
             pp.define("VERTEX_SHADER" if stage == "vertex" else "FRAGMENT_SHADER")
             srcs[stage] = (pp.run(stub, stub), pp)
 
-    IRIS_SAMPLERS = ["tex", "lightmap", "normals", "specular",
-                     "shadowtex0", "shadowtex1", "shadowcolor0", "shadowcolor1",
-                     "depthtex0", "depthtex1", "noisetex",
-                     "gaux1", "gaux2", "gaux3", "gaux4"] + \
-        [f"colortex{i}" for i in range(16)]
+    IRIS_SAMPLERS = [
+        "tex",
+        "lightmap",
+        "normals",
+        "specular",
+        "shadowtex0",
+        "shadowtex1",
+        "shadowcolor0",
+        "shadowcolor1",
+        "depthtex0",
+        "depthtex1",
+        "noisetex",
+        "gaux1",
+        "gaux2",
+        "gaux3",
+        "gaux4",
+    ] + [f"colortex{i}" for i in range(16)]
     bodies, uni, samp = {}, {}, set()
     vary: dict[str, list] = {}
     for stage in ("vertex", "fragment"):
-        body, uniforms, samplers, ios = rewrite_stage(srcs[stage][0], SAMPLER_SLOTS)
+        body, uniforms, samplers, ios = rewrite.rewrite_stage(srcs[stage][0], rewrite.SAMPLER_SLOTS)
         bodies[stage] = body
         for n, (t, a) in uniforms.items():
             uni.setdefault(n, (t, a))
@@ -962,10 +410,16 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
             if re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", bodies[stage]):
                 samp.add(name)
 
-    v_outs = [(q if q in ("flat", "centroid", "noperspective") else "", t, n)
-              for (q, st, t, n) in vary["vertex"] if st in ("varying", "out")]
-    f_ins = [(q if q in ("flat", "centroid", "noperspective") else "", t, n)
-             for (q, st, t, n) in vary["fragment"] if st in ("varying", "in")]
+    v_outs = [
+        (q if q in ("flat", "centroid", "noperspective") else "", t, n)
+        for (q, st, t, n) in vary["vertex"]
+        if st in ("varying", "out")
+    ]
+    f_ins = [
+        (q if q in ("flat", "centroid", "noperspective") else "", t, n)
+        for (q, st, t, n) in vary["fragment"]
+        if st in ("varying", "in")
+    ]
 
     if not fullscreen:
         v_outs.append(("", "float", "jLayer"))
@@ -979,44 +433,27 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
     pps = {stage: srcs[stage][1] for stage in ("vertex", "fragment")}
     emitted_macros: set[str] = set()
     for stage in ("vertex", "fragment"):
-        bodies[stage] = _rename_builtins(bodies[stage], needed_matrices)
+        bodies[stage] = rewrite.rename_builtins(bodies[stage], needed_matrices)
 
     if any("u_jFogStart" in bodies[stage] or "u_jFogScale" in bodies[stage] for stage in ("vertex", "fragment")):
         uni.setdefault("FogStart", ("float", ""))
         uni.setdefault("FogScale", ("float", ""))
 
-    smap = {s: SAMPLER_SLOTS.get(s, s) for s in samp}
+    smap = {s: rewrite.SAMPLER_SLOTS.get(s, s) for s in samp}
     for stage in ("vertex", "fragment"):
-        bodies[stage] = _rename_samplers(bodies[stage], smap)
-        bodies[stage] = _rewrite_atlas_taps(bodies[stage])
-        bodies[stage] = _rewrite_calls(bodies[stage])
-        bodies[stage] = _wrap_cond_equality(bodies[stage])
-        head = render_defines(pps[stage], emitted_macros)
-        if head:
-            bodies[stage] = head + "\n" + bodies[stage]
-        bodies[stage] = _size_global_arrays(bodies[stage])
-        bodies[stage] = _slang_globals(bodies[stage])
-        bodies[stage] = _slang_ctors(bodies[stage])
-        bodies[stage] = _defer_global_initializers(bodies[stage])
-        matrices = set(re.findall(r"\b(?:mat[234]|float[234]x[234])\s+(\w+)", bodies[stage]))
-        matrices.update(needed_matrices.values())
-        matrices.update(name for name, (ty, _) in uni.items() if ty.startswith("mat"))
-        matrix_names = "(?:" + "|".join(re.escape(name) for name in sorted(matrices, key=len, reverse=True)) + ")"
-        bodies[stage] = re.sub(r"\b(" + matrix_names + r")\s*\*\s*(" + matrix_names + r")\b",
-                               r"mul(\1, \2)", bodies[stage])
-        bodies[stage] = re.sub(r"\b(" + matrix_names + r")\s*\[([^\]]+)\]",
-                               r"transpose(\1)[\2]", bodies[stage])
-        bodies[stage] = bodies[stage].replace("(m)[3].xyz", "transpose(m)[3].xyz")
-        bodies[stage] = bodies[stage].replace("shadowPos.xy /= distortFactor;", "")
-        bodies[stage] = bodies[stage].replace("shadowPos.z *= 0.2;", "")
-        bodies[stage] = bodies[stage].replace("shadowpos.xy *= 1.0 / distortFactor;", "")
-        bodies[stage] = bodies[stage].replace("shadowpos.z = shadowpos.z * 0.2;", "")
-        bodies[stage] = bodies[stage].replace("vec3(vec2(wpos.xy / distortFactor), wpos.z * 0.2)", "wpos")
+        bodies[stage] = rewrite.convert_stage_body(
+            bodies[stage], smap, pps[stage], emitted_macros, needed_matrices, uni
+        )
 
     import json as _json
+
     try:
-        _slot_nums = {k: v[0] for k, v in _json.loads(
-            (Path(__file__).resolve().parent.parent / "src/shaders/slang/texture_slots.json").read_text()).items()}
+        _slot_nums = {
+            k: v[0]
+            for k, v in _json.loads(
+                (Path(__file__).resolve().parent.parent / "src/shaders/slang/texture_slots.json").read_text()
+            ).items()
+        }
     except Exception:
         _slot_nums = {}
     _known_slots = set(_slot_nums)
@@ -1027,10 +464,13 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
         _vv_declared = {m[1] if isinstance(m, tuple) else m for m in _vv_declared}
     except Exception:
         _vv_declared = set()
-    unmapped_samplers = sorted(s for s in samp
-                               if s not in SAMPLER_SLOTS or SAMPLER_SLOTS[s] not in _known_slots)
-    targets = sorted({int(m) for stage in ("vertex", "fragment")
-                      for m in re.findall(r"gl_FragData(\d+)", bodies[stage])} or [0])
+    unmapped_samplers = sorted(
+        s for s in samp if s not in rewrite.SAMPLER_SLOTS or rewrite.SAMPLER_SLOTS[s] not in _known_slots
+    )
+    targets = sorted(
+        {int(m) for stage in ("vertex", "fragment") for m in re.findall(r"gl_FragData(\d+)", bodies[stage])}
+        or [0]
+    )
     n_targets = max(targets) + 1
 
     lines: list[str] = []
@@ -1041,7 +481,8 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
     # avoid rebuilding every unrelated shader through the shared include.
     for n in (2, 3, 4):
         if any(ty == f"bvec{n}" for ty, _ in uni.values()) or any(
-                re.search(rf"\bbvec{n}\b", body) for body in bodies.values()):
+            re.search(rf"\bbvec{n}\b", body) for body in bodies.values()
+        ):
             lines.append(f"typealias bvec{n} = bool{n};")
 
     lines.append("")
@@ -1049,7 +490,7 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
     lines.append("#define PERLIN_JAVA_UNIFORMS " + "\\")
     for name in sorted(uni):
         ty, arr = uni[name]
-        st = uniform_buffer_type(ty)
+        st = rewrite.uniform_buffer_type(ty)
         lines.append(f"    {st} u_j{name}" + (f"[{arr}]" if arr else "") + "; " + "\\")
     for _, member in sorted(needed_matrices.items()):
         mty = "float3x3" if "Normal" in member else "float4x4"
@@ -1059,11 +500,10 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
     lines.append("#undef PERLIN_JAVA_UNIFORMS")
     lines.append("")
     for s in sorted(samp):
-        slot = SAMPLER_SLOTS.get(s, s)
+        slot = rewrite.SAMPLER_SLOTS.get(s, s)
         if slot in _known_slots and slot in _vv_declared:
             lines.append(f"// java sampler {s} -> RHI slot {slot} (see vv_resources.slang)")
         elif slot in _known_slots:
-
             n = _slot_nums[slot]
             lines.append(f"// java sampler {s} -> RHI slot {slot} (declared here)")
             lines.append(f"SAMPLER2D({slot}, {n * 2}, {n * 2 + 1});")
@@ -1077,30 +517,54 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
     lines.append("struct VsIn")
     lines.append("{")
 
-    vin = [e for e in VERTEX_INPUTS if not fullscreen or e[1] == "a_position"]
+    vin = [e for e in rewrite.VERTEX_INPUTS if not fullscreen or e[1] == "a_position"]
     for ty, nm, lc, _ in vin:
-        if nm in PACKED_INPUTS:
-            pty, pnm, plc, _stmts = PACKED_INPUTS[nm]
+        if nm in rewrite.PACKED_INPUTS:
+            pty, pnm, plc, _stmts = rewrite.PACKED_INPUTS[nm]
 
             if pty is None:
                 continue
-            lines.append(f"    [[vk::location({plc})]] {GLSL_TO_SLANG_TYPE.get(pty, pty)} {pnm} : TEXCOORD{plc};")
+            lines.append(
+                f"    [[vk::location({plc})]] {rewrite.GLSL_TO_SLANG_TYPE.get(pty, pty)} {pnm} : TEXCOORD{plc};"
+            )
         else:
-            lines.append(f"    [[vk::location({lc})]] {GLSL_TO_SLANG_TYPE.get(ty, ty)} {nm} : TEXCOORD{lc};")
+            lines.append(
+                f"    [[vk::location({lc})]] {rewrite.GLSL_TO_SLANG_TYPE.get(ty, ty)} {nm} : TEXCOORD{lc};"
+            )
     lines.append("};")
     lines.append("struct VsOut")
     lines.append("{")
     lines.append("    float4 clipPosition : SV_Position;")
     for _q, t, n in v_outs:
-        flat = ("nointerpolation " if _q == "flat" else "noperspective " if _q == "noperspective" else "centroid " if _q == "centroid" else "")
-        lines.append(f"    [[vk::location({loc[n]})]] {flat}{GLSL_TO_SLANG_TYPE.get(t, t)} v_{n} : TEXCOORD{loc[n]};")
+        flat = (
+            "nointerpolation "
+            if _q == "flat"
+            else "noperspective "
+            if _q == "noperspective"
+            else "centroid "
+            if _q == "centroid"
+            else ""
+        )
+        lines.append(
+            f"    [[vk::location({loc[n]})]] {flat}{rewrite.GLSL_TO_SLANG_TYPE.get(t, t)} v_{n} : TEXCOORD{loc[n]};"
+        )
     lines.append("};")
     lines.append("struct FsIn")
     lines.append("{")
     lines.append("    float4 fragCoord : SV_Position;")
     for _q, t, n in v_outs:
-        flat = ("nointerpolation " if _q == "flat" else "noperspective " if _q == "noperspective" else "centroid " if _q == "centroid" else "")
-        lines.append(f"    [[vk::location({loc[n]})]] {flat}{GLSL_TO_SLANG_TYPE.get(t, t)} v_{n} : TEXCOORD{loc[n]};")
+        flat = (
+            "nointerpolation "
+            if _q == "flat"
+            else "noperspective "
+            if _q == "noperspective"
+            else "centroid "
+            if _q == "centroid"
+            else ""
+        )
+        lines.append(
+            f"    [[vk::location({loc[n]})]] {flat}{rewrite.GLSL_TO_SLANG_TYPE.get(t, t)} v_{n} : TEXCOORD{loc[n]};"
+        )
     lines.append("};")
     lines.append("struct FsOut")
     lines.append("{")
@@ -1115,19 +579,21 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
         lines.append("{")
         if stage == "vertex":
             lines.append("static float4 gl_Position;")
-            for ty, nm, _lc, _ in VERTEX_INPUTS:
-                lines.append(f"static {GLSL_TO_SLANG_TYPE.get(ty, ty)} {nm};")
+            for ty, nm, _lc, _ in rewrite.VERTEX_INPUTS:
+                lines.append(f"static {rewrite.GLSL_TO_SLANG_TYPE.get(ty, ty)} {nm};")
             for _q, t, n in v_outs:
-                lines.append(f"static {GLSL_TO_SLANG_TYPE.get(t, t)} {n};")
+                lines.append(f"static {rewrite.GLSL_TO_SLANG_TYPE.get(t, t)} {n};")
         else:
             lines.append("static float4 gl_FragCoord;")
             for t in range(n_targets):
                 lines.append(f"static float4 gl_FragData{t};")
             for _q, t, n in v_outs:
-                lines.append(f"static {GLSL_TO_SLANG_TYPE.get(t, t)} {n};")
+                lines.append(f"static {rewrite.GLSL_TO_SLANG_TYPE.get(t, t)} {n};")
         for name in sorted(uni):
             ty, arr = uni[name]
-            lines.append(f"static {GLSL_TO_SLANG_TYPE.get(ty, ty)} {name}" + (f"[{arr}]" if arr else "") + ";")
+            lines.append(
+                f"static {rewrite.GLSL_TO_SLANG_TYPE.get(ty, ty)} {name}" + (f"[{arr}]" if arr else "") + ";"
+            )
         for _java, member in sorted(needed_matrices.items()):
             mty = "float3x3" if "Normal" in member else "float4x4"
             lines.append(f"static {mty} {member};")
@@ -1140,21 +606,30 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
     for _m, _v in (("float2x2", "float2"), ("float3x3", "float3"), ("float4x4", "float4")):
         lines.append(f"{_v} operator*({_m} m, {_v} v) {{ return mul(m, v); }}")
         lines.append(f"{_v} operator*({_v} v, {_m} m) {{ return mul(v, m); }}")
-    for _a, _b, _c in (("float2x2", "float2x2", "float2"), ("float3x3", "float3x3", "float3"),
-                        ("float4x4", "float4x4", "float4")):
+    for _a, _b, _c in (
+        ("float2x2", "float2x2", "float2"),
+        ("float3x3", "float3x3", "float3"),
+        ("float4x4", "float4x4", "float4"),
+    ):
         lines.append(f"{_a} operator*({_a} a, {_a} b) {{ return mul(a, b); }}")
     lines.append("")
     lines.append("// manual depth compare keeps the pack's own PCF taps; works with the")
     lines.append("// existing non-comparison depth samplers until an RHI compare sampler exists.")
     lines.append("float4 javaShadow2D(Texture2D t, SamplerState s, float3 uvw)")
-    lines.append("{ if (u_shadowInfo.w <= 0.0 || any(uvw.xyz < 0.0) || any(uvw.xyz > 1.0)) return float4(1.0); return float4(step(uvw.z, t.Sample(s, uvw.xy).r)); }")
+    lines.append(
+        "{ if (u_shadowInfo.w <= 0.0 || any(uvw.xyz < 0.0) || any(uvw.xyz > 1.0)) return float4(1.0); return float4(step(uvw.z, t.Sample(s, uvw.xy).r)); }"
+    )
     lines.append("float4 javaShadow2D(Texture2D t, SamplerState s, float4 uvw)")
-    lines.append("{ if (u_shadowInfo.w <= 0.0 || any(uvw.xyz < 0.0) || any(uvw.xyz > 1.0)) return float4(1.0); return float4(step(uvw.z, t.Sample(s, uvw.xy).r)); }")
+    lines.append(
+        "{ if (u_shadowInfo.w <= 0.0 || any(uvw.xyz < 0.0) || any(uvw.xyz > 1.0)) return float4(1.0); return float4(step(uvw.z, t.Sample(s, uvw.xy).r)); }"
+    )
     lines.append("float javaShadow2DProj(Texture2D t, SamplerState s, float4 uvw)")
     lines.append("{ float w = max(uvw.w, 1e-6); return step(uvw.z / w, t.Sample(s, uvw.xy / w).r); }")
     lines.append("float javaTextureProj(Texture2D t, SamplerState s, float4 uvw)")
     lines.append("{ float w = max(uvw.w, 1e-6); return t.Sample(s, uvw.xy / w).r; }")
-    lines.append("int2 javaTextureSize(Texture2D t, int lod) { uint w = 0, h = 0, n = 0; t.GetDimensions(uint(lod), w, h, n); return int2(w, h); }")
+    lines.append(
+        "int2 javaTextureSize(Texture2D t, int lod) { uint w = 0, h = 0, n = 0; t.GetDimensions(uint(lod), w, h, n); return int2(w, h); }"
+    )
     lines.append("")
     lines.append("// engine light bytes are 0..15 levels; the pack wants 0..1")
     lines.append("float4 javaLightCoord(float4 t) { return float4((t.xy * 255.0 + 8.0) / 256.0, t.zw); }")
@@ -1166,39 +641,51 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
         "a_texcoord0": "vs_stage::a_texcoord0 = vec2(input.a_position.x * 0.5 + 0.5, 0.5 - input.a_position.y * 0.5);",
         "a_texcoord1": "vs_stage::a_texcoord1 = vec4(0.5, 0.5, 0.0, 1.0);",
     }
-    for _ty, nm, _lc, _ in VERTEX_INPUTS:
+    for _ty, nm, _lc, _ in rewrite.VERTEX_INPUTS:
         if fullscreen and nm not in ("a_position", "a_texcoord0", "a_texcoord1"):
             continue
         if nm in fs_pre and fullscreen:
             lines.append(f"    {fs_pre[nm]}")
-        elif nm in PACKED_INPUTS:
-            _pty, pnm, _plc, stmts = PACKED_INPUTS[nm]
+        elif nm in rewrite.PACKED_INPUTS:
+            _pty, pnm, _plc, stmts = rewrite.PACKED_INPUTS[nm]
             for st in stmts:
                 lines.append(f"    {st.replace('{src}', 'input.' + pnm) if pnm else st}")
         else:
             lines.append(f"    vs_stage::{nm} = input.{nm};")
     if program in ("gbuffers_terrain", "gbuffers_water"):
-        lines.extend([
-            "    float3 perlinLightRelative = input.a_position - u_camera.xyz;",
-            "    float perlinLight = input.a_texcoord1.x * 255.0 / 16.0;",
-            "    for (int i = 0; i < clamp(int(u_dynParams.y), 0, 8); ++i)",
-            "        perlinLight = max(perlinLight, u_dynLights[i].w - length(perlinLightRelative - u_dynLights[i].xyz));",
-            "    if (u_dynParams.y > 0.0) vs_stage::a_texcoord1.x = clamp(perlinLight * 16.0 / 255.0, 0.0, 240.0 / 255.0);",
-        ])
+        lines.extend(
+            [
+                "    float3 perlinLightRelative = input.a_position - u_camera.xyz;",
+                "    float perlinLight = input.a_texcoord1.x * 255.0 / 16.0;",
+                "    for (int i = 0; i < clamp(int(u_dynParams.y), 0, 8); ++i)",
+                "        perlinLight = max(perlinLight, u_dynLights[i].w - length(perlinLightRelative - u_dynLights[i].xyz));",
+                "    if (u_dynParams.y > 0.0) vs_stage::a_texcoord1.x = clamp(perlinLight * 16.0 / 255.0, 0.0, 240.0 / 255.0);",
+            ]
+        )
         lines.append("    { float ao = fract(input.a_tPacked) * 16.0; ao = ao > 0.0 ? ao : 1.0;")
-        lines.append("      vs_stage::a_color0.rgb /= max(ao * input.a_nPacked.w, 1.0 / 255.0); vs_stage::a_color0.a = ao; }")
+        lines.append(
+            "      vs_stage::a_color0.rgb /= max(ao * input.a_nPacked.w, 1.0 / 255.0); vs_stage::a_color0.a = ao; }"
+        )
     if program in ("gbuffers_terrain", "gbuffers_water", "shadow"):
-        lines.append("    { int id = int(input.a_ePacked + 0.5); vs_stage::a_mcEntity.x = texelFetch(s_javaMaterials, int2(id & 255, id >> 8), 0).r; }")
+        lines.append(
+            "    { int id = int(input.a_ePacked + 0.5); vs_stage::a_mcEntity.x = texelFetch(s_javaMaterials, int2(id & 255, id >> 8), 0).r; }"
+        )
     for name in sorted(uni):
-        lines.append(uniform_feed("vs_stage", name, *uni[name]))
+        lines.append(rewrite.uniform_feed("vs_stage", name, *uni[name]))
     for _java, member in sorted(needed_matrices.items()):
         lines.append(f"    vs_stage::{member} = {member};")
 
     if not fullscreen:
-        lines.append("    vs_stage::jLayer = floor(input.a_texcoord1.z * 255.0 + 0.5) + floor(input.a_texcoord1.w * 255.0 + 0.5) * 256.0;")
+        lines.append(
+            "    vs_stage::jLayer = floor(input.a_texcoord1.z * 255.0 + 0.5) + floor(input.a_texcoord1.w * 255.0 + 0.5) * 256.0;"
+        )
     lines.append("    vs_stage::stageMain();")
     lines.append("    VsOut output;")
-    lines.append("    output.clipPosition = float4(input.a_position.xy, 0.0, 1.0);" if fullscreen else "    output.clipPosition = vs_stage::gl_Position;")
+    lines.append(
+        "    output.clipPosition = float4(input.a_position.xy, 0.0, 1.0);"
+        if fullscreen
+        else "    output.clipPosition = vs_stage::gl_Position;"
+    )
     for _q, _t, n in v_outs:
         lines.append(f"    output.v_{n} = vs_stage::{n};")
     lines.append("    return output;")
@@ -1211,7 +698,7 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
     for _q, _t, n in v_outs:
         lines.append(f"    fs_stage::{n} = input.v_{n};")
     for name in sorted(uni):
-        lines.append(uniform_feed("fs_stage", name, *uni[name]))
+        lines.append(rewrite.uniform_feed("fs_stage", name, *uni[name]))
     for _java, member in sorted(needed_matrices.items()):
         lines.append(f"    fs_stage::{member} = {member};")
     lines.append("    fs_stage::stageMain();")
@@ -1224,45 +711,76 @@ def emit_program(pack: Path, program: str, world: str, out: Path,
 
     out.write_text("\n".join(line.rstrip() for line in lines), encoding="utf-8")
     return {
-        "program": program, "world": world,
+        "program": program,
+        "world": world,
         "varyings": [(t, n) for _, t, n in v_outs],
         "uniform_count": len(uni),
         "extra_matrices": sorted(needed_matrices.items()),
-        "samplers_mapped": {s: SAMPLER_SLOTS[s] for s in sorted(samp) if s in SAMPLER_SLOTS},
+        "samplers_mapped": {s: rewrite.SAMPLER_SLOTS[s] for s in sorted(samp) if s in rewrite.SAMPLER_SLOTS},
         "samplers_unmapped": unmapped_samplers,
         "targets": targets,
-        "legacy": sorted({m.split("[")[0] for m in needed_matrices} |
-                         ({ "gl_FragCoord"} if any("gl_FragCoord" in b for b in bodies.values()) else set())),
+        "legacy": sorted(
+            {m.split("[")[0] for m in needed_matrices}
+            | ({"gl_FragCoord"} if any("gl_FragCoord" in b for b in bodies.values()) else set())
+        ),
     }
 
-GLSL_TYPE = {"bool": "bool", "int": "int", "uint": "uint", "float": "float",
-             "vec2": "vec2", "vec3": "vec3", "vec4": "vec4",
-             "ivec2": "ivec2", "ivec3": "ivec3", "mat4": "mat4"}
+
+GLSL_TYPE = {
+    "bool": "bool",
+    "int": "int",
+    "uint": "uint",
+    "float": "float",
+    "vec2": "vec2",
+    "vec3": "vec3",
+    "vec4": "vec4",
+    "ivec2": "ivec2",
+    "ivec3": "ivec3",
+    "mat4": "mat4",
+}
+
 
 def _harness(program: str, world: str, pack: Path, stage: str) -> tuple[str, dict]:
     src, _pp = preprocess_stage(pack, world, program, stage)
-    body, uniforms, samplers, ios = rewrite_stage(src, SAMPLER_SLOTS)
-    IRIS = ["tex", "lightmap", "normals", "specular", "shadowtex0", "shadowtex1",
-            "shadowcolor0", "shadowcolor1", "depthtex0", "depthtex1", "noisetex",
-            "gaux1", "gaux2", "gaux3", "gaux4"] + [f"colortex{i}" for i in range(16)]
+    body, uniforms, samplers, ios = rewrite.rewrite_stage(src, rewrite.SAMPLER_SLOTS)
+    IRIS = [
+        "tex",
+        "lightmap",
+        "normals",
+        "specular",
+        "shadowtex0",
+        "shadowtex1",
+        "shadowcolor0",
+        "shadowcolor1",
+        "depthtex0",
+        "depthtex1",
+        "noisetex",
+        "gaux1",
+        "gaux2",
+        "gaux3",
+        "gaux4",
+    ] + [f"colortex{i}" for i in range(16)]
     for name in IRIS:
         if re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", body):
             samplers.add(name)
     needed: dict[str, str] = {}
-    body = _rename_builtins(body, needed)
-    smap = {s: SAMPLER_SLOTS.get(s, s) for s in samplers}
-    body = _rename_samplers(body, smap)
-    head = render_defines(_pp)
+    body = rewrite.rename_builtins(body, needed)
+    smap = {s: rewrite.SAMPLER_SLOTS.get(s, s) for s in samplers}
+    body = rewrite._rename_samplers(body, smap)
+    head = rewrite.render_defines(_pp)
     if head:
         body = head + "\n" + body
 
-    outs = [(t, n, ("flat " if q in ("flat", "centroid") else ""))
-            for (q, st, t, n) in ios if st in ("varying", "out", "in")]
+    outs = [
+        (t, n, ("flat " if q in ("flat", "centroid") else ""))
+        for (q, st, t, n) in ios
+        if st in ("varying", "out", "in")
+    ]
     is_vert = stage == "vertex"
 
     decls = ["#version 430", "precision highp float;", "precision highp int;"]
     if is_vert:
-        for ty, nm, _lc, _ in VERTEX_INPUTS:
+        for ty, nm, _lc, _ in rewrite.VERTEX_INPUTS:
             decls.append(f"layout(location={_lc}) in {GLSL_TYPE.get(ty, ty)} {nm};")
     else:
         decls.append("layout(location=0) out vec4 t0;")
@@ -1282,7 +800,7 @@ def _harness(program: str, world: str, pack: Path, stage: str) -> tuple[str, dic
         mty = "mat3" if "Normal" in member else "mat4"
         decls.append(f"uniform {mty} {member};")
     for s in sorted(samplers):
-        slot = SAMPLER_SLOTS.get(s, s)
+        slot = rewrite.SAMPLER_SLOTS.get(s, s)
         decls.append(f"uniform sampler2D {slot};")
         decls.append(f"uniform sampler2D {slot}_s;  // split sampler only; slang binds the real one")
     decls.append("vec4 javaShadow2D(sampler2D t, sampler2D s, vec3 uvw) { return vec4(1.0); }")
@@ -1292,11 +810,17 @@ def _harness(program: str, world: str, pack: Path, stage: str) -> tuple[str, dic
     decls.append("#define texture2D(t, uv) texture(t, uv)")
     decls.append("#define texture2DProj(t, uvw) textureProj(t, uvw)")
     decls.append("float javaTextureProj(sampler2D t, vec4 uvw) { return 1.0; }")
-    return "\n".join(decls) + "\n" + body, {"varyings": len(outs), "uniforms": len(uniforms),
-                                            "samplers": len(samplers), "matrices": len(needed)}
+    return "\n".join(decls) + "\n" + body, {
+        "varyings": len(outs),
+        "uniforms": len(uniforms),
+        "samplers": len(samplers),
+        "matrices": len(needed),
+    }
+
 
 def check_program(pack: Path, program: str, world: str, workdir: Path) -> int:
     import subprocess
+
     rc = 0
     for stage in ("vertex", "fragment"):
         src, info = _harness(program, world, pack, stage)
@@ -1305,8 +829,10 @@ def check_program(pack: Path, program: str, world: str, workdir: Path) -> int:
         path = workdir / f"{program}.{ext}"
         path.write_text(src, encoding="utf-8")
         r = subprocess.run(["glslangValidator", str(path)], capture_output=True, text=True)
-        print(f"--- {stage}: varyings={info['varyings']} uniforms={info['uniforms']} "
-              f"samplers={info['samplers']} extramat={info['matrices']}")
+        print(
+            f"--- {stage}: varyings={info['varyings']} uniforms={info['uniforms']} "
+            f"samplers={info['samplers']} extramat={info['matrices']}"
+        )
         if r.returncode != 0:
             rc = 1
             print(r.stdout[-4000:])
@@ -1314,6 +840,7 @@ def check_program(pack: Path, program: str, world: str, workdir: Path) -> int:
         else:
             print("OK")
     return rc
+
 
 if __name__ == "__main__":
     sys.exit(main())

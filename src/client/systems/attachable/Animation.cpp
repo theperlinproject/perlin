@@ -88,8 +88,12 @@ namespace perlin::attachable {
                 if (k.post.present)
                     out.keys.push_back(std::move(k));
             }
-            std::ranges::sort(out.keys, [](const Keyframe& a, const Keyframe& b) { return a.time < b.time; });
-            out.orderedFiniteKeys = std::ranges::all_of(out.keys, [](const Keyframe& k) { return std::isfinite(k.time); });
+            std::ranges::sort(out.keys, [](const Keyframe& a, const Keyframe& b) {
+                return a.time < b.time;
+            });
+            out.orderedFiniteKeys = std::ranges::all_of(out.keys, [](const Keyframe& k) {
+                return std::isfinite(k.time);
+            });
             out.present = !out.keys.empty();
         }
     }
@@ -109,7 +113,9 @@ namespace perlin::attachable {
         struct RestoreLerp {
             double& value;
             double previous;
-            ~RestoreLerp() { value = previous; }
+            ~RestoreLerp() {
+                value = previous;
+            }
         } restore{scope.keyFrameLerpTime, scope.keyFrameLerpTime};
         scope.keyFrameLerpTime = 0;
         if (keys.empty())
@@ -188,8 +194,9 @@ namespace perlin::attachable {
                     for (ParticleCue& cue : list)
                         a.particles.emplace_back(time, std::move(cue));
                 }
-                std::ranges::sort(a.particles,
-                                  [](const auto& x, const auto& y) { return x.first < y.first; });
+                std::ranges::sort(a.particles, [](const auto& x, const auto& y) {
+                    return x.first < y.first;
+                });
             }
             if (!def.Find("animation_length")) {
                 for (const auto& [bone, channels] : a.bones) {

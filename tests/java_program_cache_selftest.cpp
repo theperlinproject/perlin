@@ -48,13 +48,15 @@ namespace {
     }
 
     void WriteAll(const std::filesystem::path& file, const std::string& data) {
-        std::ofstream(file, std::ios::binary | std::ios::trunc).write(data.data(), static_cast<std::streamsize>(data.size()));
+        std::ofstream(file, std::ios::binary | std::ios::trunc)
+            .write(data.data(), static_cast<std::streamsize>(data.size()));
     }
 }
 
 int main() {
     namespace pc = perlin::gpu::program_cache;
-    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "perlin_program_cache_selftest";
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / "perlin_program_cache_selftest";
     std::filesystem::create_directories(dir);
     const std::filesystem::path file = dir / "sample.prog";
 
@@ -64,7 +66,8 @@ int main() {
     Check(loaded.has_value(), "stored program loads back");
     if (loaded) {
         Check(loaded->uniformRegs == original.uniformRegs, "uniform registers survive");
-        Check(loaded->uniforms.size() == 1 && loaded->uniforms[0].name == "gbufferModelView", "uniforms survive");
+        Check(loaded->uniforms.size() == 1 && loaded->uniforms[0].name == "gbufferModelView",
+              "uniforms survive");
         Check(loaded->drawBuffers == original.drawBuffers, "draw buffers survive");
         Check(loaded->samplers.size() == 1 && loaded->samplers[0].shadow && loaded->samplers[0].slot == 5,
               "samplers survive");

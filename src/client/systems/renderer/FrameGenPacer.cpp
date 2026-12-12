@@ -39,8 +39,8 @@ namespace perlin {
     int FrameGenPacer::BudgetTotal(int requested, double realMs, double generatedMs, double targetHz,
                                    double realCapHz) {
         if (!std::isfinite(realMs) || !std::isfinite(generatedMs) || !std::isfinite(targetHz) ||
-            !std::isfinite(realCapHz) || realMs <= 0.0 || realMs > kMaxRealMs ||
-            generatedMs < 0.0 || targetHz < 0.0 || realCapHz < 0.0)
+            !std::isfinite(realCapHz) || realMs <= 0.0 || realMs > kMaxRealMs || generatedMs < 0.0 ||
+            targetHz < 0.0 || realCapHz < 0.0)
             return 1;
         const double period = std::max(realMs, realCapHz > 0.0 ? 1000.0 / realCapHz : 0.0);
         const double baseHz = 1000.0 / period;
@@ -51,8 +51,8 @@ namespace perlin {
         // when uncapped; synthesis cannot be free on a saturated GPU.
         const double budget = period - realMs + ExtraWorkBudget(realMs);
         const int affordable = 1 + static_cast<int>(std::min(3.0, std::floor(budget / cost)));
-        const int useful = targetHz > 0.0
-            ? std::max(1, static_cast<int>(std::min(4.0, std::ceil(targetHz / baseHz)))) : 4;
+        const int useful =
+            targetHz > 0.0 ? std::max(1, static_cast<int>(std::min(4.0, std::ceil(targetHz / baseHz)))) : 4;
         return std::clamp(std::min({requested, affordable, useful}), 1, 4);
     }
 
@@ -63,12 +63,14 @@ namespace perlin {
         // A stale expensive sample must not permanently disable the feature.
         // Probe one synthetic frame periodically, but never bypass the refresh cap.
         if (total == 1 && framesSinceGenerated >= kRetryFrames && framesSinceGenerated % kRetryFrames == 0)
-            return std::min(2, BudgetTotal(requested, workMs, std::min(0.8, ExtraWorkBudget(workMs)), targetHz, realCapHz));
+            return std::min(2, BudgetTotal(requested, workMs, std::min(0.8, ExtraWorkBudget(workMs)),
+                                           targetHz, realCapHz));
         return total;
     }
 
     void FrameGenPacer::ObserveGeneratedGpuMs(double ms) {
-        if (!std::isfinite(ms) || ms <= 0.0) return;
+        if (!std::isfinite(ms) || ms <= 0.0)
+            return;
         generatedGpuMs = std::max(ms, generatedGpuMs * 0.90);
     }
 
@@ -82,14 +84,21 @@ namespace perlin {
         NoteShown(now);
         if (std::isfinite(work) && work > 0.0) {
             const double sample = std::clamp(work, 0.5, 250.0);
-            if (samples == 0) workMs = sample;
-            else workMs += (sample - workMs) * 0.15;
-            if (samples < 4) ++samples;
+            if (samples == 0)
+                workMs = sample;
+            else
+                workMs += (sample - workMs) * 0.15;
+            if (samples < 4)
+                ++samples;
         }
-        if (cooldown) --cooldown;
-        if (framesSinceGenerated < 1000000u) ++framesSinceGenerated;
+        if (cooldown)
+            --cooldown;
+        if (framesSinceGenerated < 1000000u)
+            ++framesSinceGenerated;
         anchor = now;
-        total = !std::isfinite(work) || work <= 0.0 || work > kMaxRealMs || cooldown ? 1 : std::clamp(frames, 1, 4);
+        total = !std::isfinite(work) || work <= 0.0 || work > kMaxRealMs || cooldown
+                    ? 1
+                    : std::clamp(frames, 1, 4);
         next = total > 1 ? 1 : 0;
     }
 
@@ -119,14 +128,24 @@ namespace perlin {
                 const auto latest = idleUntil - FromMs(cost);
                 bool available = false;
                 while (Clock::now() < latest) {
-                    std::this_thread::sleep_until(std::min(latest, Clock::now() + std::chrono::microseconds(200)));
-                    if (ready()) { available = true; break; }
+                    std::this_thread::sleep_until(
+                        std::min(latest, Clock::now() + std::chrono::microseconds(200)));
+                    if (ready()) {
+                        available = true;
+                        break;
+                    }
                 }
-                if (!available) { ++busySkips; break; }
+                if (!available) {
+                    ++busySkips;
+                    break;
+                }
             }
             const auto start = Clock::now();
             const double phase = std::min(0.75, static_cast<double>(next) / total);
-            if (!present(next, total, phase)) { ++refusedPresents; break; }
+            if (!present(next, total, phase)) {
+                ++refusedPresents;
+                break;
+            }
             const auto end = Clock::now();
             const double actual = std::max(0.05, Ms(end - start));
             generatedMs += (actual - generatedMs) * 0.25;
@@ -137,7 +156,8 @@ namespace perlin {
             ++next;
             framesSinceGenerated = 0;
             if (spent > budget) {
-                if (spent > budget + 1.0) cooldown = 12;
+                if (spent > budget + 1.0)
+                    cooldown = 12;
                 break;
             }
         }

@@ -10,9 +10,10 @@ namespace perlin::ui {
 
     constexpr bool HasPersistentHudTextBackdrop(std::string_view name) {
         return name.contains("scoreboard") || name.contains("objective") || name.contains("chat") ||
-               name.contains("debug") || name.contains("sound_subtitle") || name.contains("subtitle_overlay") ||
-               name.contains("subtitle_renderer") || name.contains("boss_bar") || name.contains("bossbar") ||
-               name.contains("tab_list") || name.contains("player_list");
+               name.contains("debug") || name.contains("sound_subtitle") ||
+               name.contains("subtitle_overlay") || name.contains("subtitle_renderer") ||
+               name.contains("boss_bar") || name.contains("bossbar") || name.contains("tab_list") ||
+               name.contains("player_list");
     }
 
     // A scoreboard title or chat item is not a transient HUD title or item tooltip.

@@ -155,7 +155,8 @@ namespace perlin::replay::ffmpeg {
         if (plan.encoder.contains("mediacodec")) {
             auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
             JavaVM* vm = nullptr;
-            if (env && env->GetJavaVM(&vm) == JNI_OK && vm) av_jni_set_java_vm(vm, nullptr);
+            if (env && env->GetJavaVM(&vm) == JNI_OK && vm)
+                av_jni_set_java_vm(vm, nullptr);
         }
 #endif
         const AVCodec* codec = avcodec_find_encoder_by_name(plan.encoder.c_str());
@@ -205,7 +206,8 @@ namespace perlin::replay::ffmpeg {
         AVDictionary* opts = nullptr;
         for (const auto& kv : plan.options)
             av_dict_set(&opts, kv.first.c_str(), kv.second.c_str(), 0);
-        if (plan.encoder.ends_with("_mf") && s.automaticHardware && !av_dict_get(opts, "hw_encoding", nullptr, 0))
+        if (plan.encoder.ends_with("_mf") && s.automaticHardware &&
+            !av_dict_get(opts, "hw_encoding", nullptr, 0))
             av_dict_set(&opts, "hw_encoding", "1", 0);
         const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(pix);
         const bool yuv = desc && !(desc->flags & AV_PIX_FMT_FLAG_RGB) && desc->nb_components >= 3 &&
@@ -285,8 +287,10 @@ namespace perlin::replay::ffmpeg {
         if (m.inW == m.ctx->width && m.inH == m.ctx->height &&
             (m.ctx->pix_fmt == AV_PIX_FMT_BGRA || m.ctx->pix_fmt == AV_PIX_FMT_BGR0)) {
             for (int y = 0; y < m.inH; ++y)
-                std::memcpy(m.frame->data[0] + size_t(y) * m.frame->linesize[0], bgra + size_t(y) * stride[0], size_t(stride[0]));
-        } else if (sws_scale(m.sws, src, stride, 0, m.inH, m.frame->data, m.frame->linesize) != m.ctx->height) {
+                std::memcpy(m.frame->data[0] + size_t(y) * m.frame->linesize[0], bgra + size_t(y) * stride[0],
+                            size_t(stride[0]));
+        } else if (sws_scale(m.sws, src, stride, 0, m.inH, m.frame->data, m.frame->linesize) !=
+                   m.ctx->height) {
             return false;
         }
         m.frame->colorspace = m.ctx->colorspace;

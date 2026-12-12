@@ -38,67 +38,131 @@ namespace perlin {
         }
         void OnPadDown(int code);
         void OnPadUp(int code);
-        bool IsPadDown(int code) const { return code >= 0 && code < 64 && pad[code]; }
-        void NoteDevice(InputDevice device) { activeDevice.store(device, std::memory_order_relaxed); }
-        InputDevice ActiveDevice() const { return activeDevice.load(std::memory_order_relaxed); }
+        bool IsPadDown(int code) const {
+            return code >= 0 && code < 64 && pad[code];
+        }
+        void NoteDevice(InputDevice device) {
+            activeDevice.store(device, std::memory_order_relaxed);
+        }
+        InputDevice ActiveDevice() const {
+            return activeDevice.load(std::memory_order_relaxed);
+        }
         void SetPadMove(float x, float y) {
             padMoveX = x;
             padMoveY = y;
         }
-        float PadMoveX() const { return padMoveX; }
-        float PadMoveY() const { return padMoveY; }
+        float PadMoveX() const {
+            return padMoveX;
+        }
+        float PadMoveY() const {
+            return padMoveY;
+        }
         void SetPadLook(float x, float y) {
             padLookX = x;
             padLookY = y;
         }
-        float PadLookX() const { return padLookX; }
-        float PadLookY() const { return padLookY; }
-        void SetPadCapture(bool on) { padCapture = on; }
-        bool PadCapture() const { return padCapture; }
-        void SetPadDeadzone(float v) { padDeadzone = v; }
-        float PadDeadzone() const { return padDeadzone; }
-        bool PadConnected() const { return padConnected; }
-        void SetPadConnected(bool on) { padConnected = on; }
-        void OnMouseWheel(float dy, bool physical = true) { AtomicAdd(physical ? mouseWheel : otherWheel, dy); }
+        float PadLookX() const {
+            return padLookX;
+        }
+        float PadLookY() const {
+            return padLookY;
+        }
+        void SetPadCapture(bool on) {
+            padCapture = on;
+        }
+        bool PadCapture() const {
+            return padCapture;
+        }
+        void SetPadDeadzone(float v) {
+            padDeadzone = v;
+        }
+        float PadDeadzone() const {
+            return padDeadzone;
+        }
+        bool PadConnected() const {
+            return padConnected;
+        }
+        void SetPadConnected(bool on) {
+            padConnected = on;
+        }
+        void OnMouseWheel(float dy, bool physical = true) {
+            AtomicAdd(physical ? mouseWheel : otherWheel, dy);
+        }
         struct WheelDelta {
             float mouse = 0.0f, other = 0.0f;
-            constexpr float Total() const { return mouse + other; }
+            constexpr float Total() const {
+                return mouse + other;
+            }
         };
         WheelDelta TakeWheelSources() {
             return {mouseWheel.exchange(0.0f, std::memory_order_relaxed),
                     otherWheel.exchange(0.0f, std::memory_order_relaxed)};
         }
-        float TakeWheel() { return TakeWheelSources().Total(); }
-        void SetCaptured(bool c) { captured = c; }
-        bool Captured() const { return captured; }
+        float TakeWheel() {
+            return TakeWheelSources().Total();
+        }
+        void SetCaptured(bool c) {
+            captured = c;
+        }
+        bool Captured() const {
+            return captured;
+        }
         std::atomic<bool> pauseOnLostFocus{true};
-        void RequestFocusPause() { focusPause = true; }
-        bool FocusPausePending() const { return focusPause.load(); }
-        bool TakeFocusPause() { return focusPause.exchange(false); }
+        void RequestFocusPause() {
+            focusPause = true;
+        }
+        bool FocusPausePending() const {
+            return focusPause.load();
+        }
+        bool TakeFocusPause() {
+            return focusPause.exchange(false);
+        }
         void OnKeyRepeat(int key);
         void OnChar(int codepoint);
-        void SetTextMode(bool on) { textMode = on; }
-        void SetFreeCursor(bool on) { freeCursor = on; }
+        void SetTextMode(bool on) {
+            textMode = on;
+        }
+        void SetFreeCursor(bool on) {
+            freeCursor = on;
+        }
 
-        void RequestCursorCenter() { centerRequested = true; }
-        bool TakeCursorCenter() { return centerRequested.exchange(false); }
-        bool FreeCursor() const { return freeCursor; }
-        bool TextMode() const { return textMode; }
-        void SetKeyboard(bool on) { keyboard = on; }
-        bool Keyboard() const { return keyboard; }
+        void RequestCursorCenter() {
+            centerRequested = true;
+        }
+        bool TakeCursorCenter() {
+            return centerRequested.exchange(false);
+        }
+        bool FreeCursor() const {
+            return freeCursor;
+        }
+        bool TextMode() const {
+            return textMode;
+        }
+        void SetKeyboard(bool on) {
+            keyboard = on;
+        }
+        bool Keyboard() const {
+            return keyboard;
+        }
         void ReleaseAll();
 
         bool IsKeyDown(int key) const;
         bool IsMouseDown(int button) const;
-        float MouseX() const { return mouseX.load(std::memory_order_relaxed); }
-        float MouseY() const { return mouseY.load(std::memory_order_relaxed); }
+        float MouseX() const {
+            return mouseX.load(std::memory_order_relaxed);
+        }
+        float MouseY() const {
+            return mouseY.load(std::memory_order_relaxed);
+        }
 
         void SetTouchAim(float nx, float ny, int64_t untilMs) {
             touchAimX.store(nx, std::memory_order_relaxed);
             touchAimY.store(ny, std::memory_order_relaxed);
             touchAimUntil.store(untilMs, std::memory_order_relaxed);
         }
-        void EndTouchAim(int64_t untilMs) { touchAimUntil.store(untilMs, std::memory_order_relaxed); }
+        void EndTouchAim(int64_t untilMs) {
+            touchAimUntil.store(untilMs, std::memory_order_relaxed);
+        }
         bool TouchAim(int64_t nowMs, float& nx, float& ny) const {
             if (nowMs >= touchAimUntil.load(std::memory_order_relaxed))
                 return false;
@@ -106,18 +170,34 @@ namespace perlin {
             ny = touchAimY.load(std::memory_order_relaxed);
             return true;
         }
-        void SetTouchHold(bool on) { touchHold.store(on, std::memory_order_relaxed); }
-        bool TouchHold() const { return touchHold.load(std::memory_order_relaxed); }
-        void AddTouchTap() { touchTaps.fetch_add(1, std::memory_order_relaxed); }
-        int TakeTouchTaps() { return touchTaps.exchange(0, std::memory_order_relaxed); }
-        void SetTouchInteract(bool on) { touchInteract.store(on, std::memory_order_relaxed); }
-        bool TouchInteract() const { return touchInteract.load(std::memory_order_relaxed); }
+        void SetTouchHold(bool on) {
+            touchHold.store(on, std::memory_order_relaxed);
+        }
+        bool TouchHold() const {
+            return touchHold.load(std::memory_order_relaxed);
+        }
+        void AddTouchTap() {
+            touchTaps.fetch_add(1, std::memory_order_relaxed);
+        }
+        int TakeTouchTaps() {
+            return touchTaps.exchange(0, std::memory_order_relaxed);
+        }
+        void SetTouchInteract(bool on) {
+            touchInteract.store(on, std::memory_order_relaxed);
+        }
+        bool TouchInteract() const {
+            return touchInteract.load(std::memory_order_relaxed);
+        }
         void SetTouchMove(float x, float y) {
             touchMoveX = x;
             touchMoveY = y;
         }
-        float TouchMoveX() const { return touchMoveX; }
-        float TouchMoveY() const { return touchMoveY; }
+        float TouchMoveX() const {
+            return touchMoveX;
+        }
+        float TouchMoveY() const {
+            return touchMoveY;
+        }
 
         moodycamel::ConcurrentQueue<InputEvent> events;
 

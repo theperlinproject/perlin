@@ -44,9 +44,10 @@ namespace {
                 for (int i = 0; i < copies; i++) {
                     const float x = static_cast<float>(i * 2), y = static_cast<float>(sy * 16 + 1);
                     const float z = static_cast<float>(layer * 2);
-                    const float positions[4][3] = {{x,y,z},{x+1,y,z},{x+1,y+1,z},{x,y+1,z}};
-                    const float colors[4][3] = {{1,1,1},{1,1,1},{1,1,1},{1,1,1}};
-                    const float uv[4][2] = {{0,0},{1,0},{1,1},{0,1}};
+                    const float positions[4][3] = {
+                        {x, y, z}, {x + 1, y, z}, {x + 1, y + 1, z}, {x, y + 1, z}};
+                    const float colors[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+                    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
                     tess.AddQuad(positions, colors, uv, false, 0.f, 15.f);
                 }
             }
@@ -57,7 +58,8 @@ namespace {
 
 int main(int argc, char** argv) {
     using namespace perlin;
-    if (argc < 2) return 2;
+    if (argc < 2)
+        return 2;
     std::ifstream file(argv[1], std::ios::binary);
     const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
     gpu::GpuSettings settings;
@@ -88,7 +90,7 @@ int main(int argc, char** argv) {
             const glm::vec3 eye(.23f + (mode == 1 ? frame * .07f : 0.f), 24.5f,
                                 .37f + (mode == 1 ? frame * -.03f : 0.f));
             const auto projection = glm::perspectiveLH_ZO(glm::radians(70.f), 16.f / 9.f, .05f, 4096.f);
-            const auto view = glm::lookAtLH(eye, eye + glm::vec3(1, .05f, 1), glm::vec3(0,1,0));
+            const auto view = glm::lookAtLH(eye, eye + glm::vec3(1, .05f, 1), glm::vec3(0, 1, 0));
             const auto frustum = Frustum::FromViewProjection(projection * view);
             if (mode == 2)
                 store.Update(false, 0, 0, 16, meshes[frame & 1], version++);
@@ -99,12 +101,17 @@ int main(int argc, char** argv) {
                     checksum += run.first + run.count + run.page;
             }
         }
-        const double ms = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now() - start).count();
+        const double ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         const size_t retained = gpu::ChunkMeshStoreTestAccess::Capacity(store);
         store.Clear();
-        std::printf("BENCH %s chunks=%d frames=%d total_ms=%.3f per_frame_us=%.3f cache_bytes=%zu reset_bytes=%zu\n",
-                    mode == 0 ? "stationary" : mode == 1 ? "moving" : "mesh_churn", (2*radius+1)*(2*radius+1), frames,
-                    ms, ms * 1000 / frames, retained, gpu::ChunkMeshStoreTestAccess::Capacity(store));
+        std::printf(
+            "BENCH %s chunks=%d frames=%d total_ms=%.3f per_frame_us=%.3f cache_bytes=%zu reset_bytes=%zu\n",
+            mode == 0   ? "stationary"
+            : mode == 1 ? "moving"
+                        : "mesh_churn",
+            (2 * radius + 1) * (2 * radius + 1), frames, ms, ms * 1000 / frames, retained,
+            gpu::ChunkMeshStoreTestAccess::Capacity(store));
         store.Shutdown();
     }
     gpu.Shutdown();

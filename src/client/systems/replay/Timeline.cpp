@@ -9,7 +9,8 @@
 
 namespace perlin::replay {
     bool SafeMediaName(const std::string& name) {
-        if (name.empty() || name.size() > 180 || name == "." || name == "..") return false;
+        if (name.empty() || name.size() > 180 || name == "." || name == "..")
+            return false;
         return std::ranges::all_of(name, [](unsigned char c) {
             return std::isalnum(c) || c == '_' || c == '-' || c == '.';
         });
@@ -17,11 +18,14 @@ namespace perlin::replay {
     bool ClassifyMedia(const std::string& ext, MediaKind& kind) {
         if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".webp")
             kind = MediaKind::Image;
-        else if (ext == ".mp4" || ext == ".mkv" || ext == ".mov" || ext == ".webm" || ext == ".avi" || ext == ".gif")
+        else if (ext == ".mp4" || ext == ".mkv" || ext == ".mov" || ext == ".webm" || ext == ".avi" ||
+                 ext == ".gif")
             kind = MediaKind::Video;
-        else if (ext == ".mp3" || ext == ".wav" || ext == ".ogg" || ext == ".flac" || ext == ".m4a" || ext == ".aac" || ext == ".opus")
+        else if (ext == ".mp3" || ext == ".wav" || ext == ".ogg" || ext == ".flac" || ext == ".m4a" ||
+                 ext == ".aac" || ext == ".opus")
             kind = MediaKind::Audio;
-        else return false;
+        else
+            return false;
         return true;
     }
     const char* InterpName(Interp i) {
@@ -75,7 +79,10 @@ namespace perlin::replay {
 
         template <class K> size_t Upper(const std::vector<K>& v, double t) {
             return static_cast<size_t>(std::upper_bound(v.begin(), v.end(), t,
-                [](double value, const K& key) { return value < key.tMs; }) - v.begin());
+                                                        [](double value, const K& key) {
+                                                            return value < key.tMs;
+                                                        }) -
+                                       v.begin());
         }
     }
 
@@ -176,7 +183,9 @@ namespace perlin::replay {
                 }
             }
             v.push_back(k);
-            std::ranges::sort(v, [](const K& a, const K& b) { return a.tMs < b.tMs; });
+            std::ranges::sort(v, [](const K& a, const K& b) {
+                return a.tMs < b.tMs;
+            });
         }
         template <class K> bool Drop(std::vector<K>& v, double t, double tol) {
             size_t best = v.size();
@@ -261,11 +270,15 @@ namespace perlin::replay {
         for (const auto& c : media) {
             json::Value o = json::Value::MakeObject();
             o.Set("kind", json::Value(static_cast<int>(c.kind)));
-            o.Set("file", json::Value(c.file)); o.Set("label", json::Value(c.label));
-            o.Set("start", json::Value(c.startMs)); o.Set("end", json::Value(c.endMs));
+            o.Set("file", json::Value(c.file));
+            o.Set("label", json::Value(c.label));
+            o.Set("start", json::Value(c.startMs));
+            o.Set("end", json::Value(c.endMs));
             o.Set("offset", json::Value(c.offsetMs));
-            o.Set("x", json::Value(static_cast<double>(c.x))); o.Set("y", json::Value(static_cast<double>(c.y)));
-            o.Set("width", json::Value(static_cast<double>(c.width))); o.Set("height", json::Value(static_cast<double>(c.height)));
+            o.Set("x", json::Value(static_cast<double>(c.x)));
+            o.Set("y", json::Value(static_cast<double>(c.y)));
+            o.Set("width", json::Value(static_cast<double>(c.width)));
+            o.Set("height", json::Value(static_cast<double>(c.height)));
             o.Set("volume", json::Value(static_cast<double>(c.volume)));
             clips.Push(o);
         }
@@ -311,43 +324,58 @@ namespace perlin::replay {
         readVals("timeOfDay", tl.timeOfDay);
         if (const json::Value* f = root.Find("freezeTime"))
             tl.freezeTimeOfDay = f->BoolOr(false);
-        const auto bounded = [&](const json::Value& o, const char* key, double fallback, double lo, double hi) {
+        const auto bounded = [&](const json::Value& o, const char* key, double fallback, double lo,
+                                 double hi) {
             const double n = num(o, key, fallback);
             return std::isfinite(n) ? std::clamp(n, lo, hi) : fallback;
         };
         tl.inMs = bounded(root, "in", -1, -1, 4294967295.0);
         tl.outMs = bounded(root, "out", -1, -1, 4294967295.0);
-        if (tl.inMs >= 0 && tl.outMs >= 0 && tl.inMs >= tl.outMs) tl.outMs = -1;
+        if (tl.inMs >= 0 && tl.outMs >= 0 && tl.inMs >= tl.outMs)
+            tl.outMs = -1;
         const auto string = [](const json::Value& o, const char* key) {
-            const auto* p = o.Find(key); return p ? p->StringOr("") : std::string();
+            const auto* p = o.Find(key);
+            return p ? p->StringOr("") : std::string();
         };
         if (const auto* v = root.Find("scene"); v && v->IsObject()) {
-            const auto flag = [&](const char* key) { const auto* f = v->Find(key); return !f || f->BoolOr(true); };
-            tl.scene.hideHud = flag("hideHud"); tl.scene.showPlayers = flag("players");
-            tl.scene.showEntities = flag("entities"); tl.scene.showNametags = flag("nametags");
+            const auto flag = [&](const char* key) {
+                const auto* f = v->Find(key);
+                return !f || f->BoolOr(true);
+            };
+            tl.scene.hideHud = flag("hideHud");
+            tl.scene.showPlayers = flag("players");
+            tl.scene.showEntities = flag("entities");
+            tl.scene.showNametags = flag("nametags");
             tl.scene.fog = static_cast<int>(bounded(*v, "fog", 0, 0, 2));
             tl.scene.fogColor = static_cast<int>(bounded(*v, "fogColor", 0, 0, 5));
             tl.scene.fogDistance = static_cast<float>(bounded(*v, "fogDistance", 96, 4, 16384));
             tl.scene.weather = static_cast<int>(bounded(*v, "weather", 0, 0, 3));
         }
-        if (const auto* a = root.Find("media"); a && a->IsArray()) for (const auto& o : a->array) {
-            if (tl.media.size() >= 128) break;
-            MediaClip c;
-            c.file = string(o, "file"); c.label = string(o, "label").substr(0, 160);
-            if (!SafeMediaName(c.file)) continue;
-            c.kind = static_cast<MediaKind>(static_cast<int>(bounded(o, "kind", 0, 0, 2)));
-            c.startMs = bounded(o, "start", 0, 0, 4294967295.0);
-            c.endMs = bounded(o, "end", 5000, 0, 4294967295.0);
-            if (c.endMs <= c.startMs) continue;
-            c.offsetMs = bounded(o, "offset", 0, 0, 4294967295.0);
-            c.width = static_cast<float>(bounded(o, "width", 0.3, 0.02, 1));
-            c.height = static_cast<float>(bounded(o, "height", 0.3, 0.02, 1));
-            c.x = static_cast<float>(bounded(o, "x", 0.05, 0, 1 - c.width));
-            c.y = static_cast<float>(bounded(o, "y", 0.05, 0, 1 - c.height));
-            c.volume = static_cast<float>(bounded(o, "volume", 1, 0, 2));
-            tl.media.push_back(std::move(c));
-        }
-        const auto byTime = [](const auto& a, const auto& b) { return a.tMs < b.tMs; };
+        if (const auto* a = root.Find("media"); a && a->IsArray())
+            for (const auto& o : a->array) {
+                if (tl.media.size() >= 128)
+                    break;
+                MediaClip c;
+                c.file = string(o, "file");
+                c.label = string(o, "label").substr(0, 160);
+                if (!SafeMediaName(c.file))
+                    continue;
+                c.kind = static_cast<MediaKind>(static_cast<int>(bounded(o, "kind", 0, 0, 2)));
+                c.startMs = bounded(o, "start", 0, 0, 4294967295.0);
+                c.endMs = bounded(o, "end", 5000, 0, 4294967295.0);
+                if (c.endMs <= c.startMs)
+                    continue;
+                c.offsetMs = bounded(o, "offset", 0, 0, 4294967295.0);
+                c.width = static_cast<float>(bounded(o, "width", 0.3, 0.02, 1));
+                c.height = static_cast<float>(bounded(o, "height", 0.3, 0.02, 1));
+                c.x = static_cast<float>(bounded(o, "x", 0.05, 0, 1 - c.width));
+                c.y = static_cast<float>(bounded(o, "y", 0.05, 0, 1 - c.height));
+                c.volume = static_cast<float>(bounded(o, "volume", 1, 0, 2));
+                tl.media.push_back(std::move(c));
+            }
+        const auto byTime = [](const auto& a, const auto& b) {
+            return a.tMs < b.tMs;
+        };
         std::ranges::sort(tl.camera, byTime);
         std::ranges::sort(tl.speed, byTime);
         std::ranges::sort(tl.timeOfDay, byTime);
@@ -358,10 +386,14 @@ namespace perlin::replay {
     std::vector<double> ExportTimes(const Timeline& tl, double startMs, double endMs, double fps,
                                     const std::vector<double>& boundaries) {
         std::vector<double> out(boundaries.size());
-        if (!std::isfinite(fps) || fps <= 0 || endMs <= startMs) return out;
+        if (!std::isfinite(fps) || fps <= 0 || endMs <= startMs)
+            return out;
         std::vector<size_t> order(boundaries.size());
-        for (size_t i = 0; i < order.size(); ++i) order[i] = i;
-        std::ranges::sort(order, [&](size_t a, size_t b) { return boundaries[a] < boundaries[b]; });
+        for (size_t i = 0; i < order.size(); ++i)
+            order[i] = i;
+        std::ranges::sort(order, [&](size_t a, size_t b) {
+            return boundaries[a] < boundaries[b];
+        });
         if (tl.speed.empty()) {
             for (size_t i = 0; i < boundaries.size(); ++i)
                 out[i] = std::clamp(boundaries[i] - startMs, 0.0, endMs - startMs) / 1000.0;
@@ -386,7 +418,8 @@ namespace perlin::replay {
             return 0;
         const double stepBase = 1000.0 / fps;
         if (tl.speed.empty())
-            return static_cast<long long>(std::clamp(std::ceil((endMs - startMs - 0.01) / stepBase), 0.0, 100000000.0));
+            return static_cast<long long>(
+                std::clamp(std::ceil((endMs - startMs - 0.01) / stepBase), 0.0, 100000000.0));
         double t = startMs;
         long long n = 0;
         while (t < endMs - 0.01 && n < 100000000LL) {

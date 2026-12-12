@@ -19,7 +19,12 @@ from pathlib import Path
 
 
 def load_generator(root: Path):
-    spec = importlib.util.spec_from_file_location("perlin_protogen", root / "tools/protogen/protogen.py")
+    directory = root / "tools/protogen"
+    schema = directory / "schema.py"
+    # Historical checkouts kept the schema implementation in the CLI.
+    if not schema.is_file():
+        schema = directory / "protogen.py"
+    spec = importlib.util.spec_from_file_location("perlin_protogen", schema)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -311,8 +316,8 @@ def markdown_inventory(data: dict) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--spec", type=Path, default=Path("protocol/bedrock-1.26.70.json"))
-    parser.add_argument("--overrides", type=Path, default=Path("protocol/overrides.json"))
+    parser.add_argument("--spec", type=Path, default=Path("tools/protogen/specs/bedrock-1.26.70.json"))
+    parser.add_argument("--overrides", type=Path, default=Path("tools/protogen/specs/overrides.json"))
     parser.add_argument("--official-dir", type=Path)
     parser.add_argument("--binary-inventory", type=Path)
     parser.add_argument("--reference-handler-manifest", type=Path)

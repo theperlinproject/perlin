@@ -139,7 +139,10 @@ int main() {
         int downs = 0, ups = 0;
         auto filter = [&](int button, bool down, float, float) {
             CHECK(button == Mouse::Left);
-            if (down) ++downs; else ++ups;
+            if (down)
+                ++downs;
+            else
+                ++ups;
             return true; // only the down edge is cancellable
         };
         for (int i = 0; i < 3; ++i) {
@@ -157,7 +160,9 @@ int main() {
         input.OnMouseUp(Mouse::Left);
         manager.Poll(filter);
         input.OnMouseDown(Mouse::Left);
-        manager.Poll([](int, bool, float, float){ return false; });
+        manager.Poll([](int, bool, float, float) {
+            return false;
+        });
         CHECK(manager.Pressed(Action::Attack) && manager.IsDown(Action::Attack));
         input.OnMouseUp(Mouse::Left);
         manager.Poll(filter);

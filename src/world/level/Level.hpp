@@ -14,7 +14,9 @@
 namespace perlin {
     struct ChunkPos {
         int x, z;
-        bool operator==(const ChunkPos& o) const { return x == o.x && z == o.z; }
+        bool operator==(const ChunkPos& o) const {
+            return x == o.x && z == o.z;
+        }
     };
 
     struct ChunkPosHash {
@@ -31,7 +33,9 @@ namespace perlin {
 
     class Cells16 {
     public:
-        bool Empty() const { return !narrow && !wide; }
+        bool Empty() const {
+            return !narrow && !wide;
+        }
         uint16_t Get(int cell) const {
             return narrow ? palette[narrow[static_cast<size_t>(cell)]] : wide[static_cast<size_t>(cell)];
         }
@@ -161,7 +165,9 @@ namespace perlin {
             std::unique_ptr<std::array<uint8_t, 4096>> biomes;
             uint16_t uniform = 0;
             uint8_t uniformBiome = DEFAULT_BIOME;
-            uint16_t Block(int cell) const { return blocks.Empty() ? uniform : blocks.Get(cell); }
+            uint16_t Block(int cell) const {
+                return blocks.Empty() ? uniform : blocks.Get(cell);
+            }
             uint8_t Biome(int cell) const {
                 return biomes ? (*biomes)[static_cast<size_t>(cell)] : uniformBiome;
             }
@@ -175,7 +181,9 @@ namespace perlin {
             }
         };
 
-        static int Local(int x, int y, int z) { return (((y & 15) << 4) + z) * 16 + x; }
+        static int Local(int x, int y, int z) {
+            return (((y & 15) << 4) + z) * 16 + x;
+        }
         static bool InBounds(int x, int y, int z) {
             return x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= MIN_Y && y < MIN_Y + HEIGHT;
         }
@@ -218,16 +226,21 @@ namespace perlin {
         void SetLiquid(int x, int y, int z, uint16_t id);
         uint8_t GetBiome(int x, int y, int z) const;
         void SetBlock(int x, int y, int z, uint16_t id);
-        void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw,
-                          uint16_t wireState = UINT16_MAX);
+        void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw, uint16_t wireState = UINT16_MAX);
         void SetJavaAppearance(int x, int y, int z, uint16_t id);
         std::shared_ptr<const JavaChunkStates> JavaStatesSnapshot(int cx, int cz) const;
         std::optional<uint16_t> GetJavaBlock(int x, int y, int z) const;
         // Chunk.getLightSubtracted(pos, 0): the larger of the block and sky light.
         std::optional<int> GetJavaLight(int x, int y, int z) const;
-        void SetJavaProtocol(uint32_t value) { javaProtocol.store(value, std::memory_order_release); }
-        uint32_t JavaProtocol() const { return javaProtocol.load(std::memory_order_acquire); }
-        bool HasJavaStates() const { return javaStateEnabled.load(std::memory_order_acquire); }
+        void SetJavaProtocol(uint32_t value) {
+            javaProtocol.store(value, std::memory_order_release);
+        }
+        uint32_t JavaProtocol() const {
+            return javaProtocol.load(std::memory_order_acquire);
+        }
+        bool HasJavaStates() const {
+            return javaStateEnabled.load(std::memory_order_acquire);
+        }
         void SetJavaStates(int cx, int cz, JavaChunkStates states, uint16_t mask, bool full);
         bool EnsureChunk(int cx, int cz, bool streaming = false, bool lodOnly = false);
         bool PromoteLodOnly(int cx, int cz);
@@ -248,15 +261,21 @@ namespace perlin {
         ChunkWriteTarget CaptureChunkWriteTarget(int cx, int cz) const;
         // Unlike the renderer's clearCounter, this also invalidates work that was
         // prepared before a rewind or a world transfer.
-        uint64_t IngestGeneration() const { return ingestGeneration.load(std::memory_order_acquire); }
+        uint64_t IngestGeneration() const {
+            return ingestGeneration.load(std::memory_order_acquire);
+        }
         JavaChunkLight JavaLightSnapshot(int cx, int cz) const;
         void SetJavaLighting(int cx, int cz, JavaChunkLight light, bool full);
         void SetBiomeSubChunk(int cx, int cz, int absSubY, const uint8_t* cells);
         void Clear();
 
         void EnableUndo(size_t capBytes);
-        void SetEpoch(int64_t epoch) { currentEpoch.store(epoch); }
-        int64_t Epoch() const { return currentEpoch.load(); }
+        void SetEpoch(int64_t epoch) {
+            currentEpoch.store(epoch);
+        }
+        int64_t Epoch() const {
+            return currentEpoch.load();
+        }
         bool RewindTo(int64_t epoch);
         bool CanRewindTo(int64_t epoch) const;
         void TakeFrom(Level& other);

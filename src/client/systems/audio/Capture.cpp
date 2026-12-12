@@ -5,7 +5,9 @@
 #include <SDL3/SDL.h>
 
 namespace perlin::audio {
-    Capture::~Capture() { Stop(); }
+    Capture::~Capture() {
+        Stop();
+    }
 
     std::vector<std::string> Capture::Devices() {
         std::vector<std::string> names;

@@ -76,36 +76,65 @@ namespace perlin {
             SpriteCount
         };
         constexpr const char* kSpriteNames[SpriteCount] = {
-            "textures/ui/joystick_frame", "textures/ui/joystick_knob",
-            "textures/ui/jump",           "textures/ui/jump_pressed",
-            "textures/ui/waterascend",    "textures/ui/waterascend_pressed",
-            "textures/ui/flyingascend",   "textures/ui/flyingascend_pressed",
-            "textures/ui/sneak",          "textures/ui/sneak_pressed",
-            "textures/ui/waterdescend",   "textures/ui/waterdescend_pressed",
-            "textures/ui/flyingdescend",  "textures/ui/flyingdescend_pressed",
-            "textures/ui/dismount",       "textures/ui/dismount_pressed",
-            "textures/ui/attack",         "textures/ui/attack_pressed",
-            "textures/ui/interact",       "textures/ui/interact_pressed",
-            "textures/ui/sprint",         "textures/ui/sprint_pressed",
-            "textures/ui/pause_icon",     "textures/ui/comment",
-            "textures/ui/more_dots",      "textures/ui/perspective",
-            "textures/ui/debug_glyph",    "textures/ui/icon_multiplayer",
+            "textures/ui/joystick_frame",
+            "textures/ui/joystick_knob",
+            "textures/ui/jump",
+            "textures/ui/jump_pressed",
+            "textures/ui/waterascend",
+            "textures/ui/waterascend_pressed",
+            "textures/ui/flyingascend",
+            "textures/ui/flyingascend_pressed",
+            "textures/ui/sneak",
+            "textures/ui/sneak_pressed",
+            "textures/ui/waterdescend",
+            "textures/ui/waterdescend_pressed",
+            "textures/ui/flyingdescend",
+            "textures/ui/flyingdescend_pressed",
+            "textures/ui/dismount",
+            "textures/ui/dismount_pressed",
+            "textures/ui/attack",
+            "textures/ui/attack_pressed",
+            "textures/ui/interact",
+            "textures/ui/interact_pressed",
+            "textures/ui/sprint",
+            "textures/ui/sprint_pressed",
+            "textures/ui/pause_icon",
+            "textures/ui/comment",
+            "textures/ui/more_dots",
+            "textures/ui/perspective",
+            "textures/ui/debug_glyph",
+            "textures/ui/icon_multiplayer",
             "textures/ui/camera-small",
-            "textures/gui/controls/up",              "textures/gui/controls/up_pressed",
-            "textures/gui/controls/down",            "textures/gui/controls/down_pressed",
-            "textures/gui/controls/left",            "textures/gui/controls/left_pressed",
-            "textures/gui/controls/right",           "textures/gui/controls/right_pressed",
-            "textures/gui/controls/up_left",         "textures/gui/controls/up_left_pressed",
-            "textures/gui/controls/up_right",        "textures/gui/controls/up_right_pressed",
-            "textures/gui/controls/sneak",           "textures/gui/controls/sneak_pressed",
-            "textures/gui/controls/jump",            "textures/gui/controls/jump_pressed",
-            "textures/gui/controls/flyingascend",    "textures/gui/controls/flyingascend_pressed",
-            "textures/gui/controls/flyingdescend",   "textures/gui/controls/flyingdescend_pressed",
-            "textures/gui/controls/waterascend",     "textures/gui/controls/waterascend_pressed",
-            "textures/gui/controls/waterdescend",    "textures/gui/controls/waterdescend_pressed",
-            "textures/gui/controls/dismount",        "textures/gui/controls/dismount_pressed",
-            "textures/ui/hotbar_8",                  "textures/ui/hotbar_end_cap",
-            "textures/ui/button_borderless_light",   "textures/ui/button_borderless_lightpressed",
+            "textures/gui/controls/up",
+            "textures/gui/controls/up_pressed",
+            "textures/gui/controls/down",
+            "textures/gui/controls/down_pressed",
+            "textures/gui/controls/left",
+            "textures/gui/controls/left_pressed",
+            "textures/gui/controls/right",
+            "textures/gui/controls/right_pressed",
+            "textures/gui/controls/up_left",
+            "textures/gui/controls/up_left_pressed",
+            "textures/gui/controls/up_right",
+            "textures/gui/controls/up_right_pressed",
+            "textures/gui/controls/sneak",
+            "textures/gui/controls/sneak_pressed",
+            "textures/gui/controls/jump",
+            "textures/gui/controls/jump_pressed",
+            "textures/gui/controls/flyingascend",
+            "textures/gui/controls/flyingascend_pressed",
+            "textures/gui/controls/flyingdescend",
+            "textures/gui/controls/flyingdescend_pressed",
+            "textures/gui/controls/waterascend",
+            "textures/gui/controls/waterascend_pressed",
+            "textures/gui/controls/waterdescend",
+            "textures/gui/controls/waterdescend_pressed",
+            "textures/gui/controls/dismount",
+            "textures/gui/controls/dismount_pressed",
+            "textures/ui/hotbar_8",
+            "textures/ui/hotbar_end_cap",
+            "textures/ui/button_borderless_light",
+            "textures/ui/button_borderless_lightpressed",
             "textures/ui/elipses",
             "textures/gui/gui",
         };
@@ -317,13 +346,18 @@ namespace perlin {
             for (uint32_t c : cps) {
                 const ui::McFont::Glyph& g = font.Get(c);
                 if (g.width > 0)
-                    text.Quad(ox + (pen + g.left) * scale, oy + g.top * scale, ox + (pen + g.left + g.width) * scale,
-                              oy + (g.top + g.height) * scale, g.u0, g.v0, g.u1, g.v1, Pack(shade, shade, shade, alpha));
+                    text.Quad(ox + (pen + g.left) * scale, oy + g.top * scale,
+                              ox + (pen + g.left + g.width) * scale, oy + (g.top + g.height) * scale, g.u0,
+                              g.v0, g.u1, g.v1, Pack(shade, shade, shade, alpha));
                 pen += static_cast<float>(g.advance);
             }
         };
-        auto have = [&](int sprite) { return sprites[sprite].id != 0; };
-        const auto dim = [&](bool hidden) { return hidden ? 0.35f : 1.0f; };
+        auto have = [&](int sprite) {
+            return sprites[sprite].id != 0;
+        };
+        const auto dim = [&](bool hidden) {
+            return hidden ? 0.35f : 1.0f;
+        };
 
         const float base = std::clamp(state.opacity, 0.2f, 1.0f);
         const bool stickShown = !stickHidden || editing;
@@ -542,11 +576,12 @@ namespace perlin {
                     continue;
                 const float hold = std::max(0.05f, state.holdDelay);
                 const float progress =
-                    f.holding ? 1.0f
-                              : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - f.downAt)
-                                                   .count() /
-                                               hold,
-                                           0.0f, 1.0f);
+                    f.holding
+                        ? 1.0f
+                        : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - f.downAt)
+                                             .count() /
+                                         hold,
+                                     0.0f, 1.0f);
                 const float R = std::max(6.0f, 0.045f * u * state.circleSize);
                 const float t = std::max(2.0f, std::round(R * 0.16f));
                 const int segments = 48;
@@ -560,10 +595,12 @@ namespace perlin {
                     const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
                     const uint32_t base = static_cast<uint32_t>(ring.vertices.size());
                     const uint32_t white = Pack(1, 1, 1, 1);
-                    ring.vertices.push_back({f.lastX + c0 * (R - w), f.lastY + s0 * (R - w), 0.0f, white, 0.25f, 0.5f});
+                    ring.vertices.push_back(
+                        {f.lastX + c0 * (R - w), f.lastY + s0 * (R - w), 0.0f, white, 0.25f, 0.5f});
                     ring.vertices.push_back({f.lastX + c0 * R, f.lastY + s0 * R, 0.0f, white, 0.25f, 0.5f});
                     ring.vertices.push_back({f.lastX + c1 * R, f.lastY + s1 * R, 0.0f, white, 0.25f, 0.5f});
-                    ring.vertices.push_back({f.lastX + c1 * (R - w), f.lastY + s1 * (R - w), 0.0f, white, 0.25f, 0.5f});
+                    ring.vertices.push_back(
+                        {f.lastX + c1 * (R - w), f.lastY + s1 * (R - w), 0.0f, white, 0.25f, 0.5f});
                     for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
                         ring.indices.push_back(base + i);
                 }

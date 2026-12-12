@@ -4,9 +4,12 @@
 
 namespace perlin::physics {
     // Bedrock anchors both stalk widths at (0.5, 0.5), rather than centering them.
-    inline constexpr bds::BlockRandomOffset kBambooOffset{{{{-0.25f, 0.25f, 16}, {0, 0, 0}, {-0.25f, 0.25f, 16}}}};
+    inline constexpr bds::BlockRandomOffset kBambooOffset{
+        {{{-0.25f, 0.25f, 16}, {0, 0, 0}, {-0.25f, 0.25f, 16}}}};
 
-    inline constexpr float BambooWidth(bool thick) { return thick ? 3.0f / 16.0f : 2.0f / 16.0f; }
+    inline constexpr float BambooWidth(bool thick) {
+        return thick ? 3.0f / 16.0f : 2.0f / 16.0f;
+    }
     inline constexpr float kBambooMin = 0.5f;
 
     // The baked Java stalk models are centered. Move the entire model (including

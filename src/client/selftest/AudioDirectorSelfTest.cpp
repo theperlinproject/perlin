@@ -23,14 +23,21 @@ namespace {
         std::vector<GameSession::SoundRequest> noted;
         int vanillaCalls = 0;
         std::string root;
-        audio::AudioDirector director{audio::AudioDirector::Deps{
-            options, sounds, engine, camera, player, hudState, selftest::G().blockPalette,
-            [this](const GameSession::SoundRequest& r) { noted.push_back(r); },
-            [this] {
-                vanillaCalls++;
-                return root;
-            },
-            [] { return std::vector<std::string>{}; }, [] { return 0; }}};
+        audio::AudioDirector director{audio::AudioDirector::Deps{options, sounds, engine, camera, player,
+                                                                 hudState, selftest::G().blockPalette,
+                                                                 [this](const GameSession::SoundRequest& r) {
+                                                                     noted.push_back(r);
+                                                                 },
+                                                                 [this] {
+                                                                     vanillaCalls++;
+                                                                     return root;
+                                                                 },
+                                                                 [] {
+                                                                     return std::vector<std::string>{};
+                                                                 },
+                                                                 [] {
+                                                                     return 0;
+                                                                 }}};
     };
 }
 
@@ -85,7 +92,8 @@ namespace perlin::selftest {
                         "named sound keeps its name");
                 t.Check(named.x == 10.0f && named.y == 20.0f && named.z == 1.0f,
                         "named sound coordinates are converted from eighths");
-                t.Check(named.volume == 0.5f && named.pitch == 1.5f && named.bypassListenerRangeCheck && !named.global,
+                t.Check(named.volume == 0.5f && named.pitch == 1.5f && named.bypassListenerRangeCheck &&
+                            !named.global,
                         "range bypass is preserved independently of spatial playback");
                 const auto& lvl = r.noted[1];
                 t.Check(lvl.kind == GameSession::SoundRequest::Kind::Level && lvl.name == "break" &&

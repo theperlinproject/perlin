@@ -52,18 +52,30 @@ namespace perlin {
             int swingTicks = 6;
         };
         static bool ModernItem(const std::string& name);
-        int EatTicks() const { return eatTicks; }
-        bool Scoping() const { return scoping; }
+        int EatTicks() const {
+            return eatTicks;
+        }
+        bool Scoping() const {
+            return scoping;
+        }
         void RenderScope(int width, int height, float partial);
         void Tick(const TickIn& in, const HandSettings& settings);
         void Swing(const HandSettings& settings);
-        void SwingOffhand() { offSwing.Start(); }
+        void SwingOffhand() {
+            offSwing.Start();
+        }
         void Attack(const HandSettings& settings, bool resetsCooldown);
         float SwingProgress(float partial) const;
         float SwingDuration() const;
-        float OffSwingProgress(float partial) const { return offSwing.Progress(partial); }
-        bool UseOffhandAnim() const { return useOffhandAnim; }
-        void ForceSwingProgress(float progress) { forcedSwing = progress; }
+        float OffSwingProgress(float partial) const {
+            return offSwing.Progress(partial);
+        }
+        bool UseOffhandAnim() const {
+            return useOffhandAnim;
+        }
+        void ForceSwingProgress(float progress) {
+            forcedSwing = progress;
+        }
 
         struct FrameIn {
             bool javaEdition = false;
@@ -85,19 +97,24 @@ namespace perlin {
         void BeginWorldItems();
         void DrawWorldItem(const ui::HudItem& item, const glm::dvec3& feet, float age, uint64_t seed,
                            const glm::vec3& light, float size = 1.0f);
-        void DrawWorldBlock(const ui::HudItem& item, const glm::dvec3& feet, float scale, const glm::vec3& light, float whiteFlash = 0.0f);
+        void DrawWorldBlock(const ui::HudItem& item, const glm::dvec3& feet, float scale,
+                            const glm::vec3& light, float whiteFlash = 0.0f);
 
         // Third person, at the arm's hand (after ModelPart.translateAndRotate); `raised` selects the in-use
         // model, i.e. shield_blocking.
         void DrawHeldItem(const ui::HudItem& item, const glm::mat4& arm, bool left, const glm::vec3& light,
                           float bowUseTicks = -1.0f, bool raised = false, bool javaEdition = false,
                           bool bedrockAnimations = false);
-        void SetWorldShadowOnly(bool on) { worldShadowOnly = on; }
+        void SetWorldShadowOnly(bool on) {
+            worldShadowOnly = on;
+        }
         void SetPackLight(int blockLevel, int skyLevel) {
             packBlockLight = static_cast<int8_t>(blockLevel);
             packSkyLight = static_cast<int8_t>(skyLevel);
         }
-        void SetPackEntity(const char* type) { packEntity = type; }
+        void SetPackEntity(const char* type) {
+            packEntity = type;
+        }
         void SetDollClip(const int* clip, UiLayer layer = UiLayer::Doll) {
             dollClip = clip;
             dollLayer = layer;
@@ -159,9 +176,10 @@ namespace perlin {
         bool sleeve3dFlags = false, sleeve3dValid = false, sleeve3dFallback = true;
         const Model& ItemModel(const ui::HudItem& item,
                                itemdisplay::Context context = itemdisplay::Context::Hand);
-        bool BuildSpecialModel(const ui::HudItem& item, const itemdisplay::Entry& display, ui::UiAssets& assets,
-                               Model& out);
-        void DrawItemModel(const Model& model, const glm::mat4& m, const glm::vec3& light, bool glint, float whiteFlash = 0.0f);
+        bool BuildSpecialModel(const ui::HudItem& item, const itemdisplay::Entry& display,
+                               ui::UiAssets& assets, Model& out);
+        void DrawItemModel(const Model& model, const glm::mat4& m, const glm::vec3& light, bool glint,
+                           float whiteFlash = 0.0f);
         // The display pose of `model` for transform `t` (ItemTransform.apply, then the local transformation
         // for models that do not carry it already).
         static glm::mat4 DisplayPose(const Model& model, const itemdisplay::Entry& display,
@@ -171,8 +189,8 @@ namespace perlin {
         void RenderArm(const FrameIn& in, const HandSettings& s, bool rightArm, float swing, float equip);
         void RenderItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item, bool rightArm,
                         float swing, float equip);
-        void RenderClassicItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item, bool rightArm,
-                               float swing, float equip);
+        void RenderClassicItem(const FrameIn& in, const HandSettings& s, const ui::HudItem& item,
+                               bool rightArm, float swing, float equip);
         glm::mat4 ClassicItemSpace(const Model& model) const;
         uint32_t AttachableTexture(const std::string& path);
         bool ShieldRaised(const ui::HudItem& item, bool rightArm, const HandSettings& s) const;

@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-current = root / "protocol/bedrock-1.26.70.json"
-profiles = [current, *sorted((root / "protocol/legacy").glob("bedrock-*.json"))]
+current = root / "tools/protogen/specs/bedrock-1.26.70.json"
+profiles = [current, *sorted((root / "tools/protogen/specs/legacy").glob("bedrock-*.json"))]
 expected = {
     "replace_page": ["page_number", "text", "photo_name"],
     "add_page": ["page_number", "text", "photo_name"],

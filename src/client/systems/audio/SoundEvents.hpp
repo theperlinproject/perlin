@@ -16,7 +16,9 @@ namespace perlin::audio {
         float volumeLo = 1, volumeHi = 1, pitchLo = 1, pitchHi = 1;
         bool babyVariant = false;
         uint64_t layer = 0;
-        bool Valid() const { return !sound.empty() && !sound.starts_with("missing."); }
+        bool Valid() const {
+            return !sound.empty() && !sound.starts_with("missing.");
+        }
     };
 
     inline std::string EventKey(const std::string& id) {
@@ -31,11 +33,14 @@ namespace perlin::audio {
     inline void SoundRange(const json::Value* value, float& lo, float& hi) {
         if (!value)
             return;
-        const auto valid = [](double n) { return std::isfinite(n) && n >= 0 && n <= 10000; };
+        const auto valid = [](double n) {
+            return std::isfinite(n) && n >= 0 && n <= 10000;
+        };
         if (value->IsNumber() && valid(value->number)) {
             lo = hi = static_cast<float>(value->number);
         } else if (value->IsArray() && value->array.size() >= 2 && value->array[0].IsNumber() &&
-                   value->array[1].IsNumber() && valid(value->array[0].number) && valid(value->array[1].number)) {
+                   value->array[1].IsNumber() && valid(value->array[0].number) &&
+                   valid(value->array[1].number)) {
             lo = static_cast<float>(value->array[0].number);
             hi = static_cast<float>(value->array[1].number);
             if (lo > hi)
@@ -213,6 +218,7 @@ namespace perlin::audio {
             }
             return false;
         }
+
     public:
         void Load(const Json& doc) {
             ++layer;
@@ -234,25 +240,29 @@ namespace perlin::audio {
             // Some types only declare their base in block_sounds but inherit footsteps as well.
             const Group* group = Lookup(blocks, type);
             for (int depth = 0; !interactiveFound && group && depth < 32; ++depth) {
-                if (group->base.empty()) break;
+                if (group->base.empty())
+                    break;
                 interactiveFound = FindInGroup(interactiveBlocks, group->base, key, interactive, false, {});
                 group = Lookup(blocks, group->base);
             }
             return PreferInteractive(ordinaryFound, ordinary, interactiveFound, interactive, out);
         }
-        bool FindEntity(const std::string& type, const std::string& event, EventSound& out,
-                        bool baby = false, std::string_view material = {}) const {
+        bool FindEntity(const std::string& type, const std::string& event, EventSound& out, bool baby = false,
+                        std::string_view material = {}) const {
             out = {};
             const auto key = EventKey(event);
             const auto name = EntityKey(type);
             EventSound ordinary, interactive;
             const bool ordinaryFound = FindInGroup(entities, name, key, ordinary, baby, material);
-            const bool interactiveFound = FindInGroup(interactiveEntities, name, key, interactive, baby, material);
+            const bool interactiveFound =
+                FindInGroup(interactiveEntities, name, key, interactive, baby, material);
             if (PreferInteractive(ordinaryFound, ordinary, interactiveFound, interactive, out))
                 return true;
-            ordinary = {}; interactive = {};
+            ordinary = {};
+            interactive = {};
             const bool defaultFound = FindInGroup(entities, "*", key, ordinary, baby, material);
-            const bool defaultInteractiveFound = FindInGroup(interactiveEntities, "*", key, interactive, baby, material);
+            const bool defaultInteractiveFound =
+                FindInGroup(interactiveEntities, "*", key, interactive, baby, material);
             return PreferInteractive(defaultFound, ordinary, defaultInteractiveFound, interactive, out);
         }
         const EventSound* FindNamed(const std::string& name) const {
@@ -263,7 +273,11 @@ namespace perlin::audio {
             const auto it = individual.find(EventKey(event));
             return it == individual.end() ? nullptr : &it->second;
         }
-        size_t BlockCount() const { return blocks.size(); }
-        size_t EntityCount() const { return entities.size(); }
+        size_t BlockCount() const {
+            return blocks.size();
+        }
+        size_t EntityCount() const {
+            return entities.size();
+        }
     };
 }

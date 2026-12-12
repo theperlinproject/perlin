@@ -256,7 +256,8 @@ namespace perlin {
                 env.moonPhase = FloorMod(ticks, 8 * period) / period;
             }
 
-            const float totalRain = in.dimension == Dimension::Overworld ? std::clamp(in.rain, 0.0f, 1.0f) : 0.0f;
+            const float totalRain =
+                in.dimension == Dimension::Overworld ? std::clamp(in.rain, 0.0f, 1.0f) : 0.0f;
             const float thunder = std::clamp(in.thunder, 0.0f, totalRain);
             const float rain = totalRain - thunder;
             const glm::vec3 nightLight = Rgb(0x7a7aff);
@@ -311,7 +312,9 @@ namespace perlin {
         const Environment last = Evaluate(input, tick - 1);
         Environment now = Evaluate(input, tick);
 
-        const auto mix = [partial](auto a, auto b) { return glm::mix(a, b, partial); };
+        const auto mix = [partial](auto a, auto b) {
+            return glm::mix(a, b, partial);
+        };
         Environment out = now;
         out.sunAngle = LerpDegrees(partial, last.sunAngle, now.sunAngle);
         out.moonAngle = LerpDegrees(partial, last.moonAngle, now.moonAngle);

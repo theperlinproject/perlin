@@ -61,7 +61,9 @@ namespace perlin::jshader {
                 }
             }
             static std::once_flag init;
-            std::call_once(init, [] { tint::Initialize(); });
+            std::call_once(init, [] {
+                tint::Initialize();
+            });
             tint::wgsl::writer::ProgramOptions options;
             options.allow_non_uniform_derivatives = true;
             auto converted = tint::SpirvToWgsl(words, options);

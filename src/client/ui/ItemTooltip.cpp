@@ -1,6 +1,6 @@
 #include "client/ui/ItemTooltip.hpp"
 #include "util/Resources.hpp"
-#include "network/JavaEnchants.hpp"
+#include "network/java/JavaEnchants.hpp"
 
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/text/FormatCodes.hpp"
@@ -34,7 +34,6 @@ namespace perlin::ui {
         }
         return name;
     }
-
 
     namespace {
         struct Enchant {
@@ -277,7 +276,9 @@ namespace perlin::ui {
             custom
                 ? item.customName
                 : (!nameOverride.empty() ? nameOverride : UiAssets::Instance().ItemName(item.name, item.aux));
-        const auto explicitStyle = [](const std::string& text) { return text.find("\xC2\xA7") != std::string::npos; };
+        const auto explicitStyle = [](const std::string& text) {
+            return text.find("\xC2\xA7") != std::string::npos;
+        };
         lines.push_back({title, kRarityColor[ItemRarity(item)], custom && !explicitStyle(title)});
 
         for (const auto& [id, level] : item.enchants) {
@@ -364,7 +365,8 @@ namespace perlin::ui {
             return;
         const McFont& font = McFont::Instance();
         {
-            const float maxW = static_cast<float>(std::max(120, std::min(guiW - 24, std::max(200, guiW / 2))));
+            const float maxW =
+                static_cast<float>(std::max(120, std::min(guiW - 24, std::max(200, guiW / 2))));
             std::vector<TooltipLine> wrapped;
             for (TooltipLine& l : lines) {
                 if (font.Width(l.text, 1.0f) <= maxW) {
@@ -384,7 +386,8 @@ namespace perlin::ui {
                     if (j == std::string::npos)
                         j = l.text.size();
                     const std::string word = l.text.substr(i, j - i);
-                    const std::string trial = current.empty() || current == carried ? current + word : current + " " + word;
+                    const std::string trial =
+                        current.empty() || current == carried ? current + word : current + " " + word;
                     if (!current.empty() && current != carried && font.Width(trial, 1.0f) > maxW) {
                         carried = codes;
                         flush();
@@ -393,10 +396,12 @@ namespace perlin::ui {
                         current = trial;
                     }
                     for (size_t k = 0; k + 1 < word.size(); k++) {
-                        const bool sect = static_cast<unsigned char>(word[k]) == 0xC2 && k + 2 < word.size() &&
+                        const bool sect = static_cast<unsigned char>(word[k]) == 0xC2 &&
+                                          k + 2 < word.size() &&
                                           static_cast<unsigned char>(word[k + 1]) == 0xA7;
                         if (sect) {
-                            const char code = static_cast<char>(std::tolower(static_cast<unsigned char>(word[k + 2])));
+                            const char code =
+                                static_cast<char>(std::tolower(static_cast<unsigned char>(word[k + 2])));
                             const std::string token = word.substr(k, 3);
                             if (code == 'r' || (code >= '0' && code <= '9') || (code >= 'a' && code <= 'f'))
                                 codes = code == 'r' ? std::string() : token;

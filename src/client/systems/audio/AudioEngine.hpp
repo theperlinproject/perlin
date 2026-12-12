@@ -35,8 +35,12 @@ namespace perlin::audio {
 
     struct Volumes {
         std::array<float, kCategoryCount> v;
-        Volumes() { v.fill(1.0f); }
-        float Get(Category c) const { return v[static_cast<size_t>(c)]; }
+        Volumes() {
+            v.fill(1.0f);
+        }
+        float Get(Category c) const {
+            return v[static_cast<size_t>(c)];
+        }
     };
 
     struct Voice {
@@ -98,12 +102,15 @@ namespace perlin::audio {
             return stream != nullptr;
 #endif
         }
-        int SampleRate() const { return rate; }
+        int SampleRate() const {
+            return rate;
+        }
 
         void SetVolumes(const Volumes& volumes);
         void SetModVolumes(const Volumes& volumes);
         Volumes EffectiveVolumes() const;
-        bool UpdateVoice(uint64_t id, float volume, float pitch, bool paused, bool positional, const glm::dvec3& pos, float range);
+        bool UpdateVoice(uint64_t id, float volume, float pitch, bool paused, bool positional,
+                         const glm::dvec3& pos, float range);
         void SetListener(const glm::dvec3& position, float yawDegrees);
 
         uint64_t Start(Voice voice);
@@ -121,7 +128,8 @@ namespace perlin::audio {
 
         uint32_t StreamOpen(const StreamParams& params);
         bool StreamWrite(uint32_t id, const int16_t* samples, size_t count, StreamStatus& status);
-        bool StreamUpdate(uint32_t id, float volume, bool positional, const glm::dvec3& position, float range);
+        bool StreamUpdate(uint32_t id, float volume, bool positional, const glm::dvec3& position,
+                          float range);
         void StreamClose(uint32_t id);
 
         void Mix(float* interleavedStereo, int frames);

@@ -7,26 +7,39 @@
 using namespace perlin::diagnostics;
 namespace {
     int checks = 0;
-    #define CHECK(x) do { ++checks; if (!(x)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        ++checks;                                                                                            \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
+            std::exit(1);                                                                                    \
+        }                                                                                                    \
+    } while (0)
     ProfileRequest Parse(std::initializer_list<const char*> args) {
         std::vector<std::string> storage{"Perlin"};
-        for (const auto* arg : args) storage.emplace_back(arg);
+        for (const auto* arg : args)
+            storage.emplace_back(arg);
         std::vector<char*> argv;
-        for (auto& arg : storage) argv.push_back(arg.data());
+        for (auto& arg : storage)
+            argv.push_back(arg.data());
         ProfileRequest result;
         for (int i = 1; i < static_cast<int>(argv.size()); ++i) {
-            CHECK(ParseProfileArg(result, i, static_cast<int>(argv.size()), argv.data()) == ProfileArgResult::Consumed);
+            CHECK(ParseProfileArg(result, i, static_cast<int>(argv.size()), argv.data()) ==
+                  ProfileArgResult::Consumed);
         }
         return result;
     }
     void Invalid(std::initializer_list<const char*> args) {
         std::vector<std::string> storage{"Perlin"};
-        for (const auto* arg : args) storage.emplace_back(arg);
+        for (const auto* arg : args)
+            storage.emplace_back(arg);
         std::vector<char*> argv;
-        for (auto& arg : storage) argv.push_back(arg.data());
+        for (auto& arg : storage)
+            argv.push_back(arg.data());
         int i = 1;
         ProfileRequest result;
-        CHECK(ParseProfileArg(result, i, static_cast<int>(argv.size()), argv.data()) == ProfileArgResult::Invalid);
+        CHECK(ParseProfileArg(result, i, static_cast<int>(argv.size()), argv.data()) ==
+              ProfileArgResult::Invalid);
         CHECK(i == 1 && !result.statsSeconds);
     }
 }

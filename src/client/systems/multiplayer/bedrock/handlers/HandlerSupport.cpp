@@ -207,7 +207,9 @@ namespace perlin::handlers {
                 break;
             }
         }
-        const auto clamp = [](std::optional<int> v) { return v ? std::optional<int>(std::max(*v, 0)) : v; };
+        const auto clamp = [](std::optional<int> v) {
+            return v ? std::optional<int>(std::max(*v, 0)) : v;
+        };
         if (variant || mark || color)
             tracker.SetVariant(rid, clamp(variant), clamp(mark), clamp(color));
 
@@ -231,20 +233,18 @@ namespace perlin::handlers {
         out->skinWidth = s.skinData.width;
         out->skinHeight = s.skinData.height;
         out->skinRgba = s.skinData.data;
-        if (out->skinWidth <= 0 || out->skinHeight <= 0 ||
-            out->skinWidth > 2048 || out->skinHeight > 2048 ||
+        if (out->skinWidth <= 0 || out->skinHeight <= 0 || out->skinWidth > 2048 || out->skinHeight > 2048 ||
             static_cast<size_t>(out->skinWidth) * static_cast<size_t>(out->skinHeight) * 4 !=
-            out->skinRgba.size()) {
+                out->skinRgba.size()) {
             out->skinWidth = out->skinHeight = 0;
             out->skinRgba.clear();
         }
         out->capeWidth = s.capeData.width;
         out->capeHeight = s.capeData.height;
         out->capeRgba = s.capeData.data;
-        if (out->capeWidth <= 0 || out->capeHeight <= 0 ||
-            out->capeWidth > 2048 || out->capeHeight > 2048 ||
+        if (out->capeWidth <= 0 || out->capeHeight <= 0 || out->capeWidth > 2048 || out->capeHeight > 2048 ||
             static_cast<size_t>(out->capeWidth) * static_cast<size_t>(out->capeHeight) * 4 !=
-            out->capeRgba.size()) {
+                out->capeRgba.size()) {
             out->capeWidth = out->capeHeight = 0;
             out->capeRgba.clear();
         }

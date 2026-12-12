@@ -33,94 +33,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "client/systems/renderer/gpu/passes/Programs.hpp"
 namespace perlin {
-    enum class Program : uint8_t {
-        TerrainSolid,
-        TerrainCutout,
-        TerrainTranslucent,
-        Sky,
-        Star,
-        Sunrise,
-        Celestial,
-        Cloud,
-        Screen,
-        Ui,
-        Post,
-        Shadow,
-        ShadowCutout,
-        ShadowGlass,
-        SpriteUi,
-        EntityShadow,
-        Bloom,
-        Upscale,
-        Temporal,
-        FrameGen,
-        Entity,
-        EntityMask,
-        EntityEmissive,
-        EntityEmissiveOnly,
-        EntityGlint,
-        Particle,
-        ParticleCutout,
-        Weather,
-        Cracks,
-        Nametag,
-        JavaDeferred,
-        JavaComposite,
-        JavaComposite1,
-        JavaComposite3,
-        JavaComposite4,
-        JavaComposite5,
-        JavaComposite6,
-        JavaComposite7,
-        JavaFinal,
-        ParticleInstances,
-        ParticleCutoutInstances,
-        FrameGenMotion,
-        TerrainDepth,
-        Count
-    };
-
-    enum class View : uint8_t {
-        ShadowBuild,
-        ShadowGlass,
-        ShadowEntity,
-        World,
-        WorldLate,
-        Entity,
-        Late,
-        Hand,
-        Gui,
-        Doll,
-        Top,
-        ExportUi,
-        Blur,
-        BlurOut,
-        Bloom0,
-        Bloom1,
-        Bloom2,
-        Bloom3,
-        Bloom4,
-        Bloom5,
-        Bloom6,
-        Up0,
-        Up1,
-        JavaDeferred,
-        JavaComposite,
-        JavaComposite1,
-        JavaComposite3,
-        JavaComposite4,
-        JavaComposite5,
-        JavaComposite6,
-        JavaComposite7,
-        JavaFinal,
-        HudDoll,
-        Debug,
-        ReplayPreview,
-        Count
-    };
-    const char* ViewName(View v);
-
     struct RendererChoice {
         conduit::api api = conduit::api::vulkan;
         uint32_t adapter = 0;
@@ -134,7 +48,9 @@ namespace perlin {
         bool Initialize(RenderSurface& surface, const Options& options) override;
         void Shutdown() override;
         bool GpuMemoryUsage(uint64_t& dedicated, uint64_t& shared) override;
-        std::string RendererName() const override { return rendererName; }
+        std::string RendererName() const override {
+            return rendererName;
+        }
         std::string GpuVendor() const override;
         std::string GpuDescription() const override;
         void SetVsync(bool enabled) override;
@@ -145,9 +61,15 @@ namespace perlin {
         bool SetJavaShaderPack(const std::string& path, const std::map<std::string, std::string>& options,
                                std::string& error) override;
         void ClearJavaShaderPack() override;
-        bool JavaShaderPackActive() const override { return javaActive || jpack != nullptr; }
-        bool JavaPackDrawing() const override { return PackRunning(); }
-        bool SupportsModPostEffect() const override { return !javaActive && !PackRunning() && !post.failed && ProgramIndex(Program::Post)>=0; }
+        bool JavaShaderPackActive() const override {
+            return javaActive || jpack != nullptr;
+        }
+        bool JavaPackDrawing() const override {
+            return PackRunning();
+        }
+        bool SupportsModPostEffect() const override {
+            return !javaActive && !PackRunning() && !post.failed && ProgramIndex(Program::Post) >= 0;
+        }
         void PrepareChunkMesh(Tessellator& tess) override {
             std::shared_lock lock(jpackMutex);
             if (!jpack || meshes.ExtensionBytes() == 0)
@@ -171,8 +93,12 @@ namespace perlin {
         std::shared_ptr<jshader::ShaderPackInstance> JavaShaderPackInstance() const override {
             return jpack ? jpack->Instance() : nullptr;
         }
-        bool JavaPackReady() const { return PackRunning(); }
-        std::string JavaShaderPackError() const override { return jpackError; }
+        bool JavaPackReady() const {
+            return PackRunning();
+        }
+        std::string JavaShaderPackError() const override {
+            return jpackError;
+        }
         void SetJavaShaderPackDimension(const std::string& folder) override;
         void SetBlockEmissionLookup(std::function<int(uint16_t)> lookup) override {
             blockEmission = std::move(lookup);
@@ -183,17 +109,27 @@ namespace perlin {
 
         bool FrameSlotReady() override;
         void BeginFrame(const FrameParams& params) override;
-        void SetReplayEditorPreview(int x, int y, int w, int h) override { editorPreviewRect = {x, y, w, h}; }
+        void SetReplayEditorPreview(int x, int y, int w, int h) override {
+            editorPreviewRect = {x, y, w, h};
+        }
         bool EndFrame() override;
-        double LastGpuMs() const override { return features.LastGpuMs(); }
-        double TakeGeneratedGpuMs() override { return generatedFeatures.TakeGpuSample(); }
-        GpuWork LastGpuWork() const override { return lastGpuWork; }
+        double LastGpuMs() const override {
+            return features.LastGpuMs();
+        }
+        double TakeGeneratedGpuMs() override {
+            return generatedFeatures.TakeGpuSample();
+        }
+        GpuWork LastGpuWork() const override {
+            return lastGpuWork;
+        }
         bool PresentGenerated(int index, int total, double phase) override;
         bool CanGenerateFrames() const override {
             return initialized && !offscreen && !fgenBlocked && !packActive &&
                    ProgramIndex(Program::FrameGen) >= 0;
         }
-        bool CanPresentGenerated() const override { return fgen.valid; }
+        bool CanPresentGenerated() const override {
+            return fgen.valid;
+        }
         bool GeneratedFrameSlotReady() override;
         void RequestScreenshot(const std::string& path) override;
         bool SetExportTarget(bool enabled) override {
@@ -221,11 +157,13 @@ namespace perlin {
         int MaxAtlasLayers(int tilePx) const override;
         void UpdateAtlasRegion(int tile, const uint8_t* rgba) override;
 
-        uint32_t UiCreateTextureMipped(int width, int height, const std::vector<const uint8_t*>& levels) override;
+        uint32_t UiCreateTextureMipped(int width, int height,
+                                       const std::vector<const uint8_t*>& levels) override;
         uint32_t UiCreateTexture(int w, int h, const uint8_t* rgba, bool linear,
                                  bool repeat = false) override;
         void UiDestroyTexture(uint32_t texture) override;
-        bool UiUpdateTexture(uint32_t texture, int x, int y, int w, int h, const uint8_t* rgba, int rowBytes) override;
+        bool UiUpdateTexture(uint32_t texture, int x, int y, int w, int h, const uint8_t* rgba,
+                             int rowBytes) override;
         uint32_t UiCreateMesh(const UiVertex* vertices, uint32_t vertexCount, const uint32_t* indices,
                               uint32_t indexCount) override;
         uint32_t UiCreateFrameMesh(const UiVertex* vertices, uint32_t vertexCount, const uint32_t* indices,
@@ -240,7 +178,9 @@ namespace perlin {
         void UiDestroySkin(uint32_t skin) override;
         bool UiSkinValid(uint32_t skin) const override;
         uint32_t UiCreateSkinnedFrameMesh(uint32_t skin, const SkinDraw& draw) override;
-        uint32_t UiLiveMeshes() const override { return staticUiMeshes; }
+        uint32_t UiLiveMeshes() const override {
+            return staticUiMeshes;
+        }
         void UiSubmit(UiLayer layer, const UiDraw& draw) override;
         bool UiSubmitParticleQuads(UiLayer, const UiDraw&, std::span<const ParticleQuadInstance>) override;
         void FramebufferSize(int& w, int& h) const override {
@@ -253,9 +193,13 @@ namespace perlin {
         void ClearChunkMeshes() override;
         void UnloadLevelResources() override;
         void DrawChunkMeshes(const Frustum& frustum, float camX, float camZ) override;
-        void SetChunkCullRadius(int chunks) override { chunkCullRadius = chunks; }
+        void SetChunkCullRadius(int chunks) override {
+            chunkCullRadius = chunks;
+        }
         void TrimChunkCaches() override;
-        uint64_t MeshFormatEpoch() const override { return meshes.FormatEpoch(); }
+        uint64_t MeshFormatEpoch() const override {
+            return meshes.FormatEpoch();
+        }
         bool SectionReached(int sx, int sy, int sz) const override {
             return meshes.SectionReached(sx, sy, sz, caveCulling);
         }
@@ -270,12 +214,18 @@ namespace perlin {
                                  std::string* error = nullptr);
         bool ReadBackFrame(std::vector<uint8_t>& rgba, uint32_t& w, uint32_t& h);
 
-        gpu::Gpu& Gpu() { return gpu; }
-        const gpu::GpuTerrain& Terrain() const { return terrain; }
+        gpu::Gpu& Gpu() {
+            return gpu;
+        }
+        const gpu::GpuTerrain& Terrain() const {
+            return terrain;
+        }
         uint64_t CpuOpaqueIndices();
         // Diagnostic for native pixel regressions; true only when a prepared
         // draw used the indexed pipeline and matching descriptor group.
-        bool IndexedAtlasPrepared() const { return indexedAtlasPrepared; }
+        bool IndexedAtlasPrepared() const {
+            return indexedAtlasPrepared;
+        }
 
     private:
         struct DrawCall {
@@ -390,8 +340,9 @@ namespace perlin {
         void CommitSkinFrame();
         void DestroySkinning();
         bool CountedIndirect() const;
-        bool PushRuns(View view, const DrawCall& templ, conduit::buffer_handle vertexBuffer, conduit::buffer_handle indexBuffer,
-                      std::span<const gpu::ChunkMeshStore::Run> list, size_t begin, size_t end);
+        bool PushRuns(View view, const DrawCall& templ, conduit::buffer_handle vertexBuffer,
+                      conduit::buffer_handle indexBuffer, std::span<const gpu::ChunkMeshStore::Run> list,
+                      size_t begin, size_t end);
         bool UseMultiDraw() const;
         void SavePipelineCache();
         uint64_t pipelineSaveCounter = 0;
@@ -405,8 +356,10 @@ namespace perlin {
             bool depthWrite = false;
             conduit::compare_op depthOp = conduit::compare_op::less_equal;
             bool blend = false;
-            conduit::blend_factor srcColor = conduit::blend_factor::one, dstColor = conduit::blend_factor::zero;
-            conduit::blend_factor srcAlpha = conduit::blend_factor::one, dstAlpha = conduit::blend_factor::zero;
+            conduit::blend_factor srcColor = conduit::blend_factor::one,
+                                  dstColor = conduit::blend_factor::zero;
+            conduit::blend_factor srcAlpha = conduit::blend_factor::one,
+                                  dstAlpha = conduit::blend_factor::zero;
             conduit::color_mask mask = conduit::color_mask::all;
             conduit::blend_op alphaOp = conduit::blend_op::add;
             bool alphaToCoverage = false;
@@ -430,10 +383,18 @@ namespace perlin {
             conduit::format colorFormat2 = conduit::format::rgba8_unorm;
             std::vector<DrawCall> draws;
             void CopyStateFrom(const ViewData& source) {
-                view = source.view; proj = source.proj; reversedZ = source.reversedZ;
-                x = source.x; y = source.y; w = source.w; h = source.h;
-                colorFormat = source.colorFormat; depthFormat = source.depthFormat;
-                colorCount = source.colorCount; colorFormat1 = source.colorFormat1; colorFormat2 = source.colorFormat2;
+                view = source.view;
+                proj = source.proj;
+                reversedZ = source.reversedZ;
+                x = source.x;
+                y = source.y;
+                w = source.w;
+                h = source.h;
+                colorFormat = source.colorFormat;
+                depthFormat = source.depthFormat;
+                colorCount = source.colorCount;
+                colorFormat1 = source.colorFormat1;
+                colorFormat2 = source.colorFormat2;
             }
         };
 
@@ -457,7 +418,9 @@ namespace perlin {
             TexRec() = default;
             TexRec(const TexRec&) = delete;
             TexRec& operator=(const TexRec&) = delete;
-            TexRec(TexRec&& other) noexcept { *this = std::move(other); }
+            TexRec(TexRec&& other) noexcept {
+                *this = std::move(other);
+            }
             TexRec& operator=(TexRec&& other) noexcept {
                 if (this != &other) {
                     Reset();
@@ -474,7 +437,9 @@ namespace perlin {
                 }
                 return *this;
             }
-            ~TexRec() { Reset(); }
+            ~TexRec() {
+                Reset();
+            }
 
             void Adopt(gpu::Gpu& gpu, conduit::texture_handle created) {
                 owner = &gpu;
@@ -621,7 +586,8 @@ namespace perlin {
         void RecordPost();
         void FullscreenPass(View view, Program program, conduit::format colorFormat, uint32_t w, uint32_t h,
                             bool additive);
-        conduit::texture_handle RecordUpscale(conduit::texture_handle source, uint32_t sourceW, uint32_t sourceH);
+        conduit::texture_handle RecordUpscale(conduit::texture_handle source, uint32_t sourceW,
+                                              uint32_t sourceH);
         void RecordBloom(float strength);
         void RecordSunRays(float W, float H);
         void RunStage(conduit::command_list& list, const Stage& stage);
@@ -648,7 +614,8 @@ namespace perlin {
         bool FrameGenWanted(conduit::texture_handle image) const;
         void CaptureHudless(conduit::command_list& list, const Target& screen);
         void CaptureFinal(conduit::command_list& list, const Target& screen);
-        void CollectStageTransitions(const Stage& stage, std::vector<gpu::Gpu::TextureTransition>& transitions);
+        void CollectStageTransitions(const Stage& stage,
+                                     std::vector<gpu::Gpu::TextureTransition>& transitions);
         void ReadyForSampling(conduit::command_list& list, const Target& target);
         void RecordStageDraws(conduit::command_list& list, const Stage& stage);
         bool RecordParallelStages(std::span<const Stage> passes, conduit::command_list*& list,
@@ -724,7 +691,8 @@ namespace perlin {
         void QueueShadowBuildStages(const ShadowMap& map, bool firstSlice);
         void RecordShadowSlice();
         void StepShadowFade(float dt);
-        void QueueEntityShadow(const glm::vec3& light, const glm::vec3& cam, const gpu::shadow::Volume& volume);
+        void QueueEntityShadow(const glm::vec3& light, const glm::vec3& cam,
+                               const gpu::shadow::Volume& volume);
         void ConfigureShadowViews();
         void BindShadowSampling();
 
@@ -812,8 +780,12 @@ namespace perlin {
         bool MakeTexture(TexRec& rec, uint32_t w, uint32_t h, uint32_t layers, uint32_t mips,
                          conduit::format format, gpu::SamplerKind sampler, const char* name,
                          conduit::texture_usage extraUsage = conduit::texture_usage::none);
-        void FreeTexture(TexRec& rec) { rec.Reset(); }
-        TexRec& AtlasPage(int page) { return page == 0 ? atlas : atlasMore[static_cast<size_t>(page - 1)]; }
+        void FreeTexture(TexRec& rec) {
+            rec.Reset();
+        }
+        TexRec& AtlasPage(int page) {
+            return page == 0 ? atlas : atlasMore[static_cast<size_t>(page - 1)];
+        }
         int AtlasLayersFor(int tiles, int tilePx) const;
         bool MakeAtlasPage(int page, int tiles, int tilePx);
         bool GrowAtlasPage(int page, int tiles);
@@ -893,7 +865,9 @@ namespace perlin {
         int PackShadowInterval() const;
         std::function<std::string(uint16_t)> blockNames;
         std::function<int(uint16_t)> blockEmission;
-        bool PackRunning() const { return jpack && jpackReady; }
+        bool PackRunning() const {
+            return jpack && jpackReady;
+        }
         bool AttachJavaPack();
         bool ResolvePrograms();
         std::array<int, static_cast<size_t>(Program::Count)> programIds{};
@@ -940,8 +914,9 @@ namespace perlin {
         int atlasTiles = 0;
         Texture sunSource, moonSource, endSkySource, cloudSource, iconSource;
 
-        conduit::buffer_handle topSky, bottomSky, skyBox, skyBoxIdx, screenTri, starVerts, starIdx, sunriseVerts,
-            sunriseIdx, sunVerts, moonVerts, quadIdx, fanIdx, customSkyBox, customSkyCube, endSkyBox;
+        conduit::buffer_handle topSky, bottomSky, skyBox, skyBoxIdx, screenTri, starVerts, starIdx,
+            sunriseVerts, sunriseIdx, sunVerts, moonVerts, quadIdx, fanIdx, customSkyBox, customSkyCube,
+            endSkyBox;
         std::vector<TexRec> customSkyTex;
         std::vector<conduit::buffer_handle> customSkyVb;
         void FreeCustomSkyVb();
@@ -998,7 +973,10 @@ namespace perlin {
         std::deque<CaptureSink> pendingSinks;
         std::vector<std::string> pendingShots;
         std::vector<Readback> readbacks;
-        struct CaptureBuffer { conduit::buffer_handle handle; uint64_t bytes; };
+        struct CaptureBuffer {
+            conduit::buffer_handle handle;
+            uint64_t bytes;
+        };
         std::vector<CaptureBuffer> capturePool;
         std::vector<uint8_t> captureSwizzle;
         void ClearCapturePool();

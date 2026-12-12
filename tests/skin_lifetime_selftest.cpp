@@ -38,26 +38,30 @@ int main() {
     tracker.AddPlayer(100, 200, "same", "one", {}, 0, 0, 0, 0, "minecraft:sword");
     tracker.SetNameTag(100, "old name");
     Entity a;
-    Check(tracker.Find(100,a) && a.skin == one && a.spawnSerial != 0, "spawn skin missing");
+    Check(tracker.Find(100, a) && a.skin == one && a.spawnSerial != 0, "spawn skin missing");
     const auto serial = a.spawnSerial;
     tracker.AddPlayer(101, 200, "same", "one", {}, 0, 0, 0, 0, "");
-    Check(!tracker.Find(100,a) && tracker.Find(101,a) && a.spawnSerial != serial && a.nameTag.empty(), "old actor retained");
+    Check(!tracker.Find(100, a) && tracker.Find(101, a) && a.spawnSerial != serial && a.nameTag.empty(),
+          "old actor retained");
     tracker.AddPlayer(102, 201, "same", "other", {}, 0, 0, 0, 0, "");
-    Check(tracker.Count()==2, "different actors sharing UUID incorrectly merged");
+    Check(tracker.Count() == 2, "different actors sharing UUID incorrectly merged");
     tracker.SetNameTag(101, "stale");
     tracker.SetArmor(101, 0, "minecraft:diamond_helmet");
     tracker.AddPlayer(101, 300, "different", "new", {}, 0, 0, 0, 0, "");
     tracker.Remove(200);
-    Check(tracker.Find(101,a) && a.uniqueId==300 && !a.skin && a.nameTag.empty() && a.armor[0].empty(), "recycled runtime inherited state or removed by old identity");
-    const auto before=a.spawnSerial;
+    Check(tracker.Find(101, a) && a.uniqueId == 300 && !a.skin && a.nameTag.empty() && a.armor[0].empty(),
+          "recycled runtime inherited state or removed by old identity");
+    const auto before = a.spawnSerial;
     tracker.SetNameTag(101, "retained");
     tracker.AddPlayer(101, 300, "different", "new", {}, 0, 0, 0, 0, "");
-    Check(tracker.Find(101,a) && a.spawnSerial==before && a.nameTag=="retained", "duplicate add lost live metadata");
-    tracker.SetHealth(101,0);
+    Check(tracker.Find(101, a) && a.spawnSerial == before && a.nameTag == "retained",
+          "duplicate add lost live metadata");
+    tracker.SetHealth(101, 0);
     tracker.Remove(300);
-    tracker.AddPlayer(103,300,"different","respawn",{},0,0,0,0,"");
-    Check(!tracker.Find(101,a) && tracker.Find(103,a) && !a.dying,"old corpse survived respawn");
-    tracker.SetSelf(103,"different");tracker.SetSelf(102,"same");
-    Check(tracker.Find(103,a) && !a.isSelf,"old local runtime still marked self");
+    tracker.AddPlayer(103, 300, "different", "respawn", {}, 0, 0, 0, 0, "");
+    Check(!tracker.Find(101, a) && tracker.Find(103, a) && !a.dying, "old corpse survived respawn");
+    tracker.SetSelf(103, "different");
+    tracker.SetSelf(102, "same");
+    Check(tracker.Find(103, a) && !a.isSelf, "old local runtime still marked self");
     std::cout << "skin lifetimes and actor identity passed\n";
 }

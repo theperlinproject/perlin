@@ -57,8 +57,9 @@ namespace {
 
         std::optional<GameSession::EffectState> Effect(size_t index, int id) const {
             const auto& effects = MovementProtocolTestAccess::FrameEffects(player, index);
-            const auto found = std::find_if(effects.begin(), effects.end(),
-                                             [id](const auto& effect) { return effect.id == id; });
+            const auto found = std::find_if(effects.begin(), effects.end(), [id](const auto& effect) {
+                return effect.id == id;
+            });
             return found == effects.end() ? std::nullopt : std::optional{*found};
         }
     };
@@ -131,8 +132,8 @@ namespace perlin::selftest {
                 Rig rig(protocol);
                 rig.Frames(24, 0, 0);
                 rig.Update(24, 2, 4, 98);
-                t.Check(rig.Effect(0, 24) && rig.Effect(0, 24)->ticks == 2 &&
-                            rig.Effect(1, 24) && rig.Effect(1, 24)->ticks == 1 && !rig.Effect(2, 24),
+                t.Check(rig.Effect(0, 24) && rig.Effect(0, 24)->ticks == 2 && rig.Effect(1, 24) &&
+                            rig.Effect(1, 24)->ticks == 1 && !rig.Effect(2, 24),
                         "an update older than retained history is aged to its first replayed frame");
             }
             {
@@ -153,7 +154,9 @@ namespace perlin::selftest {
                 rig.Update(27, 0, 4, 0);
                 MovementProtocolTestAccess::SettleColumn(rig.session, 0, 0);
                 struct Air final : physics::World {
-                    physics::BlockShape Query(int, int, int) const override { return {}; }
+                    physics::BlockShape Query(int, int, int) const override {
+                        return {};
+                    }
                 } world;
                 Input input;
                 Options options;

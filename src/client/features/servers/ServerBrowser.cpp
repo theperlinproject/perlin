@@ -13,9 +13,9 @@
 #include "util/JsonValue.hpp"
 #include "util/Paths.hpp"
 #include "util/ServerAddress.hpp"
-#include "network/JavaTarget.hpp"
-#include "network/JavaConnection.hpp"
-#include "network/JavaForgeStatus.hpp"
+#include "network/java/JavaTarget.hpp"
+#include "network/java/JavaConnection.hpp"
+#include "network/java/JavaForgeStatus.hpp"
 #include "util/Log.hpp"
 
 #include <algorithm>
@@ -165,8 +165,12 @@ namespace perlin::servers {
             bool Credentials(std::vector<friendworld::IceServerInfo>& s, std::string& e) override {
                 return inner->Credentials(s, e);
             }
-            bool Alive() const override { return inner->Alive(); }
-            void Close() override { inner->SetHandler(nullptr); }
+            bool Alive() const override {
+                return inner->Alive();
+            }
+            void Close() override {
+                inner->SetHandler(nullptr);
+            }
         };
 
         ui::ServerEntry SectionHeader(std::string name, size_t count, int sectionId) {
@@ -196,7 +200,8 @@ namespace perlin::servers {
                     uint16_t port = 0;
                     java::Connection connection;
                     bool got = false;
-                    if (java::ParseTarget(address, host, port) && connection.Open(host, port, {}, {}, true, java::VersionForTarget(address))) {
+                    if (java::ParseTarget(address, host, port) &&
+                        connection.Open(host, port, {}, {}, true, java::VersionForTarget(address))) {
                         const auto deadline = Clock::now() + std::chrono::seconds(5);
                         while (!got && connection.GetState() != java::Connection::State::Failed &&
                                Clock::now() < deadline) {
@@ -214,7 +219,8 @@ namespace perlin::servers {
                                 }
                                 if (java::VersionForTarget(address) == java::Version::Release1122) {
                                     if (auto forge = java::v1122::ReadForgeStatus(data)) {
-                                        r.version += (r.version.empty() ? "" : " - ") + std::string("Forge (") +
+                                        r.version += (r.version.empty() ? "" : " - ") +
+                                                     std::string("Forge (") +
                                                      std::to_string(forge->mods.size()) + " mods)";
                                     }
                                 }
@@ -638,14 +644,19 @@ namespace perlin::servers {
         });
     }
 
+    bool ServerBrowser::CheckBedrockAccount() {
+        if (!accountEditionError)
+            return true;
+        const auto error = accountEditionError(false);
+        if (error.empty())
+            return true;
+        SetJoinMessage(error);
+        return false;
+    }
+
     void ServerBrowser::AddRealm(const std::string& code) {
-        if (accountEditionError) {
-            auto error = accountEditionError(false);
-            if (!error.empty()) {
-                SetJoinMessage(error);
-                return;
-            }
-        }
+        if (!CheckBedrockAccount())
+            return;
         if (!activeIsMicrosoft()) {
             SetJoinMessage("Sign in with a Microsoft account to add a Realm");
             return;
@@ -670,13 +681,8 @@ namespace perlin::servers {
     }
 
     void ServerBrowser::JoinRealm(long long id) {
-        if (accountEditionError) {
-            auto error = accountEditionError(false);
-            if (!error.empty()) {
-                SetJoinMessage(error);
-                return;
-            }
-        }
+        if (!CheckBedrockAccount())
+            return;
         if (!activeIsMicrosoft()) {
             SetJoinMessage("Sign in with a Microsoft account to join a Realm");
             return;
@@ -713,13 +719,8 @@ namespace perlin::servers {
     }
 
     void ServerBrowser::JoinFriend(const ui::ServerEntry& entry) {
-        if (accountEditionError) {
-            auto error = accountEditionError(false);
-            if (!error.empty()) {
-                SetJoinMessage(error);
-                return;
-            }
-        }
+        if (!CheckBedrockAccount())
+            return;
         if (!entry.hosting) {
             SetJoinMessage(entry.name +
                            (entry.offline ? " is offline" : " isn't hosting a world you can join"));
@@ -739,10 +740,12 @@ namespace perlin::servers {
             xbox::Account acct(authPath);
             std::string error;
             std::shared_ptr<friendworld::Lease> lease;
-            if (acct.SignInSaved(error) &&
-                friendworld::Join(
-                    acct, xuid, kBedrockVersion, lease,
-                    [this](const std::string& text) { SetJoinMessage(text); }, error)) {
+            if (acct.SignInSaved(error) && friendworld::Join(
+                                               acct, xuid, kBedrockVersion, lease,
+                                               [this](const std::string& text) {
+                                                   SetJoinMessage(text);
+                                               },
+                                               error)) {
                 std::lock_guard lock(tabMutex);
                 friendLeaseReady = std::move(lease);
             } else {
@@ -754,13 +757,8 @@ namespace perlin::servers {
     }
 
     void ServerBrowser::JoinLanGame(const ui::ServerEntry& entry) {
-        if (accountEditionError) {
-            auto error = accountEditionError(false);
-            if (!error.empty()) {
-                SetJoinMessage(error);
-                return;
-            }
-        }
+        if (!CheckBedrockAccount())
+            return;
         if (!activeIsMicrosoft()) {
             SetJoinMessage("Sign in with a Microsoft account to join a LAN game");
             return;
@@ -806,7 +804,9 @@ namespace perlin::servers {
         friendLease.reset();
         if (!lease)
             return;
-        tasks.Run([lease = std::move(lease)]() mutable { lease.reset(); });
+        tasks.Run([lease = std::move(lease)]() mutable {
+            lease.reset();
+        });
     }
 
     void ServerBrowser::Poll(ui::TitleModel& title) {

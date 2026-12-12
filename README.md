@@ -43,6 +43,8 @@ Perlin is part of a family of independently developed, open-source projects.
 | [Perlite](https://github.com/theperlinproject/perlite) | Bedrock-compatible server software. |
 | [Perlin API](https://github.com/theperlinproject/perlin-api) | WebAssembly plugin SDK and host runtime. |
 
+See the [source layout](docs/source-layout.md) for a guide to the repository, platform projects and test targets. Read [Contributing](CONTRIBUTING.md) before making changes.
+
 Contributions are welcome. If you encounter a bug or have an idea for Perlin, feel free to [open an issue](https://github.com/theperlinproject/perlin/issues) or submit a pull request.
 
 ## Accounts and assets

@@ -43,8 +43,8 @@ namespace perlin::ui {
                 mult = 11;
             return mult * base[slot];
         }
-        const bool tool = n.ends_with("_sword") || n.ends_with("_pickaxe") || n.ends_with("_axe") || n.ends_with("_shovel") ||
-                          n.ends_with("_hoe");
+        const bool tool = n.ends_with("_sword") || n.ends_with("_pickaxe") || n.ends_with("_axe") ||
+                          n.ends_with("_shovel") || n.ends_with("_hoe");
         if (tool) {
             if (Starts(n, "wooden"))
                 return 59;

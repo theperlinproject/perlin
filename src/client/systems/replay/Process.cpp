@@ -1,23 +1,35 @@
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
-#if defined(PERLIN_UWP) || defined(__EMSCRIPTEN__) || defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+#if defined(PERLIN_UWP) || defined(__EMSCRIPTEN__) || defined(__ANDROID__) ||                                \
+    (defined(__APPLE__) && TARGET_OS_IPHONE)
 #include "client/systems/replay/Process.hpp"
 namespace perlin::replay {
     struct Process::Impl {};
     Process::Process() = default;
     Process::~Process() = default;
     bool Process::Start(const std::vector<std::string>&, bool, std::string& error) {
-        error = "External processes are unavailable on this platform"; return false;
+        error = "External processes are unavailable on this platform";
+        return false;
     }
-    bool Process::Running() { return false; }
-    bool Process::WriteStdin(const void*, size_t) { return false; }
+    bool Process::Running() {
+        return false;
+    }
+    bool Process::WriteStdin(const void*, size_t) {
+        return false;
+    }
     void Process::CloseStdin() {}
-    int Process::Wait() { return -1; }
+    int Process::Wait() {
+        return -1;
+    }
     void Process::Kill() {}
-    std::string Process::Output() { return {}; }
+    std::string Process::Output() {
+        return {};
+    }
     std::string RunCapture(const std::vector<std::string>&, int* status) {
-        if (status) *status = -1; return {};
+        if (status)
+            *status = -1;
+        return {};
     }
 }
 #else

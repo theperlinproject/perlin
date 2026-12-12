@@ -41,8 +41,12 @@ namespace perlin::jshader {
                     FrameState& state);
         ShadowFrame UpdateShadows(const FrameParams& params, const PipelineConfig& config,
                                   const FrameState& state, const ShadowInputs& inputs);
-        void ForgetShadow() { shadowKept = false; }
-        const glm::vec3& ShadowLightWorld() const { return shadowLight; }
+        void ForgetShadow() {
+            shadowKept = false;
+        }
+        const glm::vec3& ShadowLightWorld() const {
+            return shadowLight;
+        }
 
     private:
         void TrackCamera(const FrameParams& params, FrameState& state);

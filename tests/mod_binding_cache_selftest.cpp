@@ -6,7 +6,13 @@ int main() {
     using perlin::gpu::ModBindingCache;
     ModBindingCache cache;
     int failures = 0;
-#define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+#define CHECK(c)                                                                                             \
+    do {                                                                                                     \
+        if (!(c)) {                                                                                          \
+            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #c);                                             \
+            ++failures;                                                                                      \
+        }                                                                                                    \
+    } while (0)
     CHECK(cache.Pipeline(1));
     CHECK(cache.Uniform(2, 256));
     CHECK(cache.Textures(3));
@@ -43,6 +49,8 @@ int main() {
     CHECK(cache.Storage(12));
     CHECK(cache.Vertex(0, 7, 64));
     CHECK(cache.Index(6, 4, true));
-    if (failures == 0) std::puts("Binding cache: 100,000 repeated draws, changed bindings, pipeline switches and pass reset passed");
+    if (failures == 0)
+        std::puts(
+            "Binding cache: 100,000 repeated draws, changed bindings, pipeline switches and pass reset passed");
     return failures ? 1 : 0;
 }

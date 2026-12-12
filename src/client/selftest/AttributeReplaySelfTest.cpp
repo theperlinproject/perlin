@@ -57,10 +57,12 @@ namespace {
             });
         }
 
-        ~Rig() { session.SetSentTap({}); }
+        ~Rig() {
+            session.SetSentTap({});
+        }
 
-        void Update(std::vector<proto::PlayerAttributesEntry> entries, uint64_t tick,
-                    uint64_t actor = 7, bool drain = true) {
+        void Update(std::vector<proto::PlayerAttributesEntry> entries, uint64_t tick, uint64_t actor = 7,
+                    bool drain = true) {
             proto::UpdateAttributesPacket packet;
             packet.runtimeEntityId = actor;
             packet.tick = tick;
@@ -89,7 +91,8 @@ namespace {
             Update({Attribute("minecraft:movement", value, base),
                     Attribute("minecraft:underwater_movement", .03f),
                     Attribute("minecraft:lava_movement", .04f),
-                    Attribute("minecraft:air_drag_modifier", .91f)}, 0);
+                    Attribute("minecraft:air_drag_modifier", .91f)},
+                   0);
         }
 
         void Frames(const std::array<bool, 8>& sprint = {}, const std::array<float, 8>& freeze = {}) {
@@ -106,7 +109,9 @@ namespace {
             return MovementProtocolTestAccess::FrameAttributes(player, i);
         }
 
-        void Tick() { MovementProtocolTestAccess::Tick(player, session, controls, camera, world); }
+        void Tick() {
+            MovementProtocolTestAccess::Tick(player, session, controls, camera, world);
+        }
     };
 }
 
@@ -122,7 +127,8 @@ namespace perlin::selftest {
                 rig.Update({Attribute("minecraft:movement", .2f),
                             Attribute("minecraft:underwater_movement", .07f),
                             Attribute("minecraft:lava_movement", .09f),
-                            Attribute("minecraft:air_drag_modifier", .8f)}, 103);
+                            Attribute("minecraft:air_drag_modifier", .8f)},
+                           103);
                 for (size_t i = 0; i < 8; ++i) {
                     t.Check(rig.Frame(i).speed == (i < 3 ? .1f : .2f) &&
                                 rig.Frame(i).underwaterSpeed == (i < 3 ? .03f : .07f) &&
@@ -148,7 +154,9 @@ namespace perlin::selftest {
                 Rig rig(protocol);
                 rig.Seed();
                 constexpr std::array<bool, 8> sprint{false, false, true, true, true, true, true, true};
-                const auto approxEqual = [](float a, float b) { return std::fabs(a - b) < 1e-6f; };
+                const auto approxEqual = [](float a, float b) {
+                    return std::fabs(a - b) < 1e-6f;
+                };
                 rig.Frames(sprint);
                 rig.Effect(1, 1, 100);
                 for (size_t i = 0; i < 8; ++i)
@@ -164,7 +172,8 @@ namespace perlin::selftest {
                     return rig.session.PredictedMovementSpeed(sprinting, std::nullopt,
                                                               rig.session.GetEffects());
                 };
-                t.Check(approxEqual(live(false), .14f) && approxEqual(live(true), .182f) && approxEqual(live(false), .14f),
+                t.Check(approxEqual(live(false), .14f) && approxEqual(live(true), .182f) &&
+                            approxEqual(live(false), .14f),
                         "a live speed effect survives sprint toggles after a modifier-free attribute update");
                 rig.Effect(2, 0, 0);
                 t.Check(approxEqual(live(false), .1f * 1.4f * .85f),
@@ -208,10 +217,12 @@ namespace perlin::selftest {
                     t.Check(std::fabs(rig.Frame(i).speed - expected) < 0.0000001f,
                             "attribute replay evaluates each saved sprint and freeze state in sequence");
                 }
-                t.Equal(rig.Frame(7).speed, .4f,
-                        "removing a predicted sprint modifier retains the recomputed base, not packet current");
-                t.Equal(rig.session.CaptureMovementAttribute().value, .6f,
-                        "historical modifier evaluation does not overwrite the separately updated live model");
+                t.Equal(
+                    rig.Frame(7).speed, .4f,
+                    "removing a predicted sprint modifier retains the recomputed base, not packet current");
+                t.Equal(
+                    rig.session.CaptureMovementAttribute().value, .6f,
+                    "historical modifier evaluation does not overwrite the separately updated live model");
             }
             {
                 Rig rig(protocol);
@@ -335,8 +346,9 @@ namespace perlin::selftest {
                 rig.input.OnKeyDown(rig.options.GetKey(Action::Forward).code);
                 for (int i = 0; i < 4; ++i)
                     rig.Tick();
-                t.Check(rig.player.PredictionHistorySize() == 4 && rig.sent.size() == 4 && rig.decoded,
-                        "attribute integration starts from four fully decoded, actually simulated input ticks");
+                t.Check(
+                    rig.player.PredictionHistorySize() == 4 && rig.sent.size() == 4 && rig.decoded,
+                    "attribute integration starts from four fully decoded, actually simulated input ticks");
                 if (rig.player.PredictionHistorySize() != 4)
                     continue;
                 physics::State expected = MovementProtocolTestAccess::FrameBefore(rig.player, 1);
@@ -344,14 +356,15 @@ namespace perlin::selftest {
                     auto attributes = rig.Frame(i);
                     attributes.speed = .2f;
                     attributes.airDrag = .5f;
-                    physics::Step(expected, MovementProtocolTestAccess::FrameInput(rig.player, i),
-                                  attributes, rig.world);
+                    physics::Step(expected, MovementProtocolTestAccess::FrameInput(rig.player, i), attributes,
+                                  rig.world);
                 }
                 const auto old = rig.player.State();
-                rig.Update({Attribute("minecraft:movement", .2f),
-                            Attribute("minecraft:air_drag_modifier", .5f)}, 1);
-                t.Check(SameState(rig.player.State(), expected) && !SameState(old, expected),
-                        "a real stamped packet replays the trajectory with corrected movement and drag values");
+                rig.Update(
+                    {Attribute("minecraft:movement", .2f), Attribute("minecraft:air_drag_modifier", .5f)}, 1);
+                t.Check(
+                    SameState(rig.player.State(), expected) && !SameState(old, expected),
+                    "a real stamped packet replays the trajectory with corrected movement and drag values");
                 t.Equal(rig.sent.size(), size_t{4}, "history replay does not duplicate old input packets");
                 rig.Tick();
                 t.Check(rig.sent.size() == 5 && rig.decoded &&

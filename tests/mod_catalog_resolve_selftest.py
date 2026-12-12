@@ -2,7 +2,7 @@ import hashlib
 import sys
 import tempfile
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/mods'))
 from resolve_mod_catalog import resolve, verify_file
 
 

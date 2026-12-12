@@ -17,43 +17,55 @@ namespace perlin::gpu {
             uint8_t entry, dirs;
         };
         static constexpr uint16_t ConnectionBit(int a, int b) {
-            if (a == b) return 0;
-            if (a > b) std::swap(a, b);
+            if (a == b)
+                return 0;
+            if (a > b)
+                std::swap(a, b);
             return static_cast<uint16_t>(1u << (a * (11 - a) / 2 + b - a - 1));
         }
         static uint32_t Exits(uint16_t conn, int entry) {
-            if ((conn & 0x7fffu) == 0x7fffu) return 63u & ~(1u << entry);
+            if ((conn & 0x7fffu) == 0x7fffu)
+                return 63u & ~(1u << entry);
             uint32_t mask = 0;
             for (int d = 0; d < 6; ++d)
-                if (conn & ConnectionBit(entry, d)) mask |= 1u << d;
+                if (conn & ConnectionBit(entry, d))
+                    mask |= 1u << d;
             return mask;
         }
         std::vector<uint8_t> entered;
         std::vector<uint32_t> reached;
         std::vector<Move> frontier, next;
+
     public:
         // Coordinates are local to the grid. A missing section is open, as
         // before; callers supply its 15-bit connectivity in that case.
-        template<class Connectivity>
-        std::span<const uint32_t> Walk(int w, int d, int h, int sx, int sz, int ss, Connectivity&& connectivity) {
+        template <class Connectivity>
+        std::span<const uint32_t> Walk(int w, int d, int h, int sx, int sz, int ss,
+                                       Connectivity&& connectivity) {
             const size_t columns = size_t(w) * d;
             entered.assign(columns * h, 0);
             reached.assign(columns, 0);
             frontier.clear();
             next.clear();
-            const auto column = [w](int x, int z) { return size_t(z) * w + x; };
+            const auto column = [w](int x, int z) {
+                return size_t(z) * w + x;
+            };
             constexpr int dx[6] = {0, 0, 0, 0, -1, 1};
             constexpr int dz[6] = {0, 0, -1, 1, 0, 0};
             constexpr int ds[6] = {-1, 1, 0, 0, 0, 0};
             const auto enqueue = [&](std::vector<Move>& queue, int x, int z, int s, int dir, uint8_t dirs) {
-                x += dx[dir]; z += dz[dir]; s += ds[dir];
+                x += dx[dir];
+                z += dz[dir];
+                s += ds[dir];
                 if (static_cast<unsigned>(x) >= static_cast<unsigned>(w) ||
                     static_cast<unsigned>(z) >= static_cast<unsigned>(d) ||
-                    static_cast<unsigned>(s) >= static_cast<unsigned>(h)) return;
+                    static_cast<unsigned>(s) >= static_cast<unsigned>(h))
+                    return;
                 const size_t col = column(x, z);
                 uint8_t& done = entered[col * h + s];
                 const int entry = dir ^ 1;
-                if (done & (1u << entry)) return;
+                if (done & (1u << entry))
+                    return;
                 done |= static_cast<uint8_t>(1u << entry);
                 reached[col] |= 1u << s;
                 queue.push_back({x, z, s, static_cast<uint8_t>(entry), dirs});

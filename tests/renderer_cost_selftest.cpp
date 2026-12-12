@@ -9,7 +9,13 @@
 #include <random>
 #include <vector>
 
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x); std::abort(); } } while (0)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                                             \
+            std::abort();                                                                                    \
+        }                                                                                                    \
+    } while (0)
 using namespace perlin::gpu;
 
 int main() {
@@ -24,7 +30,8 @@ int main() {
             const bool force = rng() % 7 == 0;
             const bool ok = !force && n > 0 && n <= 192 && expected + n <= 4096;
             CHECK(budget.Take(n, force) == ok);
-            if (ok) expected += n;
+            if (ok)
+                expected += n;
             CHECK(budget.used == expected);
         }
     }
@@ -43,7 +50,8 @@ int main() {
         std::vector<unsigned> visited(n, 0);
         for (size_t i = 0; i < order.size();) {
             size_t end = i + 1;
-            while (end < order.size() && SameSkinBatch(jobs[order[i]], jobs[order[end]])) ++end;
+            while (end < order.size() && SameSkinBatch(jobs[order[i]], jobs[order[end]]))
+                ++end;
             const auto range = SkinBonesRange(jobs, std::span(order).subspan(i, end - i));
             CHECK(range.valid);
             for (size_t k = i; k < end; ++k) {
@@ -55,9 +63,11 @@ int main() {
                 for (uint64_t b = 0; b < j.bytes; b += 16)
                     CHECK(range.offset + relative + b == j.offset + b);
             }
-            ++batches; i = end;
+            ++batches;
+            i = end;
         }
-        for (unsigned count : visited) CHECK(count == 1);
+        for (unsigned count : visited)
+            CHECK(count == 1);
         oldJobs += n;
     }
     CHECK(batches < oldJobs);
@@ -87,7 +97,8 @@ int main() {
     for (unsigned trial = 0; trial < 1000; ++trial) {
         OcclusionTuner tuner;
         OcclusionScene scene;
-        scene.width = 1920; scene.height = 1080;
+        scene.width = 1920;
+        scene.height = 1080;
         bool baseline = trial % 2;
         bool faster = trial % 3 == 0;
         bool missing = trial % 7 == 0;
@@ -96,20 +107,25 @@ int main() {
         unsigned samples = 0;
         bool choice = baseline;
         for (unsigned frame = 0; frame < 100; ++frame) {
-            if (move && frame >= 16) scene.camera[0] = float(frame);
+            if (move && frame >= 16)
+                scene.camera[0] = float(frame);
             choice = tuner.Select(scene, true, baseline);
             if (auto sample = tuner.Sample(); sample) {
                 ++samples;
                 const bool alternate = choice != baseline;
                 const double ms = alternate ? (faster ? 7.5 : 9.95) : 10.0;
-                if (!missing || sample.index != 3) pending.push_back({sample, ms});
+                if (!missing || sample.index != 3)
+                    pending.push_back({sample, ms});
             }
             if (pending.size() >= 3 || (frame >= 30 && !pending.empty())) {
-                auto t = pending.back(); pending.pop_back();
-                tuner.Observe(t); tuner.Observe(t);
+                auto t = pending.back();
+                pending.pop_back();
+                tuner.Observe(t);
+                tuner.Observe(t);
             }
         }
-        if (!move) CHECK(samples == 8);
+        if (!move)
+            CHECK(samples == 8);
         CHECK(choice == ((faster && !missing && !move) ? !baseline : baseline));
         CHECK(tuner.Select(scene, false, baseline) == baseline && !tuner.Sample());
     }
@@ -126,5 +142,6 @@ int main() {
         const float light = float(rng() % 256), dyn = float(rng() % 15001) / 1000.0f;
         CHECK(std::max(light, dyn * 16.0f) == (light >= 240.0f ? light : std::max(light, dyn * 16.0f)));
     }
-    std::puts("100000 skin budget decisions, 100000 direct offset mappings, 1000 occlusion trials, 32 fusion gates, 200000 terrain math comparisons passed");
+    std::puts(
+        "100000 skin budget decisions, 100000 direct offset mappings, 1000 occlusion trials, 32 fusion gates, 200000 terrain math comparisons passed");
 }

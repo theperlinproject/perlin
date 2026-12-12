@@ -59,7 +59,7 @@ namespace perlin {
         void* warm[4];
         backtrace(warm, 4);
         std::signal(SIGUSR2, OnSignal);
-        struct sigevent sev {};
+        struct sigevent sev{};
         sev.sigev_notify = SIGEV_THREAD_ID;
         sev.sigev_signo = SIGUSR2;
         sev._sigev_un._tid = static_cast<int>(syscall(SYS_gettid));
@@ -73,7 +73,7 @@ namespace perlin {
             clock = CLOCK_MONOTONIC;
         if (timer_create(clock, &sev, &gTimer) != 0)
             return;
-        struct itimerspec spec {};
+        struct itimerspec spec{};
         spec.it_interval.tv_nsec = 1000000;
         spec.it_value.tv_nsec = 1000000;
         timer_settime(gTimer, 0, &spec, nullptr);
@@ -99,7 +99,7 @@ namespace perlin {
         if (!path || !gStarted)
             return;
         gStarted = false;
-        struct itimerspec spec {};
+        struct itimerspec spec{};
         timer_settime(gTimer, 0, &spec, nullptr);
         unsigned long base = 0;
         dl_iterate_phdr(Base, &base);

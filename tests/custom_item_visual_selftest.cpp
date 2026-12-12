@@ -14,8 +14,8 @@ int main() {
         return value;
     };
     for (const auto* source : {R"("swim:throwing_tnt")", R"({"texture":"swim:throwing_tnt"})",
-         R"({"textures":{"default":"swim:throwing_tnt","dyed":"other"}})",
-         R"({"value":{"textures":{"default":{"path":"swim:throwing_tnt"}}}})"}) {
+                               R"({"textures":{"default":"swim:throwing_tnt","dyed":"other"}})",
+                               R"({"value":{"textures":{"default":{"path":"swim:throwing_tnt"}}}})"}) {
         const auto value = parse(source);
         assert(itemvisual::IconKey(&value) == "swim:throwing_tnt");
     }

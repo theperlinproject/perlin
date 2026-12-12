@@ -27,12 +27,16 @@ namespace perlin::ui {
     public:
         virtual ~UiData() = default;
         virtual bool Global(const std::string& name, json::Value& out) const = 0;
-        virtual int CollectionSize(const std::string& collection) const { return 0; }
+        virtual int CollectionSize(const std::string& collection) const {
+            return 0;
+        }
         virtual bool CollectionValue(const std::string& collection, int index, const std::string& binding,
                                      json::Value& out) const {
             return false;
         }
-        virtual std::vector<FactoryItem> Factory(const std::string& name) const { return {}; }
+        virtual std::vector<FactoryItem> Factory(const std::string& name) const {
+            return {};
+        }
     };
 
     struct AnimHost {
@@ -66,21 +70,26 @@ namespace perlin::ui {
         std::unordered_set<std::string> destroyedSeen;
         double TransitionRemaining(const std::string& event) const {
             const auto serial = eventSerials.find(event);
-            if (serial == eventSerials.end()) return 0;
+            if (serial == eventSerials.end())
+                return 0;
             if (event == "screen.exit_pop") {
                 const auto end = eventSerials.find("screen.exit_end");
-                if (end != eventSerials.end() && end->second > serial->second) return 0;
+                if (end != eventSerials.end() && end->second > serial->second)
+                    return 0;
             }
             double remaining = 0;
             for (const auto& [key, rec] : recs)
-                if (rec.transitionEvent == event && rec.playSerial == serial->second &&
-                    rec.started && !rec.finished && rec.seen == epoch)
+                if (rec.transitionEvent == event && rec.playSerial == serial->second && rec.started &&
+                    !rec.finished && rec.seen == epoch)
                     remaining = std::max(remaining, rec.transitionUntil - now);
             return remaining;
         }
-        bool TransitionActive(const std::string& event) const { return TransitionRemaining(event) > 0; }
+        bool TransitionActive(const std::string& event) const {
+            return TransitionRemaining(event) > 0;
+        }
         void Fire(const std::string& name) {
-            if (name.empty()) return;
+            if (name.empty())
+                return;
             events[name] = now;
             eventSerials[name] = ++nextEventSerial;
             animating = true;
@@ -155,7 +164,9 @@ namespace perlin::ui {
                 return v->number != 0;
             return fallback;
         }
-        const json::Value* Get(const char* key) const { return p.Find(key); }
+        const json::Value* Get(const char* key) const {
+            return p.Find(key);
+        }
     };
 
     std::unique_ptr<LNode> EvaluateTree(const Node& root, const UiData& data, const UiServices& services,

@@ -34,22 +34,42 @@ namespace perlin::json {
         std::vector<Value> array;
         std::vector<std::pair<std::string, Value>> object;
 
-        bool IsNull() const { return type == Type::Null; }
-        bool IsBool() const { return type == Type::Bool; }
-        bool IsNumber() const { return type == Type::Number; }
-        bool IsString() const { return type == Type::String; }
-        bool IsArray() const { return type == Type::Array; }
-        bool IsObject() const { return type == Type::Object; }
+        bool IsNull() const {
+            return type == Type::Null;
+        }
+        bool IsBool() const {
+            return type == Type::Bool;
+        }
+        bool IsNumber() const {
+            return type == Type::Number;
+        }
+        bool IsString() const {
+            return type == Type::String;
+        }
+        bool IsArray() const {
+            return type == Type::Array;
+        }
+        bool IsObject() const {
+            return type == Type::Object;
+        }
 
         const Value* Find(std::string_view key) const;
         Value* Find(std::string_view key);
-        bool Has(std::string_view key) const { return Find(key) != nullptr; }
+        bool Has(std::string_view key) const {
+            return Find(key) != nullptr;
+        }
         Value& Set(std::string_view key, Value value);
         bool Erase(std::string_view key);
-        void Push(Value value) { array.push_back(std::move(value)); }
+        void Push(Value value) {
+            array.push_back(std::move(value));
+        }
 
-        double NumberOr(double fallback) const { return type == Type::Number ? number : fallback; }
-        bool BoolOr(bool fallback) const { return type == Type::Bool ? boolean : fallback; }
+        double NumberOr(double fallback) const {
+            return type == Type::Number ? number : fallback;
+        }
+        bool BoolOr(bool fallback) const {
+            return type == Type::Bool ? boolean : fallback;
+        }
         std::string StringOr(const std::string& fallback) const {
             return type == Type::String ? string : fallback;
         }

@@ -24,7 +24,9 @@ using namespace perlin;
 namespace {
     std::vector<uint8_t> EmptyShaderLibrary() {
         std::vector<uint8_t> index;
-        const auto u16 = [&](uint16_t v) { index.insert(index.end(), {uint8_t(v), uint8_t(v >> 8)}); };
+        const auto u16 = [&](uint16_t v) {
+            index.insert(index.end(), {uint8_t(v), uint8_t(v >> 8)});
+        };
         const auto u32 = [&](uint32_t v) {
             for (int i = 0; i < 4; i++)
                 index.push_back(uint8_t(v >> (8 * i)));
@@ -50,11 +52,13 @@ namespace {
         return out;
     }
 
-    const char* kBlocks[] = {"minecraft:grass_block", "minecraft:stone", "minecraft:dirt", "minecraft:oak_leaves",
-                             "minecraft:water", "minecraft:sand", "minecraft:oak_log", "minecraft:short_grass"};
+    const char* kBlocks[] = {"minecraft:grass_block", "minecraft:stone",      "minecraft:dirt",
+                             "minecraft:oak_leaves",  "minecraft:water",      "minecraft:sand",
+                             "minecraft:oak_log",     "minecraft:short_grass"};
 
     float Height(int x, int z) {
-        return 64.0f + 6.0f * std::sin(x * 0.11f) + 5.0f * std::cos(z * 0.13f) + 3.0f * std::sin((x + z) * 0.31f);
+        return 64.0f + 6.0f * std::sin(x * 0.11f) + 5.0f * std::cos(z * 0.13f) +
+               3.0f * std::sin((x + z) * 0.31f);
     }
 
     void BuildChunk(int cx, int cz, Tessellator& t) {
@@ -85,7 +89,8 @@ namespace {
                                              {x + 1.0f, h + 1.0f, z + 1.0f},
                                              {float(x), h + 1.0f, z + 1.0f}};
                     t.AddQuad(top, white, uv, false, 0.0f, 15.0f);
-                    const int nx = static_cast<int>(Height(x + 1, z)), nz = static_cast<int>(Height(x, z + 1));
+                    const int nx = static_cast<int>(Height(x + 1, z)),
+                              nz = static_cast<int>(Height(x, z + 1));
                     for (int y = std::min(h, nx) + 1; y <= h; y++) {
                         const float side[4][3] = {{x + 1.0f, y + 1.0f, float(z)},
                                                   {x + 1.0f, float(y), float(z)},
@@ -178,7 +183,9 @@ int main(int argc, char** argv) {
     cfg.blockName = [](uint16_t id) {
         return std::string(id < std::size(kBlocks) ? kBlocks[id] : "minecraft:stone");
     };
-    cfg.blockEmission = [](uint16_t) { return 0; };
+    cfg.blockEmission = [](uint16_t) {
+        return 0;
+    };
     if (const char* r = std::getenv("BENCH_SHADOW_RES"))
         cfg.shadowResolutionLimit = std::atoi(r);
     cfg.shadowCache = std::getenv("BENCH_NO_SHADOW_CACHE") == nullptr;
@@ -202,8 +209,9 @@ int main(int argc, char** argv) {
             }
         pack.SetAtlas(atlas.data(), 16, tiles);
     }
-    meshes.SetExtension(gpu::kPackVertexBytes,
-                        [&](const Tessellator& t, std::vector<uint8_t>& out) { pack.Convert(t, out); });
+    meshes.SetExtension(gpu::kPackVertexBytes, [&](const Tessellator& t, std::vector<uint8_t>& out) {
+        pack.Convert(t, out);
+    });
     Tessellator::SetCaptureQuadInfo(true);
     const int radius = std::getenv("BENCH_RADIUS") ? std::atoi(std::getenv("BENCH_RADIUS")) : 6;
     size_t verts = 0;
@@ -220,7 +228,8 @@ int main(int argc, char** argv) {
     dd.format = conduit::format::d32_float;
     dd.width = W;
     dd.height = H;
-    dd.usage = conduit::texture_usage::depth_target | conduit::texture_usage::sampled | conduit::texture_usage::copy_src;
+    dd.usage = conduit::texture_usage::depth_target | conduit::texture_usage::sampled |
+               conduit::texture_usage::copy_src;
     dd.name = "bench depth";
     const conduit::texture_handle depth = gpu.Dev().create_texture(dd);
 
@@ -242,7 +251,8 @@ int main(int argc, char** argv) {
         const float yaw = 0.4f + 0.002f * frame;
         const glm::vec3 target = eye + glm::vec3(std::cos(yaw), -0.35f, std::sin(yaw));
         const glm::mat4 view = glm::lookAt(eye, target, glm::vec3(0, 1, 0));
-        const glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(70.0f), float(W) / float(H), 0.05f, 1024.0f);
+        const glm::mat4 proj =
+            glm::perspectiveRH_ZO(glm::radians(70.0f), float(W) / float(H), 0.05f, 1024.0f);
         const glm::mat4 vp = proj * view;
         std::memcpy(f.viewProjection, glm::value_ptr(vp), sizeof(f.viewProjection));
         std::memcpy(f.skyViewProjection, glm::value_ptr(vp), sizeof(f.skyViewProjection));
@@ -309,7 +319,8 @@ int main(int argc, char** argv) {
             c.buffer_row_pitch = pitch;
             c.width = W;
             c.height = H;
-            list->copy_texture_to_buffer(readback, image.texture, std::span<const conduit::buffer_texture_copy>(&c, 1));
+            list->copy_texture_to_buffer(readback, image.texture,
+                                         std::span<const conduit::buffer_texture_copy>(&c, 1));
         }
         gpu.FlushRings();
         gpu.Dev().submit(conduit::queue_type::graphics, list);

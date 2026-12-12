@@ -117,7 +117,8 @@ namespace perlin::ui {
         services.factoryTemplate = [this](DeferredFactory& factory) {
             BuildReport report;
             auto compiled = CompileFactory(*library, factory, report);
-            for (const auto& missing : report.missingControls) Log("ui", "missing control {}", missing);
+            for (const auto& missing : report.missingControls)
+                Log("ui", "missing control {}", missing);
             return compiled;
         };
         services.anim = &animHost;
@@ -190,18 +191,21 @@ namespace perlin::ui {
             for (const auto& path : pack.ListFiles("font", ".png")) {
                 const auto name = fs::path(path).filename().string();
                 unsigned page = 0;
-                if (name.size() != 12 || !name.starts_with("glyph_") ||
-                    name.substr(8) != ".png" || std::sscanf(name.c_str() + 6, "%2x", &page) != 1)
+                if (name.size() != 12 || !name.starts_with("glyph_") || name.substr(8) != ".png" ||
+                    std::sscanf(name.c_str() + 6, "%2x", &page) != 1)
                     continue;
                 Texture t;
-                if (pack.Load(path, t)) out.emplace_back(page, std::move(t));
+                if (pack.Load(path, t))
+                    out.emplace_back(page, std::move(t));
             }
-            for (const auto& dir : server) readDir(dir);
+            for (const auto& dir : server)
+                readDir(dir);
         }
     }
 
     std::unique_ptr<Hud::Prepared> Hud::Prepare(std::string data, std::string vanilla,
-            std::vector<std::string> server, uint32_t generation, uint64_t textureGeneration, int slot) {
+                                                std::vector<std::string> server, uint32_t generation,
+                                                uint64_t textureGeneration, int slot) {
         auto ready = std::make_unique<Prepared>();
         ready->server = std::move(server);
         ready->generation = generation;
@@ -214,7 +218,8 @@ namespace perlin::ui {
         // Never overwrite files which the currently published library might
         // lazily read. Alternate two extraction roots, one per snapshot.
         const auto packUi = ExtractPackUi(data, slot ? "pack_ui_hud_1" : "pack_ui_hud_0");
-        if (!packUi.empty()) roots.push_back(packUi + "/ui");
+        if (!packUi.empty())
+            roots.push_back(packUi + "/ui");
         roots.push_back(data + "/ui");
         roots.push_back(data + "/ui_defaults");
         roots.push_back(vanilla + "/ui");
@@ -225,8 +230,9 @@ namespace perlin::ui {
             Log("ui", "no ui folder found under {}/ui (waiting for the Bedrock samples)", vanilla);
             return ready;
         }
-        library.PreservePackHud(!ready->server.empty() || (library.RootCount() > 3 &&
-                                library.DefinedBefore("hud", library.RootCount() - 3)));
+        library.PreservePackHud(
+            !ready->server.empty() ||
+            (library.RootCount() > 3 && library.DefinedBefore("hud", library.RootCount() - 3)));
         const auto collectRules = [&](const auto& self, const Node& node) -> void {
             auto rules = ChatVisibilityRules(node.bindings);
             ready->rules.insert(ready->rules.end(), rules.begin(), rules.end());
@@ -234,14 +240,16 @@ namespace perlin::ui {
             // additional card factories, whose inverse predicates select content.
             for (const auto& child : node.children) {
                 if (child->name == "chat_background" || child->name == "chat_text" ||
-                    child->name == "chat_item_stack" || child->name == "message_stack" || child->name == "text")
+                    child->name == "chat_item_stack" || child->name == "message_stack" ||
+                    child->name == "text")
                     self(self, *child);
             }
         };
         for (const char* ref : {"hud.chat_label", "hud.chat_grid_item", "chat.messages_text"}) {
             BuildReport filterReport;
             auto label = BuildTree(library, ref, EngineRootVariables(), filterReport, true);
-            if (label) collectRules(collectRules, *label);
+            if (label)
+                collectRules(collectRules, *label);
         }
         BuildReport report;
         auto built = BuildTree(library, "hud.hud_screen", EngineRootVariables(), report, true);
@@ -252,14 +260,16 @@ namespace perlin::ui {
         ready->tree = std::move(built);
         if (ready->tree) {
             BuildReport crossReport;
-            ready->crosshair = BuildTree(library, "hud_crosshair.hud_crosshair_screen", EngineRootVariables(), crossReport, true);
+            ready->crosshair = BuildTree(library, "hud_crosshair.hud_crosshair_screen", EngineRootVariables(),
+                                         crossReport, true);
         }
         ready->nodes = report.nodes;
         return ready;
     }
 
     bool Hud::Publish(std::unique_ptr<Prepared> ready) {
-        if (!ready || !ready->tree) return false;
+        if (!ready || !ready->tree)
+            return false;
         tree = std::move(ready->tree);
         crosshairTree = std::move(ready->crosshair);
         library = std::move(ready->library);
@@ -270,8 +280,10 @@ namespace perlin::ui {
         packUiSlot = ready->slot;
         auto& font = McFont::Instance();
         font.ClearGlyphPages();
-        for (auto& [page, t] : ready->glyphs) font.AddGlyphPage(page, t.pixels, t.width, t.height);
-        if (!ready->glyphs.empty()) Log("ui", "glyph pages: {} loaded", ready->glyphs.size());
+        for (auto& [page, t] : ready->glyphs)
+            font.AddGlyphPage(page, t.pixels, t.width, t.height);
+        if (!ready->glyphs.empty())
+            Log("ui", "glyph pages: {} loaded", ready->glyphs.size());
         cursorEmitter.Register("cursor_renderer", [this](const LNode& n, SceneWriter&) {
             cursorCenterX = n.ax + n.w * 0.5f;
             cursorCenterY = n.ay + n.h * 0.5f;
@@ -297,13 +309,18 @@ namespace perlin::ui {
     bool Hud::PollRebuild() {
         auto& packs = ServerPacks::Instance();
         if (rebuildJob.valid()) {
-            if (rebuildJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+            if (rebuildJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return false;
             std::unique_ptr<Prepared> ready;
-            try { ready = rebuildJob.get(); }
-            catch (const std::exception& e) { Log("ui", "background HUD preparation failed: {}", e.what()); }
+            try {
+                ready = rebuildJob.get();
+            } catch (const std::exception& e) {
+                Log("ui", "background HUD preparation failed: {}", e.what());
+            }
             if (ready && !reloadRequested && !packs.Mounting() && ready->generation == packs.Generation() &&
                 ready->textureGeneration == TexturePack::Instance().Generation()) {
-                if (!ready->tree) return false;
+                if (!ready->tree)
+                    return false;
                 UiAssets::Instance().ClearItemCache();
                 UiAssets::Instance().LoadFont(dataDir);
                 backend.ReloadTextures();
@@ -311,14 +328,16 @@ namespace perlin::ui {
             }
             reloadRequested = true;
         }
-        if (!reloadRequested || packs.Mounting() || probeLaunched) return false;
+        if (!reloadRequested || packs.Mounting() || probeLaunched)
+            return false;
         const uint32_t generation = packs.Generation();
         auto server = packs.Directories();
-        if (packs.Generation() != generation || packs.Mounting()) return false;
+        if (packs.Generation() != generation || packs.Mounting())
+            return false;
         const auto textureGeneration = TexturePack::Instance().Generation();
         reloadRequested = false;
-        rebuildJob = std::async(std::launch::async, &Hud::Prepare, dataDir, vanillaRoot,
-                               std::move(server), generation, textureGeneration, 1 - packUiSlot);
+        rebuildJob = std::async(std::launch::async, &Hud::Prepare, dataDir, vanillaRoot, std::move(server),
+                                generation, textureGeneration, 1 - packUiSlot);
         return false;
     }
 
@@ -333,8 +352,9 @@ namespace perlin::ui {
         if (incoming.itemNameSerial != lastItemNameSerial) {
             lastItemNameSerial = incoming.itemNameSerial;
             for (auto it = animHost.recs.begin(); it != animHost.recs.end();)
-                it = it->first.contains("item_name") || it->first.contains("item_text") ? animHost.recs.erase(it)
-                                                                                       : std::next(it);
+                it = it->first.contains("item_name") || it->first.contains("item_text")
+                         ? animHost.recs.erase(it)
+                         : std::next(it);
             lastSignature = 0;
         }
 
@@ -359,7 +379,8 @@ namespace perlin::ui {
             serverPacksChangedAt = now;
         }
 
-        if (serverPacksChangedAt >= 0.0 && now - serverPacksChangedAt > 0.3 && !ServerPacks::Instance().Mounting()) {
+        if (serverPacksChangedAt >= 0.0 && now - serverPacksChangedAt > 0.3 &&
+            !ServerPacks::Instance().Mounting()) {
             serverPacksChangedAt = -1.0;
             // A new generation can replace files in an existing extraction directory.
             reloadRequested = true;
@@ -374,7 +395,9 @@ namespace perlin::ui {
         }
         if (!reloadRequested && !rebuildJob.valid() && !probeLaunched && now - sinceCheck > 3.0) {
             sinceCheck = now;
-            changeProbe = std::async(std::launch::async, [lib = library.get()] { return lib->Changed(); });
+            changeProbe = std::async(std::launch::async, [lib = library.get()] {
+                return lib->Changed();
+            });
             probeLaunched = true;
         }
         rebuilt = PollRebuild();
@@ -397,7 +420,8 @@ namespace perlin::ui {
         const bool animTick = animHost.animating && now - lastAnimEval >= 1.0 / 60.0;
         const uint64_t signature = stateChanged || resized || rebuilt ? HudSignature(state) : lastSignature;
         if (!rebuilt && !resized && !animTick && signature == lastSignature &&
-            fontVersion == uint64_t(McFont::Instance().Version()) + TenFont::Revision() && filterVersion == HudFilterVersion()) {
+            fontVersion == uint64_t(McFont::Instance().Version()) + TenFont::Revision() &&
+            filterVersion == HudFilterVersion()) {
             backend.Update();
             return scale;
         }

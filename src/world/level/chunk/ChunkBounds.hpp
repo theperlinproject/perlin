@@ -19,8 +19,10 @@ namespace perlin {
                 minX = maxX = x;
                 minZ = maxZ = z;
             } else {
-                minX = std::min(minX, x); maxX = std::max(maxX, x);
-                minZ = std::min(minZ, z); maxZ = std::max(maxZ, z);
+                minX = std::min(minX, x);
+                maxX = std::max(maxX, x);
+                minZ = std::min(minZ, z);
+                maxZ = std::max(maxZ, z);
             }
         }
         static bool Outside(int x, int z, int cx, int cz, int radius) {
@@ -28,8 +30,7 @@ namespace perlin {
             return dx < -int64_t(radius) || dx > radius || dz < -int64_t(radius) || dz > radius;
         }
         bool Within(int cx, int cz, int radius) const {
-            return empty || (!Outside(minX, minZ, cx, cz, radius) &&
-                             !Outside(maxX, maxZ, cx, cz, radius));
+            return empty || (!Outside(minX, minZ, cx, cz, radius) && !Outside(maxX, maxZ, cx, cz, radius));
         }
     };
 
@@ -38,19 +39,32 @@ namespace perlin {
     class SeenChunkColumns {
     public:
         using Key = std::pair<int, int>;
-        void insert(Key p) { keys.insert(p); bounds.Include(p.first, p.second); }
-        bool contains(Key p) const { return keys.contains(p); }
-        std::size_t size() const { return keys.size(); }
-        void clear() { keys.clear(); bounds = {}; }
+        void insert(Key p) {
+            keys.insert(p);
+            bounds.Include(p.first, p.second);
+        }
+        bool contains(Key p) const {
+            return keys.contains(p);
+        }
+        std::size_t size() const {
+            return keys.size();
+        }
+        void clear() {
+            keys.clear();
+            bounds = {};
+        }
         void EraseOutside(int cx, int cz, int radius) {
-            if (bounds.Within(cx, cz, radius)) return;
+            if (bounds.Within(cx, cz, radius))
+                return;
             bounds = {};
             std::erase_if(keys, [&](const Key& p) {
-                if (ChunkBounds::Outside(p.first, p.second, cx, cz, radius)) return true;
+                if (ChunkBounds::Outside(p.first, p.second, cx, cz, radius))
+                    return true;
                 bounds.Include(p.first, p.second);
                 return false;
             });
         }
+
     private:
         std::set<Key> keys;
         ChunkBounds bounds;

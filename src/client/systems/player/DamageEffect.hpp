@@ -42,7 +42,9 @@ namespace perlin {
             }
         }
 
-        bool Active() const { return hurtTime > 0; }
+        bool Active() const {
+            return hurtTime > 0;
+        }
 
         float HurtFraction(float partialTick) const {
             const float f = (static_cast<float>(hurtTime) - partialTick) / static_cast<float>(kDuration);
@@ -64,7 +66,9 @@ namespace perlin {
             return m;
         }
 
-        float TintAlpha() const { return hurtTime > 0 ? kOverlayAlpha : 0.0f; }
+        float TintAlpha() const {
+            return hurtTime > 0 ? kOverlayAlpha : 0.0f;
+        }
 
     private:
         int hurtTime = 0;

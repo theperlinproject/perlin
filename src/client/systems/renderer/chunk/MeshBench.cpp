@@ -130,14 +130,20 @@ namespace perlin {
             constexpr float kIn = -1e-5f;
             if (wa < kIn || wb < kIn || wc < kIn)
                 return false;
-            const auto mix = [&](float x, float y, float z) { return wa * x + wb * y + wc * z; };
+            const auto mix = [&](float x, float y, float z) {
+                return wa * x + wb * y + wc * z;
+            };
             for (int k = 0; k < 4; k++)
-                out.rgba[k] = mix(static_cast<float>((a.rgba >> (8 * k)) & 0xFF), static_cast<float>((b.rgba >> (8 * k)) & 0xFF),
+                out.rgba[k] = mix(static_cast<float>((a.rgba >> (8 * k)) & 0xFF),
+                                  static_cast<float>((b.rgba >> (8 * k)) & 0xFF),
                                   static_cast<float>((c.rgba >> (8 * k)) & 0xFF));
             for (int k = 0; k < 2; k++)
-                out.light[k] = mix(static_cast<float>((a.light >> (8 * k)) & 0xFF), static_cast<float>((b.light >> (8 * k)) & 0xFF),
+                out.light[k] = mix(static_cast<float>((a.light >> (8 * k)) & 0xFF),
+                                   static_cast<float>((b.light >> (8 * k)) & 0xFF),
                                    static_cast<float>((c.light >> (8 * k)) & 0xFF));
-            const auto fr = [](float t) { return t - std::floor(t); };
+            const auto fr = [](float t) {
+                return t - std::floor(t);
+            };
             out.ao = mix(fr(a.tangent), fr(b.tangent), fr(c.tangent));
             out.u = mix(a.u, b.u, c.u);
             out.v = mix(a.v, b.v, c.v);
@@ -153,8 +159,12 @@ namespace perlin {
                 const auto& mv = merged.Vertices();
                 // Merged triangles by plane: axis, coordinate, normal and block.
                 std::unordered_map<uint64_t, std::vector<size_t>> byPlane;
-                const auto key = [](const Vertex& a, const Vertex& b, const Vertex& c, int& axis) -> uint64_t {
-                    axis = a.x == b.x && a.x == c.x ? 0 : a.y == b.y && a.y == c.y ? 1 : a.z == b.z && a.z == c.z ? 2 : -1;
+                const auto key = [](const Vertex& a, const Vertex& b, const Vertex& c,
+                                    int& axis) -> uint64_t {
+                    axis = a.x == b.x && a.x == c.x   ? 0
+                           : a.y == b.y && a.y == c.y ? 1
+                           : a.z == b.z && a.z == c.z ? 2
+                                                      : -1;
                     if (axis < 0)
                         return 0;
                     const float at = (&a.x)[axis];
@@ -179,7 +189,8 @@ namespace perlin {
                     static constexpr float kWeights[4][3] = {
                         {0.6f, 0.2f, 0.2f}, {0.2f, 0.6f, 0.2f}, {0.2f, 0.2f, 0.6f}, {0.34f, 0.33f, 0.33f}};
                     for (const auto& w : kWeights) {
-                        const float p[3] = {w[0] * a.x + w[1] * b.x + w[2] * c.x, w[0] * a.y + w[1] * b.y + w[2] * c.y,
+                        const float p[3] = {w[0] * a.x + w[1] * b.x + w[2] * c.x,
+                                            w[0] * a.y + w[1] * b.y + w[2] * c.y,
                                             w[0] * a.z + w[1] * b.z + w[2] * c.z};
                         Sampled want{}, got{};
                         Interpolate(a, b, c, p, axis, want);
@@ -196,17 +207,21 @@ namespace perlin {
                             same = std::fabs(want.rgba[q] - got.rgba[q]) < 0.02f;
                         for (int q = 0; q < 2 && same; q++)
                             same = std::fabs(want.light[q] - got.light[q]) < 0.02f;
-                        const auto fr = [](float t) { return t - std::floor(t); };
+                        const auto fr = [](float t) {
+                            return t - std::floor(t);
+                        };
                         const auto wrapNear = [&](float x, float y) {
                             const float d = std::fabs(fr(x) - fr(y));
                             return d < 1e-3f || d > 1.0f - 1e-3f;
                         };
-                        same = same && std::fabs(want.ao - got.ao) < 1e-4f && wrapNear(want.u, got.u) && wrapNear(want.v, got.v);
+                        same = same && std::fabs(want.ao - got.ao) < 1e-4f && wrapNear(want.u, got.u) &&
+                               wrapNear(want.v, got.v);
                         if (!same && bad++ < 5)
-                            std::printf("[meshbench] merge differs at (%.2f,%.2f,%.2f) layer %d: %s rgb %.1f/%.1f light %.1f,%.1f/%.1f,%.1f "
-                                        "ao %.4f/%.4f\n",
-                                        p[0], p[1], p[2], l, hit ? "covered" : "UNCOVERED", want.rgba[0], got.rgba[0],
-                                        want.light[0], want.light[1], got.light[0], got.light[1], want.ao, got.ao);
+                            std::printf(
+                                "[meshbench] merge differs at (%.2f,%.2f,%.2f) layer %d: %s rgb %.1f/%.1f light %.1f,%.1f/%.1f,%.1f "
+                                "ao %.4f/%.4f\n",
+                                p[0], p[1], p[2], l, hit ? "covered" : "UNCOVERED", want.rgba[0], got.rgba[0],
+                                want.light[0], want.light[1], got.light[0], got.light[1], want.ao, got.ao);
                     }
                 }
             }
@@ -243,9 +258,12 @@ namespace perlin {
         LightRegistry& registry = LightRegistry::Instance();
         if (const std::string rules = resources::ReadRequiredText(resources::path::kLight); !rules.empty())
             registry.LoadRules(rules);
-        registry.SetDerivedOpacity(
-            [](uint16_t id) { return id == 0 || id == kWater || id == kLeaves ? 1 : 15; });
-        registry.SetOcclusion([](uint16_t id, FaceOcclusion& out) { return BlockFaceOcclusion(id, out); });
+        registry.SetDerivedOpacity([](uint16_t id) {
+            return id == 0 || id == kWater || id == kLeaves ? 1 : 15;
+        });
+        registry.SetOcclusion([](uint16_t id, FaceOcclusion& out) {
+            return BlockFaceOcclusion(id, out);
+        });
         Level level;
         const int r = radius + 1;
         std::vector<uint16_t> cells(4096);
@@ -318,9 +336,11 @@ namespace perlin {
                 bad += CheckMergeExact(flat, merged, points);
             }
             Tessellator::SetMergeFaces(was);
-            std::printf("[meshbench] merge: %zu -> %zu vertices (%.1f%% fewer), %d of %d sample points differ\n",
-                        flatVerts, mergedVerts, 100.0 * (1.0 - static_cast<double>(mergedVerts) / std::max<size_t>(1, flatVerts)),
-                        bad, points);
+            std::printf(
+                "[meshbench] merge: %zu -> %zu vertices (%.1f%% fewer), %d of %d sample points differ\n",
+                flatVerts, mergedVerts,
+                100.0 * (1.0 - static_cast<double>(mergedVerts) / std::max<size_t>(1, flatVerts)), bad,
+                points);
             if (bad) {
                 std::printf("FAIL merged faces draw differently from the faces they replace\n");
                 return 1;

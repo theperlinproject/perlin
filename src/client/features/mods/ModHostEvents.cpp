@@ -1,3 +1,4 @@
+#include "client/features/mods/ModViews.hpp"
 #include "client/features/mods/ModsInternal.hpp"
 #include <filesystem>
 #include <fstream>
@@ -35,55 +36,6 @@
 namespace perlin {
     namespace {
         using Clock = std::chrono::steady_clock;
-
-        abi::Item ToItem(const ui::HudItem& s) {
-            abi::Item i;
-            if (s.Empty())
-                return i;
-            i.name = s.name;
-            i.count = s.count;
-            i.aux = s.aux;
-            i.damage = s.maxDamage > 0 ? s.aux : 0;
-            i.enchanted = s.enchanted;
-            i.customName = s.customName;
-            for (const auto& e : s.enchants)
-                i.enchants.emplace_back(e.first, e.second);
-            i.lore = s.lore;
-            return i;
-        }
-
-        abi::Entity ToEntity(const entity::Entity& e) {
-            abi::Entity out;
-            out.runtimeId = e.runtimeId;
-            out.uniqueId = e.uniqueId;
-            out.type = e.type;
-            out.name = e.name;
-            out.nameTag = e.nameTag;
-            out.uuid = e.uuid;
-            out.x = e.pos.x;
-            out.y = e.pos.y;
-            out.z = e.pos.z;
-            out.yaw = e.yaw;
-            out.pitch = e.pitch;
-            out.headYaw = e.headYaw;
-            out.health = e.health;
-            out.scale = e.scale;
-            out.onGround = e.onGround;
-            out.isPlayer = e.isPlayer;
-            out.isItem = e.isItem;
-            out.isSelf = e.isSelf;
-            out.flags = abi::EntityFlags::from_bits(e.flags);
-            out.itemName = e.itemName;
-            out.itemCount = e.itemCount;
-            out.mainHand = e.mainHand;
-            out.offHand = e.offHand;
-            for (int i = 0; i < 4; i++)
-                out.armor[static_cast<size_t>(i)] = e.armor[i];
-            out.vehicleUid = e.vehicleUid;
-            out.ownerUid = e.ownerUid;
-            out.targetUid = e.targetUid;
-            return out;
-        }
 
 #ifndef __EMSCRIPTEN__
         bool PrivateAddress(const sockaddr* sa) {
@@ -174,8 +126,9 @@ namespace perlin {
                 std::string contentType;
                 for (const auto& [k, v] : headers) {
                     std::string lower = k;
-                    std::transform(lower.begin(), lower.end(), lower.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+                        return static_cast<char>(std::tolower(c));
+                    });
                     if (lower == "content-type")
                         contentType = v;
                     else if (lower != "host" && lower != "content-length" && lower != "transfer-encoding" &&
@@ -256,8 +209,9 @@ namespace perlin {
                 req.path = path;
                 for (const auto& h : headers) {
                     std::string lower = h.first;
-                    std::transform(lower.begin(), lower.end(), lower.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+                        return static_cast<char>(std::tolower(c));
+                    });
                     if (lower == "host" || lower == "content-length" || lower == "transfer-encoding" ||
                         lower == "connection")
                         continue;
@@ -290,8 +244,9 @@ namespace perlin {
                 ev.status = res.status;
                 for (const auto& h : res.headers) {
                     std::string key = h.first;
-                    std::transform(key.begin(), key.end(), key.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
+                        return static_cast<char>(std::tolower(c));
+                    });
                     ev.headers.emplace_back(std::move(key), h.second);
                 }
                 if (!savePath.empty() && ev.status >= 200 && ev.status < 300) {
@@ -699,7 +654,7 @@ namespace perlin {
             if (modLastSlot >= 0 && mm.WantsEvent(abi::Event::SlotChanged)) {
                 abi::EventSlot e;
                 e.slot = deps.hudState.selectedSlot;
-                e.item = ToItem(deps.hudState.hotbar[std::clamp(deps.hudState.selectedSlot, 0, 8)]);
+                e.item = mods::ToItem(deps.hudState.hotbar[std::clamp(deps.hudState.selectedSlot, 0, 8)]);
                 abi::Writer w;
                 w.write(e);
                 mm.Dispatch(abi::Event::SlotChanged, w);
@@ -770,7 +725,7 @@ namespace perlin {
                 for (const entity::Entity& e : list)
                     if (!modEntityIds.contains(e.runtimeId)) {
                         abi::EventEntity ev;
-                        ev.entity = ToEntity(e);
+                        ev.entity = mods::EntitySummary(e);
                         abi::Writer w;
                         w.write(ev);
                         mm.Dispatch(abi::Event::EntityAdded, w);

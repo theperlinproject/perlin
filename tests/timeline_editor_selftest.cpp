@@ -56,7 +56,9 @@ namespace {
             return selTrack >= 0 && selTrack < 3 && selIndex >= 0 && selIndex < count(selTrack);
         }
         void resort(double selectedT) {
-            const auto byT = [](const auto& a, const auto& b) { return a.tMs < b.tMs; };
+            const auto byT = [](const auto& a, const auto& b) {
+                return a.tMs < b.tMs;
+            };
             std::ranges::stable_sort(timeline.camera, byT);
             std::ranges::stable_sort(timeline.speed, byT);
             std::ranges::stable_sort(timeline.timeOfDay, byT);
@@ -189,7 +191,9 @@ namespace {
 
     void Differential(unsigned seed) {
         std::mt19937 rng(seed);
-        const auto pick = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+        const auto pick = [&](int n) {
+            return static_cast<int>(rng() % static_cast<unsigned>(n));
+        };
         const char* const actions[] = {"s_time",    "s_interp", "s_fov",      "s_roll",    "s_value",
                                        "s_setview", "s_delete", "s_addspeed", "s_addtime", "s_none"};
         Reference ref;

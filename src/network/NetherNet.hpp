@@ -1,5 +1,5 @@
 #pragma once
-#include "network/ClientIdentity.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
 #include "network/Transport.hpp"
 #include "util/ServerAddress.hpp"
 #include <algorithm>
@@ -73,20 +73,28 @@ namespace perlin {
             return ProbeAt(host, {port, 0, false}, info, error, timeoutSecs);
         }
 
-        bool Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity, int probeTimeout,
-                     const nethernet::JoinPreference& preference = {});
+        bool Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
+                     int probeTimeout, const nethernet::JoinPreference& preference = {});
         bool ConnectFriend(friendworld::Lease& lease, const ClientIdentity& identity);
         void Disconnect() override;
 
         bool SendReliable(const std::vector<uint8_t>& data) override;
         bool SendUnreliable(const std::vector<uint8_t>& data) override;
-        bool SendPacket(const std::vector<uint8_t>& data) { return SendReliable(data); }
+        bool SendPacket(const std::vector<uint8_t>& data) {
+            return SendReliable(data);
+        }
 
         bool TryReceive(std::vector<uint8_t>& out) override;
-        bool TryReceiveTimed(ReceivedBatch& out) override { return receive->queue.Pop(out); }
+        bool TryReceiveTimed(ReceivedBatch& out) override {
+            return receive->queue.Pop(out);
+        }
 #ifndef __EMSCRIPTEN__
-        bool SupportsReceiveWait() const override { return true; }
-        bool WaitForData(std::chrono::milliseconds timeout) override { return receive->queue.Wait(timeout); }
+        bool SupportsReceiveWait() const override {
+            return true;
+        }
+        bool WaitForData(std::chrono::milliseconds timeout) override {
+            return receive->queue.Wait(timeout);
+        }
 #endif
         TransportStats Stats() const override;
 
@@ -99,9 +107,13 @@ namespace perlin {
 #ifdef __EMSCRIPTEN__
         std::string LastError() const override;
 #else
-        std::string LastError() const override { return lastError; }
+        std::string LastError() const override {
+            return lastError;
+        }
 #endif
-        const NetherNetServerInfo& Info() const override { return serverInfo; }
+        const NetherNetServerInfo& Info() const override {
+            return serverInfo;
+        }
 
     private:
         static bool ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
@@ -139,7 +151,8 @@ namespace perlin {
             std::vector<uint8_t> reassembly;
             std::mutex reassemblyMutex;
             void Reliable(const uint8_t* data, size_t size) {
-                if (!size) return;
+                if (!size)
+                    return;
                 std::lock_guard lock(reassemblyMutex);
                 if (data[0] == 0 && reassembly.empty()) {
                     queue.Push(std::vector<uint8_t>(data + 1, data + size));
@@ -152,7 +165,8 @@ namespace perlin {
                 }
             }
             void Unreliable(const uint8_t* data, size_t size) {
-                if (size) queue.Push(std::vector<uint8_t>(data + 1, data + size));
+                if (size)
+                    queue.Push(std::vector<uint8_t>(data + 1, data + size));
             }
         };
         std::shared_ptr<ReceiveState> receive = std::make_shared<ReceiveState>();

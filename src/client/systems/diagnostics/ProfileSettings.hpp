@@ -24,10 +24,12 @@ namespace perlin::diagnostics {
         bool invalidStatsEnv = false;
     };
     inline std::optional<double> ParseStatsSeconds(const char* text) {
-        if (!text || !*text) return {};
+        if (!text || !*text)
+            return {};
         char* end = nullptr;
         const double value = std::strtod(text, &end);
-        if (end == text || *end || !std::isfinite(value) || value < 1 || value > 300) return {};
+        if (end == text || *end || !std::isfinite(value) || value < 1 || value > 300)
+            return {};
         return value;
     }
     enum class ProfileArgResult { Unhandled, Consumed, Invalid };
@@ -38,16 +40,19 @@ namespace perlin::diagnostics {
             return ProfileArgResult::Consumed;
         }
         if (arg == "--frame-stats") {
-            if (i + 1 >= argc) return ProfileArgResult::Invalid;
+            if (i + 1 >= argc)
+                return ProfileArgResult::Invalid;
             auto seconds = ParseStatsSeconds(argv[i + 1]);
-            if (!seconds) return ProfileArgResult::Invalid;
+            if (!seconds)
+                return ProfileArgResult::Invalid;
             request.statsSeconds = *seconds;
             ++i;
             return ProfileArgResult::Consumed;
         }
         return ProfileArgResult::Unhandled;
     }
-    inline ProfileSettings ResolveProfileSettings(const ProfileRequest& request, const ProfileEnvironment& env) {
+    inline ProfileSettings ResolveProfileSettings(const ProfileRequest& request,
+                                                  const ProfileEnvironment& env) {
         ProfileSettings result;
         result.views = request.mode == ProfileMode::Inherit ? env.views : request.mode == ProfileMode::Views;
         result.enabled = env.profile || result.views || request.mode != ProfileMode::Inherit;
@@ -67,7 +72,8 @@ namespace perlin::diagnostics {
         ProfileEnvironment env;
         env.profile = std::getenv("PERLIN_PROFILE") != nullptr;
         env.views = std::getenv("PERLIN_PROFILE_VIEWS") != nullptr;
-        if (const char* stats = std::getenv("PERLIN_FRAME_STATS")) env.stats = stats;
+        if (const char* stats = std::getenv("PERLIN_FRAME_STATS"))
+            env.stats = stats;
         return env;
     }
     inline ProfileSettings& ProfileStorage() {
@@ -77,5 +83,7 @@ namespace perlin::diagnostics {
     inline void ConfigureProfile(const ProfileRequest& request, const ProfileEnvironment& environment) {
         ProfileStorage() = ResolveProfileSettings(request, environment);
     }
-    inline const ProfileSettings& Profile() { return ProfileStorage(); }
+    inline const ProfileSettings& Profile() {
+        return ProfileStorage();
+    }
 }

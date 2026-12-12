@@ -24,7 +24,9 @@ namespace perlin::jshader {
                         return &kv.second;
                 return nullptr;
             }
-            bool Has(std::string_view key) const { return Get(key) != nullptr; }
+            bool Has(std::string_view key) const {
+                return Get(key) != nullptr;
+            }
             bool B(std::string_view key) const {
                 const std::string* v = Get(key);
                 return v && (*v == "1" || *v == "true");
@@ -237,10 +239,11 @@ namespace perlin::jshader {
                     out.name = "redstone_wall_torch";
                 else if (out.name == "copper_torch")
                     out.name = "copper_wall_torch";
-                Set(p, "facing", f == "west"    ? "east"
-                                 : f == "east"  ? "west"
-                                 : f == "north" ? "south"
-                                                : "north");
+                Set(p, "facing",
+                    f == "west"    ? "east"
+                    : f == "east"  ? "west"
+                    : f == "north" ? "south"
+                                   : "north");
             }
         }
 
@@ -296,9 +299,9 @@ namespace perlin::jshader {
         if (r.Has("button_pressed_bit"))
             Set(p, "powered", Bool(r.B("button_pressed_bit")));
         if (r.Has("rail_direction")) {
-            static const char* const shapes[] = {"north_south", "east_west", "ascending_east", "ascending_west",
-                                                 "ascending_north", "ascending_south", "south_east", "south_west",
-                                                 "north_west", "north_east"};
+            static const char* const shapes[] = {
+                "north_south",     "east_west",  "ascending_east", "ascending_west", "ascending_north",
+                "ascending_south", "south_east", "south_west",     "north_west",     "north_east"};
             const int direction = r.I("rail_direction");
             if (direction >= 0 && direction < 10)
                 Set(p, "shape", shapes[direction]);

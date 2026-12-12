@@ -1,4 +1,4 @@
-#include "client/screen/screens/CreativeScroll.hpp"
+#include "client/screen/screens/inventory/CreativeScroll.hpp"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -7,7 +7,7 @@ int main() {
     assert(sc::FirstRow(0.0f, 25) == 0);
     assert(sc::FirstRow(1.0f, 25) == 20);
     assert(sc::Wheel(0.0f, -1, 25) == 0.05f);
-    assert(sc::FirstRow(sc::Wheel(0.0f,-1,25),25) == 1);
+    assert(sc::FirstRow(sc::Wheel(0.0f, -1, 25), 25) == 1);
     assert(sc::Wheel(0.0f, 1, 25) == 0.0f);
     assert(sc::Wheel(1.0f, -1, 25) == 1.0f);
     assert(sc::Wheel(0.5f, -1, 3) == 0.0f);

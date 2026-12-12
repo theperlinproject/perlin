@@ -32,7 +32,9 @@ namespace perlin {
                 current *= 1.0 - std::sqrt(stepSquared / lengthSquared);
         }
 
-        glm::dvec3 Sample(double alpha) const { return previous + (current - previous) * alpha; }
+        glm::dvec3 Sample(double alpha) const {
+            return previous + (current - previous) * alpha;
+        }
 
     private:
         static glm::dvec3 Bounded(glm::dvec3 offset) {

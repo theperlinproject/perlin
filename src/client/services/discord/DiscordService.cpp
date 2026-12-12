@@ -19,10 +19,18 @@ namespace perlin::services {
         class RpcLink final : public DiscordService::Link {
         public:
             explicit RpcLink(const std::string& applicationId) : client(applicationId) {}
-            void SetAutoAccept(bool accept) override { client.SetAutoAccept(accept); }
-            std::optional<std::string> TakeJoin() override { return client.TakeJoin(); }
-            std::optional<discord::JoinRequest> TakeAccepted() override { return client.TakeAccepted(); }
-            void Set(const discord::Presence& presence) override { client.Set(presence); }
+            void SetAutoAccept(bool accept) override {
+                client.SetAutoAccept(accept);
+            }
+            std::optional<std::string> TakeJoin() override {
+                return client.TakeJoin();
+            }
+            std::optional<discord::JoinRequest> TakeAccepted() override {
+                return client.TakeAccepted();
+            }
+            void Set(const discord::Presence& presence) override {
+                client.Set(presence);
+            }
 
         private:
             discord::Client client;
@@ -30,16 +38,20 @@ namespace perlin::services {
     }
     bool IsPrivateHost(const std::string& host) {
         std::string h = host;
-        std::transform(h.begin(), h.end(), h.begin(), [](unsigned char c) { return std::tolower(c); });
+        std::transform(h.begin(), h.end(), h.begin(), [](unsigned char c) {
+            return std::tolower(c);
+        });
         if (h.empty() || h == "localhost" || h.ends_with(".local") || h.ends_with(".lan"))
             return true;
         if (h.contains(':'))
-            return h == "::1" || h == "::" || h.starts_with("fe80:") || h.starts_with("fc") || h.starts_with("fd");
+            return h == "::1" || h == "::" || h.starts_with("fe80:") || h.starts_with("fc") ||
+                   h.starts_with("fd");
         unsigned a = 0, b = 0, c = 0, d = 0;
         char tail = 0;
         if (std::sscanf(h.c_str(), "%u.%u.%u.%u%c", &a, &b, &c, &d, &tail) == 4) {
-            return a == 10 || a == 127 || a == 0 || (a == 169 && b == 254) || (a == 172 && b >= 16 && b <= 31) ||
-                   (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127);
+            return a == 10 || a == 127 || a == 0 || (a == 169 && b == 254) ||
+                   (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
+                   (a == 100 && b >= 64 && b <= 127);
         }
         return !h.contains('.') && !h.contains(':');
     }
@@ -75,12 +87,14 @@ namespace perlin::services {
         const std::string address = secret.substr(std::char_traits<char>::length(kJoinPrefix));
         std::string host;
         uint16_t port = 0;
-        if (!IsSafeAddress(address) || !ParseServerAddress(BareAddress(address), host, port) || IsPrivateHost(host))
+        if (!IsSafeAddress(address) || !ParseServerAddress(BareAddress(address), host, port) ||
+            IsPrivateHost(host))
             return std::nullopt;
         return address;
     }
 
-    discord::Presence BuildPresence(const DiscordService::Config& config, const DiscordService::Settings& settings,
+    discord::Presence BuildPresence(const DiscordService::Config& config,
+                                    const DiscordService::Settings& settings,
                                     const DiscordService::Snapshot& s, int64_t sinceUnix) {
         discord::Presence p;
         p.largeImage = "perlin";
@@ -93,7 +107,8 @@ namespace perlin::services {
             return p;
         }
 
-        const bool realm = !s.friendWorld && !s.singleplayer && !s.realmAddress.empty() && s.server == s.realmAddress;
+        const bool realm =
+            !s.friendWorld && !s.singleplayer && !s.realmAddress.empty() && s.server == s.realmAddress;
         const bool direct = !s.friendWorld && !s.singleplayer && !realm;
         std::string host;
         uint16_t port = 0;
@@ -147,15 +162,23 @@ namespace perlin::services {
         c.inviteUrl = kInviteUrl;
         c.version = std::move(version);
         c.executablePath = paths::ExePath();
-        c.supported = [] { return discord::Supported(); };
-        c.connect = [] { return std::unique_ptr<Link>(new RpcLink(kApplicationId)); };
-        c.registerLaunch = [](const std::string& id, const std::string& exe) { discord::RegisterLaunch(id, exe); };
+        c.supported = [] {
+            return discord::Supported();
+        };
+        c.connect = [] {
+            return std::unique_ptr<Link>(new RpcLink(kApplicationId));
+        };
+        c.registerLaunch = [](const std::string& id, const std::string& exe) {
+            discord::RegisterLaunch(id, exe);
+        };
         return c;
     }
 
     DiscordService::DiscordService(Config cfg, Hooks h) : config(std::move(cfg)), hooks(std::move(h)) {}
 
-    void DiscordService::Stop() { link.reset(); }
+    void DiscordService::Stop() {
+        link.reset();
+    }
 
     void DiscordService::HandleJoin(const std::string& secret, const Snapshot& s) {
         if (!secret.starts_with(kJoinPrefix))
@@ -186,7 +209,9 @@ namespace perlin::services {
             link = config.connect();
             if (hooks.background && config.registerLaunch)
                 hooks.background([register_ = config.registerLaunch, id = config.applicationId,
-                                  exe = config.executablePath] { register_(id, exe); });
+                                  exe = config.executablePath] {
+                    register_(id, exe);
+                });
         }
         link->SetAutoAccept(settings.join);
         while (auto secret = link->TakeJoin())

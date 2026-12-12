@@ -71,10 +71,10 @@ int main() {
     for (const bool left : {false, true}) {
         const float side = left ? -1.0f : 1.0f;
         const glm::mat4 arm = glm::translate(glm::mat4(1.0f), glm::vec3(side * 0.56f, -0.52f, -0.72f));
-        const Bounds b =
-            Measure(parts, arm * perlin::itemdisplay::Pose(left ? shield.firstLeft : shield.firstRight, left));
-        std::printf("%s shield x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n", left ? "left" : "right", b.lo.x, b.hi.x,
-                    b.lo.y, b.hi.y, b.lo.z, b.hi.z);
+        const Bounds b = Measure(
+            parts, arm * perlin::itemdisplay::Pose(left ? shield.firstLeft : shield.firstRight, left));
+        std::printf("%s shield x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f\n", left ? "left" : "right", b.lo.x,
+                    b.hi.x, b.lo.y, b.hi.y, b.lo.z, b.hi.z);
         // Held to the side and below the crosshair, in front of the camera.
         assert(side * b.lo.x > 0.0f || side * b.hi.x > 0.0f);
         assert(side * (b.lo.x + b.hi.x) * 0.5f > 0.3f);
@@ -102,7 +102,7 @@ int main() {
     const Bounds k = Measure(parts, glm::mat4(1.0f));
     assert(Near(k.lo.x, 1.0f / 16.0f) && Near(k.hi.x, 15.0f / 16.0f));
     assert(Near(k.lo.y, 0.0f) && Near(k.hi.y, 14.0f / 16.0f));
-    assert(Near(k.hi.z, 1.0f));  // the latch faces south
+    assert(Near(k.hi.z, 1.0f)); // the latch faces south
 
     // ModelPart.Cube: a 2x3x4 box at texOffs(10, 20) on a 64x64 texture.
     std::vector<perlin::attachable::Quad> quads;

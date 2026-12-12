@@ -94,15 +94,21 @@ int main(int argc, char** argv) {
         mz_zip_writer_end(&zip);
     }
     mm.Start(dir.string());
-    CHECK(WaitFor([&] { return Find("zipped").state == "running"; }));
+    CHECK(WaitFor([&] {
+        return Find("zipped").state == "running";
+    }));
     CHECK(Find("zipped").displayName == "Zipped Mod");
 
     for (const std::string& name : names) {
-        CHECK(WaitFor([&] { return Find(name).state == "running"; }));
+        CHECK(WaitFor([&] {
+            return Find(name).state == "running";
+        }));
         if (Find(name).state != "running")
             std::printf("  %s: %s %s\n", name.c_str(), Find(name).state.c_str(), Find(name).error.c_str());
     }
-    CHECK(WaitFor([&] { return Find("broken").state == "error"; }));
+    CHECK(WaitFor([&] {
+        return Find("broken").state == "error";
+    }));
     std::printf("  broken: %s\n", Find("broken").error.c_str());
 
     mm.Dispatch(abi::Event::Connected);
@@ -137,16 +143,24 @@ int main(int argc, char** argv) {
         const unsigned char section[] = {0, 5, 4, 'p', 'a', 'd', '!'};
         grown.insert(grown.end(), std::begin(section), std::end(section));
         write(reloaded + ".wasm", grown);
-        CHECK(WaitFor([&] { return Find(reloaded).loads == 2; }));
+        CHECK(WaitFor([&] {
+            return Find(reloaded).loads == 2;
+        }));
         CHECK(Find(reloaded).state == "running");
 
         mm.SetDisabled({reloaded});
-        CHECK(WaitFor([&] { return Find(reloaded).state == "disabled"; }));
+        CHECK(WaitFor([&] {
+            return Find(reloaded).state == "disabled";
+        }));
         mm.SetDisabled({});
-        CHECK(WaitFor([&] { return Find(reloaded).state == "running"; }));
+        CHECK(WaitFor([&] {
+            return Find(reloaded).state == "running";
+        }));
 
         fs::remove_all(dir / reloaded);
-        CHECK(WaitFor([&] { return Find(reloaded).name.empty(); }));
+        CHECK(WaitFor([&] {
+            return Find(reloaded).name.empty();
+        }));
     }
 
     {

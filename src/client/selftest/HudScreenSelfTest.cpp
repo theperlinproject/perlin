@@ -17,9 +17,22 @@ namespace {
         ui::ChatLog chat;
         ui::HudState hudState;
         bool advancedTooltips = false;
-        screen::Host host{screens, input, inputManager, options, [](bool) {}, [] { return std::vector<std::string>{}; },
-                          chat, hudState, [](int, bool, bool) { return false; }, advancedTooltips};
-        screen::FormScreen& form = screens.Emplace<screen::FormScreen>(screen::Id::Form, screen::Traits{true}, host);
+        screen::Host host{screens,
+                          input,
+                          inputManager,
+                          options,
+                          [](bool) {},
+                          [] {
+                              return std::vector<std::string>{};
+                          },
+                          chat,
+                          hudState,
+                          [](int, bool, bool) {
+                              return false;
+                          },
+                          advancedTooltips};
+        screen::FormScreen& form =
+            screens.Emplace<screen::FormScreen>(screen::Id::Form, screen::Traits{true}, host);
         screen::InventoryScreen& inventory =
             screens.Emplace<screen::InventoryScreen>(screen::Id::Inventory, screen::Traits{true}, host);
         replay::ReplayController replayCtl;
@@ -29,12 +42,40 @@ namespace {
         std::string javaPackPending;
         mods::UiRequest modUi;
         ShaderPackCache packCache;
-        screen::PauseHost pauseHost{
-            options, renderer, runningRenderer, javaPackPending, replayCtl, titleScreen, selftest::G().modManager,
-            modUi, [](const std::string&) {}, [] { return false; }, [](const bench::Settings&) {}, [](bool) {},
-            [](bool) {}, [](ui::Hud&) {}, [] {}, [] {}, [] {}, [] { return false; }, [] { return false; },
-            [](const std::string&) {}, [](const char*) { return false; }, packCache,
-            [] { return std::string(); }, [](const std::string&, const std::string&, const std::string&) {}};
+        screen::PauseHost pauseHost{options,
+                                    renderer,
+                                    runningRenderer,
+                                    javaPackPending,
+                                    replayCtl,
+                                    titleScreen,
+                                    selftest::G().modManager,
+                                    modUi,
+                                    [](const std::string&) {},
+                                    [] {
+                                        return false;
+                                    },
+                                    [](const bench::Settings&) {},
+                                    [](bool) {},
+                                    [](bool) {},
+                                    [](ui::Hud&) {},
+                                    [] {},
+                                    [] {},
+                                    [] {},
+                                    [] {
+                                        return false;
+                                    },
+                                    [] {
+                                        return false;
+                                    },
+                                    [](const std::string&) {},
+                                    [](const char*) {
+                                        return false;
+                                    },
+                                    packCache,
+                                    [] {
+                                        return std::string();
+                                    },
+                                    [](const std::string&, const std::string&, const std::string&) {}};
         screen::PauseScreen& pause =
             screens.Emplace<screen::PauseScreen>(screen::Id::Pause, screen::Traits{true}, host, pauseHost);
         ui::UiAssets& uiAssets = selftest::G().uiAssets;
@@ -51,12 +92,42 @@ namespace {
         std::unique_ptr<LevelRenderer> levelRenderer;
         entity::EntityRenderer entityRenderer;
         std::optional<entity::Entity> dollSelf;
-        screen::HudScreen hudScreen{screen::HudScreen::Deps{
-            uiAssets, underwater, hudAnim, options, inputManager, hud, hudState, camera, loop, hudPartial,
-            previewSlot, chat, form, inventory, pause, session, [this](ui::HudState&) { modSlotCalls++; },
-            [this](ui::HudState&) { modHudCalls++; }, [this] { return covered; }, [this] { return replayHides; },
-            renderer, levelRenderer, entityRenderer, dollSelf, screens, replayCtl, [](int, int) {},
-            [](int, int, bool) {}}};
+        screen::HudScreen hudScreen{screen::HudScreen::Deps{uiAssets,
+                                                            underwater,
+                                                            hudAnim,
+                                                            options,
+                                                            inputManager,
+                                                            hud,
+                                                            hudState,
+                                                            camera,
+                                                            loop,
+                                                            hudPartial,
+                                                            previewSlot,
+                                                            chat,
+                                                            form,
+                                                            inventory,
+                                                            pause,
+                                                            session,
+                                                            [this](ui::HudState&) {
+                                                                modSlotCalls++;
+                                                            },
+                                                            [this](ui::HudState&) {
+                                                                modHudCalls++;
+                                                            },
+                                                            [this] {
+                                                                return covered;
+                                                            },
+                                                            [this] {
+                                                                return replayHides;
+                                                            },
+                                                            renderer,
+                                                            levelRenderer,
+                                                            entityRenderer,
+                                                            dollSelf,
+                                                            screens,
+                                                            replayCtl,
+                                                            [](int, int) {},
+                                                            [](int, int, bool) {}}};
 
         void Fill(bool live = true) {
             FrameContext f;
@@ -162,7 +233,8 @@ namespace perlin::selftest {
             r.hudState.sidebar.push_back({"stale", 1});
             r.Fill();
             t.Check(r.hudState.bossBars.empty(), "boss bars are rebuilt from the session each frame");
-            t.Check(!r.hudState.sidebarVisible && r.hudState.sidebar.empty(), "stale sidebar rows are cleared");
+            t.Check(!r.hudState.sidebarVisible && r.hudState.sidebar.empty(),
+                    "stale sidebar rows are cleared");
         }
         {
             Rig r;
@@ -187,7 +259,8 @@ namespace perlin::selftest {
 
             r.hudState.health = 18.0f;
             r.hudScreen.TickHud();
-            t.Check(r.hudAnim.blinkUntil < static_cast<int>(r.hudAnim.ticks), "healing never blinks the hearts");
+            t.Check(r.hudAnim.blinkUntil < static_cast<int>(r.hudAnim.ticks),
+                    "healing never blinks the hearts");
         }
         {
             Rig r;
@@ -255,7 +328,8 @@ namespace perlin::selftest {
             options.filtering = false;
             r.session->InjectIncoming(options.kId, net::Encode(options));
             r.inventory.ApplyServerOptions(*r.session);
-            t.Check(r.inventory.book && !r.inventory.recipeFilter, "a new server snapshot replaces UI preferences");
+            t.Check(r.inventory.book && !r.inventory.recipeFilter,
+                    "a new server snapshot replaces UI preferences");
         }
         {
             Rig r;

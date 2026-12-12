@@ -81,19 +81,7 @@
 #undef PlaySound
 #endif
 
-
 namespace perlin::detail {
-    using Clock = std::chrono::steady_clock;
-
-    inline uint64_t MsNow() {
-        return static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count());
-    }
-
-    inline double SecondsSince(Clock::time_point since, Clock::time_point now = Clock::now()) {
-        return std::chrono::duration<double>(now - since).count();
-    }
-
     inline bool IsAmmoFor(std::string_view weapon, std::string_view item) {
         if (item == "minecraft:arrow" || item == "minecraft:spectral_arrow" ||
             item == "minecraft:tipped_arrow")
@@ -104,7 +92,9 @@ namespace perlin::detail {
     inline bool HasAmmo(const ui::HudState& st, GameSession* live, const std::string& weapon) {
         if ((weapon != "minecraft:bow" && weapon != "minecraft:crossbow") || !st.Survival())
             return true;
-        const auto ammo = [&](const auto& stack) { return !stack.Empty() && IsAmmoFor(weapon, stack.name); };
+        const auto ammo = [&](const auto& stack) {
+            return !stack.Empty() && IsAmmoFor(weapon, stack.name);
+        };
         if (ammo(st.offhand))
             return true;
         if (!live)
@@ -116,12 +106,18 @@ namespace perlin::detail {
     class ShaderPackCache {
     public:
         const std::vector<ShaderSetting>& Settings(const std::string& key) {
-            return Refresh(settings, key, [] { return ShaderPack::Instance().Settings(); });
+            return Refresh(settings, key, [] {
+                return ShaderPack::Instance().Settings();
+            });
         }
         const std::vector<ShaderPreset>& Presets(const std::string& key) {
-            return Refresh(presets, key, [] { return ShaderPack::Instance().Presets(); });
+            return Refresh(presets, key, [] {
+                return ShaderPack::Instance().Presets();
+            });
         }
-        void Invalidate() { settings.key = presets.key = kStale; }
+        void Invalidate() {
+            settings.key = presets.key = kStale;
+        }
 
     private:
         static constexpr const char* kStale = "\x01";

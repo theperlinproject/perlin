@@ -45,8 +45,9 @@ namespace {
             if (len >= 5 && len <= 12) {
                 const char* w = t.data() + i;
                 const auto digits = [&](size_t prefix) {
-                    return len > prefix &&
-                           std::all_of(w + prefix, w + len, [](char d) { return d >= '0' && d <= '9'; });
+                    return len > prefix && std::all_of(w + prefix, w + len, [](char d) {
+                               return d >= '0' && d <= '9';
+                           });
                 };
                 if (len > 8 && std::strncmp(w, "colortex", 8) == 0 && digits(8)) {
                     const int idx = std::atoi(std::string(w + 8, len - 8).c_str());

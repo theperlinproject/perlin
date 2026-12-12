@@ -44,21 +44,29 @@ namespace perlin {
             return {generation, column.revision, revision, x, y, z};
         }
 
-        void ForgetColumn(int x, int z) { columns.erase({x, z}); }
-        template<class Pred> void ForgetColumnsIf(Pred&& pred) {
-            std::erase_if(columns, [&](const auto& entry) { return pred(entry.first); });
+        void ForgetColumn(int x, int z) {
+            columns.erase({x, z});
+        }
+        template <class Pred> void ForgetColumnsIf(Pred&& pred) {
+            std::erase_if(columns, [&](const auto& entry) {
+                return pred(entry.first);
+            });
         }
         void ForgetOutside(int cx, int cz, int radius) {
-            if (bounds.Within(cx, cz, radius)) return;
+            if (bounds.Within(cx, cz, radius))
+                return;
             bounds = {};
             std::erase_if(columns, [&](const auto& entry) {
                 const auto& p = entry.first;
-                if (ChunkBounds::Outside(p.x, p.z, cx, cz, radius)) return true;
+                if (ChunkBounds::Outside(p.x, p.z, cx, cz, radius))
+                    return true;
                 bounds.Include(p.x, p.z);
                 return false;
             });
         }
-        uint64_t NextEditRevision() { return ++nextRevision; }
+        uint64_t NextEditRevision() {
+            return ++nextRevision;
+        }
 
         bool CurrentColumn(const Ticket& ticket) const {
             const auto column = columns.find({ticket.x, ticket.z});

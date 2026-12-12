@@ -20,8 +20,8 @@ namespace perlin {
         return std::isfinite(target) ? target : 1.0f;
     }
 
-    float JavaMovementFovTarget(float movementSpeed, float walkSpeed, bool flying,
-                                int bowUseTicks, bool firstPersonScope, float effectScale) {
+    float JavaMovementFovTarget(float movementSpeed, float walkSpeed, bool flying, int bowUseTicks,
+                                bool firstPersonScope, float effectScale) {
         float target = flying ? 1.1f : 1.0f;
         if (std::isfinite(movementSpeed) && std::isfinite(walkSpeed) && walkSpeed > 0.0f)
             target *= (movementSpeed / walkSpeed + 1.0f) / 2.0f;
@@ -32,8 +32,10 @@ namespace perlin {
             // Scope is an intentional zoom, independent of the accessibility toggle.
             return 0.1f;
         }
-        if (!std::isfinite(target)) target = 1.0f;
-        if (!std::isfinite(effectScale)) effectScale = 1.0f;
+        if (!std::isfinite(target))
+            target = 1.0f;
+        if (!std::isfinite(effectScale))
+            effectScale = 1.0f;
         return 1.0f + std::clamp(effectScale, 0.0f, 1.0f) * (target - 1.0f);
     }
 
@@ -49,8 +51,10 @@ namespace perlin {
     }
 
     float PlayerFov::Sample(float partialTick) const {
-        if (partialTick <= 0.0f) return previous;
-        if (partialTick >= 1.0f) return current;
+        if (partialTick <= 0.0f)
+            return previous;
+        if (partialTick >= 1.0f)
+            return current;
         return previous + (current - previous) * partialTick;
     }
 }

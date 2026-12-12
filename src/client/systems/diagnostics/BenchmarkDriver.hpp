@@ -45,9 +45,15 @@ namespace perlin::bench {
         Driver(Settings settings, Environment environment)
             : run(std::move(settings)), environment(std::move(environment)) {}
 
-        const Run& Current() const { return run; }
-        void Shown(std::span<const double> intervalsMs) { run.Shown(intervalsMs); }
-        bool Active() const { return run.Current() != Phase::Done; }
+        const Run& Current() const {
+            return run;
+        }
+        void Shown(std::span<const double> intervalsMs) {
+            run.Shown(intervalsMs);
+        }
+        bool Active() const {
+            return run.Current() != Phase::Done;
+        }
 
         Action Step(const Observation& observation);
 

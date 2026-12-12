@@ -39,8 +39,7 @@ int main() {
         Check(!ValidMoveInput(input), "velocity below vanilla limit is rejected");
     }
 
-    for (float invalid : {std::numeric_limits<float>::quiet_NaN(),
-                          std::numeric_limits<float>::infinity(),
+    for (float invalid : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
                           -std::numeric_limits<float>::infinity()}) {
         for (int axis = 0; axis < 3; ++axis) {
             MoveInput input = walking;
@@ -54,9 +53,9 @@ int main() {
             (*input.cameraOrientation)[axis] = invalid;
             Check(!ValidMoveInput(input), "non-finite independent camera direction is rejected");
         }
-        for (float MoveInput::*field : {&MoveInput::yaw, &MoveInput::pitch, &MoveInput::eyeHeight,
-                                       &MoveInput::moveX, &MoveInput::moveZ, &MoveInput::rawX,
-                                       &MoveInput::rawZ, &MoveInput::analogX, &MoveInput::analogZ}) {
+        for (float MoveInput::* field :
+             {&MoveInput::yaw, &MoveInput::pitch, &MoveInput::eyeHeight, &MoveInput::moveX, &MoveInput::moveZ,
+              &MoveInput::rawX, &MoveInput::rawZ, &MoveInput::analogX, &MoveInput::analogZ}) {
             MoveInput input = walking;
             input.*field = invalid;
             Check(!ValidMoveInput(input), "non-finite movement scalar is rejected");

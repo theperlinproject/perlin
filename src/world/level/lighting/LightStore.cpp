@@ -10,7 +10,7 @@ namespace perlin {
         constexpr int kMinY = Chunk::MIN_Y;
         constexpr int kHeight = Chunk::HEIGHT;
         constexpr int kTopY = kMinY + kHeight - 1;
-        constexpr int kSpan = 48;  // the chunk and one neighbour on each side
+        constexpr int kSpan = 48; // the chunk and one neighbour on each side
         constexpr int kColumns = kSpan * kSpan;
         constexpr int kSectionsPer = Chunk::SECTION_COUNT;
 
@@ -48,7 +48,7 @@ namespace perlin {
         struct Step {
             int dx, dy, dz, dir;
         };
-        constexpr Step kSteps[6] = {{-1, 0, 0, 4}, {1, 0, 0, 5}, {0, 0, -1, 2},
+        constexpr Step kSteps[6] = {{-1, 0, 0, 4}, {1, 0, 0, 5},  {0, 0, -1, 2},
                                     {0, 0, 1, 3},  {0, -1, 0, 0}, {0, 1, 0, 1}};
 
         // Light kept as one byte per cell: sky in the high nibble, block light in the low one.
@@ -79,7 +79,8 @@ namespace perlin {
         const uint32_t dirty = dirtySections;
         dirtySections = 0;
         for (int s = 0; s < kSections; s++) {
-            if (!(dirty & (uint32_t(1) << s))) continue;
+            if (!(dirty & (uint32_t(1) << s)))
+                continue;
             auto& slot = cells[static_cast<size_t>(s)];
             if (!slot)
                 continue;
@@ -108,15 +109,15 @@ namespace perlin {
         struct Section {
             uint16_t ids[4096];
             uint8_t opacity[4096];
-            bool clear = false;  // nothing in it stops or bends light
+            bool clear = false; // nothing in it stops or bends light
             bool emits = false;
         };
         std::vector<Section> sections = std::vector<Section>(9 * kSectionsPer);
         std::array<uint8_t, 9 * kSectionsPer> built{};
 
         std::vector<uint8_t> columnSky = std::vector<uint8_t>(static_cast<size_t>(kColumns) * kHeight);
-        std::array<int16_t, kColumns> columnTop{};  // highest row where the falling sky is below 15
-        std::array<int16_t, kColumns> columnLit{};  // lowest row where it is above 1
+        std::array<int16_t, kColumns> columnTop{}; // highest row where the falling sky is below 15
+        std::array<int16_t, kColumns> columnLit{}; // lowest row where it is above 1
         std::array<uint8_t, kColumns> columnKnown{};
 
         std::vector<uint32_t> increase, decrease;
@@ -162,7 +163,8 @@ namespace perlin {
                 // missing chunk is in the window), and it pulls this chunk's light in when it is lit.
                 const auto lit = columns.find(p);
                 const auto it = level.chunks.find(p);
-                if (lit == columns.end() || it == level.chunks.end() || lit->second.version != it->second.version)
+                if (lit == columns.end() || it == level.chunks.end() ||
+                    lit->second.version != it->second.version)
                     continue;
                 w.chunk[i] = &it->second;
                 w.col[i] = &lit->second;
@@ -176,8 +178,7 @@ namespace perlin {
 
     namespace {
         // Everything the propagation reads and writes, over the prepared scratch.
-        template <class Work, class Column>
-        class Access {
+        template <class Work, class Column> class Access {
         public:
             Access(Work& w, std::vector<uint16_t>& props, const LightRegistry& registry,
                    uint16_t (*resolve)(std::vector<uint16_t>&, uint16_t))
@@ -321,7 +322,8 @@ namespace perlin {
 
             int ColumnSky(int lx, int y, int lz) {
                 EnsureColumn(lx, lz);
-                return w.columnSky[static_cast<size_t>(ColumnOf(lx, lz)) * kHeight + static_cast<size_t>(y - kMinY)];
+                return w.columnSky[static_cast<size_t>(ColumnOf(lx, lz)) * kHeight +
+                                   static_cast<size_t>(y - kMinY)];
             }
 
             int Source(int lx, int y, int lz, int channel) {
@@ -416,7 +418,8 @@ namespace perlin {
             //    of the cells next to it, and of everything those lit in turn.
             for (int y = kMinY; y <= kTopY; y++) {
                 const int s = SectionOf(y);
-                if (!old.cells[static_cast<size_t>(s)] && Channel(old.uniform[static_cast<size_t>(s)], channel) == 0) {
+                if (!old.cells[static_cast<size_t>(s)] &&
+                    Channel(old.uniform[static_cast<size_t>(s)], channel) == 0) {
                     y = kMinY + s * 16 + 15;
                     continue;
                 }
@@ -477,7 +480,8 @@ namespace perlin {
                         bool allFull = true, allDark = true;
                         for (int c = 0; c < 256 && (allFull || allDark); c++) {
                             const int lx = c & 15, lz = c >> 4;
-                            const uint8_t* sky = &w.columnSky[static_cast<size_t>(ColumnOf(lx, lz)) * kHeight];
+                            const uint8_t* sky =
+                                &w.columnSky[static_cast<size_t>(ColumnOf(lx, lz)) * kHeight];
                             for (int yy = 0; yy < 16; yy++) {
                                 const uint8_t v = sky[y0 - kMinY + yy];
                                 allFull = allFull && v == kMaxLight;
@@ -485,14 +489,16 @@ namespace perlin {
                             }
                         }
                         if (allFull || allDark) {
-                            self.uniform[static_cast<size_t>(s)] = allFull ? static_cast<uint8_t>(kMaxLight << 4) : 0;
+                            self.uniform[static_cast<size_t>(s)] =
+                                allFull ? static_cast<uint8_t>(kMaxLight << 4) : 0;
                             continue;
                         }
                         for (int yy = 0; yy < 16; yy++)
                             for (int c = 0; c < 256; c++) {
                                 const int lx = c & 15, lz = c >> 4;
                                 const uint8_t v =
-                                    w.columnSky[static_cast<size_t>(ColumnOf(lx, lz)) * kHeight + static_cast<size_t>(y0 - kMinY + yy)];
+                                    w.columnSky[static_cast<size_t>(ColumnOf(lx, lz)) * kHeight +
+                                                static_cast<size_t>(y0 - kMinY + yy)];
                                 if (v)
                                     self.Set(s, CellOf(lx, y0 + yy, lz), static_cast<uint8_t>(v << 4));
                             }
@@ -520,7 +526,8 @@ namespace perlin {
                             }
                             const int scanTop = std::min(kTopY, top + 1);
                             for (int y = w.columnLit[c]; y <= scanTop; y++) {
-                                const int level = w.columnSky[static_cast<size_t>(c) * kHeight + static_cast<size_t>(y - kMinY)];
+                                const int level = w.columnSky[static_cast<size_t>(c) * kHeight +
+                                                              static_cast<size_t>(y - kMinY)];
                                 if (level <= 1)
                                     continue;
                                 inc.push_back(Node(lx, y, lz));
@@ -598,7 +605,8 @@ namespace perlin {
         }
     }
 
-    void LightStore::Extract(const Level& level, const ChunkPos& pos, int yLo, int yHi, ChunkLighting::Result& out) {
+    void LightStore::Extract(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                             ChunkLighting::Result& out) {
         CheckGeneration();
         // Chunks unloaded far from anything still meshed are never next to an extract again, so sweep them out
         // once the store holds noticeably more than the level does; otherwise a moving player leaves a trail.

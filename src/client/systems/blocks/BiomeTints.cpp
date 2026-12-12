@@ -69,8 +69,18 @@ namespace perlin {
                 return values;
             }();
             constexpr std::array<std::array<int, 2>, 12> gradients{{
-                {1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {1, 0}, {-1, 0},
-                {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0, 1}, {0, -1},
+                {1, 1},
+                {-1, 1},
+                {1, -1},
+                {-1, -1},
+                {1, 0},
+                {-1, 0},
+                {1, 0},
+                {-1, 0},
+                {0, 1},
+                {0, -1},
+                {0, 1},
+                {0, -1},
             }};
             constexpr float kSkew = 0.366025388f, kUnskew = 0.211324871f;
             const float sx = static_cast<float>(x) * 0.0225f;
@@ -92,11 +102,10 @@ namespace perlin {
                 const float dotX = g[0] * px, dotZ = g[1] * pz;
                 return (dotX + dotZ) * (((weight * weight) * weight) * weight);
             };
-            const float noise = (corner(0, 0, dx, dz) + corner(mx, mz, (dx - mx) + kUnskew,
-                                                              (dz - mz) + kUnskew) +
-                                 corner(1, 1, (dx - 1.0f) + 2.0f * kUnskew,
-                                        (dz - 1.0f) + 2.0f * kUnskew)) *
-                                70.0f;
+            const float noise =
+                (corner(0, 0, dx, dz) + corner(mx, mz, (dx - mx) + kUnskew, (dz - mz) + kUnskew) +
+                 corner(1, 1, (dx - 1.0f) + 2.0f * kUnskew, (dz - 1.0f) + 2.0f * kUnskew)) *
+                70.0f;
             return std::clamp(static_cast<int>((noise + 0.6f) * 255.0f), 0, 255);
         }
 
@@ -142,7 +151,8 @@ namespace perlin {
                 if (!LoadTexture(tga, tex) || tex.width <= 0 || tex.height <= 0)
                     continue;
             }
-            if (fromPack) packMaps.insert(m);
+            if (fromPack)
+                packMaps.insert(m);
             double sr = 0, sg = 0, sb = 0;
             int n = 0;
             for (size_t i = 0; i < tex.pixels.size(); i += 4) {
@@ -229,7 +239,8 @@ namespace perlin {
             if (const auto doc = json::Document::Parse(txt, true))
                 for (const auto member : doc->root()["biomes"].members()) {
                     const auto value = member.value;
-                    if (value["water_surface_color"].isString() || value["water_surface_transparency"].isNumber())
+                    if (value["water_surface_color"].isString() ||
+                        value["water_surface_transparency"].isNumber())
                         ApplyWaterAppearance(rules[WaterBiomeKey(member.key)], value["water_surface_color"],
                                              value["water_surface_transparency"]);
                 }
@@ -264,7 +275,8 @@ namespace perlin {
             }
             if (const json::View shaded = grass["grass_is_shaded"]; shaded.isBool()) {
                 rule.shadedGrass = shaded.boolean();
-                if (packLayer) rule.packGrass = true;
+                if (packLayer)
+                    rule.packGrass = true;
             }
             if (const auto v = components["minecraft:foliage_appearance"]["color"];
                 ResolveTint(v, mapAvg, c)) {
@@ -366,14 +378,18 @@ namespace perlin {
         const BiomeColorRule* rule = it != rules.end() ? &it->second : nullptr;
         if (!rule || !rule->packGrass) {
             if (const auto* java = JavaFoliageBiome(biomeName)) {
-                if (JavaSwampGrass(java->biome)) return TintRgb(JavaSwampGrassRgb(x, z));
+                if (JavaSwampGrass(java->biome))
+                    return TintRgb(JavaSwampGrassRgb(x, z));
                 if (!JavaFixedGrass(java->biome) && packMaps.contains("grass")) {
                     const auto map = mapRGB.find("grass");
                     if (map != mapRGB.end()) {
                         auto rgb = SampleMap(map->second, java->temperature, java->downfall);
                         if (java->biome == "dark_forest") {
-                            const auto byte = [](float c) { return static_cast<uint32_t>(c * 255.0f + 0.5f); };
-                            return TintRgb(JavaDarkForestGrass((byte(rgb[0]) << 16) | (byte(rgb[1]) << 8) | byte(rgb[2])));
+                            const auto byte = [](float c) {
+                                return static_cast<uint32_t>(c * 255.0f + 0.5f);
+                            };
+                            return TintRgb(JavaDarkForestGrass((byte(rgb[0]) << 16) | (byte(rgb[1]) << 8) |
+                                                               byte(rgb[2])));
                         }
                         return rgb;
                     }
@@ -403,7 +419,8 @@ namespace perlin {
 
     std::array<float, 3> BiomeTints::Foliage(const std::string& biomeName) const {
         const auto rule = rules.find(biomeName);
-        if (rule != rules.end() && rule->second.packFoliage) return rule->second.foliage;
+        if (rule != rules.end() && rule->second.packFoliage)
+            return rule->second.foliage;
         const auto* java = JavaFoliageBiome(biomeName);
         const auto map = mapRGB.find("foliage");
         if (java) {
@@ -411,7 +428,8 @@ namespace perlin {
                 return SampleMap(map->second, java->temperature, java->downfall);
             return TintRgb(java->foliage);
         }
-        if (rule != rules.end() && rule->second.hasFoliage) return rule->second.foliage;
+        if (rule != rules.end() && rule->second.hasFoliage)
+            return rule->second.foliage;
         const auto cl = climate.find(biomeName);
         if (cl != climate.end() && map != mapRGB.end())
             return SampleMap(map->second, cl->second[0], cl->second[1]);
@@ -420,7 +438,8 @@ namespace perlin {
 
     std::array<float, 3> BiomeTints::DryFoliage(const std::string& biomeName) const {
         const auto rule = rules.find(biomeName);
-        if (rule != rules.end() && rule->second.packDry) return rule->second.dryFoliage;
+        if (rule != rules.end() && rule->second.packDry)
+            return rule->second.dryFoliage;
         const auto* java = JavaFoliageBiome(biomeName);
         const auto map = mapRGB.find("dry_foliage");
         if (java) {
@@ -428,7 +447,8 @@ namespace perlin {
                 return SampleMap(map->second, java->temperature, java->downfall);
             return TintRgb(java->dry);
         }
-        if (rule != rules.end() && rule->second.hasDry) return rule->second.dryFoliage;
+        if (rule != rules.end() && rule->second.hasDry)
+            return rule->second.dryFoliage;
         const auto cl = climate.find(biomeName);
         if (cl != climate.end() && map != mapRGB.end())
             return SampleMap(map->second, cl->second[0], cl->second[1]);
@@ -460,7 +480,8 @@ namespace perlin {
         auto it = idToName.find(id);
         if (it != idToName.end())
             return it->second;
-        if (const auto plains = idToName.find(1); plains != idToName.end()) return plains->second;
+        if (const auto plains = idToName.find(1); plains != idToName.end())
+            return plains->second;
         return "minecraft:plains";
     }
 

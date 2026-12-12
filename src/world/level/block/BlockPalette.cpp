@@ -232,7 +232,9 @@ namespace perlin {
                     sv.i = static_cast<int32_t>(value[size_t{1}].integer());
                 st.emplace_back(key, std::move(sv));
             }
-            std::ranges::sort(st, [](const auto& a, const auto& b) { return a.first < b.first; });
+            std::ranges::sort(st, [](const auto& a, const auto& b) {
+                return a.first < b.first;
+            });
             if (path == "block_states.json" && !sequenceFrozen) {
                 if (rec.size() > 3 && rec[size_t{3}].boolean(false))
                     dataDrivenHashes.insert(hash);
@@ -382,8 +384,9 @@ namespace perlin {
                 if (st == statesByHash.end())
                     continue;
                 for (const auto& [key, want] : pin->second) {
-                    const auto have =
-                        std::ranges::find_if(st->second, [&](const auto& kv) { return kv.first == key; });
+                    const auto have = std::ranges::find_if(st->second, [&](const auto& kv) {
+                        return kv.first == key;
+                    });
                     if (have == st->second.end())
                         continue;
                     const bool same =
@@ -631,10 +634,12 @@ namespace perlin {
                 const size_t size = SequenceCount();
                 if (!size)
                     std::cout << "[blocks] server uses sequential block ids but no sequence table is loaded; "
-                                 "blocks it sends will read as air" << std::endl;
+                                 "blocks it sends will read as air"
+                              << std::endl;
                 else
-                    std::cout << "[blocks] sequential block id " << runtimeId << " is outside the loaded table ("
-                              << size << " entries); this id will read as air" << std::endl;
+                    std::cout << "[blocks] sequential block id " << runtimeId
+                              << " is outside the loaded table (" << size
+                              << " entries); this id will read as air" << std::endl;
             }
             return 0;
         }
@@ -722,7 +727,9 @@ namespace perlin {
         if (it == kRenamed.end())
             return hash;
         auto states = States(local);
-        std::ranges::sort(states, [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::ranges::sort(states, [](const auto& a, const auto& b) {
+            return a.first < b.first;
+        });
         return HashState(it->second, states);
     }
 

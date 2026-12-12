@@ -10,7 +10,8 @@ namespace perlin::weather_visuals {
 
     // Java 26.3 clamps squared distance before interpolating to 0.5.
     inline float Opacity(bool snow, float distanceSquared, int radius, float rain) {
-        const float fade = 1.0f - std::clamp(distanceSquared / static_cast<float>(radius * radius), 0.0f, 1.0f);
+        const float fade =
+            1.0f - std::clamp(distanceSquared / static_cast<float>(radius * radius), 0.0f, 1.0f);
         return std::clamp((0.5f + (snow ? 0.3f : 0.5f) * fade) * rain, 0.0f, 1.0f);
     }
 
@@ -51,7 +52,8 @@ namespace perlin::weather_visuals {
         const uint32_t phase = a * a * 3121u + a * 45238971u + b * b * 418711u + b * 13761u;
         // Preserve continuous scrolling between ticks. Reducing time modulo
         // 32 *before* multiplying by the random speed causes visible jumps.
-        const float time = static_cast<float>((static_cast<uint32_t>(tick) & 131071u) + (phase & 255u)) + partial;
+        const float time =
+            static_cast<float>((static_cast<uint32_t>(tick) & 131071u) + (phase & 255u)) + partial;
         return std::fmod(-time / 32.0f * (3.0f + random), 32.0f);
     }
     // Rain density follows unmodified sky exposure, not time-of-day light or

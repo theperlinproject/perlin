@@ -1,6 +1,6 @@
 #include "client/systems/multiplayer/ItemDamage.hpp"
 #include "client/systems/multiplayer/ItemNbtInfo.hpp"
-#include "network/PacketDispatcher.hpp"
+#include "network/bedrock/PacketDispatcher.hpp"
 #include "protocol/Packets.hpp"
 
 #include <cstdio>
@@ -16,12 +16,11 @@ namespace {
         }
     }
 
-    const std::vector<uint8_t> kDamage7{
-        10, 0, 0, 3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 7, 0, 0, 0, 0};
-    const std::vector<uint8_t> kDamageMinus2{
-        10, 0, 0, 3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 254, 255, 255, 255, 0};
+    const std::vector<uint8_t> kDamage7{10, 0, 0, 3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 7, 0, 0, 0, 0};
+    const std::vector<uint8_t> kDamageMinus2{10,  0,   0,   3,   6,   0,   'D', 'a', 'm',
+                                             'a', 'g', 'e', 254, 255, 255, 255, 0};
 
-    template<class Extra> void CheckExtraPreservation(Extra extra, const char* message) {
+    template <class Extra> void CheckExtraPreservation(Extra extra, const char* message) {
         using namespace perlin;
         extra.canPlaceOn = {"minecraft:stone", "custom:block"};
         extra.canDestroy = {"minecraft:oak_log"};
@@ -117,26 +116,22 @@ int main() {
     }
     {
         // Nested Damage and an opaque byte array must not be rewritten.
-        std::vector<uint8_t> bytes{
-            10, 4, 0, 'r', 'o', 'o', 't',
-            10, 3, 0, 't', 'a', 'g',
-            3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 123, 0, 0, 0, 0,
-            2, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 9, 0,
-            7, 4, 0, 'd', 'a', 't', 'a', 4, 0, 0, 0, 0, 255, 3, 10,
-            8, 4, 0, 'N', 'a', 'm', 'e', 3, 0, 'b', 'o', 'w', 0};
-        const std::vector<uint8_t> expected{
-            10, 4, 0, 'r', 'o', 'o', 't',
-            10, 3, 0, 't', 'a', 'g',
-            3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 123, 0, 0, 0, 0,
-            3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 7, 0, 0, 0,
-            7, 4, 0, 'd', 'a', 't', 'a', 4, 0, 0, 0, 0, 255, 3, 10,
-            8, 4, 0, 'N', 'a', 'm', 'e', 3, 0, 'b', 'o', 'w', 0};
+        std::vector<uint8_t> bytes{10,  4,   0,   'r', 'o', 'o', 't', 10,  3,   0, 't', 'a', 'g', 3,
+                                   6,   0,   'D', 'a', 'm', 'a', 'g', 'e', 123, 0, 0,   0,   0,   2,
+                                   6,   0,   'D', 'a', 'm', 'a', 'g', 'e', 9,   0, 7,   4,   0,   'd',
+                                   'a', 't', 'a', 4,   0,   0,   0,   0,   255, 3, 10,  8,   4,   0,
+                                   'N', 'a', 'm', 'e', 3,   0,   'b', 'o', 'w', 0};
+        const std::vector<uint8_t> expected{10, 4,   0,   'r', 'o', 'o', 't', 10,  3,   0,   't', 'a', 'g', 3,
+                                            6,  0,   'D', 'a', 'm', 'a', 'g', 'e', 123, 0,   0,   0,   0,   3,
+                                            6,  0,   'D', 'a', 'm', 'a', 'g', 'e', 7,   0,   0,   0,   7,   4,
+                                            0,  'd', 'a', 't', 'a', 4,   0,   0,   0,   0,   255, 3,   10,  8,
+                                            4,  0,   'N', 'a', 'm', 'e', 3,   0,   'b', 'o', 'w', 0};
         Check(SetItemNbtDamage(bytes, 7) && bytes == expected,
               "only root Damage changes; unknown tags, nested tags, root name, and tag order survive");
     }
     {
-        std::vector<uint8_t> bytes{10, 0, 0, 8, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 1, 0, 'x',
-                                   2, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 2, 0, 0};
+        std::vector<uint8_t> bytes{10,  0, 0, 8, 6,   0,   'D', 'a', 'm', 'a', 'g', 'e', 1, 0,
+                                   'x', 2, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', 2,   0,   0};
         Check(SetItemNbtDamage(bytes, 7) && bytes == kDamage7,
               "Damage is replaced with one int tag even if its old type or duplicate tags differ");
     }

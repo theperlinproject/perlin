@@ -20,7 +20,9 @@ namespace perlin {
     class FogDefs {
     public:
         void Configure(const std::vector<std::string>& packDirs);
-        bool Has(const std::string& identifier) const { return defs.find(identifier) != defs.end(); }
+        bool Has(const std::string& identifier) const {
+            return defs.find(identifier) != defs.end();
+        }
         FogMedium Resolve(const std::vector<std::string>& stack, int medium) const;
 
     private:

@@ -37,7 +37,9 @@ namespace perlin::entity {
                  fs::recursive_directory_iterator(dir, fs::directory_options::skip_permission_denied, ec))
                 if (e.is_regular_file() && e.path().extension() == ".json")
                     files.push_back(e.path());
-            const auto legacy = [](const fs::path& p) { return p.filename().string().contains(".v1."); };
+            const auto legacy = [](const fs::path& p) {
+                return p.filename().string().contains(".v1.");
+            };
             std::ranges::sort(files, [&](const fs::path& a, const fs::path& b) {
                 if (legacy(a) != legacy(b))
                     return legacy(a);
@@ -242,35 +244,48 @@ namespace perlin::entity {
     }
 
     bool EntityAssets::ConfigureAsync(const std::string& newRoot) {
-        if (newRoot.empty()) return false;
+        if (newRoot.empty())
+            return false;
         auto& packs = ServerPacks::Instance();
         const uint32_t generation = packs.Generation();
         const auto mode = material::Registry::Instance().ModeValue();
         if (loaded && root == newRoot && overlayGeneration == generation && loadedMode == mode) {
-            if (stagedJob.valid() && stagedJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-                try { stagedJob.get(); } catch (const std::exception& e) { Log("entity", "discarded asset job: {}", e.what()); }
+            if (stagedJob.valid() &&
+                stagedJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                try {
+                    stagedJob.get();
+                } catch (const std::exception& e) {
+                    Log("entity", "discarded asset job: {}", e.what());
+                }
             }
             // Drop the retired snapshot after publication, outside asset consumers.
             // Keep at most one retired snapshot, and reuse the worker for cleanup.
-            if (staged && !stagedJob.valid() && (!retiredJob.valid() || retiredJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+            if (staged && !stagedJob.valid() &&
+                (!retiredJob.valid() ||
+                 retiredJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
                 auto retired = std::move(staged);
-                retiredJob = std::async(std::launch::async, [retired = std::move(retired)]() mutable { retired.reset(); });
+                retiredJob = std::async(std::launch::async, [retired = std::move(retired)]() mutable {
+                    retired.reset();
+                });
             }
             return true;
         }
         // Publish only a complete, current stack. Keep the previously published
         // snapshot while mounting; never wait on a parse job on the frame thread.
-        if (packs.Mounting()) return loaded && root == newRoot;
-        if (loaded && root == newRoot && loadedMode == mode && !stagedJob.valid() && overlayGeneration != generation &&
-            packs.Directories() == overlayDirs && packs.Generation() == generation) {
+        if (packs.Mounting())
+            return loaded && root == newRoot;
+        if (loaded && root == newRoot && loadedMode == mode && !stagedJob.valid() &&
+            overlayGeneration != generation && packs.Directories() == overlayDirs &&
+            packs.Generation() == generation) {
             overlayGeneration = generation;
             return true;
         }
         if (stagedJob.valid()) {
             if (stagedJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                 return loaded && root == newRoot;
-            try { stagedJob.get(); }
-            catch (const std::exception& e) {
+            try {
+                stagedJob.get();
+            } catch (const std::exception& e) {
                 Log("entity", "background asset preparation failed: {}", e.what());
                 staged.reset();
                 return loaded && root == newRoot;
@@ -298,24 +313,26 @@ namespace perlin::entity {
             }
         }
         const auto dirs = packs.Directories();
-        if (packs.Generation() != generation || packs.Mounting()) return loaded && root == newRoot;
+        if (packs.Generation() != generation || packs.Mounting())
+            return loaded && root == newRoot;
         auto retired = std::move(staged);
         staged = std::make_shared<EntityAssets>();
         stagedRoot = newRoot;
         stagedGeneration = generation;
         stagedMode = mode;
         auto job = staged;
-        stagedJob = std::async(std::launch::async, [job, retired = std::move(retired), newRoot, dirs, mode]() mutable {
-            retired.reset();
-            job->root = newRoot;
-            job->materialLibrary.LoadDetached(newRoot, mode);
-            job->LoadAll();
-            for (const auto& dir : dirs) {
-                job->materialLibrary.AddDirectory(dir);
-                job->LoadDirectory(dir, true);
-            }
-            job->overlayDirs = dirs;
-        });
+        stagedJob = std::async(std::launch::async,
+                               [job, retired = std::move(retired), newRoot, dirs, mode]() mutable {
+                                   retired.reset();
+                                   job->root = newRoot;
+                                   job->materialLibrary.LoadDetached(newRoot, mode);
+                                   job->LoadAll();
+                                   for (const auto& dir : dirs) {
+                                       job->materialLibrary.AddDirectory(dir);
+                                       job->LoadDirectory(dir, true);
+                                   }
+                                   job->overlayDirs = dirs;
+                               });
         return loaded && root == newRoot;
     }
 
@@ -624,7 +641,8 @@ namespace perlin::entity {
 
     const ClientEntityDef* EntityAssets::Entity(const std::string& identifier) const {
         auto it = entities.find(identifier);
-        if (it == entities.end()) it = entities.find(str::Lower(identifier));
+        if (it == entities.end())
+            it = entities.find(str::Lower(identifier));
         return it == entities.end() ? nullptr : &it->second;
     }
 

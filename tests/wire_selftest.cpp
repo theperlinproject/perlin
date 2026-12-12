@@ -1,4 +1,4 @@
-#include "network/PacketDispatcher.hpp"
+#include "network/bedrock/PacketDispatcher.hpp"
 #include "util/VarInt.hpp"
 
 #include <array>
@@ -35,7 +35,8 @@ template <class T> static void CheckValid(const std::vector<uint8_t>& bytes, T e
     CHECK(stream.ok && value == expected && stream.remaining() == 1 && *stream.position() == 0x42);
     wire::Reader reader(framed.data(), framed.size());
     value = 13;
-    CHECK(ReadWire(reader, value) && value == expected && reader.Remaining() == 1 && *reader.Cursor() == 0x42);
+    CHECK(ReadWire(reader, value) && value == expected && reader.Remaining() == 1 &&
+          *reader.Cursor() == 0x42);
 }
 
 template <class T> static void CheckInvalid(const std::vector<uint8_t>& bytes) {
@@ -68,8 +69,8 @@ static void TestVarints() {
     CheckInvalid<uint64_t>({0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F});
     CheckInvalid<uint64_t>({0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00});
 
-    for (const auto& bytes : {std::vector<uint8_t>{0x80},
-                              std::vector<uint8_t>{0x80, 0x80, 0x80, 0x80, 0x10}}) {
+    for (const auto& bytes :
+         {std::vector<uint8_t>{0x80}, std::vector<uint8_t>{0x80, 0x80, 0x80, 0x80, 0x10}}) {
         int32_t value = -17;
         net::ReadStream stream(bytes.data(), bytes.size());
         stream.zigzag(value);
@@ -80,8 +81,8 @@ static void TestVarints() {
     const std::vector<uint8_t> signedMin{0xFF, 0xFF, 0xFF, 0xFF, 0x0F};
     for (const auto* bytes : {&signedMin, &signedMax}) {
         int32_t value = 0;
-        const int32_t expected = bytes == &signedMin ? std::numeric_limits<int32_t>::min()
-                                                    : std::numeric_limits<int32_t>::max();
+        const int32_t expected =
+            bytes == &signedMin ? std::numeric_limits<int32_t>::min() : std::numeric_limits<int32_t>::max();
         net::ReadStream stream(bytes->data(), bytes->size());
         stream.zigzag(value);
         CHECK(stream.ok && value == expected && stream.remaining() == 0);
@@ -140,13 +141,19 @@ static void TestPartialDispatch() {
     std::string order;
     int errors = 0;
     int strictValue = -1;
-    dispatcher.OnPartial<ValuePacket>([&](const ValuePacket&) { order += 'a'; });
+    dispatcher.OnPartial<ValuePacket>([&](const ValuePacket&) {
+        order += 'a';
+    });
     dispatcher.On<ValuePacket>([&](const ValuePacket& p) {
         strictValue = p.value;
         order += 'b';
     });
-    dispatcher.OnPartial<ValuePacket>([&](const ValuePacket&) { order += 'c'; });
-    dispatcher.On<ValuePacket>([&](const ValuePacket&) { order += 'd'; });
+    dispatcher.OnPartial<ValuePacket>([&](const ValuePacket&) {
+        order += 'c';
+    });
+    dispatcher.On<ValuePacket>([&](const ValuePacket&) {
+        order += 'd';
+    });
     dispatcher.OnFailure([&](uint32_t id, const char* name, size_t size) {
         CHECK(id == ValuePacket::kId && std::string(name) == ValuePacket::kName && size == 1);
         ++errors;

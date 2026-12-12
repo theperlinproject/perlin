@@ -13,22 +13,28 @@ int main() {
     std::mt19937 rng(841);
     for (int iteration = 0; iteration < 100000; ++iteration) {
         const auto consume = [&] {
-            if (queued.empty()) return;
+            if (queued.empty())
+                return;
             busy[queued.front()] = false;
             queued.pop_front();
         };
-        if (rng() % 2 == 0) consume();
+        if (rng() % 2 == 0)
+            consume();
         const std::size_t observed = queued.size();
         // The endpoint may complete more buffers after GetState returns.
-        if (rng() % 3 == 0) consume();
+        if (rng() % 3 == 0)
+            consume();
         if (ring.CanWrite(observed)) {
             const auto index = ring.Next();
-            if (index >= busy.size() || busy[index] || queued.size() >= busy.size()) return 1;
+            if (index >= busy.size() || busy[index] || queued.size() >= busy.size())
+                return 1;
             busy[index] = true;
             queued.push_back(index);
             ring.Submitted();
         }
-        if (rng() % 71 == 0) while (!queued.empty()) consume();
+        if (rng() % 71 == 0)
+            while (!queued.empty())
+                consume();
     }
     std::cout << "100000 asynchronous FIFO buffer lifetime cases passed\n";
 }

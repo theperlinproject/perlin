@@ -37,7 +37,7 @@ namespace perlin::ui {
     }
 
     std::vector<SceneRun> ParseFormatRuns(const std::string& text, const std::string& baseColor, float alpha,
-                                       bool breaks) {
+                                          bool breaks) {
         std::vector<SceneRun> out;
         const int alphaByte = std::clamp(static_cast<int>(std::lround(alpha * 255.0f)), 0, 255);
         for (const FormatRun& run : ParseFormatCodes(text, breaks)) {
@@ -92,16 +92,14 @@ namespace perlin::ui {
     }
 
     namespace {
-        template <class Fn>
-        bool AnyNode(const std::vector<SceneNode>& nodes, const Fn& fn) {
+        template <class Fn> bool AnyNode(const std::vector<SceneNode>& nodes, const Fn& fn) {
             for (const SceneNode& n : nodes)
                 if (fn(n) || AnyNode(n.children, fn))
                     return true;
             return false;
         }
 
-        template <class Fn>
-        bool AnyScene(const SceneDoc& doc, const Fn& fn) {
+        template <class Fn> bool AnyScene(const SceneDoc& doc, const Fn& fn) {
             if (AnyNode(doc.scene.nodes, fn))
                 return true;
             for (const auto& [name, list] : doc.scene.lists)
@@ -131,19 +129,30 @@ namespace perlin::ui {
                     out += " src=" + n.src;
                 if (!n.key.empty())
                     out += " key=" + n.key;
-                const std::pair<const char*, const std::string*> attributes[] = {
-                    {"uv", &n.uv},         {"nine", &n.nine},   {"tiled", &n.tiled}, {"tilescale", &n.tileScale},
-                    {"clip", &n.clipDirection}, {"tint", &n.tint}, {"alpha", &n.alpha}, {"keep", &n.keep}, {"base_size", &n.baseSize},
-                    {"glint", &n.glint},   {"snd", &n.snd},     {"vol", &n.vol},     {"pit", &n.pit},
-                    {"decorator", &n.decorator}};
+                const std::pair<const char*, const std::string*> attributes[] = {{"uv", &n.uv},
+                                                                                 {"nine", &n.nine},
+                                                                                 {"tiled", &n.tiled},
+                                                                                 {"tilescale", &n.tileScale},
+                                                                                 {"clip", &n.clipDirection},
+                                                                                 {"tint", &n.tint},
+                                                                                 {"alpha", &n.alpha},
+                                                                                 {"keep", &n.keep},
+                                                                                 {"base_size", &n.baseSize},
+                                                                                 {"glint", &n.glint},
+                                                                                 {"snd", &n.snd},
+                                                                                 {"vol", &n.vol},
+                                                                                 {"pit", &n.pit},
+                                                                                 {"decorator", &n.decorator}};
                 for (const auto& [name, value] : attributes)
                     if (!value->empty())
                         out += std::string(" ") + name + "=" + *value;
-                if (n.bilinear) out += " bilinear=1";
-                if (n.grayscale) out += " grayscale=1";
+                if (n.bilinear)
+                    out += " bilinear=1";
+                if (n.grayscale)
+                    out += " grayscale=1";
                 if (n.kind == SceneNode::Text)
-                    out += " font=" + n.family + " size=" + SceneNumber(n.size) + " line=" + SceneNumber(n.lineHeight) +
-                           " align=" + n.align + " color=" + n.color;
+                    out += " font=" + n.family + " size=" + SceneNumber(n.size) +
+                           " line=" + SceneNumber(n.lineHeight) + " align=" + n.align + " color=" + n.color;
                 if (n.kind == SceneNode::Rect)
                     out += " color=" + n.color;
                 if (n.kind == SceneNode::Slider)
@@ -163,7 +172,9 @@ namespace perlin::ui {
     }
 
     bool SceneHasText(const SceneDoc& doc, const std::string& needle) {
-        return AnyScene(doc, [&](const SceneNode& n) { return Runs(n.runs).find(needle) != std::string::npos; });
+        return AnyScene(doc, [&](const SceneNode& n) {
+            return Runs(n.runs).find(needle) != std::string::npos;
+        });
     }
 
     std::string DumpScene(const SceneDoc& doc) {

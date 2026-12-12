@@ -64,8 +64,10 @@ namespace {
             if (glm::dot(tangent, tangent) < 1e-12f)
                 tangent = glm::vec3(1, 0, 0);
             tangent = glm::normalize(tangent);
-            const float handedness = std::fabs(det) > 1e-8f &&
-                glm::dot(glm::cross(n, tangent), (e2 * d1.x - e1 * d2.x) / det) < 0.0f ? -1.0f : 1.0f;
+            const float handedness = std::fabs(det) > 1e-8f && glm::dot(glm::cross(n, tangent),
+                                                                        (e2 * d1.x - e1 * d2.x) / det) < 0.0f
+                                         ? -1.0f
+                                         : 1.0f;
             int packId = block ? c.packBlockId(block) : -1;
             bool fluid = false;
             {
@@ -93,7 +95,8 @@ namespace {
             const float mid[2] = {(au[0] + au[1] + au[2] + au[3]) * 0.25f,
                                   (av[0] + av[1] + av[2] + av[3]) * 0.25f};
             const uint16_t normal[4] = {ToHalf(n.x), ToHalf(n.y), ToHalf(n.z), 0};
-            const uint16_t tang[4] = {ToHalf(tangent.x), ToHalf(tangent.y), ToHalf(tangent.z), ToHalf(handedness)};
+            const uint16_t tang[4] = {ToHalf(tangent.x), ToHalf(tangent.y), ToHalf(tangent.z),
+                                      ToHalf(handedness)};
             (void)layerType;
             if (c.dropBlockIds)
                 packId = -1;
@@ -222,9 +225,15 @@ namespace {
         c.dropBlockIds = drop;
         c.fluidTiles = {3, 4, 7, 8};
         c.fluidIds = {100, 101};
-        c.packBlockId = [](uint16_t b) { return 10000 + b; };
-        c.isFluid = [](uint16_t b) { return b % 5 == 0; };
-        c.blockEmission = [](uint16_t b) { return static_cast<int>(b) * 3 - 5; };
+        c.packBlockId = [](uint16_t b) {
+            return 10000 + b;
+        };
+        c.isFluid = [](uint16_t b) {
+            return b % 5 == 0;
+        };
+        c.blockEmission = [](uint16_t b) {
+            return static_cast<int>(b) * 3 - 5;
+        };
         return c;
     }
 }
@@ -268,8 +277,11 @@ int main() {
         const float x[] = {0.0625f, 0.9375f, 0.9375f, 0.0625f};
         const float z[] = {0.0625f, 0.0625f, 0.9375f, 0.9375f};
         for (int i = 0; i < 4; ++i) {
-            plate[i].x = x[i]; plate[i].y = 0.0625f; plate[i].z = z[i];
-            plate[i].u = x[i]; plate[i].v = z[i];
+            plate[i].x = x[i];
+            plate[i].y = 0.0625f;
+            plate[i].z = z[i];
+            plate[i].u = x[i];
+            plate[i].v = z[i];
         }
         std::vector<QuadInfo> info(1);
         ConvertQuads(plate, info, noCallbacks, out);
@@ -278,7 +290,8 @@ int main() {
         std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
         Check(normal[1] == ToHalf(1.0f), "thin plate top faces upward");
         const uint16_t firstSign = tangent[3];
-        for (auto& v : plate) v.u = 1.0f - v.u;
+        for (auto& v : plate)
+            v.u = 1.0f - v.u;
         ConvertQuads(plate, info, noCallbacks, out);
         std::memcpy(tangent, out.data() + kTangent, sizeof(tangent));
         Check((firstSign ^ tangent[3]) == 0x8000, "mirrored UV reverses tangent sign");

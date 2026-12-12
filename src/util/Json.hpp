@@ -15,14 +15,28 @@ namespace perlin::json {
         View() = default;
         explicit View(const glz::generic* node) : node(node) {}
 
-        bool valid() const { return node != nullptr && !node->holds<std::nullptr_t>(); }
-        explicit operator bool() const { return valid(); }
+        bool valid() const {
+            return node != nullptr && !node->holds<std::nullptr_t>();
+        }
+        explicit operator bool() const {
+            return valid();
+        }
 
-        bool isObject() const { return node && node->is_object(); }
-        bool isArray() const { return node && node->is_array(); }
-        bool isString() const { return node && node->is_string(); }
-        bool isNumber() const { return node && node->is_number(); }
-        bool isBool() const { return node && node->is_boolean(); }
+        bool isObject() const {
+            return node && node->is_object();
+        }
+        bool isArray() const {
+            return node && node->is_array();
+        }
+        bool isString() const {
+            return node && node->is_string();
+        }
+        bool isNumber() const {
+            return node && node->is_number();
+        }
+        bool isBool() const {
+            return node && node->is_boolean();
+        }
 
         View operator[](std::string_view key) const {
             if (!isObject())
@@ -39,7 +53,9 @@ namespace perlin::json {
             return index < array.size() ? View(&array[index]) : View();
         }
 
-        bool contains(std::string_view key) const { return (*this)[key].node != nullptr; }
+        bool contains(std::string_view key) const {
+            return (*this)[key].node != nullptr;
+        }
 
         size_t size() const {
             if (isArray())
@@ -48,7 +64,9 @@ namespace perlin::json {
                 return node->get<glz::generic::object_t>().size();
             return 0;
         }
-        bool empty() const { return size() == 0; }
+        bool empty() const {
+            return size() == 0;
+        }
 
         std::string str(std::string fallback = {}) const {
             return isString() ? node->get<std::string>() : fallback;
@@ -66,12 +84,18 @@ namespace perlin::json {
             }
             return {};
         }
-        double number(double fallback = 0) const { return isNumber() ? node->get<double>() : fallback; }
-        float real(float fallback = 0) const { return static_cast<float>(number(fallback)); }
+        double number(double fallback = 0) const {
+            return isNumber() ? node->get<double>() : fallback;
+        }
+        float real(float fallback = 0) const {
+            return static_cast<float>(number(fallback));
+        }
         int integer(int fallback = 0) const {
             return isNumber() ? static_cast<int>(node->get<double>()) : fallback;
         }
-        bool boolean(bool fallback = false) const { return isBool() ? node->get<bool>() : fallback; }
+        bool boolean(bool fallback = false) const {
+            return isBool() ? node->get<bool>() : fallback;
+        }
 
         inline ArrayRange items() const;
         inline ObjectRange members() const;
@@ -87,14 +111,20 @@ namespace perlin::json {
         explicit ArrayRange(const glz::generic* node) : node(node) {}
         struct Iterator {
             const glz::generic* it;
-            View operator*() const { return View(it); }
+            View operator*() const {
+                return View(it);
+            }
             Iterator& operator++() {
                 ++it;
                 return *this;
             }
-            bool operator!=(const Iterator& other) const { return it != other.it; }
+            bool operator!=(const Iterator& other) const {
+                return it != other.it;
+            }
         };
-        Iterator begin() const { return {node ? node->get<glz::generic::array_t>().data() : nullptr}; }
+        Iterator begin() const {
+            return {node ? node->get<glz::generic::array_t>().data() : nullptr};
+        }
         Iterator end() const {
             if (!node)
                 return {nullptr};
@@ -115,15 +145,23 @@ namespace perlin::json {
         };
         struct Iterator {
             const std::pair<std::string, glz::generic>* it;
-            Member operator*() const { return Member{it->first, View(&it->second)}; }
+            Member operator*() const {
+                return Member{it->first, View(&it->second)};
+            }
             Iterator& operator++() {
                 ++it;
                 return *this;
             }
-            bool operator!=(const Iterator& other) const { return it != other.it; }
+            bool operator!=(const Iterator& other) const {
+                return it != other.it;
+            }
         };
-        Iterator begin() const { return {node ? node->get<glz::generic::object_t>().begin() : nullptr}; }
-        Iterator end() const { return {node ? node->get<glz::generic::object_t>().end() : nullptr}; }
+        Iterator begin() const {
+            return {node ? node->get<glz::generic::object_t>().begin() : nullptr};
+        }
+        Iterator end() const {
+            return {node ? node->get<glz::generic::object_t>().end() : nullptr};
+        }
 
     private:
         const glz::generic* node;
@@ -140,7 +178,9 @@ namespace perlin::json {
     public:
         static std::optional<Document> Parse(std::string_view text, bool comments = false);
 
-        View root() const { return View(&value); }
+        View root() const {
+            return View(&value);
+        }
 
     private:
         glz::generic value;

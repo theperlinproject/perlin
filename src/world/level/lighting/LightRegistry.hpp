@@ -57,13 +57,19 @@ namespace perlin {
         void DropPluginLighting(const std::string& owner);
         std::vector<PluginLightRule> PluginRules(const std::string& owner) const;
         bool OwnFullbright(const std::string& owner) const;
-        bool PluginFullbright() const { return pluginFullbright.load(std::memory_order_acquire); }
-        uint64_t PluginEpoch() const { return pluginEpoch.load(std::memory_order_acquire); }
+        bool PluginFullbright() const {
+            return pluginFullbright.load(std::memory_order_acquire);
+        }
+        uint64_t PluginEpoch() const {
+            return pluginEpoch.load(std::memory_order_acquire);
+        }
         const FaceOcclusion* Occlusion(uint16_t id) const;
         void Invalidate();
         bool HasRules() const;
         // Changes whenever an answer of Resolve or Occlusion may have changed.
-        uint64_t Generation() const { return generation.load(std::memory_order_acquire); }
+        uint64_t Generation() const {
+            return generation.load(std::memory_order_acquire);
+        }
 
         BlockLightProps Resolve(uint16_t id) const {
             const uint16_t packed = memo[id].load(std::memory_order_relaxed);

@@ -53,8 +53,8 @@ namespace perlin::hand {
         }
     };
 
-    inline void TickEquip(ui::HudItem& shown, int& shownSlot, float& height, const ui::HudItem& item, int slot,
-                          bool sameItem) {
+    inline void TickEquip(ui::HudItem& shown, int& shownSlot, float& height, const ui::HudItem& item,
+                          int slot, bool sameItem) {
         const bool slotChanged = slot != shownSlot;
         const bool lower = !(shown.Empty() && item.Empty()) && (slotChanged || !sameItem);
         if (!lower && sameItem)

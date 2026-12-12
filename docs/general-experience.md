@@ -24,13 +24,13 @@ Use only available backends for the platform, and close unrelated workloads. An 
 
 ## Mod catalog foundation
 
-`catalog/mods-v1.json` is a static, currently empty index suitable for a dedicated GitHub Pages site. It can be updated via reviewed PRs; plugin files live in creators' GitHub Releases, so a dedicated application server is unnecessary. An entry has the following fields (example only):
+`tools/mods/mods-v1.json` is a static, currently empty index suitable for a dedicated GitHub Pages site. It can be updated via reviewed PRs; plugin files live in creators' GitHub Releases, so a dedicated application server is unnecessary. An entry has the following fields (example only):
 
 ```json
 {"id":"example.tools","version":"1.0.0","name":"Example Tools","description":"General tools","api_revision":4,"bytes":4096,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","url":"https://github.com/example/tools/releases/download/v1.0.0/tools.zip"}
 ```
 
-Run `python tools/validate_mod_catalog.py catalog/mods-v1.json` before publishing. Entries require versioned HTTPS GitHub release URLs, a SHA-256 digest and a bounded file size. The digest must be verified by the eventual downloader; it is not proof that a plugin is safe. The in-client discovery, installation, approval, compatibility and update UI is not implemented by this change. Review mod permissions before installing any code.
+Run `python tools/mods/validate_mod_catalog.py tools/mods/mods-v1.json` before publishing. Entries require versioned HTTPS GitHub release URLs, a SHA-256 digest and a bounded file size. The digest must be verified by the eventual downloader; it is not proof that a plugin is safe. The in-client discovery, installation, approval, compatibility and update UI is not implemented by this change. Review mod permissions before installing any code.
 
 ## Server integrations
 

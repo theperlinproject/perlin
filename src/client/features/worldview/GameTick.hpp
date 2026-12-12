@@ -40,9 +40,7 @@ namespace perlin::worldview {
 
         void TickGame(FrameContext& f);
 
-
     private:
-
         ModHost& modHost;
         Input& input;
         InputManager& inputManager;
@@ -60,6 +58,5 @@ namespace perlin::worldview {
         std::unique_ptr<FrameLoop>& loop;
         std::function<void()> tickHud;
         std::function<bool()> heldItemActive;
-
     };
 }

@@ -26,8 +26,7 @@ namespace {
         }
     }
     bool Same(const Value& a, const Value& b) {
-        return a.isString == b.isString && a.s == b.s &&
-               (a.n == b.n || (std::isnan(a.n) && std::isnan(b.n)));
+        return a.isString == b.isString && a.s == b.s && (a.n == b.n || (std::isnan(a.n) && std::isnan(b.n)));
     }
 
     struct SlowHost final : molang::Host, entity::QueryContext {
@@ -39,13 +38,13 @@ namespace {
         bool Query(const std::string& name, const molang::Args& args, Value& out) override {
             return entity::EvalEntityQuery(*this, name, args, out);
         }
-        bool QueryFast(QueryCode code, const std::string& name, const molang::Args& args, Value& out) override {
+        bool QueryFast(QueryCode code, const std::string& name, const molang::Args& args,
+                       Value& out) override {
             return entity::EvalEntityQueryFast(*this, code, name, args, out);
         }
     };
 
-    template <class H>
-    void Randomize(H& h, Entity& e, std::mt19937& rng) {
+    template <class H> void Randomize(H& h, Entity& e, std::mt19937& rng) {
         std::uniform_real_distribution<float> f(-400.0f, 400.0f);
         h.e = &e;
         h.dt = f(rng);
@@ -54,8 +53,14 @@ namespace {
         h.walkDistance = f(rng);
         h.limbAmount = f(rng);
         h.groundSpeed = rng() % 3 == 0 ? 0.05f : f(rng);
-        h.verticalSpeed = f(rng); h.animTime = f(rng); h.bodyYaw = f(rng); h.headYaw = f(rng);
-        h.pitch = f(rng); h.life = f(rng); h.yawSpeed = f(rng); h.timeOfDay = f(rng);
+        h.verticalSpeed = f(rng);
+        h.animTime = f(rng);
+        h.bodyYaw = f(rng);
+        h.headYaw = f(rng);
+        h.pitch = f(rng);
+        h.life = f(rng);
+        h.yawSpeed = f(rng);
+        h.timeOfDay = f(rng);
         h.firstPerson = rng() & 1;
         e.onGround = rng() & 1;
         e.health = static_cast<float>(rng() % 3);
@@ -65,13 +70,17 @@ namespace {
 
 int main() {
     std::mt19937 rng(42);
-    const char* names[] = {"anim_time", "life_time", "modified_distance_moved", "walk_distance",
-                           "modified_move_speed", "ground_speed", "vertical_speed", "delta_time", "frame_alpha",
-                           "yaw_speed", "time_of_day", "is_on_ground", "is_alive", "is_moving", "is_first_person",
-                           "head_x_rotation", "head_y_rotation", "body_y_rotation", "is_baby", "is_sneaking",
-                           "target_x_rotation", "not_a_query"};
+    const char* names[] = {"anim_time",       "life_time",           "modified_distance_moved",
+                           "walk_distance",   "modified_move_speed", "ground_speed",
+                           "vertical_speed",  "delta_time",          "frame_alpha",
+                           "yaw_speed",       "time_of_day",         "is_on_ground",
+                           "is_alive",        "is_moving",           "is_first_person",
+                           "head_x_rotation", "head_y_rotation",     "body_y_rotation",
+                           "is_baby",         "is_sneaking",         "target_x_rotation",
+                           "not_a_query"};
     int resolved = 0;
-    for (const char* n : names) resolved += molang::ResolveQuery(n) != QueryCode::Unknown;
+    for (const char* n : names)
+        resolved += molang::ResolveQuery(n) != QueryCode::Unknown;
     Check(resolved == static_cast<int>(QueryCode::Count), "every query code is reachable by name");
 
     {
@@ -86,7 +95,9 @@ int main() {
         e.flags = entity::flag::Baby;
         molang::Scope scope;
         scope.host = &host;
-        const auto eval = [&](const char* text) { return molang::Expr::Parse(text)->Number(scope); };
+        const auto eval = [&](const char* text) {
+            return molang::Expr::Parse(text)->Number(scope);
+        };
         Check(eval("q.walk_distance") == 1 && eval("q.modified_distance_moved") == 3,
               "separate travel counters");
         Check(eval("q.modified_move_speed") == 1.5, "cap speed before applying baby scale");
@@ -183,14 +194,17 @@ int main() {
         double sink = 0;
         const auto time = [&](molang::Scope& s) {
             const auto t0 = std::chrono::steady_clock::now();
-            for (int i = 0; i < 200000; i++) sink += expr->Number(s);
-            return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / 200000;
+            for (int i = 0; i < 200000; i++)
+                sink += expr->Number(s);
+            return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() /
+                   200000;
         };
         const double slowNs = time(ss), fastNs = time(fs);
-        std::printf("     walk-cycle expression: string path %.1f ns, code path %.1f ns (sink %g)\n", slowNs, fastNs,
-                    sink > 0 ? 1.0 : 0.0);
+        std::printf("     walk-cycle expression: string path %.1f ns, code path %.1f ns (sink %g)\n", slowNs,
+                    fastNs, sink > 0 ? 1.0 : 0.0);
     }
-    if (failures) return 1;
+    if (failures)
+        return 1;
     std::puts("molang_query_selftest: ok");
     return 0;
 }

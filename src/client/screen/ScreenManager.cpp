@@ -39,11 +39,15 @@ namespace perlin::screen {
     }
 
     bool Manager::AnyOpen(std::initializer_list<Id> ids) const {
-        return std::ranges::any_of(ids, [this](Id id) { return IsOpen(id); });
+        return std::ranges::any_of(ids, [this](Id id) {
+            return IsOpen(id);
+        });
     }
 
     bool Manager::AnyCoveringOpen() const {
-        return std::ranges::any_of(owned, [](const auto& s) { return s->GetTraits().coversGame && s->IsOpen(); });
+        return std::ranges::any_of(owned, [](const auto& s) {
+            return s->GetTraits().coversGame && s->IsOpen();
+        });
     }
 
     Screen* Manager::Find(Id id) const {
@@ -54,7 +58,8 @@ namespace perlin::screen {
         owner.reset();
         for (const Id id : kUpdateOrder) {
             Screen* screen = byId[static_cast<std::size_t>(id)];
-            if (screen && ((screen->IsOpen() && replace && replace(id)) || screen->Update(frame) == Claim::Frame)) {
+            if (screen &&
+                ((screen->IsOpen() && replace && replace(id)) || screen->Update(frame) == Claim::Frame)) {
                 owner = id;
                 break;
             }

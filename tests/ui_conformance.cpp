@@ -57,12 +57,18 @@ namespace {
 
     class Globals : public UiData {
     public:
-        bool Global(const std::string&, json::Value&) const override { return false; }
-        int CollectionSize(const std::string&) const override { return 0; }
+        bool Global(const std::string&, json::Value&) const override {
+            return false;
+        }
+        int CollectionSize(const std::string&) const override {
+            return 0;
+        }
         bool CollectionValue(const std::string&, int, const std::string&, json::Value&) const override {
             return false;
         }
-        std::vector<FactoryItem> Factory(const std::string&) const override { return {}; }
+        std::vector<FactoryItem> Factory(const std::string&) const override {
+            return {};
+        }
     };
 
     struct Stats {
@@ -110,10 +116,12 @@ int main(int argc, char** argv) {
 
     UiServices services;
     services.textWidth = [](const std::string& text, float s, FontKind font) {
-        return font != FontKind::Bitmap ? TenFont::Instance(font).Width(text, s) : McFont::Instance().Width(text, s);
+        return font != FontKind::Bitmap ? TenFont::Instance(font).Width(text, s)
+                                        : McFont::Instance().Width(text, s);
     };
     services.lineHeight = [](float s, FontKind font) {
-        return font != FontKind::Bitmap ? TenFont::Instance(font).LineHeight(s) : static_cast<float>(McFont::kLineHeight) * s;
+        return font != FontKind::Bitmap ? TenFont::Instance(font).LineHeight(s)
+                                        : static_cast<float>(McFont::kLineHeight) * s;
     };
 
     int totalFailed = 0;

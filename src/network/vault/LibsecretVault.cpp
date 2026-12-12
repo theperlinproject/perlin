@@ -57,10 +57,14 @@ namespace perlin::auth::vault {
 
         class LibsecretVault final : public SecretVault {
         public:
-            const char* Name() const override { return "Secret Service (libsecret)"; }
+            const char* Name() const override {
+                return "Secret Service (libsecret)";
+            }
 
             bool Available() override {
-                std::call_once(probed, [this] { Probe(); });
+                std::call_once(probed, [this] {
+                    Probe();
+                });
                 return usable;
             }
 
@@ -85,9 +89,9 @@ namespace perlin::auth::vault {
                 if (!Available())
                     return false;
                 GError* error = nullptr;
-                const int ok = store(&schema, "default", "Perlin Xbox login", secret.c_str(), nullptr, &error,
-                                     "perlin-auth", VaultAccountName(id).c_str(),
-                                     static_cast<const char*>(nullptr));
+                const int ok =
+                    store(&schema, "default", "Perlin Xbox login", secret.c_str(), nullptr, &error,
+                          "perlin-auth", VaultAccountName(id).c_str(), static_cast<const char*>(nullptr));
                 if (error)
                     errorFree(error);
                 return ok != 0 && !error;

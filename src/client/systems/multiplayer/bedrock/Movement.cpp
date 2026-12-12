@@ -14,15 +14,15 @@
 #include "client/systems/multiplayer/DeviceProfile.hpp"
 #include "client/systems/multiplayer/DefaultSkinGeometry.hpp"
 
-#include "network/ClientIdentity.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
 
 #include <openssl/ec.h>
 #include "network/NetherNet.hpp"
 #include "util/VarInt.hpp"
-#include "network/LoginClaims.hpp"
-#include "network/LoginBuilder.hpp"
+#include "network/bedrock/LoginClaims.hpp"
+#include "network/bedrock/LoginBuilder.hpp"
 #include "network/Uuid.hpp"
-#include "network/PacketHeader.hpp"
+#include "network/bedrock/PacketHeader.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Json.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -30,7 +30,7 @@
 #include "client/systems/config/Options.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 
-#include "network/BatchCodec.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 
 #include <algorithm>
 #include <unordered_set>
@@ -56,80 +56,83 @@ namespace perlin {
     void GameSession::NoteHurt() {
         const auto now = std::chrono::steady_clock::now();
         {
-            std::lock_guard lock(hurtMutex);
-            lastHurtAt = now;
-            const bool recentKnock =
-                knockAt.time_since_epoch().count() != 0 && now - knockAt < std::chrono::milliseconds(150);
-            hurtSource.known = recentKnock;
-            hurtSource.dx = recentKnock ? -knockX : 0.0f;
-            hurtSource.dz = recentKnock ? -knockZ : 0.0f;
-            hurtSource.serial++;
+            std::lock_guard lock(playerState.hurtMutex);
+            playerState.lastHurtAt = now;
+            const bool recentKnock = playerState.knockAt.time_since_epoch().count() != 0 &&
+                                     now - playerState.knockAt < std::chrono::milliseconds(150);
+            playerState.hurtSource.known = recentKnock;
+            playerState.hurtSource.dx = recentKnock ? -playerState.knockX : 0.0f;
+            playerState.hurtSource.dz = recentKnock ? -playerState.knockZ : 0.0f;
+            playerState.hurtSource.serial++;
         }
-        hurtCounter++;
+        playerState.hurtCounter++;
     }
 
     void GameSession::NoteKnockback(float vx, float vz) {
         if (std::hypot(vx, vz) <= 1.0e-6f)
             return;
         const auto now = std::chrono::steady_clock::now();
-        std::lock_guard lock(hurtMutex);
-        knockX = vx;
-        knockZ = vz;
-        knockAt = now;
-        if (lastHurtAt.time_since_epoch().count() != 0 && now - lastHurtAt < std::chrono::milliseconds(150)) {
-            hurtSource.known = true;
-            hurtSource.dx = -vx;
-            hurtSource.dz = -vz;
-            hurtSource.serial++;
+        std::lock_guard lock(playerState.hurtMutex);
+        playerState.knockX = vx;
+        playerState.knockZ = vz;
+        playerState.knockAt = now;
+        if (playerState.lastHurtAt.time_since_epoch().count() != 0 &&
+            now - playerState.lastHurtAt < std::chrono::milliseconds(150)) {
+            playerState.hurtSource.known = true;
+            playerState.hurtSource.dx = -vx;
+            playerState.hurtSource.dz = -vz;
+            playerState.hurtSource.serial++;
         }
     }
 
     bool GameSession::SendPlayerAuthInput() {
-        return SendPlayerAuthInputWithFlags({}, pose.pitch, pose.yaw);
+        return SendPlayerAuthInputWithFlags({}, motionState.pose.pitch, motionState.pose.yaw);
     }
 
     void GameSession::ResetMovementProtocolState() {
-        std::lock_guard lock(pendingInputMutex);
-        ++movementInputEpoch;
-        pendingInputFlags.clear();
-        pendingBlockActions.clear();
-        blockActionGroup = 0;
-        pendingTeleportAck = false;
-        pendingTeleportSerial = 0;
-        initializedSent = false;
-        spawnPlacementPending = false;
-        spawnPoseConfirmed = false;
-        authTick = 0;
-        haveLastAuthPos = false;
-        movePacketsSent = 0;
-        predictionSyncCountdown = -1;
+        std::lock_guard lock(motionState.pendingInputMutex);
+        ++motionState.movementInputEpoch;
+        motionState.pendingInputFlags.clear();
+        motionState.pendingBlockActions.clear();
+        motionState.blockActionGroup = 0;
+        motionState.pendingTeleportAck = false;
+        motionState.pendingTeleportSerial = 0;
+        loadProgress.initializedSent = false;
+        loadProgress.spawnPlacementPending = false;
+        loadProgress.spawnPoseConfirmed = false;
+        motionState.authTick = 0;
+        motionState.haveLastAuthPos = false;
+        motionState.movePacketsSent = 0;
+        playerState.predictionSyncCountdown = -1;
     }
 
     void GameSession::QueueTeleportAcknowledgment() {
-        std::lock_guard lock(pendingInputMutex);
-        pendingTeleportAck = true;
-        ++pendingTeleportSerial;
+        std::lock_guard lock(motionState.pendingInputMutex);
+        motionState.pendingTeleportAck = true;
+        ++motionState.pendingTeleportSerial;
     }
 
     bool GameSession::SendPlayerAuthInputWithFlags(const std::vector<uint32_t>& flags, float pitchOverride,
                                                    float yawOverride, uint32_t action, int bx, int by, int bz,
                                                    int face) {
-        if (!pose.known)
+        if (!motionState.pose.known)
             return false;
         MoveInput in;
         in.flags = flags;
         in.yaw = yawOverride;
         in.pitch = pitchOverride;
-        in.position[0] = pose.x;
-        in.position[1] = pose.y;
-        in.position[2] = pose.z;
-        auto has = [&](uint32_t id) { return std::ranges::find(flags, id) != flags.end(); };
+        in.position[0] = motionState.pose.x;
+        in.position[1] = motionState.pose.y;
+        in.position[2] = motionState.pose.z;
+        auto has = [&](uint32_t id) {
+            return std::ranges::find(flags, id) != flags.end();
+        };
         in.moveX = (has(InputFlag::Left) ? 1.0f : 0.0f) - (has(InputFlag::Right) ? 1.0f : 0.0f);
         in.moveZ = (has(InputFlag::Up) ? 1.0f : 0.0f) - (has(InputFlag::Down) ? 1.0f : 0.0f);
-        if (haveLastAuthPos) {
-            in.delta[0] = pose.x - lastAuthPos[0];
-            in.delta[1] = pose.y - lastAuthPos[1];
-            in.delta[2] = pose.z - lastAuthPos[2];
+        if (motionState.haveLastAuthPos) {
+            in.delta[0] = motionState.pose.x - motionState.lastAuthPos[0];
+            in.delta[1] = motionState.pose.y - motionState.lastAuthPos[1];
+            in.delta[2] = motionState.pose.z - motionState.lastAuthPos[2];
         }
         in.hasDelta = true;
         if (action != UINT32_MAX) {
@@ -163,18 +166,18 @@ namespace perlin {
         uint64_t inputEpoch = 0, teleportSerial = 0;
         bool acknowledgeTeleport = false;
         {
-            std::lock_guard lock(pendingInputMutex);
-            inputEpoch = movementInputEpoch;
-            pendingFlagCount = pendingInputFlags.size();
-            for (uint32_t id : pendingInputFlags)
+            std::lock_guard lock(motionState.pendingInputMutex);
+            inputEpoch = motionState.movementInputEpoch;
+            pendingFlagCount = motionState.pendingInputFlags.size();
+            for (uint32_t id : motionState.pendingInputFlags)
                 add(id);
-            acknowledgeTeleport = pendingTeleportAck;
-            teleportSerial = pendingTeleportSerial;
+            acknowledgeTeleport = motionState.pendingTeleportAck;
+            teleportSerial = motionState.pendingTeleportSerial;
             if (acknowledgeTeleport)
                 add(InputFlag::HandledTeleport);
-            if (!pendingBlockActions.empty()) {
-                const uint32_t group = pendingBlockActions.front().group;
-                for (const auto& action : pendingBlockActions) {
+            if (!motionState.pendingBlockActions.empty()) {
+                const uint32_t group = motionState.pendingBlockActions.front().group;
+                for (const auto& action : motionState.pendingBlockActions) {
                     if (action.group != group)
                         break;
                     actions.push_back(action);
@@ -214,7 +217,7 @@ namespace perlin {
         f.playMode = proto::PlayerAuthInputPacketPlayMode::Normal;
         f.interactionModel = static_cast<proto::PlayerAuthInputPacketInteractionModel>(input.interaction);
         f.interactRotation = {input.pitch, input.yaw};
-        f.tick = authTick + 1;
+        f.tick = motionState.authTick + 1;
         f.delta = {input.delta[0], input.delta[1], input.delta[2]};
         if (hasAction) {
             std::vector<proto::PlayerAuthInputPacketBlockActionEntry> entries;
@@ -256,42 +259,45 @@ namespace perlin {
         }
         // Ticks identify simulated frames, including frames whose transport
         // fails. Pending acknowledgments/actions belong to accepted sends.
-        authTick = f.tick;
+        motionState.authTick = f.tick;
         if (!Transmit(PlayerAuthInputPacket::kId, body, true))
             return false;
         {
-            std::lock_guard lock(pendingInputMutex);
-            if (inputEpoch != movementInputEpoch)
+            std::lock_guard lock(motionState.pendingInputMutex);
+            if (inputEpoch != motionState.movementInputEpoch)
                 return false;
-            pendingInputFlags.erase(pendingInputFlags.begin(), pendingInputFlags.begin() + pendingFlagCount);
+            motionState.pendingInputFlags.erase(motionState.pendingInputFlags.begin(),
+                                                motionState.pendingInputFlags.begin() + pendingFlagCount);
             for (size_t i = 0; i < pendingActionCount; ++i)
-                pendingBlockActions.pop_front();
-            if (acknowledgeTeleport && teleportSerial == pendingTeleportSerial)
-                pendingTeleportAck = false;
-            std::copy(std::begin(input.position), std::end(input.position), std::begin(lastAuthPos));
-            lastAuthHead[0] = f.position.x;
-            lastAuthHead[1] = f.position.y;
-            lastAuthHead[2] = f.position.z;
-            haveLastAuthPos = true;
+                motionState.pendingBlockActions.pop_front();
+            if (acknowledgeTeleport && teleportSerial == motionState.pendingTeleportSerial)
+                motionState.pendingTeleportAck = false;
+            std::copy(std::begin(input.position), std::end(input.position),
+                      std::begin(motionState.lastAuthPos));
+            motionState.lastAuthHead[0] = f.position.x;
+            motionState.lastAuthHead[1] = f.position.y;
+            motionState.lastAuthHead[2] = f.position.z;
+            motionState.haveLastAuthPos = true;
         }
-        if (movePacketsSent < 3 || movePacketsSent % 200 == 0)
-            Log("move", "input #{} tick={} eye=({},{},{}) move=({},{}) flags={}", movePacketsSent, f.tick,
-                f.position.x, f.position.y, f.position.z, f.moveVector.x, f.moveVector.z, f.inputData.size());
-        movePacketsSent++;
-        if (predictionSyncCountdown > 0)
-            --predictionSyncCountdown;
-        if (predictionSyncCountdown == 0 && SendPredictionSync())
-            predictionSyncCountdown = -1;
+        if (motionState.movePacketsSent < 3 || motionState.movePacketsSent % 200 == 0)
+            Log("move", "input #{} tick={} eye=({},{},{}) move=({},{}) flags={}", motionState.movePacketsSent,
+                f.tick, f.position.x, f.position.y, f.position.z, f.moveVector.x, f.moveVector.z,
+                f.inputData.size());
+        motionState.movePacketsSent++;
+        if (playerState.predictionSyncCountdown > 0)
+            --playerState.predictionSyncCountdown;
+        if (playerState.predictionSyncCountdown == 0 && SendPredictionSync())
+            playerState.predictionSyncCountdown = -1;
         return true;
     }
 
     bool GameSession::SendPredictionSync() {
         proto::ClientMovementPredictionSyncPacket p;
         {
-            std::lock_guard lk(attrMutex);
+            std::lock_guard lk(playerState.attrMutex);
             const auto value = [&](const char* name, float fallback, bool required, bool& ok) {
-                const auto it = ownAttributes.find(name);
-                if (it == ownAttributes.end() || !std::isfinite(it->second)) {
+                const auto it = playerState.ownAttributes.find(name);
+                if (it == playerState.ownAttributes.end() || !std::isfinite(it->second)) {
                     if (required)
                         ok = false;
                     return fallback;
@@ -310,13 +316,14 @@ namespace perlin {
             p.unknownAttribute3 = value("minecraft:air_drag_modifier", 1.0f, false, ok);
             if (!ok)
                 return false;
-            p.dataFlags = ownFlagWords;
-            p.boundingBox.scale = ownScale;
-            p.boundingBox.width = ownWidth;
-            p.boundingBox.height = ownHeight;
+            p.dataFlags = playerState.ownFlagWords;
+            p.boundingBox.scale = playerState.ownScale;
+            p.boundingBox.width = playerState.ownWidth;
+            p.boundingBox.height = playerState.ownHeight;
         }
-        p.entityUniqueId = uniqueId;
-        p.isFlying = flying;
+        p.entityUniqueId = motionState.uniqueId;
+        // Prediction sync has always sent this bit clear, independently of flight permissions.
+        p.isFlying = false;
         Log("move", "prediction sync");
         return Send(p);
     }
@@ -328,7 +335,7 @@ namespace perlin {
             if (action == 26 || action == 27)
                 return true;
             proto::PlayerActionPacket a;
-            a.runtimeEntityId = runtimeId;
+            a.runtimeEntityId = motionState.runtimeId;
             a.action = static_cast<proto::Action>(action);
             a.position = {bx, by, bz};
             a.resultPosition = {0, 0, 0};
@@ -342,7 +349,7 @@ namespace perlin {
                 {
                     std::lock_guard lock(statusMutex);
                     selected = std::clamp(inventory.selected, 0, 8);
-                    u.heldItem = inventoryRaw[selected];
+                    u.heldItem = inventoryState.inventoryRaw[selected];
                 }
                 u.actionType = proto::TransactionUseItemActionType::BreakBlock;
                 u.triggerType = proto::TransactionUseItemTriggerType::PlayerInput;
@@ -350,7 +357,8 @@ namespace perlin {
                 u.face = static_cast<uint8_t>(face);
                 u.hotbarSlot = selected;
                 u.hand = proto::TransactionUseItemHand::MainHand;
-                u.playerPos = {lastAuthPos[0], lastAuthPos[1] + 1.62f, lastAuthPos[2]};
+                u.playerPos = {motionState.lastAuthPos[0], motionState.lastAuthPos[1] + 1.62f,
+                               motionState.lastAuthPos[2]};
                 u.clickPos = {0.5f, 0.5f, 0.5f};
                 bool loaded = false;
                 const uint16_t id = netLevel.GetBlock(bx, by, bz, loaded);
@@ -362,40 +370,41 @@ namespace perlin {
             return ok;
         }
         {
-            std::lock_guard lock(pendingInputMutex);
-            if (pendingBlockActions.size() < 64)
-                pendingBlockActions.push_back({action, bx, by, bz, face, blockActionGroup});
+            std::lock_guard lock(motionState.pendingInputMutex);
+            if (motionState.pendingBlockActions.size() < 64)
+                motionState.pendingBlockActions.push_back(
+                    {action, bx, by, bz, face, motionState.blockActionGroup});
         }
         return true;
     }
 
     void GameSession::QueueServerMotion(ServerMotion motion) {
         if (motion.poseChanged && !IsJava()) {
-            motion.pos[0] = pose.x;
-            motion.pos[1] = pose.y;
-            motion.pos[2] = pose.z;
+            motion.pos[0] = motionState.pose.x;
+            motion.pos[1] = motionState.pose.y;
+            motion.pos[2] = motionState.pose.z;
         }
-        serverMotions.push_back(motion);
+        motionState.serverMotions.push_back(motion);
         if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
             Log("move", "queued_motion depth={} teleport={} correction={} stamped={} tick={} ground={}",
-                serverMotions.size(), motion.teleport, motion.correction, motion.stampedVelocity, motion.tick,
-                motion.onGround);
+                motionState.serverMotions.size(), motion.teleport, motion.correction, motion.stampedVelocity,
+                motion.tick, motion.onGround);
     }
 
     bool GameSession::TakeServerMotion(ServerMotion& out) {
-        if (serverMotions.empty())
+        if (motionState.serverMotions.empty())
             return false;
-        out = serverMotions.front();
-        serverMotions.pop_front();
+        out = motionState.serverMotions.front();
+        motionState.serverMotions.pop_front();
         return true;
     }
 
     bool GameSession::TakeVehicleCorrection(VehicleCorrection& out) {
-        std::lock_guard lock(vehicleCorrectionMutex);
-        if (vehicleCorrections.empty())
+        std::lock_guard lock(motionState.vehicleCorrectionMutex);
+        if (motionState.vehicleCorrections.empty())
             return false;
-        out = vehicleCorrections.front();
-        vehicleCorrections.pop_front();
+        out = motionState.vehicleCorrections.front();
+        motionState.vehicleCorrections.pop_front();
         return true;
     }
 
@@ -403,13 +412,13 @@ namespace perlin {
         if (!movement::ValidPlayerPosition(x, y, z) || !std::isfinite(yaw) || !std::isfinite(pitch))
             return;
 
-        pose.x = x;
-        pose.y = y;
-        pose.z = z;
-        pose.yaw = yaw;
-        pose.pitch = pitch;
-        pose.headYaw = yaw;
-        pose.known = true;
+        motionState.pose.x = x;
+        motionState.pose.y = y;
+        motionState.pose.z = z;
+        motionState.pose.yaw = yaw;
+        motionState.pose.pitch = pitch;
+        motionState.pose.headYaw = yaw;
+        motionState.pose.known = true;
     }
 
     void GameSession::RequestRespawn() {
@@ -422,8 +431,8 @@ namespace perlin {
         proto::RespawnPacket r;
         r.position = {0, 0, 0};
         r.state = 2;
-        r.runtimeEntityId = runtimeId;
-        Log("bedrock", "respawn requested (client ready, runtime {})", runtimeId);
+        r.runtimeEntityId = motionState.runtimeId;
+        Log("bedrock", "respawn requested (client ready, runtime {})", motionState.runtimeId);
         Send(r);
     }
 
@@ -431,7 +440,7 @@ namespace perlin {
         if (IsJava())
             return SendJavaDig(action, bx, by, bz, face);
         proto::PlayerActionPacket p;
-        p.runtimeEntityId = runtimeId;
+        p.runtimeEntityId = motionState.runtimeId;
         p.action = static_cast<proto::Action>(action);
         p.position = {bx, by, bz};
         p.resultPosition = p.position;

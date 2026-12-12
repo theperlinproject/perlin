@@ -149,7 +149,9 @@ namespace perlin {
 
     KeyBindings DefaultBindings() {
         KeyBindings b{};
-        auto set = [&](Action a, Binding v) { b[static_cast<size_t>(a)] = v; };
+        auto set = [&](Action a, Binding v) {
+            b[static_cast<size_t>(a)] = v;
+        };
         set(Action::Forward, Binding::KeyboardKey('W'));
         set(Action::Back, Binding::KeyboardKey('S'));
         set(Action::Left, Binding::KeyboardKey('A'));
@@ -187,7 +189,9 @@ namespace perlin {
 
     KeyBindings DefaultPadBindings() {
         KeyBindings b{};
-        auto set = [&](Action a, int code) { b[static_cast<size_t>(a)] = Binding::PadButton(code); };
+        auto set = [&](Action a, int code) {
+            b[static_cast<size_t>(a)] = Binding::PadButton(code);
+        };
         set(Action::Forward, Pad::LeftStickUp);
         set(Action::Back, Pad::LeftStickDown);
         set(Action::Left, Pad::LeftStickLeft);

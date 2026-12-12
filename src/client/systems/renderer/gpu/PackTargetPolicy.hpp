@@ -9,14 +9,16 @@ namespace perlin::gpu {
     };
 
     inline constexpr PackTargetChoice ChoosePackTarget(conduit::format_use requested,
-                                                       conduit::format_use halfFloat,
-                                                       bool linear, bool checkFilter) {
+                                                       conduit::format_use halfFloat, bool linear,
+                                                       bool checkFilter) {
         using conduit::format_use;
         const auto usable = [](format_use f) {
             return conduit::has(f, format_use::sampled) && conduit::has(f, format_use::color_target) &&
                    conduit::has(f, format_use::blendable);
         };
-        const auto filterable = [](format_use f) { return conduit::has(f, format_use::sampled_linear); };
+        const auto filterable = [](format_use f) {
+            return conduit::has(f, format_use::sampled_linear);
+        };
         // Preserve requested precision when usable. Float textures that lack
         // linear filtering can make a WebGL sampler incomplete even for texelFetch.
         if (usable(requested) && (!checkFilter || !linear || filterable(requested)))

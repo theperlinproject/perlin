@@ -42,7 +42,10 @@ namespace perlin {
                     raw.remove_prefix(1);
                 if (tail)
                     raw.remove_suffix(1);
-                p.kind = lead && tail ? Kind::Contains : lead ? Kind::Suffix : tail ? Kind::Prefix : Kind::Exact;
+                p.kind = lead && tail ? Kind::Contains
+                         : lead       ? Kind::Suffix
+                         : tail       ? Kind::Prefix
+                                      : Kind::Exact;
                 p.namespaced = raw.contains(':') && !raw.starts_with("minecraft:");
                 p.text = std::string(p.namespaced ? raw : Short(raw));
                 return p;
@@ -249,7 +252,8 @@ namespace perlin {
                 if (glm::dot(move, move) > 1e-9) {
                     const double speed = std::clamp(static_cast<double>(d.speed), 0.0, 200.0) *
                                          (im.IsDownUnfrozen(Action::Sprint) ? 3.0 : 1.0);
-                    modRev2.detachPos += glm::normalize(move) * speed * static_cast<double>(std::clamp(dt, 0.0f, 0.25f));
+                    modRev2.detachPos +=
+                        glm::normalize(move) * speed * static_cast<double>(std::clamp(dt, 0.0f, 0.25f));
                 }
             } else {
                 modRev2.detachPos = glm::dvec3(d.x, d.y, d.z);
@@ -260,8 +264,10 @@ namespace perlin {
             if (d.collide && modLevel && deps.levelRenderer) {
                 const AimHit hit = Raycast(
                     *modLevel, &deps.levelRenderer->Blocks(), {},
-                    [](const entity::Entity&) { return glm::vec2(0.6f, 1.8f); }, glm::dvec3(eye), -forward,
-                    distance);
+                    [](const entity::Entity&) {
+                        return glm::vec2(0.6f, 1.8f);
+                    },
+                    glm::dvec3(eye), -forward, distance);
                 if (hit.kind == AimHit::Kind::Block)
                     distance = std::max(0.1, hit.distance - 0.2);
             }
@@ -283,7 +289,9 @@ namespace perlin {
         const auto now = Clock::now();
         std::lock_guard lock(modRev2.mutex);
         modRev2.frameBones.clear();
-        std::erase_if(modRev2.bones, [&](const auto& p) { return now >= p.second.until; });
+        std::erase_if(modRev2.bones, [&](const auto& p) {
+            return now >= p.second.until;
+        });
         for (const auto& [key, set] : modRev2.bones) {
             auto& out = modRev2.frameBones[key.second];
             out.insert(out.end(), set.bones.begin(), set.bones.end());
@@ -304,7 +312,9 @@ namespace perlin {
         const auto now = Clock::now();
         std::lock_guard lock(modRev2.mutex);
         int first = 0, third = 0;
-        std::erase_if(modRev2.styles, [&](const auto& p) { return now >= p.second.first; });
+        std::erase_if(modRev2.styles, [&](const auto& p) {
+            return now >= p.second.first;
+        });
         for (const auto& [plugin, entry] : modRev2.styles) {
             if (entry.second.firstPerson != abi::AnimationStyle::Default)
                 first = static_cast<int>(entry.second.firstPerson);
@@ -324,10 +334,14 @@ namespace perlin {
             modRev2.detachUntil = {};
         }
         const std::string prefix = plugin + "/";
-        const size_t removed = std::erase_if(modRev2.remaps, [&](const auto& p) { return p.first.starts_with(prefix); });
+        const size_t removed = std::erase_if(modRev2.remaps, [&](const auto& p) {
+            return p.first.starts_with(prefix);
+        });
         if (removed)
             RebuildBlockRemap();
-        std::erase_if(modRev2.bones, [&](const auto& p) { return p.first.first == plugin; });
+        std::erase_if(modRev2.bones, [&](const auto& p) {
+            return p.first.first == plugin;
+        });
         modRev2.styles.erase(plugin);
     }
 
@@ -393,9 +407,11 @@ namespace perlin {
                 return Status::BadArguments;
             std::lock_guard lock(modRev2.mutex);
             const std::string prefix = ctx.plugin + "/";
-            const size_t removed =
-                id.empty() ? std::erase_if(modRev2.remaps, [&](const auto& p) { return p.first.starts_with(prefix); })
-                           : modRev2.remaps.erase(prefix + id);
+            const size_t removed = id.empty() ? std::erase_if(modRev2.remaps,
+                                                              [&](const auto& p) {
+                                                                  return p.first.starts_with(prefix);
+                                                              })
+                                              : modRev2.remaps.erase(prefix + id);
             if (removed)
                 RebuildBlockRemap();
             return Status::Ok;
@@ -464,7 +480,8 @@ namespace perlin {
                 return Status::BadArguments;
             {
                 std::lock_guard lock(modRev2.mutex);
-                if (d.firstPerson == abi::AnimationStyle::Default && d.thirdPerson == abi::AnimationStyle::Default)
+                if (d.firstPerson == abi::AnimationStyle::Default &&
+                    d.thirdPerson == abi::AnimationStyle::Default)
                     modRev2.styles.erase(ctx.plugin);
                 else
                     modRev2.styles[ctx.plugin] = {d.ticks > 0 ? After(d.ticks) : Clock::time_point::max(), d};

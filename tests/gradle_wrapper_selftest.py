@@ -20,10 +20,10 @@ class WrapperTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.dir = self.root / "android/gradle/wrapper"
+        self.dir = self.root / "platforms/android/gradle/wrapper"
         self.dir.mkdir(parents=True)
         self.props = self.dir / "gradle-wrapper.properties"
-        self.props.write_bytes((ROOT / "android/gradle/wrapper/gradle-wrapper.properties").read_bytes())
+        self.props.write_bytes((ROOT / "platforms/android/gradle/wrapper/gradle-wrapper.properties").read_bytes())
         self.jar = self.dir / "gradle-wrapper.jar"
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as z:

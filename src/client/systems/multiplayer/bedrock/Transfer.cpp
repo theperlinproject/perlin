@@ -14,15 +14,15 @@
 #include "client/systems/multiplayer/DeviceProfile.hpp"
 #include "client/systems/multiplayer/DefaultSkinGeometry.hpp"
 
-#include "network/ClientIdentity.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
 
 #include <openssl/ec.h>
 #include "network/NetherNet.hpp"
 #include "util/VarInt.hpp"
-#include "network/LoginClaims.hpp"
-#include "network/LoginBuilder.hpp"
+#include "network/bedrock/LoginClaims.hpp"
+#include "network/bedrock/LoginBuilder.hpp"
 #include "network/Uuid.hpp"
-#include "network/PacketHeader.hpp"
+#include "network/bedrock/PacketHeader.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Json.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -30,7 +30,7 @@
 #include "client/systems/config/Options.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 
-#include "network/BatchCodec.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 
 #include <algorithm>
 #include <unordered_set>
@@ -64,36 +64,41 @@ namespace perlin {
         };
     }
 
-    bool GameSession::IsTransferWorker() const { return transferOwner == this; }
+    bool GameSession::IsTransferWorker() const {
+        return transferOwner == this;
+    }
 
     bool GameSession::RequestReconnect() {
-        if (IsJava() || lastHost.empty() || transferring || (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
+        if (IsJava() || connectionState.lastHost.empty() || connectionState.transferring ||
+            (bedrockSession.net && bedrockSession.net->IsLocalLoopback()))
             return false;
-        transferHost = lastHost;
-        transferPort = lastPort;
+        connectionState.transferHost = connectionState.lastHost;
+        connectionState.transferPort = connectionState.lastPort;
         {
-            std::lock_guard<std::mutex> lk(disconnectMutex);
-            disconnectInfo = DisconnectInfo{};
+            std::lock_guard<std::mutex> lk(connectionState.disconnectMutex);
+            connectionState.disconnectInfo = DisconnectInfo{};
         }
-        transferRequested = true;
+        connectionState.transferRequested = true;
         return true;
     }
 
     void GameSession::BeginTransfer() {
-        transferRequested = false;
-        if (Cancelled()) return;
-        if (transferThread.joinable())
-            transferThread.join();
-        transferring = true;
-        const std::string host = transferHost;
-        const uint16_t port = transferPort;
+        connectionState.transferRequested = false;
+        if (Cancelled())
+            return;
+        if (connectionState.transferThread.joinable())
+            connectionState.transferThread.join();
+        connectionState.transferring = true;
+        const std::string host = connectionState.transferHost;
+        const uint16_t port = connectionState.transferPort;
         try {
-            transferThread = std::thread([this, host, port] {
+            connectionState.transferThread = std::thread([this, host, port] {
                 NameThisThread("perlin-transfer");
-                TransferScope scope(this, transferring);
+                TransferScope scope(this, connectionState.transferring);
                 try {
                     Log("bedrock", "transferring to {}:{}", host, port);
-                    if (Cancelled()) return;
+                    if (Cancelled())
+                        return;
                     ResetForTransfer();
                     const bool connected = ConnectWithRetry(host, port, true);
                     if (!connected)
@@ -107,38 +112,37 @@ namespace perlin {
                 }
             });
         } catch (...) {
-            transferring.store(false, std::memory_order_release);
+            connectionState.transferring.store(false, std::memory_order_release);
             FailConnect("could not start server transfer worker");
         }
     }
 
     void GameSession::ResetForTransfer() {
         StopBatchPipeline();
-        { std::lock_guard<std::mutex> lk(scriptMutex); scriptMessages.Clear(); }
-        grantedRadius.store(0);
-        viewRadiusChunks = 0;
+        {
+            std::lock_guard<std::mutex> lk(scriptMutex);
+            scriptMessages.Clear();
+        }
+        loadProgress.grantedRadius.store(0);
+        loadProgress.viewRadiusChunks = 0;
         bedrockSession.Disconnect();
         ResetWorldForDimension();
         entities.Clear();
-        cacheStatusSent = false;
-        packsCompletedSent = false;
-        lastRequestedChunkRadius = 0;
+        loadProgress.ResetNegotiation();
         SetEmbeddedPaused(false);
-        startGameSeen = false;
-        spawnSeen = false;
-        repeatSpawn = false;
-        initializedSent = false;
-        gotSpawn = false;
-        runtimeId = 0;
-        uniqueId = 0;
+        loadProgress.ResetSpawn();
+        loadProgress.initializedSent = false;
+        loadProgress.gotSpawn = false;
+        motionState.runtimeId = 0;
+        motionState.uniqueId = 0;
         ResetPlayerState();
-        pose = PlayerPose{};
-        haveLastAuthPos = false;
-        haveStartPos = false;
+        motionState.pose = PlayerPose{};
+        motionState.haveLastAuthPos = false;
+        loadProgress.haveStartPos = false;
         ResetMovementProtocolState();
-        dimAckPending = false;
-        diagLostLogged = false;
-        chunksReceived = 0;
+        worldState.dimAckPending = false;
+        networkStats.diagLostLogged = false;
+        loadProgress.chunksReceived = 0;
         state = State::Connecting;
     }
 }

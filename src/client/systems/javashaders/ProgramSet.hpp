@@ -40,23 +40,47 @@ namespace perlin::jshader {
     public:
         ShaderPackInstance(std::shared_ptr<PackSource> pack, OptionValues overrides, MacroMap engineMacros);
 
-        const PackSource& Source() const { return *pack; }
-        const Properties& Props() const { return props; }
+        const PackSource& Source() const {
+            return *pack;
+        }
+        const Properties& Props() const {
+            return props;
+        }
 
-        const Properties& RawProps() const { return rawProps; }
+        const Properties& RawProps() const {
+            return rawProps;
+        }
 
-        const std::set<std::string>& ActiveFeatures() const { return activeFeatures; }
+        const std::set<std::string>& ActiveFeatures() const {
+            return activeFeatures;
+        }
 
-        const std::vector<std::string>& MissingFeatures() const { return missingFeatures; }
-        const MacroMap& Macros() const { return macros; }
-        const MacroMap& EngineMacros() const { return engineMacros; }
-        const std::vector<ShaderOption>& Options() const { return options; }
-        const OptionValues& Overrides() const { return overrides; }
-        const std::string& Name() const { return packName; }
+        const std::vector<std::string>& MissingFeatures() const {
+            return missingFeatures;
+        }
+        const MacroMap& Macros() const {
+            return macros;
+        }
+        const MacroMap& EngineMacros() const {
+            return engineMacros;
+        }
+        const std::vector<ShaderOption>& Options() const {
+            return options;
+        }
+        const OptionValues& Overrides() const {
+            return overrides;
+        }
+        const std::string& Name() const {
+            return packName;
+        }
 
         void SetDimension(const std::string& folder);
-        const std::string& Dimension() const { return dimension; }
-        const std::string& DimensionToken() const { return dimensionToken; }
+        const std::string& Dimension() const {
+            return dimension;
+        }
+        const std::string& DimensionToken() const {
+            return dimensionToken;
+        }
 
         std::shared_ptr<ProgramSource> Program(const std::string& name);
         const std::vector<std::string>& PassChain(const std::string& base) const;
@@ -64,16 +88,30 @@ namespace perlin::jshader {
         bool ProgramEnabled(const std::string& name) const;
 
         const Directives& GetDirectives();
-        const std::map<int, std::vector<std::string>>& BlockIds() const { return blockIds; }
-        const std::map<int, std::vector<std::string>>& EntityIds() const { return entityIds; }
+        const std::map<int, std::vector<std::string>>& BlockIds() const {
+            return blockIds;
+        }
+        const std::map<int, std::vector<std::string>>& EntityIds() const {
+            return entityIds;
+        }
 
         using IdLines = std::vector<std::pair<int, std::vector<std::string>>>;
-        const IdLines& BlockIdLines() const { return blockIdsOrdered; }
-        const IdLines& EntityIdLines() const { return entityIdsOrdered; }
-        const IdLines& ItemIdLines() const { return itemIdsOrdered; }
-        const std::map<int, std::vector<std::string>>& ItemIds() const { return itemIds; }
+        const IdLines& BlockIdLines() const {
+            return blockIdsOrdered;
+        }
+        const IdLines& EntityIdLines() const {
+            return entityIdsOrdered;
+        }
+        const IdLines& ItemIdLines() const {
+            return itemIdsOrdered;
+        }
+        const std::map<int, std::vector<std::string>>& ItemIds() const {
+            return itemIds;
+        }
         std::string Lang(const std::string& key, const std::string& locale = "en_US") const;
-        std::string FirstError() const { return firstError; }
+        std::string FirstError() const {
+            return firstError;
+        }
 
         void Reload(OptionValues overrides);
 

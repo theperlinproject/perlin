@@ -16,7 +16,12 @@ namespace perlin::worldview {
     }
 
     GameTick::GameTick(Deps d)
-        : modHost(d.modHost), input(d.input), inputManager(d.inputManager), hudState(d.hudState), handRenderer(d.handRenderer), sounds(d.sounds), camera(d.camera), player(d.player), blockLight(d.blockLight), tickDebt(d.tickDebt), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel), thunderLevel(d.thunderLevel), previousThunderLevel(d.previousThunderLevel), loop(d.loop), tickHud(std::move(d.tickHud)), heldItemActive(std::move(d.heldItemActive)) {}
+        : modHost(d.modHost), input(d.input), inputManager(d.inputManager), hudState(d.hudState),
+          handRenderer(d.handRenderer), sounds(d.sounds), camera(d.camera), player(d.player),
+          blockLight(d.blockLight), tickDebt(d.tickDebt), rainLevel(d.rainLevel),
+          previousRainLevel(d.previousRainLevel), thunderLevel(d.thunderLevel),
+          previousThunderLevel(d.previousThunderLevel), loop(d.loop), tickHud(std::move(d.tickHud)),
+          heldItemActive(std::move(d.heldItemActive)) {}
 
     void GameTick::TickGame(FrameContext& f) {
         auto& dt = f.dt;
@@ -43,7 +48,9 @@ namespace perlin::worldview {
                 {
                     static uint32_t spin = 0;
                     spin++;
-                    const auto wrap = [](double v) { return v - std::floor(v); };
+                    const auto wrap = [](double v) {
+                        return v - std::floor(v);
+                    };
                     const bool overworld = !live || live->DimensionId() == 0;
                     const int spinning32 = static_cast<int>((spin * 3u) % 32u);
                     double ticks = preview ? loop->previewTicks : 6000.0;
@@ -94,15 +101,18 @@ namespace perlin::worldview {
                 }
                 handIn.survival = hudState.Survival();
                 handIn.sneaking = player.Sneaking();
-                handIn.useOff = handIn.java1122 ? live->UsingOffhand() : offhand::UseOffhand(handIn.main, handIn.off);
+                handIn.useOff =
+                    handIn.java1122 ? live->UsingOffhand() : offhand::UseOffhand(handIn.main, handIn.off);
                 const ui::HudItem& userItem = handIn.useOff ? handIn.off : handIn.main;
-                const bool ranged = userItem.name == "minecraft:bow" || userItem.name == "minecraft:crossbow" ||
+                const bool ranged = userItem.name == "minecraft:bow" ||
+                                    userItem.name == "minecraft:crossbow" ||
                                     userItem.name == "minecraft:trident";
                 const bool rawUse = input.Captured() && inputManager.IsDown(Action::Use);
                 const bool previewUse = PERLIN_ENV("PERLIN_PREVIEW_USE") != nullptr;
-                handIn.useHeld = live && !handIn.javaEdition && ranged && heldItemActive && !previewUse
-                    ? rawUse && heldItemActive()
-                    : (rawUse || previewUse) && detail::HasAmmo(hudState, live, userItem.name);
+                handIn.useHeld =
+                    live && !handIn.javaEdition && ranged && heldItemActive && !previewUse
+                        ? rawUse && heldItemActive()
+                        : (rawUse || previewUse) && detail::HasAmmo(hudState, live, userItem.name);
                 if (handIn.java1122 && !previewUse)
                     handIn.useHeld = heldItemActive && heldItemActive();
                 {

@@ -51,7 +51,7 @@ endif()
 # compatibility include; do not weaken WINAPI_FAMILY_APP or edit CPM files.
 if(PERLIN_UWP AND TARGET leveldb)
     target_compile_options(leveldb PRIVATE
-        "$<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_CURRENT_LIST_DIR}/../packaging/xbox/LevelDbAppFileApi.hpp>")
+        "$<$<COMPILE_LANGUAGE:CXX>:/FI${CMAKE_CURRENT_LIST_DIR}/../platforms/xbox/LevelDbAppFileApi.hpp>")
     target_link_libraries(leveldb windowsapp)
 endif()
 
@@ -61,7 +61,7 @@ if(PERLIN_UWP AND TARGET perlite_objects)
     set(_identity "${_perlite_source}/src/network/nethernet/ServerIdentity.cpp")
     if(EXISTS "${_identity}")
         set_property(SOURCE "${_identity}" TARGET_DIRECTORY perlite_objects APPEND PROPERTY
-            COMPILE_OPTIONS "/FI${CMAKE_CURRENT_LIST_DIR}/../packaging/xbox/PerliteAppFileApi.hpp")
+            COMPILE_OPTIONS "/FI${CMAKE_CURRENT_LIST_DIR}/../platforms/xbox/PerliteAppFileApi.hpp")
     endif()
 endif()
 

@@ -14,15 +14,20 @@ namespace perlin::gpu {
     };
     class TerrainProbeCache {
     public:
-        void Reset() noexcept { valid = false; remaining = 0; }
+        void Reset() noexcept {
+            valid = false;
+            remaining = 0;
+        }
         bool NeedsProbe(const TerrainProbeKey& next) noexcept {
             if (valid && key == next) {
-                if (remaining) --remaining;
+                if (remaining)
+                    --remaining;
                 return false;
             }
             // A new radius changes the footprint immediately. Other changes
             // retain the original 32-frame amortization, including streaming.
-            if (valid && key.radius == next.radius && key.faces == next.faces && key.cave == next.cave && remaining) {
+            if (valid && key.radius == next.radius && key.faces == next.faces && key.cave == next.cave &&
+                remaining) {
                 --remaining;
                 return false;
             }
@@ -31,6 +36,7 @@ namespace perlin::gpu {
             remaining = 31;
             return true;
         }
+
     private:
         TerrainProbeKey key{};
         uint32_t remaining = 0;
@@ -38,8 +44,7 @@ namespace perlin::gpu {
     };
     class TerrainSectionCount {
     public:
-        template<class Count>
-        size_t Get(uint64_t nextEpoch, Count&& count) {
+        template <class Count> size_t Get(uint64_t nextEpoch, Count&& count) {
             if (!valid || epoch != nextEpoch) {
                 value = count();
                 epoch = nextEpoch;
@@ -47,6 +52,7 @@ namespace perlin::gpu {
             }
             return value;
         }
+
     private:
         uint64_t epoch = 0;
         size_t value = 0;

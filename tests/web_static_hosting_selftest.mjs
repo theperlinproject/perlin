@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const loader=readFileSync(new URL('../web/static/perlin-loader.js',import.meta.url),'utf8');
+const loader=readFileSync(new URL('../platforms/web/static/perlin-loader.js',import.meta.url),'utf8');
 const funcs=loader.slice(loader.indexOf('  async function localRelayProbe('),loader.indexOf('  async function start()'));
 async function run(href,relay=true){
   const seen=[];

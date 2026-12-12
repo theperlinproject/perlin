@@ -26,7 +26,9 @@ namespace perlin::jshader {
         }
 
         bool AllDigits(std::string_view s) {
-            return !s.empty() && std::all_of(s.begin(), s.end(), [](char d) { return d >= '0' && d <= '9'; });
+            return !s.empty() && std::all_of(s.begin(), s.end(), [](char d) {
+                return d >= '0' && d <= '9';
+            });
         }
 
         int Number(std::string_view digits) {

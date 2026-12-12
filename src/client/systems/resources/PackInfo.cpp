@@ -44,26 +44,32 @@ namespace perlin {
                     std::fclose(file);
             }
 
-            bool Read(const std::string& rel, std::string& out, size_t limit = 1024 * 1024, bool text = true) {
+            bool Read(const std::string& rel, std::string& out, size_t limit = 1024 * 1024,
+                      bool text = true) {
                 if (!zip) {
                     const fs::path path = folder / rel;
                     std::error_code ec;
-                    if (!fs::is_regular_file(fs::symlink_status(path, ec)) || ec) return false;
+                    if (!fs::is_regular_file(fs::symlink_status(path, ec)) || ec)
+                        return false;
                     const auto length = fs::file_size(path, ec);
-                    if (ec || length > limit) return false;
+                    if (ec || length > limit)
+                        return false;
                     std::ifstream in(path, std::ios::binary);
                     if (!in)
                         return false;
                     out.resize(static_cast<size_t>(length) + 1);
                     in.read(out.data(), static_cast<std::streamsize>(out.size()));
                     out.resize(static_cast<size_t>(in.gcount()));
-                    if (in.bad() || out.size() != length) return false;
-                    if (text) StripBom(out);
+                    if (in.bad() || out.size() != length)
+                        return false;
+                    if (text)
+                        StripBom(out);
                     return true;
                 }
                 const int index = mz_zip_reader_locate_file(&archive, (prefix + rel).c_str(), nullptr, 0);
                 mz_zip_archive_file_stat st{};
-                if (index < 0 || !mz_zip_reader_file_stat(&archive, static_cast<mz_uint>(index), &st) || st.m_uncomp_size > limit)
+                if (index < 0 || !mz_zip_reader_file_stat(&archive, static_cast<mz_uint>(index), &st) ||
+                    st.m_uncomp_size > limit)
                     return false;
                 size_t size = 0;
                 void* data = mz_zip_reader_extract_to_heap(&archive, static_cast<mz_uint>(index), &size, 0);
@@ -71,7 +77,8 @@ namespace perlin {
                     return false;
                 out.assign(static_cast<const char*>(data), size);
                 mz_free(data);
-                if (text) StripBom(out);
+                if (text)
+                    StripBom(out);
                 return true;
             }
         };
@@ -139,11 +146,15 @@ namespace perlin {
                     std::error_code childEc;
                     if (fs::is_directory(i->symlink_status(childEc)) && !childEc &&
                         fs::is_regular_file(i->path() / "manifest.json", childEc) && !childEc) {
-                        if (!found.empty()) { found.clear(); break; }
+                        if (!found.empty()) {
+                            found.clear();
+                            break;
+                        }
                         found = i->path();
                     }
                 }
-                if (!found.empty()) src.folder = found;
+                if (!found.empty())
+                    src.folder = found;
             }
         } else {
             if (!OpenZipReader(src.archive, p, src.file))
@@ -180,20 +191,25 @@ namespace perlin {
             if (json::Value::Parse(text, json, error))
                 if (const json::Value* header = json.Find("header"); header && header->IsObject()) {
                     meta.hasManifest = true;
-                    if (const json::Value* u = header->Find("uuid")) meta.uuid = u->StringOr("");
+                    if (const json::Value* u = header->Find("uuid"))
+                        meta.uuid = u->StringOr("");
                     if (const json::Value* n = header->Find("name"))
                         meta.name = n->StringOr(meta.name);
                     if (const json::Value* d = header->Find("description"))
                         meta.description = d->StringOr("");
                     if (const json::Value* v = header->Find("version")) {
-                        if (v->IsString()) meta.version = v->string;
+                        if (v->IsString())
+                            meta.version = v->string;
                         else if (v->IsArray()) {
                             for (const auto& part : v->array) {
                                 const double value = part.NumberOr(-1);
-                                if (!std::isfinite(value) || value < 0 || value > 2147483647 || std::floor(value) != value) {
-                                    meta.version.clear(); break;
+                                if (!std::isfinite(value) || value < 0 || value > 2147483647 ||
+                                    std::floor(value) != value) {
+                                    meta.version.clear();
+                                    break;
                                 }
-                                meta.version += (meta.version.empty() ? "" : ".") + std::to_string(static_cast<int>(value));
+                                meta.version += (meta.version.empty() ? "" : ".") +
+                                                std::to_string(static_cast<int>(value));
                             }
                         }
                     }
@@ -219,23 +235,33 @@ namespace perlin {
         // global language table (another pack may use the same keys).
         if (meta.hasManifest) {
             const auto resolve = [&](const std::string& lang) {
-                if (lang.empty() || lang.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos) return;
+                if (lang.empty() || lang.find_first_not_of(
+                                        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
+                                        std::string::npos)
+                    return;
                 std::string data;
-                if (!src.Read("texts/" + lang + ".lang", data)) return;
+                if (!src.Read("texts/" + lang + ".lang", data))
+                    return;
                 std::istringstream lines(data);
                 for (std::string line; std::getline(lines, line);) {
-                    if (!line.empty() && line.back() == '\r') line.pop_back();
+                    if (!line.empty() && line.back() == '\r')
+                        line.pop_back();
                     const size_t eq = line.find('=');
-                    if (eq == std::string::npos || line.starts_with('#')) continue;
+                    if (eq == std::string::npos || line.starts_with('#'))
+                        continue;
                     const auto key = line.substr(0, eq);
                     auto value = line.substr(eq + 1);
-                    if (const auto comment = value.find("\t#"); comment != std::string::npos) value.resize(comment);
-                    if (key == meta.name && !value.empty()) meta.name = value;
-                    if (key == meta.description && !value.empty()) meta.description = value;
+                    if (const auto comment = value.find("\t#"); comment != std::string::npos)
+                        value.resize(comment);
+                    if (key == meta.name && !value.empty())
+                        meta.name = value;
+                    if (key == meta.description && !value.empty())
+                        meta.description = value;
                 }
             };
             resolve(language);
-            if (language != "en_US") resolve("en_US");
+            if (language != "en_US")
+                resolve("en_US");
         }
         if (meta.name.empty() || meta.name == "pack.name")
             meta.name = TrimExt(rawName);
@@ -247,7 +273,8 @@ namespace perlin {
             std::string bytes;
             int w = 0, h = 0, channels = 0;
             if (src.Read(icon, bytes, 8 * 1024 * 1024, false) &&
-                stbi_info_from_memory(reinterpret_cast<const unsigned char*>(bytes.data()), static_cast<int>(bytes.size()), &w, &h, &channels) &&
+                stbi_info_from_memory(reinterpret_cast<const unsigned char*>(bytes.data()),
+                                      static_cast<int>(bytes.size()), &w, &h, &channels) &&
                 w > 0 && h > 0 && w <= 2048 && h <= 2048 &&
                 LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(),
                                   meta.icon)) {

@@ -18,7 +18,10 @@ namespace perlin {
     public:
         StopToken() = default;
         explicit StopToken(std::shared_ptr<std::atomic<bool>> flag) : flag(std::move(flag)) {}
-        bool stop_requested() const noexcept { return flag && flag->load(std::memory_order_acquire); }
+        bool stop_requested() const noexcept {
+            return flag && flag->load(std::memory_order_acquire);
+        }
+
     private:
         std::shared_ptr<std::atomic<bool>> flag;
     };
@@ -32,20 +35,27 @@ namespace perlin {
             : limit(std::max<size_t>(1, limit)) {}
         TaskGroup(const TaskGroup&) = delete;
         TaskGroup& operator=(const TaskGroup&) = delete;
-        ~TaskGroup() { Shutdown(); }
+        ~TaskGroup() {
+            Shutdown();
+        }
 
         template <class Fn> bool Run(Fn&& task) {
             using Task = std::decay_t<Fn>;
             std::unique_lock lock(mutex);
-            if (closed) return false;
+            if (closed)
+                return false;
             auto owned = std::make_shared<Task>(std::forward<Fn>(task));
             pending.emplace_back([owned = std::move(owned), token = StopToken(stop)]() mutable {
-                if constexpr (std::is_invocable_v<Task&, StopToken>) (*owned)(token);
-                else (*owned)();
+                if constexpr (std::is_invocable_v<Task&, StopToken>)
+                    (*owned)(token);
+                else
+                    (*owned)();
             });
             if (workers.size() < limit && pending.size() > workers.size() - running) {
                 try {
-                    workers.emplace_back([this] { Worker(); });
+                    workers.emplace_back([this] {
+                        Worker();
+                    });
                 } catch (...) {
                     if (workers.empty()) {
                         pending.pop_back();
@@ -68,7 +78,8 @@ namespace perlin {
             }
             ready.notify_all();
             for (auto& thread : workers)
-                if (thread.joinable()) thread.join();
+                if (thread.joinable())
+                    thread.join();
             std::lock_guard lock(mutex);
             workers.clear();
         }
@@ -80,11 +91,15 @@ namespace perlin {
             std::lock_guard lock(mutex);
             return workers.size();
         }
-        size_t Failures() const { return failures.load(std::memory_order_relaxed); }
+        size_t Failures() const {
+            return failures.load(std::memory_order_relaxed);
+        }
         void WaitIdle() {
             assert(current != this);
             std::unique_lock lock(mutex);
-            idle.wait(lock, [&] { return pending.empty() && running == 0; });
+            idle.wait(lock, [&] {
+                return pending.empty() && running == 0;
+            });
         }
 
     private:
@@ -95,8 +110,11 @@ namespace perlin {
                 std::function<void()> task;
                 {
                     std::unique_lock lock(mutex);
-                    ready.wait(lock, [&] { return closed || !pending.empty(); });
-                    if (pending.empty()) return;
+                    ready.wait(lock, [&] {
+                        return closed || !pending.empty();
+                    });
+                    if (pending.empty())
+                        return;
                     task = std::move(pending.front());
                     pending.pop_front();
                     ++running;

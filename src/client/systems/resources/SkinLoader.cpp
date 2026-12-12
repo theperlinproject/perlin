@@ -34,7 +34,9 @@ namespace perlin {
         }
 
         bool SizeIn(int w, int h, std::initializer_list<std::pair<int, int>> allowed) {
-            return std::ranges::any_of(allowed, [&](auto& s) { return s.first == w && s.second == h; });
+            return std::ranges::any_of(allowed, [&](auto& s) {
+                return s.first == w && s.second == h;
+            });
         }
     }
 
@@ -110,7 +112,8 @@ namespace perlin {
         };
         const int s = width / 64;
         const auto alphaAt = [&](int x, int y) -> uint8_t& {
-            return rgba[(static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4 + 3];
+            return rgba[(static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)) * 4 +
+                        3];
         };
         for (const Region& r : kRegions) {
             int cleared = 0;

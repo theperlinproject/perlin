@@ -474,14 +474,14 @@ namespace perlin {
             Block block;
             ParseComponentSet(def["components"], terrain, packRoot, fetch, block.base.geometry,
                               block.base.hasGeometry, block.base.hasMaterials, block.base.tiles,
-                              block.base.dimming, block.base.paths, block.base.hasTransform, block.base.rot, block.base.trans,
-                              block.base.scale);
+                              block.base.dimming, block.base.paths, block.base.hasTransform, block.base.rot,
+                              block.base.trans, block.base.scale);
             bool any = block.base.hasGeometry;
             for (const json::View p : def["permutations"].items()) {
                 Components c;
                 if (ParseComponentSet(p["components"], terrain, packRoot, fetch, c.geometry, c.hasGeometry,
-                                      c.hasMaterials, c.tiles, c.dimming, c.paths, c.hasTransform, c.rot, c.trans,
-                                      c.scale)) {
+                                      c.hasMaterials, c.tiles, c.dimming, c.paths, c.hasTransform, c.rot,
+                                      c.trans, c.scale)) {
                     any = any || c.hasGeometry;
                     block.perms.emplace_back(p["condition"].str(), std::move(c));
                 }
@@ -500,7 +500,8 @@ namespace perlin {
 
         bool FaceCell(float u0, float v0, float u1, float v1, int& cx, int& cy) {
             constexpr float kEps = 1e-3f;
-            const float lu = std::min(u0, u1), hu = std::max(u0, u1), lv = std::min(v0, v1), hv = std::max(v0, v1);
+            const float lu = std::min(u0, u1), hu = std::max(u0, u1), lv = std::min(v0, v1),
+                        hv = std::max(v0, v1);
             cx = static_cast<int>(std::floor(lu / 16.0f + kEps));
             cy = static_cast<int>(std::floor(lv / 16.0f + kEps));
             return cx >= 0 && cy >= 0 && hu <= cx * 16.0f + 16.0f + kEps && hv <= cy * 16.0f + 16.0f + kEps;
@@ -551,8 +552,9 @@ namespace perlin {
                             if (c.cells.contains(key))
                                 continue;
                             char crop[96];
-                            std::snprintf(crop, sizeof crop, "#%g,%g,%g,%g", cx * 16.0f / g->tw, cy * 16.0f / g->th,
-                                          (cx + 1) * 16.0f / g->tw, (cy + 1) * 16.0f / g->th);
+                            std::snprintf(crop, sizeof crop, "#%g,%g,%g,%g", cx * 16.0f / g->tw,
+                                          cy * 16.0f / g->th, (cx + 1) * 16.0f / g->tw,
+                                          (cy + 1) * 16.0f / g->th);
                             if (const int tile = fetch(path->second + crop, root))
                                 c.cells[key] = tile;
                         }
@@ -674,7 +676,8 @@ namespace perlin {
                         continue;
                     int cellX = 0, cellY = 0, cellTile = 0;
                     if (!cube.boxUv && (g.tw > 16 || g.th > 16) && FaceCell(u0, v0, u1, v1, cellX, cellY))
-                        if (const auto cell = c.cells.find(CellKey(tit->first, cellX, cellY)); cell != c.cells.end())
+                        if (const auto cell = c.cells.find(CellKey(tit->first, cellX, cellY));
+                            cell != c.cells.end())
                             cellTile = cell->second;
                     if (cube.mirror)
                         std::swap(u0, u1);
@@ -844,8 +847,8 @@ namespace perlin {
         for (const json::View p : root["permutations"].items()) {
             Components c;
             if (ParseComponentSet(p["components"], customTerrain, textureRoot, fetch, c.geometry,
-                                  c.hasGeometry, c.hasMaterials, c.tiles, c.dimming, c.paths, c.hasTransform, c.rot,
-                                  c.trans, c.scale)) {
+                                  c.hasGeometry, c.hasMaterials, c.tiles, c.dimming, c.paths, c.hasTransform,
+                                  c.rot, c.trans, c.scale)) {
                 any = any || c.hasGeometry;
                 block.perms.emplace_back(p["condition"].str(), std::move(c));
             }
@@ -887,7 +890,9 @@ namespace perlin {
                     for (const auto& [k, v] : comp.tiles) {
                         eff.tiles[k] = v;
 
-                        std::erase_if(eff.cells, [&](const auto& cell) { return cell.first.starts_with(k + "|"); });
+                        std::erase_if(eff.cells, [&](const auto& cell) {
+                            return cell.first.starts_with(k + "|");
+                        });
                     }
                     for (const auto& [k, v] : comp.cells)
                         eff.cells[k] = v;
@@ -935,10 +940,11 @@ namespace perlin {
                         std::vector<size_t> order(entry.quads.size());
                         for (size_t i = 0; i < order.size(); i++)
                             order[i] = i;
-                        std::nth_element(
-                            order.begin(), order.begin() + static_cast<std::ptrdiff_t>(kMaxQuadsPerBlock),
-                            order.end(),
-                            [&](size_t l, size_t r) { return area(entry.quads[l]) > area(entry.quads[r]); });
+                        std::nth_element(order.begin(),
+                                         order.begin() + static_cast<std::ptrdiff_t>(kMaxQuadsPerBlock),
+                                         order.end(), [&](size_t l, size_t r) {
+                                             return area(entry.quads[l]) > area(entry.quads[r]);
+                                         });
                         order.resize(kMaxQuadsPerBlock);
                         std::ranges::sort(order);
                         std::vector<ModelQuad> kept;

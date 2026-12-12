@@ -11,7 +11,8 @@ static void Check(bool ok, const char* message) {
     }
 }
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 3)
+        return 2;
     std::string bytes;
     Check(file::Read(argv[1], bytes), "fixture archive");
     const std::string dataDir = argv[2];
@@ -22,7 +23,9 @@ int main(int argc, char** argv) {
                        "\",\"size\":" + std::to_string(bytes.size()) + "}}}";
     Check(json::Value::Parse(index, root, error), "asset index JSON");
     auto asset = programmerart::Find(root);
-    Check(asset && asset->Url() == "https://resources.download.minecraft.net/" + hash.substr(0, 2) + "/" + hash, "official content address");
+    Check(asset &&
+              asset->Url() == "https://resources.download.minecraft.net/" + hash.substr(0, 2) + "/" + hash,
+          "official content address");
     Check(!programmerart::Available(dataDir), "fresh install");
     std::filesystem::create_directories(programmerart::Path(dataDir).parent_path());
     Check(file::Write(programmerart::Path(dataDir), std::string(40, 'x')), "simulate corrupt cached file");
@@ -32,7 +35,8 @@ int main(int argc, char** argv) {
     Check(!programmerart::Install(dataDir, *asset, corrupt), "reject checksum mismatch");
     Check(!programmerart::Available(dataDir), "bad download not visible");
     Check(programmerart::Install(dataDir, *asset, bytes), "verified pack install");
-    Check(programmerart::Available(dataDir) && file::Read(programmerart::Path(dataDir)) == bytes, "cached original bytes");
+    Check(programmerart::Available(dataDir) && file::Read(programmerart::Path(dataDir)) == bytes,
+          "cached original bytes");
     Check(programmerart::Install(dataDir, *asset, bytes), "idempotent cached install");
     auto* entry = root.Find("objects")->Find("minecraft/resourcepacks/programmer_art.zip");
     entry->Set("hash", json::Value("../invalid"));

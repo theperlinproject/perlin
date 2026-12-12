@@ -6,7 +6,9 @@ namespace perlin {
     void Perlin::RegisterScreens() {
         using screen::Claim;
         using screen::Frame;
-        const auto claim = [](bool took) { return took ? Claim::Frame : Claim::None; };
+        const auto claim = [](bool took) {
+            return took ? Claim::Frame : Claim::None;
+        };
         const auto inGame = [](auto update) {
             return [update](Frame& f) {
                 update(f);
@@ -32,9 +34,15 @@ namespace perlin {
                 replayStudio.UpdateScreen(f.hud, f.live, f.fbW, f.fbH);
             return Claim::Frame;
         };
-        replayScreen.isOpen = [this] { return replayCtl.Playing(); };
-        chatScreen.update = inGame([this](Frame& f) { UpdateChatClicks(f.hud, f.live, f.fbW, f.fbH); });
-        chatScreen.isOpen = [this] { return chat.IsOpen(); };
+        replayScreen.isOpen = [this] {
+            return replayCtl.Playing();
+        };
+        chatScreen.update = inGame([this](Frame& f) {
+            UpdateChatClicks(f.hud, f.live, f.fbW, f.fbH);
+        });
+        chatScreen.isOpen = [this] {
+            return chat.IsOpen();
+        };
     }
 
     void Perlin::UpdateServerLayer(ui::Hud& hud, GameSession* live, int fbW, int fbH) {

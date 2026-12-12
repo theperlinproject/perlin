@@ -26,9 +26,13 @@ int main() {
             assert(set.contains({x, z}));
     assert(set.size() == buckets);
     const auto used = [](const auto& a) {
-        return std::count_if(a.begin(), a.end(), [](auto v) { return v != 0; });
+        return std::count_if(a.begin(), a.end(), [](auto v) {
+            return v != 0;
+        });
     };
-    const auto peak = [](const auto& a) { return *std::max_element(a.begin(), a.end()); };
+    const auto peak = [](const auto& a) {
+        return *std::max_element(a.begin(), a.end());
+    };
     assert(used(mixed) > 38000 && peak(mixed) < 16);
     std::printf(
         "65536 columns, 65536 power-of-two buckets: packed %zu occupied, max chain %u; mixed %zu occupied, max chain %u\n",

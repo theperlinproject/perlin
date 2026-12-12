@@ -84,7 +84,9 @@ namespace perlin::replay {
                 return CancelResult::NotFound;
             if (it->second.phase != Phase::Queued)
                 return CancelResult::RunningOrDone;
-            std::erase_if(queue, [&](const auto& q) { return q.first == ticket; });
+            std::erase_if(queue, [&](const auto& q) {
+                return q.first == ticket;
+            });
             it->second.phase = Phase::Done;
             it->second.result = Result{ticket, true, false, "Cancelled before execution", {}};
             Trim();
@@ -92,15 +94,20 @@ namespace perlin::replay {
         }
         void Drop(const std::string& owner) {
             std::lock_guard lock(mutex);
-            std::erase_if(queue, [&](const auto& q) { return entries.at(q.first).owner == owner; });
-            std::erase_if(entries, [&](const auto& e) { return e.second.owner == owner; });
+            std::erase_if(queue, [&](const auto& q) {
+                return entries.at(q.first).owner == owner;
+            });
+            std::erase_if(entries, [&](const auto& e) {
+                return e.second.owner == owner;
+            });
         }
 
     private:
         void Trim() {
             while (entries.size() > 512) {
-                auto it = std::find_if(entries.begin(), entries.end(),
-                                       [](const auto& e) { return e.second.phase == Phase::Done; });
+                auto it = std::find_if(entries.begin(), entries.end(), [](const auto& e) {
+                    return e.second.phase == Phase::Done;
+                });
                 if (it == entries.end())
                     break;
                 entries.erase(it);

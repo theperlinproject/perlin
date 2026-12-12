@@ -354,7 +354,8 @@ namespace perlin::replay {
             case kNetworkChunkPublisher:
             case kPlayStatus:
                 break;
-            default: return;
+            default:
+                return;
             }
         }
         Entry e;
@@ -362,9 +363,13 @@ namespace perlin::replay {
         e.id = id;
         e.body = body;
         if (id == entity::kLocalActorRecord) {
-            uint64_t actorId = 0; bool removed = false; entity::LocalActor actor;
-            if (!entity::DecodeLocalActor(body, actorId, removed, actor)) return;
-            if (removed) localActors.erase(actorId);
+            uint64_t actorId = 0;
+            bool removed = false;
+            entity::LocalActor actor;
+            if (!entity::DecodeLocalActor(body, actorId, removed, actor))
+                return;
+            if (removed)
+                localActors.erase(actorId);
             else if (localActors.contains(actorId) || localActors.size() < entity::kLocalActorLimit)
                 localActors[actorId] = std::move(e);
             return;
@@ -424,7 +429,8 @@ namespace perlin::replay {
         case kUpdateBlockSynced:
         case kUpdateSubChunkBlocks:
             blockUpdates.push_back(std::move(e));
-            if (blockUpdates.size() > kBlockUpdateCap) blockUpdates.pop_front();
+            if (blockUpdates.size() > kBlockUpdateCap)
+                blockUpdates.pop_front();
             return;
         case kPlayerList:
             listBytes += body.size();
@@ -527,7 +533,9 @@ namespace perlin::replay {
     std::vector<Record> StateCache::Snapshot() const {
         std::lock_guard<std::mutex> lk(mutex);
         std::vector<const Entry*> ordered;
-        auto add = [&](const Entry& e) { ordered.push_back(&e); };
+        auto add = [&](const Entry& e) {
+            ordered.push_back(&e);
+        };
         for (const Entry& e : join)
             add(e);
         if (auto it = singletons.find(kChangeDimension); it != singletons.end())
@@ -541,7 +549,9 @@ namespace perlin::replay {
         chunkOrder.reserve(chunks.size());
         for (const auto& [k, e] : chunks)
             chunkOrder.push_back(&e);
-        std::ranges::sort(chunkOrder, [](const Entry* a, const Entry* b) { return a->seq < b->seq; });
+        std::ranges::sort(chunkOrder, [](const Entry* a, const Entry* b) {
+            return a->seq < b->seq;
+        });
         for (const Entry* e : chunkOrder)
             add(*e);
         for (const Entry& e : blockUpdates)
@@ -550,17 +560,22 @@ namespace perlin::replay {
         ents.reserve(entities.size());
         for (const auto& [k, e] : entities)
             ents.push_back(&e);
-        std::ranges::sort(ents, [](const Entry* a, const Entry* b) { return a->seq < b->seq; });
+        std::ranges::sort(ents, [](const Entry* a, const Entry* b) {
+            return a->seq < b->seq;
+        });
         for (const Entry* e : ents)
             add(*e);
         std::vector<const Entry*> lat;
         lat.reserve(latest.size());
         for (const auto& [k, e] : latest)
             lat.push_back(&e);
-        std::ranges::sort(lat, [](const Entry* a, const Entry* b) { return a->seq < b->seq; });
+        std::ranges::sort(lat, [](const Entry* a, const Entry* b) {
+            return a->seq < b->seq;
+        });
         for (const Entry* e : lat)
             add(*e);
-        for (const auto& [id, e] : localActors) add(e);
+        for (const auto& [id, e] : localActors)
+            add(e);
         std::vector<Record> out;
         out.reserve(ordered.size());
         for (const Entry* e : ordered) {
@@ -775,7 +790,7 @@ namespace perlin::replay {
         }
         json::Value j;
         if (!json::Value::Parse(std::string_view(reinterpret_cast<const char*>(text.data()), text.size()), j,
-                             error))
+                                error))
             return false;
         if (!Metadata::FromJson(j, out, error))
             return false;
@@ -799,7 +814,7 @@ namespace perlin::replay {
         }
         json::Value j;
         if (!json::Value::Parse(std::string_view(reinterpret_cast<const char*>(text.data()), text.size()), j,
-                             error))
+                                error))
             return false;
         if (!Metadata::FromJson(j, meta, error))
             return false;

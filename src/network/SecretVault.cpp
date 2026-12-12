@@ -50,7 +50,8 @@ namespace perlin::auth {
                                    reinterpret_cast<const unsigned char*>(plain.data()),
                                    static_cast<int>(plain.size())) == 1;
         total = len;
-        ok = ok && EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(cipher.data()) + total, &len) == 1;
+        ok = ok &&
+             EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(cipher.data()) + total, &len) == 1;
         ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, static_cast<int>(kTag), tag) == 1;
         if (ctx)
             EVP_CIPHER_CTX_free(ctx);

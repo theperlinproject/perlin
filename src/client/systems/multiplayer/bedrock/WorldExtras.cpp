@@ -79,10 +79,10 @@ namespace perlin {
 
     bool GameSession::TakeSignRequest(SignEditRequest& out) {
         std::lock_guard<std::mutex> lk(worldExtraMutex);
-        if (signRequests.empty())
+        if (serverUi.signRequests.empty())
             return false;
-        out = signRequests.front();
-        signRequests.pop_front();
+        out = serverUi.signRequests.front();
+        serverUi.signRequests.pop_front();
         return true;
     }
 
@@ -113,18 +113,18 @@ namespace perlin {
             content.Push(std::move(input));
         }
         form.Set("content", std::move(content));
-        std::lock_guard<std::mutex> lk(serverUiMutex);
-        const uint32_t id = 0xF0000000u + signFormSerial++;
-        signForms[id] = {x, y, z, front};
-        pendingForms.push_back({id, form.Dump()});
-        if (pendingForms.size() > 16) {
-            signForms.erase(pendingForms.front().id);
-            pendingForms.pop_front();
+        std::lock_guard<std::mutex> lk(serverUi.mutex);
+        const uint32_t id = 0xF0000000u + serverUi.signFormSerial++;
+        serverUi.signForms[id] = {x, y, z, front};
+        serverUi.pendingForms.push_back({id, form.Dump()});
+        if (serverUi.pendingForms.size() > 16) {
+            serverUi.signForms.erase(serverUi.pendingForms.front().id);
+            serverUi.pendingForms.pop_front();
         }
     }
 
     bool GameSession::SendSignText(int x, int y, int z, bool front, const std::string& text) {
-        if (IsJava() && javaModern) {
+        if (IsJava() && javaPlay.modern) {
             java::Writer packet;
             if (!java::v763::WriteSign(packet, x, y, z, front, text))
                 return false;
@@ -134,8 +134,10 @@ namespace perlin {
 
         if (IsJava()) {
             auto packet = java::SignEditPacket(x, y, z, text, IsJava1122());
-            if (!front || !packet) return false;
-            if (IsJava1122()) return SendJava1122({java::v1122::Serverbound::UpdateSign, std::move(*packet)});
+            if (!front || !packet)
+                return false;
+            if (IsJava1122())
+                return SendJava1122({java::v1122::Serverbound::UpdateSign, std::move(*packet)});
             return SendJava(0x12, *packet);
         }
         const BlockEntity* old = nullptr;
@@ -151,8 +153,8 @@ namespace perlin {
 
     int GameSession::WindowProperty(int window, int property, int fallback) const {
         std::lock_guard<std::mutex> lk(worldExtraMutex);
-        auto w = windowData.find(window);
-        if (w == windowData.end())
+        auto w = serverUi.windowData.find(window);
+        if (w == serverUi.windowData.end())
             return fallback;
         auto v = w->second.find(property);
         return v == w->second.end() ? fallback : v->second;
@@ -160,26 +162,26 @@ namespace perlin {
 
     bool GameSession::TakeNpcDialogue(NpcDialogueView& out) {
         std::lock_guard<std::mutex> lk(worldExtraMutex);
-        if (npcDialogues.empty())
+        if (serverUi.npcDialogues.empty())
             return false;
-        out = std::move(npcDialogues.front());
-        npcDialogues.pop_front();
+        out = std::move(serverUi.npcDialogues.front());
+        serverUi.npcDialogues.pop_front();
         return true;
     }
 
     bool GameSession::TakeTrade(TradeView& out) {
         std::lock_guard<std::mutex> lk(worldExtraMutex);
-        if (!pendingTrade)
+        if (!serverUi.pendingTrade)
             return false;
-        out = std::move(*pendingTrade);
-        pendingTrade.reset();
+        out = std::move(*serverUi.pendingTrade);
+        serverUi.pendingTrade.reset();
         return true;
     }
 
     std::optional<GameSession::MapView> GameSession::Map(int64_t id) const {
         std::lock_guard<std::mutex> lk(worldExtraMutex);
-        auto it = maps.find(id);
-        if (it == maps.end())
+        auto it = serverUi.maps.find(id);
+        if (it == serverUi.maps.end())
             return std::nullopt;
         return it->second;
     }
@@ -272,8 +274,9 @@ namespace perlin {
     }
 
     void GameSession::RegisterWorldExtraHandlers() {
-        On<SyncEntityPropertyPacket>(
-            [this](const SyncEntityPropertyPacket& p) { ParsePropertySchema(p.nbt.bytes); });
+        On<SyncEntityPropertyPacket>([this](const SyncEntityPropertyPacket& p) {
+            ParsePropertySchema(p.nbt.bytes);
+        });
 
         On<ChangeMobPropertyPacket>([this](const ChangeMobPropertyPacket& p) {
             entity::Entity e;
@@ -293,7 +296,7 @@ namespace perlin {
             json::Value json;
             if (!NetworkNbtToJson(p.nbt.bytes, json) || !json.IsObject())
                 return;
-            std::lock_guard commitLock(chunkCommitMutex);
+            std::lock_guard commitLock(chunkPipeline.commitMutex);
             if (!ChunkInputCurrent())
                 return;
             const int y = static_cast<int32_t>(p.position.y);
@@ -308,18 +311,18 @@ namespace perlin {
         On<TickSyncPacket>([this](const TickSyncPacket& p) {
             TickSyncPacket reply;
             reply.requestTime = p.requestTime;
-            reply.responseTime = static_cast<int64_t>(serverTick);
+            reply.responseTime = static_cast<int64_t>(motionState.serverTick);
             Send(reply);
         });
 
         On<ContainerSetDataPacket>([this](const ContainerSetDataPacket& p) {
             std::lock_guard<std::mutex> lk(worldExtraMutex);
-            windowData[static_cast<int>(p.windowId)][p.property] = p.value;
+            serverUi.windowData[static_cast<int>(p.windowId)][p.property] = p.value;
         });
 
         On<ClientboundMapItemDataPacket>([this](const ClientboundMapItemDataPacket& p) {
             std::lock_guard<std::mutex> lk(worldExtraMutex);
-            MapView& m = maps[p.mapId];
+            MapView& m = serverUi.maps[p.mapId];
             m.locked = p.locked;
             if (p.width && p.height && p.pixels) {
                 const int w = *p.width, h = *p.height;
@@ -350,7 +353,7 @@ namespace perlin {
             v.npcName = p.npcName;
             v.actionJson = p.actionJson;
             v.open = static_cast<int>(p.actionType) == 0;
-            npcDialogues.push_back(std::move(v));
+            serverUi.npcDialogues.push_back(std::move(v));
         });
 
         On<UpdateTradePacket>([this](const UpdateTradePacket& p) {
@@ -361,7 +364,7 @@ namespace perlin {
             t.offers = p.offers.bytes;
             t.villagerUid = static_cast<int64_t>(p.villagerUniqueId);
             t.newUi = p.newTradingUi;
-            pendingTrade = std::move(t);
+            serverUi.pendingTrade = std::move(t);
         });
 
         On<CameraShakePacket>([this](const CameraShakePacket& p) {
@@ -371,10 +374,12 @@ namespace perlin {
                 cameraEffects.Shake(p.intensity, p.duration, p.type);
         });
 
-        On<PlayerFogPacket>([this](const PlayerFogPacket& p) { cameraEffects.SetFog(p.stack); });
+        On<PlayerFogPacket>([this](const PlayerFogPacket& p) {
+            cameraEffects.SetFog(p.stack);
+        });
 
         On<ClientboundControlsSchemePacket>([this](const ClientboundControlsSchemePacket& p) {
-            if (runtimeId != 0)
+            if (motionState.runtimeId != 0)
                 cameraEffects.SetControlScheme(static_cast<int>(p.scheme));
         });
 
@@ -531,751 +536,4 @@ namespace perlin {
         });
     }
 
-    namespace {
-        constexpr const char* kLegacySounds[] = {"ItemUseOn",
-                                                 "Hit",
-                                                 "Step",
-                                                 "Fly",
-                                                 "Jump",
-                                                 "Break",
-                                                 "Place",
-                                                 "HeavyStep",
-                                                 "Gallop",
-                                                 "Fall",
-                                                 "Ambient",
-                                                 "AmbientBaby",
-                                                 "AmbientInWater",
-                                                 "Breathe",
-                                                 "Death",
-                                                 "DeathInWater",
-                                                 "DeathToZombie",
-                                                 "Hurt",
-                                                 "HurtInWater",
-                                                 "Mad",
-                                                 "Boost",
-                                                 "Bow",
-                                                 "SquishBig",
-                                                 "SquishSmall",
-                                                 "FallBig",
-                                                 "FallSmall",
-                                                 "Splash",
-                                                 "Fizz",
-                                                 "Flap",
-                                                 "Swim",
-                                                 "Drink",
-                                                 "Eat",
-                                                 "Takeoff",
-                                                 "Shake",
-                                                 "Plop",
-                                                 "Land",
-                                                 "Saddle",
-                                                 "Armor",
-                                                 "ArmorStandPlace",
-                                                 "AddChest",
-                                                 "Throw",
-                                                 "Attack",
-                                                 "AttackNoDamage",
-                                                 "AttackStrong",
-                                                 "Warn",
-                                                 "Shear",
-                                                 "Milk",
-                                                 "Thunder",
-                                                 "Explode",
-                                                 "Fire",
-                                                 "Ignite",
-                                                 "Fuse",
-                                                 "Stare",
-                                                 "Spawn",
-                                                 "Shoot",
-                                                 "BreakBlock",
-                                                 "Launch",
-                                                 "Blast",
-                                                 "LargeBlast",
-                                                 "Twinkle",
-                                                 "Remedy",
-                                                 "Unfect",
-                                                 "LevelUp",
-                                                 "BowHit",
-                                                 "BulletHit",
-                                                 "ExtinguishFire",
-                                                 "ItemFizz",
-                                                 "ChestOpen",
-                                                 "ChestClosed",
-                                                 "ShulkerBoxOpen",
-                                                 "ShulkerBoxClosed",
-                                                 "EnderChestOpen",
-                                                 "EnderChestClosed",
-                                                 "PowerOn",
-                                                 "PowerOff",
-                                                 "Attach",
-                                                 "Detach",
-                                                 "Deny",
-                                                 "Tripod",
-                                                 "Pop",
-                                                 "DropSlot",
-                                                 "Note",
-                                                 "Thorns",
-                                                 "PistonIn",
-                                                 "PistonOut",
-                                                 "Portal",
-                                                 "Water",
-                                                 "LavaPop",
-                                                 "Lava",
-                                                 "Burp",
-                                                 "BucketFillWater",
-                                                 "BucketFillLava",
-                                                 "BucketEmptyWater",
-                                                 "BucketEmptyLava",
-                                                 "ArmorEquipChain",
-                                                 "ArmorEquipDiamond",
-                                                 "ArmorEquipGeneric",
-                                                 "ArmorEquipGold",
-                                                 "ArmorEquipIron",
-                                                 "ArmorEquipLeather",
-                                                 "ArmorEquipElytra",
-                                                 "Record13",
-                                                 "RecordCat",
-                                                 "RecordBlocks",
-                                                 "RecordChirp",
-                                                 "RecordFar",
-                                                 "RecordMall",
-                                                 "RecordMellohi",
-                                                 "RecordStal",
-                                                 "RecordStrad",
-                                                 "RecordWard",
-                                                 "Record11",
-                                                 "RecordWait",
-                                                 "StopRecord",
-                                                 "Flop",
-                                                 "GuardianCurse",
-                                                 "MobWarning",
-                                                 "MobWarningBaby",
-                                                 "Teleport",
-                                                 "ShulkerOpen",
-                                                 "ShulkerClose",
-                                                 "Haggle",
-                                                 "HaggleYes",
-                                                 "HaggleNo",
-                                                 "HaggleIdle",
-                                                 "ChorusGrow",
-                                                 "ChorusDeath",
-                                                 "Glass",
-                                                 "PotionBrewed",
-                                                 "CastSpell",
-                                                 "PrepareAttackSpell",
-                                                 "PrepareSummon",
-                                                 "PrepareWololo",
-                                                 "Fang",
-                                                 "Charge",
-                                                 "CameraTakePicture",
-                                                 "LeashKnotPlace",
-                                                 "LeashKnotBreak",
-                                                 "AmbientGrowl",
-                                                 "AmbientWhine",
-                                                 "AmbientPant",
-                                                 "AmbientPurr",
-                                                 "AmbientPurreow",
-                                                 "DeathMinVolume",
-                                                 "DeathMidVolume",
-                                                 "ImitateBlaze",
-                                                 "ImitateCaveSpider",
-                                                 "ImitateCreeper",
-                                                 "ImitateElderGuardian",
-                                                 "ImitateEnderDragon",
-                                                 "ImitateEnderman",
-                                                 "ImitateEndermite",
-                                                 "ImitateEvocationIllager",
-                                                 "ImitateGhast",
-                                                 "ImitateHusk",
-                                                 "ImitateIllusionIllager",
-                                                 "ImitateMagmaCube",
-                                                 "ImitatePolarBear",
-                                                 "ImitateShulker",
-                                                 "ImitateSilverfish",
-                                                 "ImitateSkeleton",
-                                                 "ImitateSlime",
-                                                 "ImitateSpider",
-                                                 "ImitateStray",
-                                                 "ImitateVex",
-                                                 "ImitateVindicationIllager",
-                                                 "ImitateWitch",
-                                                 "ImitateWither",
-                                                 "ImitateWitherSkeleton",
-                                                 "ImitateWolf",
-                                                 "ImitateZombie",
-                                                 "ImitateZombiePigman",
-                                                 "ImitateZombieVillager",
-                                                 "EnderEyePlaced",
-                                                 "EndPortalCreated",
-                                                 "AnvilUse",
-                                                 "BottleDragonBreath",
-                                                 "PortalTravel",
-                                                 "TridentHit",
-                                                 "TridentReturn",
-                                                 "TridentRiptide1",
-                                                 "TridentRiptide2",
-                                                 "TridentRiptide3",
-                                                 "TridentThrow",
-                                                 "TridentThunder",
-                                                 "TridentHitGround",
-                                                 "Default",
-                                                 "FletchingTableUse",
-                                                 "ElemConstructOpen",
-                                                 "IceBombHit",
-                                                 "BalloonPop",
-                                                 "LtReactionIceBomb",
-                                                 "LtReactionBleach",
-                                                 "LtReactionElephantToothpaste",
-                                                 "LtReactionElephantToothpaste2",
-                                                 "LtReactionGlowStick",
-                                                 "LtReactionGlowStick2",
-                                                 "LtReactionLuminol",
-                                                 "LtReactionSalt",
-                                                 "LtReactionFertilizer",
-                                                 "LtReactionFireball",
-                                                 "LtReactionMagnesiumSalt",
-                                                 "LtReactionMiscFire",
-                                                 "LtReactionFire",
-                                                 "LtReactionMiscExplosion",
-                                                 "LtReactionMiscMystical",
-                                                 "LtReactionMiscMystical2",
-                                                 "LtReactionProduct",
-                                                 "SparklerUse",
-                                                 "GlowStickUse",
-                                                 "SparklerActive",
-                                                 "ConvertToDrowned",
-                                                 "BucketFillFish",
-                                                 "BucketEmptyFish",
-                                                 "BubbleColumnUpwards",
-                                                 "BubbleColumnDownwards",
-                                                 "BubblePop",
-                                                 "BubbleUpInside",
-                                                 "BubbleDownInside",
-                                                 "HurtBaby",
-                                                 "DeathBaby",
-                                                 "StepBaby",
-                                                 "SpawnBaby",
-                                                 "Born",
-                                                 "TurtleEggBreak",
-                                                 "TurtleEggCrack",
-                                                 "TurtleEggHatched",
-                                                 "LayEgg",
-                                                 "TurtleEggAttacked",
-                                                 "BeaconActivate",
-                                                 "BeaconAmbient",
-                                                 "BeaconDeactivate",
-                                                 "BeaconPower",
-                                                 "ConduitActivate",
-                                                 "ConduitAmbient",
-                                                 "ConduitAttack",
-                                                 "ConduitDeactivate",
-                                                 "ConduitShort",
-                                                 "Swoop",
-                                                 "BambooSaplingPlace",
-                                                 "PreSneeze",
-                                                 "Sneeze",
-                                                 "AmbientTame",
-                                                 "Scared",
-                                                 "ScaffoldingClimb",
-                                                 "CrossbowLoadingStart",
-                                                 "CrossbowLoadingMiddle",
-                                                 "CrossbowLoadingEnd",
-                                                 "CrossbowShoot",
-                                                 "CrossbowQuickChargeStart",
-                                                 "CrossbowQuickChargeMiddle",
-                                                 "CrossbowQuickChargeEnd",
-                                                 "AmbientAggressive",
-                                                 "AmbientWorried",
-                                                 "CantBreed",
-                                                 "ShieldBlock",
-                                                 "LecternBookPlace",
-                                                 "GrindstoneUse",
-                                                 "Bell",
-                                                 "CampfireCrackle",
-                                                 "Roar",
-                                                 "Stun",
-                                                 "SweetBerryBushHurt",
-                                                 "SweetBerryBushPick",
-                                                 "CartographyTableUse",
-                                                 "StonecutterUse",
-                                                 "ComposterEmpty",
-                                                 "ComposterFill",
-                                                 "ComposterFillLayer",
-                                                 "ComposterReady",
-                                                 "BarrelOpen",
-                                                 "BarrelClose",
-                                                 "RaidHorn",
-                                                 "LoomUse",
-                                                 "AmbientInRaid",
-                                                 "UicartographyTableUse",
-                                                 "UistonecutterUse",
-                                                 "UiloomUse",
-                                                 "SmokerUse",
-                                                 "BlastFurnaceUse",
-                                                 "SmithingTableUse",
-                                                 "Screech",
-                                                 "Sleep",
-                                                 "FurnaceUse",
-                                                 "MooshroomConvert",
-                                                 "MilkSuspiciously",
-                                                 "Celebrate",
-                                                 "JumpPrevent",
-                                                 "AmbientPollinate",
-                                                 "BeehiveDrip",
-                                                 "BeehiveEnter",
-                                                 "BeehiveExit",
-                                                 "BeehiveWork",
-                                                 "BeehiveShear",
-                                                 "HoneybottleDrink",
-                                                 "AmbientCave",
-                                                 "Retreat",
-                                                 "ConvertToZombified",
-                                                 "Admire",
-                                                 "StepLava",
-                                                 "Tempt",
-                                                 "Panic",
-                                                 "Angry",
-                                                 "AmbientMoodWarpedForest",
-                                                 "AmbientMoodSoulsandValley",
-                                                 "AmbientMoodNetherWastes",
-                                                 "AmbientMoodBasaltDeltas",
-                                                 "AmbientMoodCrimsonForest",
-                                                 "RespawnAnchorCharge",
-                                                 "RespawnAnchorDeplete",
-                                                 "RespawnAnchorSetSpawn",
-                                                 "RespawnAnchorAmbient",
-                                                 "SoulEscapeQuiet",
-                                                 "SoulEscapeLoud",
-                                                 "RecordPigstep",
-                                                 "LinkCompassToLodestone",
-                                                 "UseSmithingTable",
-                                                 "EquipNetherite",
-                                                 "AmbientLoopWarpedForest",
-                                                 "AmbientLoopSoulsandValley",
-                                                 "AmbientLoopNetherWastes",
-                                                 "AmbientLoopBasaltDeltas",
-                                                 "AmbientLoopCrimsonForest",
-                                                 "AmbientAdditionWarpedForest",
-                                                 "AmbientAdditionSoulsandValley",
-                                                 "AmbientAdditionNetherWastes",
-                                                 "AmbientAdditionBasaltDeltas",
-                                                 "AmbientAdditionCrimsonForest",
-                                                 "SculkSensorPowerOn",
-                                                 "SculkSensorPowerOff",
-                                                 "BucketFillPowderSnow",
-                                                 "BucketEmptyPowderSnow",
-                                                 "PointedDripstoneCauldronDripWater",
-                                                 "PointedDripstoneCauldronDripLava",
-                                                 "PointedDripstoneDripWater",
-                                                 "PointedDripstoneDripLava",
-                                                 "CaveVinesPickBerries",
-                                                 "BigDripleafTiltDown",
-                                                 "BigDripleafTiltUp",
-                                                 "CopperWaxOn",
-                                                 "CopperWaxOff",
-                                                 "Scrape",
-                                                 "PlayerHurtDrown",
-                                                 "PlayerHurtOnFire",
-                                                 "PlayerHurtFreeze",
-                                                 "UseSpyglass",
-                                                 "StopUsingSpyglass",
-                                                 "AmethystBlockChime",
-                                                 "AmbientScreamer",
-                                                 "HurtScreamer",
-                                                 "DeathScreamer",
-                                                 "MilkScreamer",
-                                                 "JumpToBlock",
-                                                 "PreRam",
-                                                 "PreRamScreamer",
-                                                 "RamImpact",
-                                                 "RamImpactScreamer",
-                                                 "SquidInkSquirt",
-                                                 "GlowSquidInkSquirt",
-                                                 "ConvertToStray",
-                                                 "CakeAddCandle",
-                                                 "ExtinguishCandle",
-                                                 "AmbientCandle",
-                                                 "BlockClick",
-                                                 "BlockClickFail",
-                                                 "SculkCatalystBloom",
-                                                 "SculkShriekerShriek",
-                                                 "WardenNearbyClose",
-                                                 "WardenNearbyCloser",
-                                                 "WardenNearbyClosest",
-                                                 "WardenSlightlyAngry",
-                                                 "RecordOtherside",
-                                                 "Tongue",
-                                                 "CrackIronGolem",
-                                                 "RepairIronGolem",
-                                                 "Listening",
-                                                 "Heartbeat",
-                                                 "HornBreak",
-                                                 "_",
-                                                 "SculkSpread",
-                                                 "SculkCharge",
-                                                 "SculkSensorPlace",
-                                                 "SculkShriekerPlace",
-                                                 "GoatCall0",
-                                                 "GoatCall1",
-                                                 "GoatCall2",
-                                                 "GoatCall3",
-                                                 "GoatCall4",
-                                                 "GoatCall5",
-                                                 "GoatCall6",
-                                                 "GoatCall7",
-                                                 "GoatCall8",
-                                                 "GoatCall9",
-                                                 "GoatHarmony0",
-                                                 "GoatHarmony1",
-                                                 "GoatHarmony2",
-                                                 "GoatHarmony3",
-                                                 "GoatHarmony4",
-                                                 "GoatHarmony5",
-                                                 "GoatHarmony6",
-                                                 "GoatHarmony7",
-                                                 "GoatHarmony8",
-                                                 "GoatHarmony9",
-                                                 "GoatMelody0",
-                                                 "GoatMelody1",
-                                                 "GoatMelody2",
-                                                 "GoatMelody3",
-                                                 "GoatMelody4",
-                                                 "GoatMelody5",
-                                                 "GoatMelody6",
-                                                 "GoatMelody7",
-                                                 "GoatMelody8",
-                                                 "GoatMelody9",
-                                                 "GoatBass0",
-                                                 "GoatBass1",
-                                                 "GoatBass2",
-                                                 "GoatBass3",
-                                                 "GoatBass4",
-                                                 "GoatBass5",
-                                                 "GoatBass6",
-                                                 "GoatBass7",
-                                                 "GoatBass8",
-                                                 "GoatBass9",
-                                                 "_",
-                                                 "_",
-                                                 "_",
-                                                 "ImitateWarden",
-                                                 "ListeningAngry",
-                                                 "ItemGiven",
-                                                 "ItemTaken",
-                                                 "Disappeared",
-                                                 "Reappeared",
-                                                 "DrinkMilk",
-                                                 "FrogspawnHatched",
-                                                 "LaySpawn",
-                                                 "FrogspawnBreak",
-                                                 "SonicBoom",
-                                                 "SonicCharge",
-                                                 "SoundeventItemThrown",
-                                                 "Record5",
-                                                 "ConvertToFrog",
-                                                 "RecordPlaying",
-                                                 "EnchantingTableUse",
-                                                 "StepSand",
-                                                 "DashReady",
-                                                 "BundleDropContents",
-                                                 "BundleInsert",
-                                                 "BundleRemoveOne",
-                                                 "PressurePlateClickOff",
-                                                 "PressurePlateClickOn",
-                                                 "ButtonClickOff",
-                                                 "ButtonClickOn",
-                                                 "DoorOpen",
-                                                 "DoorClose",
-                                                 "TrapdoorOpen",
-                                                 "TrapdoorClose",
-                                                 "FenceGateOpen",
-                                                 "FenceGateClose",
-                                                 "Insert",
-                                                 "Pickup",
-                                                 "InsertEnchanted",
-                                                 "PickupEnchanted",
-                                                 "Brush",
-                                                 "BrushCompleted",
-                                                 "ShatterDecoratedPot",
-                                                 "BreakDecoratedPot",
-                                                 "SnifferEggCrack",
-                                                 "SnifferEggHatched",
-                                                 "WaxedSignInteractFail",
-                                                 "RecordRelic",
-                                                 "Bump",
-                                                 "PumpkinCarve",
-                                                 "ConvertHuskToZombie",
-                                                 "PigDeath",
-                                                 "HoglinZombified",
-                                                 "AmbientUnderwaterEnter",
-                                                 "AmbientUnderwaterExit",
-                                                 "BottleFill",
-                                                 "BottleEmpty",
-                                                 "CrafterCraft",
-                                                 "CrafterFail",
-                                                 "DecoratedPotInsert",
-                                                 "DecoratedPotInsertFail",
-                                                 "CrafterDisableSlot",
-                                                 "TrialSpawnerOpenShutter",
-                                                 "TrialSpawnerEjectItem",
-                                                 "TrialSpawnerDetectPlayer",
-                                                 "TrialSpawnerSpawnMob",
-                                                 "TrialSpawnerCloseShutter",
-                                                 "TrialSpawnerAmbient",
-                                                 "CopperBulbTurnOn",
-                                                 "CopperBulbTurnOff",
-                                                 "AmbientInAir",
-                                                 "BreezeWindChargeBurst",
-                                                 "ImitateBreeze",
-                                                 "ArmadilloBrush",
-                                                 "ArmadilloScuteDrop",
-                                                 "EquipWolf",
-                                                 "UnequipWolf",
-                                                 "Reflect",
-                                                 "VaultOpenShutter",
-                                                 "VaultCloseShutter",
-                                                 "VaultEjectItem",
-                                                 "VaultInsertItem",
-                                                 "VaultInsertItemFail",
-                                                 "VaultAmbient",
-                                                 "VaultActivate",
-                                                 "VaultDeactive",
-                                                 "HurtReduced",
-                                                 "WindChargeBurst",
-                                                 "ImitateBogged",
-                                                 "WolfArmourCrack",
-                                                 "WolfArmourBreak",
-                                                 "WolfArmourRepair",
-                                                 "MaceSmashAir",
-                                                 "MaceSmashGround",
-                                                 "TrialSpawnerChargeActivate",
-                                                 "TrialSpawnerAmbientOminous",
-                                                 "OminiousItemSpawnerSpawnItem",
-                                                 "OminousBottleEndUse",
-                                                 "MaceHeavySmashGround",
-                                                 "OminousItemSpawnerSpawnItemBegin",
-                                                 "_",
-                                                 "ApplyEffectBadOmen",
-                                                 "ApplyEffectRaidOmen",
-                                                 "ApplyEffectTrialOmen",
-                                                 "OminousItemSpawnerAboutToSpawnItem",
-                                                 "RecordCreator",
-                                                 "RecordCreatorMusicBox",
-                                                 "RecordPrecipice",
-                                                 "VaultRejectRewardedPlayer",
-                                                 "ImitateDrowned",
-                                                 "ImitateCreaking",
-                                                 "BundleInsertFailed",
-                                                 "SpongeAbsorb",
-                                                 "_",
-                                                 "BlockCreakingHeartTrail",
-                                                 "CreakingHeartSpawn",
-                                                 "Activate",
-                                                 "Deactivate",
-                                                 "Freeze",
-                                                 "Unfreeze",
-                                                 "Open",
-                                                 "OpenLong",
-                                                 "Close",
-                                                 "CloseLong",
-                                                 "ImitatePhantom",
-                                                 "ImitateZoglin",
-                                                 "ImitateGuardian",
-                                                 "ImitateRavager",
-                                                 "ImitatePillager",
-                                                 "PlaceInWater",
-                                                 "StateChange",
-                                                 "ImitateHappyGhast",
-                                                 "UniqueGeneric",
-                                                 "RecordTears",
-                                                 "TheEndLightFlash",
-                                                 "LeadLeash",
-                                                 "LeadUnleash",
-                                                 "LeadBreak",
-                                                 "Unsaddle",
-                                                 "EquipCopper",
-                                                 "RecordLavaChicken",
-                                                 "PlaceItem",
-                                                 "SingleItemSwap",
-                                                 "MultiItemSwap",
-                                                 "ItemEnchantLunge1",
-                                                 "ItemEnchantLunge2",
-                                                 "ItemEnchantLunge3",
-                                                 "AttackCritical",
-                                                 "ItemSpearAttackHit",
-                                                 "ItemSpearAttackMiss",
-                                                 "ItemWoodenSpearAttackHit",
-                                                 "ItemWoodenSpearAttackMiss",
-                                                 "ImitateParched",
-                                                 "ImitateCamelHusk",
-                                                 "ItemSpearUse",
-                                                 "ItemWoodenSpearUse",
-                                                 "SaddleInWater",
-                                                 "ItemStoneSpearAttackHit",
-                                                 "ItemIronSpearAttackHit",
-                                                 "ItemCopperSpearAttackHit",
-                                                 "ItemGoldenSpearAttackHit",
-                                                 "ItemDiamondSpearAttackHit",
-                                                 "ItemNetheriteSpearAttackHit",
-                                                 "ItemStoneSpearAttackMiss",
-                                                 "ItemIronSpearAttackMiss",
-                                                 "ItemCopperSpearAttackMiss",
-                                                 "ItemGoldenSpearAttackMiss",
-                                                 "ItemDiamondSpearAttackMiss",
-                                                 "ItemNetheriteSpearAttackMiss",
-                                                 "ItemStoneSpearUse",
-                                                 "ItemIronSpearUse",
-                                                 "ItemCopperSpearUse",
-                                                 "ItemGoldenSpearUse",
-                                                 "ItemDiamondSpearUse",
-                                                 "ItemNetheriteSpearUse",
-                                                 "PauseGrowth",
-                                                 "ResetGrowth",
-                                                 "PushedByPlayer",
-                                                 "Bounce",
-                                                 "SlimeLanding",
-                                                 "AbsorbBlock",
-                                                 "EjectBlock",
-                                                 "GeyserEruptionStart",
-                                                 "GeyserEruptionActive",
-                                                 "RecordBounce",
-                                                 "BucketFillLandAnimal",
-                                                 "BucketEmptyLandAnimal",
-                                                 "GeyserContinuousEruptionStart",
-                                                 "GeyserContinuousEruptionActive",
-                                                 "Mount",
-                                                 "Dismount",
-                                                 "StrawBedBreakLeave",
-                                                 "Undefined"};
-
-        std::string LegacySoundName(uint32_t id) {
-            return id < sizeof(kLegacySounds) / sizeof(kLegacySounds[0]) ? kLegacySounds[id] : std::string();
-        }
-    }
-
-    void GameSession::RegisterProtocolExtras() {
-        On<ClientboundUpdateSoundDataPacket>([this](const ClientboundUpdateSoundDataPacket& p) {
-            SoundRequest request;
-            request.kind = SoundRequest::Kind::Control;
-            request.handle = p.serverSoundHandle;
-            switch (p.update.type) {
-            case SoundDataUpdateType::Stop:
-                request.control = SoundRequest::Control::Stop;
-                break;
-            case SoundDataUpdateType::SetVolume:
-                request.control = SoundRequest::Control::Volume;
-                request.controlValue = p.update.volume;
-                break;
-            case SoundDataUpdateType::SetPitch:
-                request.control = SoundRequest::Control::Pitch;
-                request.controlValue = p.update.pitch;
-                break;
-            case SoundDataUpdateType::Fade:
-                request.control = SoundRequest::Control::Fade;
-                request.controlValue = p.update.targetVolume;
-                request.controlDuration = p.update.duration;
-                break;
-            case SoundDataUpdateType::SeekTo:
-                request.control = SoundRequest::Control::Seek;
-                request.controlValue = p.update.seconds;
-                break;
-            case SoundDataUpdateType::Pause:
-                request.control = SoundRequest::Control::Pause;
-                break;
-            case SoundDataUpdateType::Resume:
-                request.control = SoundRequest::Control::Resume;
-                break;
-            default:
-                return;
-            }
-            PushSound(std::move(request));
-        });
-
-        On<LevelSoundEventOldPacket>([this](const LevelSoundEventOldPacket& p) {
-            const std::string name = LegacySoundName(p.soundId);
-            if (name.empty())
-                return;
-            SoundRequest r;
-            r.kind = SoundRequest::Kind::Level;
-            r.name = name;
-            r.x = p.position.x;
-            r.y = p.position.y;
-            r.z = p.position.z;
-            r.extra = p.blockId;
-            r.baby = p.isBabyMob;
-            r.global = p.isGlobal;
-            PushSound(std::move(r));
-        });
-
-        On<LevelSoundEventV2Packet>([this](const LevelSoundEventV2Packet& p) {
-            const std::string name = LegacySoundName(p.soundId);
-            if (name.empty())
-                return;
-            SoundRequest r;
-            r.kind = SoundRequest::Kind::Level;
-            r.name = name;
-            r.x = p.position.x;
-            r.y = p.position.y;
-            r.z = p.position.z;
-            r.extra = p.blockId;
-            r.entityType = p.entityType;
-            r.baby = p.isBabyMob;
-            r.global = p.isGlobal;
-            PushSound(std::move(r));
-        });
-
-        On<UpdateSoftEnumPacket>([this](const UpdateSoftEnumPacket& p) {
-            std::lock_guard lock(commandMutex);
-            for (ui::CommandInfo& command : commands)
-                for (auto& overload : command.overloads)
-                    for (ui::CommandParam& param : overload) {
-                        if (param.softEnum != p.enumType)
-                            continue;
-                        if (p.actionType == UpdateSoftEnumPacketActionType::Update) {
-                            param.values = p.options;
-                        } else if (p.actionType == UpdateSoftEnumPacketActionType::Add) {
-                            for (const std::string& v : p.options)
-                                if (std::ranges::find(param.values, v) == param.values.end())
-                                    param.values.push_back(v);
-                        } else {
-                            for (const std::string& v : p.options)
-                                param.values.erase(std::remove(param.values.begin(), param.values.end(), v),
-                                                   param.values.end());
-                        }
-                    }
-            commandVersion++;
-        });
-
-        On<BlockEventPacket>([this](const BlockEventPacket& p) {
-            if (p.type == BlockEventPacketType::ChangeState)
-                blockEntities.SetLidOpen(p.position.x, p.position.y, p.position.z, p.data > 0);
-        });
-        On<MotionPredictionHintsPacket>([this](const MotionPredictionHintsPacket& p) {
-            if (runtimeId != 0 && p.entityRuntimeId == runtimeId) {
-                NoteKnockback(p.velocity.x, p.velocity.z);
-                return;
-            }
-            if (p.entityRuntimeId != predictedVehicleRuntime.load())
-                entities.SetMotion(p.entityRuntimeId, {p.velocity.x, p.velocity.y, p.velocity.z}, p.onGround);
-        });
-    }
-
-    void GameSession::RegisterIgnoredHandlers() {
-        // Kept for the mod host (the Perlin mod channel); only "perlin:" messages, and a bounded
-        // number, so a server flooding them costs nothing.
-        On<ScriptMessagePacket>([this](const ScriptMessagePacket& p) {
-            if (!p.messageId.starts_with("perlin:"))
-                return;
-            std::lock_guard<std::mutex> lk(scriptMutex);
-            scriptMessages.Push(p.messageId, p.data);
-        });
-        auto accept = [this]<class... T>() { (On<T>([](const T&) {}), ...); };
-        accept.template
-        operator()<EmotePacket, HurtArmorPacket, LevelEventGenericPacket, ServerPostMovePacket,
-                   SetLastHurtByPacket, SimulationTypePacket, SpawnExperienceOrbPacket,
-                   UpdateBlockPropertiesPacket, UpdateEquipmentPacket, ClientboundTextureShiftPacket,
-                   SetMovementAuthorityPacket, GraphicsOverrideParameterPacket, DebugRendererPacket,
-                   ServerScriptDebugDrawerPacket, ClientboundAttributeLayerSyncPacket, CameraAimAssistPacket,
-                   CameraAimAssistPresetsPacket, CameraAimAssistActorPriorityPacket>();
-    }
 }

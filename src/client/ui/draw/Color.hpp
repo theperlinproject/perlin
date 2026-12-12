@@ -10,7 +10,8 @@ namespace perlin::ui::draw {
     };
 
     constexpr Color Rgb(uint32_t rgb, uint8_t a = 255) {
-        return {static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb), a};
+        return {static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb),
+                a};
     }
 
     // ABI colours are 0xRRGGBBAA (straight alpha).

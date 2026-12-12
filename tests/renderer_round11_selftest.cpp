@@ -16,7 +16,13 @@
 #include <vector>
 
 namespace {
-    #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #x); std::abort(); } } while (0)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
+            std::abort();                                                                                    \
+        }                                                                                                    \
+    } while (0)
     using Clock = std::chrono::steady_clock;
     using Columns = std::vector<std::pair<int, int>>;
 
@@ -40,8 +46,10 @@ namespace {
                 for (int x = 0; x < 16; ++x) {
                     const int cell = y * 16 + x;
                     const unsigned density = 35 + n % 65;
-                    const bool filled = n % 5 == 0 ? (x < 4 || y < 4 || (x > 7 && y > 5)) : rng() % 100 < density;
-                    if (filled) g.rows[y] |= uint16_t(1u << x);
+                    const bool filled =
+                        n % 5 == 0 ? (x < 4 || y < 4 || (x > 7 && y > 5)) : rng() % 100 < density;
+                    if (filled)
+                        g.rows[y] |= uint16_t(1u << x);
                     g.material[cell] = n % 4 == 0 ? rng() % 4 : n % 4 == 1 ? x / 4 : 0;
                     g.shade[cell] = x * g.stepX + y * g.stepY + (n % 7 == 0 ? int(rng() % 3) : 0);
                 }
@@ -65,13 +73,18 @@ namespace {
                 }
             }
         }
-        CHECK(std::ranges::all_of(pending, [](uint16_t row) { return row == 0; }));
+        CHECK(std::ranges::all_of(pending, [](uint16_t row) {
+            return row == 0;
+        }));
     }
 
     auto Plan(const FaceGrid& g, bool combine) {
-        return perlin::mesh::GreedyRectangles(g.rows, [&](int a, int b, int dx, int dy) {
-            return g.Match(a, b, dx, dy);
-        }, true, combine);
+        return perlin::mesh::GreedyRectangles(
+            g.rows,
+            [&](int a, int b, int dx, int dy) {
+                return g.Match(a, b, dx, dy);
+            },
+            true, combine);
     }
 
     void Terrain() {
@@ -88,14 +101,16 @@ namespace {
         }
         CHECK(improved > 0);
         std::printf("20000 face grids: %llu -> %llu triangles; %zu improved planes\n",
-                    static_cast<unsigned long long>(2 * before), static_cast<unsigned long long>(2 * after), improved);
+                    static_cast<unsigned long long>(2 * before), static_cast<unsigned long long>(2 * after),
+                    improved);
         // Repeat both algorithms over identical inputs. Timings are diagnostic,
         // not a pass/fail condition and not a frame-rate measurement.
         for (bool combine : {false, true}) {
             const auto start = Clock::now();
             uint64_t count = 0;
             for (int repeat = 0; repeat < 3; ++repeat)
-                for (const auto& g : grids) count += Plan(g, combine).count;
+                for (const auto& g : grids)
+                    count += Plan(g, combine).count;
             std::printf("rectangle planning %s: %.3f ms (%llu quads)\n", combine ? "regional" : "two-axis",
                         std::chrono::duration<double, std::milli>(Clock::now() - start).count(),
                         static_cast<unsigned long long>(count));
@@ -105,8 +120,11 @@ namespace {
     void ReferenceColumns(const perlin::MeshDemandView& view, const Columns& dirty, Columns& out) {
         out.clear();
         for (const auto& [x, z] : dirty) {
-            if (!view.NearBoundary(x, z)) continue;
-            perlin::VisitDirtyNeighbors(x, z, [&](int a, int b) { out.emplace_back(a, b); });
+            if (!view.NearBoundary(x, z))
+                continue;
+            perlin::VisitDirtyNeighbors(x, z, [&](int a, int b) {
+                out.emplace_back(a, b);
+            });
         }
         std::sort(out.begin(), out.end());
         out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -116,9 +134,12 @@ namespace {
                     Columns& out) {
         CHECK(grid.Reset(view.x, view.z, view.radius));
         for (const auto& [x, z] : dirty)
-            if (view.NearBoundary(x, z)) grid.AddNeighborhood(x, z);
+            if (view.NearBoundary(x, z))
+                grid.AddNeighborhood(x, z);
         out.clear();
-        grid.VisitColumns([&](int a, int b) { out.emplace_back(a, b); });
+        grid.VisitColumns([&](int a, int b) {
+            out.emplace_back(a, b);
+        });
     }
 
     void DirtyColumns() {
@@ -127,8 +148,9 @@ namespace {
         Columns dirty, expected, actual;
         size_t total = 0;
         for (int n = 0; n < 4000; ++n) {
-            const int origin = n % 7 == 0 ? std::numeric_limits<int>::min() :
-                               n % 7 == 1 ? std::numeric_limits<int>::max() : int(rng() % 100000) - 50000;
+            const int origin = n % 7 == 0   ? std::numeric_limits<int>::min()
+                               : n % 7 == 1 ? std::numeric_limits<int>::max()
+                                            : int(rng() % 100000) - 50000;
             const perlin::MeshDemandView view{origin, -300 + n, 1 + int(rng() % 128)};
             dirty.clear();
             const int extent = view.radius + 8;
@@ -137,7 +159,8 @@ namespace {
                 const int64_t x = int64_t(view.x) + int(rng() % (2 * extent)) - extent;
                 const int z = view.z + int(rng() % (2 * extent)) - extent;
                 dirty.emplace_back(static_cast<int>(std::clamp(x, int64_t(std::numeric_limits<int>::min()),
-                                                                  int64_t(std::numeric_limits<int>::max()))), z);
+                                                               int64_t(std::numeric_limits<int>::max()))),
+                                   z);
             }
             ReferenceColumns(view, dirty, expected);
             NewColumns(view, dirty, grid, actual);
@@ -148,13 +171,16 @@ namespace {
         std::printf("4000 dirty batches, %zu ordered column visits identical\n", total);
         const perlin::MeshDemandView view{0, 0, 128};
         dirty.clear();
-        for (int i = 0; i < 4096; ++i) dirty.emplace_back(int(rng() % 80) - 40, int(rng() % 80) - 40);
+        for (int i = 0; i < 4096; ++i)
+            dirty.emplace_back(int(rng() % 80) - 40, int(rng() % 80) - 40);
         for (bool dense : {false, true}) {
             const auto start = Clock::now();
             size_t count = 0;
             for (int i = 0; i < 300; ++i) {
-                if (dense) NewColumns(view, dirty, grid, actual);
-                else ReferenceColumns(view, dirty, actual);
+                if (dense)
+                    NewColumns(view, dirty, grid, actual);
+                else
+                    ReferenceColumns(view, dirty, actual);
                 count += actual.size();
             }
             std::printf("dirty columns %s: %.3f ms (%zu visits)\n", dense ? "bit rows" : "sort/unique",
@@ -170,15 +196,24 @@ namespace {
         // Three recurrent materials interleaved with one-off skins/tiles.
         for (unsigned i = 0; i < 10000; ++i) {
             for (unsigned key : {1u, 2u, 3u, 4u + i}) {
-                if (std::ranges::find(fifo, key) != fifo.end()) ++oldHits;
-                else { fifo[cursor] = key; cursor = (cursor + 1) % fifo.size(); }
+                if (std::ranges::find(fifo, key) != fifo.end())
+                    ++oldHits;
+                else {
+                    fifo[cursor] = key;
+                    cursor = (cursor + 1) % fifo.size();
+                }
                 const auto found = cache.Find(key);
-                if (found) { CHECK(found == key + 1); ++hits; }
-                else cache.Remember(key, key + 1);
+                if (found) {
+                    CHECK(found == key + 1);
+                    ++hits;
+                } else
+                    cache.Remember(key, key + 1);
             }
         }
         CHECK(hits > oldHits);
-        cache.ForgetIf([](unsigned key) { return key == 2; });
+        cache.ForgetIf([](unsigned key) {
+            return key == 2;
+        });
         CHECK(!cache.Find(2) && cache.Find(1) == 2 && cache.Find(3) == 4);
         cache.Remember(2, 19);
         CHECK(cache.Find(2) == 19 && cache.Find(1) == 2);
@@ -191,10 +226,12 @@ namespace {
         using namespace perlin::gpu;
         SkinPoseBytes poses, previous;
         std::array<uint8_t, 256> a{}, b{};
-        a.fill(77); b.fill(22);
+        a.fill(77);
+        b.fill(22);
         size_t offset = poses.Append(a.data(), a.size());
         CHECK(offset == 0);
-        for (unsigned i = 0; i < 10000; ++i) CHECK(poses.Append(a.data(), a.size()) == offset);
+        for (unsigned i = 0; i < 10000; ++i)
+            CHECK(poses.Append(a.data(), a.size()) == offset);
         const size_t next = poses.Append(b.data(), b.size());
         CHECK(next == a.size());
         CHECK(poses.Matches(offset, a.data(), a.size()) && poses.Matches(next, b.data(), b.size()));
@@ -202,7 +239,9 @@ namespace {
         CHECK(previous.Append(b.data(), b.size()) == next);
         poses.Reset();
         CHECK(poses.Append(b.data(), b.size()) == 0);
-        struct Params { uint32_t outBase, tint; };
+        struct Params {
+            uint32_t outBase, tint;
+        };
         SkinResultHistory<Params> history;
         poses.Reset();
         history.BeginCommit();
@@ -226,18 +265,25 @@ namespace {
 
     void Passes() {
         enum Kind { EmptyCompatible, DrawCompatible, Blocked, WrongTarget };
-        const auto skip = [](Kind kind) { return kind == EmptyCompatible; };
-        const auto compatible = [](Kind kind) { return kind == DrawCompatible; };
+        const auto skip = [](Kind kind) {
+            return kind == EmptyCompatible;
+        };
+        const auto compatible = [](Kind kind) {
+            return kind == DrawCompatible;
+        };
         using perlin::gpu::FindFusionAfterEmpty;
         std::mt19937 rng(28271);
         for (unsigned n = 0; n < 10000; ++n) {
             std::array<Kind, 12> passes{};
-            for (auto& kind : passes) kind = static_cast<Kind>(rng() % 4);
+            for (auto& kind : passes)
+                kind = static_cast<Kind>(rng() % 4);
             const size_t start = rng() % passes.size();
             size_t expected = start;
             for (size_t i = start; i < passes.size(); ++i) {
-                if (passes[i] == EmptyCompatible) continue;
-                if (passes[i] == DrawCompatible && i > start) expected = i;
+                if (passes[i] == EmptyCompatible)
+                    continue;
+                if (passes[i] == DrawCompatible && i > start)
+                    expected = i;
                 break;
             }
             CHECK(FindFusionAfterEmpty(std::span<const Kind>(passes), start, skip, compatible) == expected);

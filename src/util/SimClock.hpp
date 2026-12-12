@@ -14,11 +14,17 @@ namespace perlin {
                 std::chrono::nanoseconds(Ns().load(std::memory_order_relaxed))));
         }
         static void EnterVirtual() {
-            Ns().store(std::chrono::duration_cast<std::chrono::nanoseconds>(clock::now().time_since_epoch()).count(), std::memory_order_relaxed);
+            Ns().store(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(clock::now().time_since_epoch()).count(),
+                std::memory_order_relaxed);
             Mode().store(true, std::memory_order_relaxed);
         }
-        static void ExitVirtual() { Mode().store(false, std::memory_order_relaxed); }
-        static bool IsVirtual() { return Mode().load(std::memory_order_relaxed); }
+        static void ExitVirtual() {
+            Mode().store(false, std::memory_order_relaxed);
+        }
+        static bool IsVirtual() {
+            return Mode().load(std::memory_order_relaxed);
+        }
         static void Advance(double ms) {
             if (ms > 0)
                 Ns().fetch_add(static_cast<int64_t>(ms * 1.0e6), std::memory_order_relaxed);

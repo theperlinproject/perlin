@@ -38,7 +38,9 @@ namespace perlin::realms {
             if (!doc)
                 return false;
             const json::View v = doc->root();
-            const auto flag = [&](const char* k) { return v[k].boolean() ? "true" : "false"; };
+            const auto flag = [&](const char* k) {
+                return v[k].boolean() ? "true" : "false";
+            };
             const std::string realmOptIn = v["realmOptIn"].isString() ? v["realmOptIn"].str() : "NONE";
             const std::string body = std::string("{\"autostories\":") + flag("autostories") +
                                      ",\"coordinates\":" + flag("coordinates") +

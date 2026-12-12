@@ -30,8 +30,12 @@ namespace perlin {
                 UpdateServerLayer(*hud, live, fbW, fbH);
                 screen::Frame frame{*hud, live, fbW, fbH};
                 screens.Update(frame, [&](screen::Id id) {
-                    if (!modHost.ReplaceScreen(static_cast<abi::ScreenRoute>(id), static_cast<int>(hud->GuiWidth()), static_cast<int>(hud->GuiHeight()))) return false;
-                    if (hud->Overlay().HasOverlay()) hud->Overlay().ClearOverlay();
+                    if (!modHost.ReplaceScreen(static_cast<abi::ScreenRoute>(id),
+                                               static_cast<int>(hud->GuiWidth()),
+                                               static_cast<int>(hud->GuiHeight())))
+                        return false;
+                    if (hud->Overlay().HasOverlay())
+                        hud->Overlay().ClearOverlay();
                     replaced = true;
                     return true;
                 });
@@ -78,15 +82,16 @@ namespace perlin {
                 float clickVolume = 1.0f, clickPitch = 1.0f;
                 if (pressed && !uiClickWasDown && !chat.IsOpen() &&
                     hud->Overlay().OverlayHoverClickSound(clickName, clickVolume, clickPitch))
-                    sounds.PlayNamed(clickName, {camera.x, camera.y, camera.z}, clickVolume, clickPitch, false);
+                    sounds.PlayNamed(clickName, {camera.x, camera.y, camera.z}, clickVolume, clickPitch,
+                                     false);
                 uiClickWasDown = pressed;
             }
             hudScreen.Present(f, fbW, fbH);
         }
         if (!replayCtl.Playing() && !replayStudio.EditorVisible() && !replayStudio.Exporting()) {
-            const bool gameplay = live && !WorldCovered() && !screens.AnyCoveringOpen() &&
-                                  !chat.IsOpen() && !screens.IsOpen(screen::Id::Bed) &&
-                                  !input.TextMode() && !input.FreeCursor();
+            const bool gameplay = live && !WorldCovered() && !screens.AnyCoveringOpen() && !chat.IsOpen() &&
+                                  !screens.IsOpen(screen::Id::Bed) && !input.TextMode() &&
+                                  !input.FreeCursor();
             if (!gameplay)
                 input.TakeFocusPause();
             CaptureCursor(gameplay);
@@ -102,12 +107,12 @@ namespace perlin {
         touchState.flying = player.Flying();
         touchState.inWater = player.InWater() && !player.State().onGround;
         touchState.riding = live && live->RidingUid() != 0;
-        touchState.editing = pause.optionsUi.touchEditing || PERLIN_ENV("PERLIN_PREVIEW_TOUCH_EDIT") != nullptr;
+        touchState.editing =
+            pause.optionsUi.touchEditing || PERLIN_ENV("PERLIN_PREVIEW_TOUCH_EDIT") != nullptr;
         touchState.hudScale = hud ? hud->Scale() : 0;
         touchState.scale = options.touchScale;
         touchState.opacity = options.touchOpacity;
-        touchState.dpad =
-            PERLIN_ENV("PERLIN_PREVIEW_JOYSTICK") ? false : options.touchDpad;
+        touchState.dpad = PERLIN_ENV("PERLIN_PREVIEW_JOYSTICK") ? false : options.touchDpad;
         touchState.interaction = options.touchInteraction;
         if (const char* m = PERLIN_ENV("PERLIN_PREVIEW_INTERACTION"))
             touchState.interaction = std::clamp(std::atoi(m), 0, 1);
@@ -157,8 +162,9 @@ namespace perlin {
                 previewControls.Update(previewInput);
             }
             previewControls.Draw(*renderer, true);
-        } else if (pause.optionsUi.touchEditing || (live && hud && !asset.IsOpen() && !death.IsOpen() && !pause.IsOpen() &&
-                                              !inventory.IsOpen() && !WorldCovered())) {
+        } else if (pause.optionsUi.touchEditing ||
+                   (live && hud && !asset.IsOpen() && !death.IsOpen() && !pause.IsOpen() &&
+                    !inventory.IsOpen() && !WorldCovered())) {
             platform->DrawTouchOverlay(*renderer);
         }
         platform->DrawPointerOverlay(*renderer);

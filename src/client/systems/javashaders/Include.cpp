@@ -245,7 +245,8 @@ namespace perlin::jshader {
         }
     }
 
-    void ScanOptionsInText(IncludeContext& ctx, const std::string& path, const std::string& text, bool nested) {
+    void ScanOptionsInText(IncludeContext& ctx, const std::string& path, const std::string& text,
+                           bool nested) {
         std::istringstream in(text);
         std::string line;
         int condDepth = 0;

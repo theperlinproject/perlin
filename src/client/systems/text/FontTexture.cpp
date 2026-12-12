@@ -7,12 +7,14 @@
 
 namespace perlin::ui {
     namespace {
-        void CopyRect(const McFont& font, int x, int y, int w, int h, bool premultiply, std::vector<uint8_t>& out) {
+        void CopyRect(const McFont& font, int x, int y, int w, int h, bool premultiply,
+                      std::vector<uint8_t>& out) {
             const std::vector<uint8_t>& atlas = font.Atlas();
             const size_t stride = static_cast<size_t>(font.AtlasWidth()) * 4;
             out.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
             for (int row = 0; row < h; row++) {
-                const uint8_t* src = atlas.data() + static_cast<size_t>(y + row) * stride + static_cast<size_t>(x) * 4;
+                const uint8_t* src =
+                    atlas.data() + static_cast<size_t>(y + row) * stride + static_cast<size_t>(x) * 4;
                 uint8_t* dst = out.data() + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
                 if (!premultiply) {
                     std::copy_n(src, static_cast<size_t>(w) * 4, dst);
@@ -29,7 +31,8 @@ namespace perlin::ui {
         }
     }
 
-    void SyncFontTexture(RenderContext& renderer, const McFont& font, FontTexture& texture, bool premultiply) {
+    void SyncFontTexture(RenderContext& renderer, const McFont& font, FontTexture& texture,
+                         bool premultiply) {
         static thread_local std::vector<uint8_t> scratch;
         if (texture.handle && texture.version == font.Version() && texture.revision == font.Revision())
             return;
@@ -49,14 +52,15 @@ namespace perlin::ui {
         }
         CopyRect(font, 0, 0, font.AtlasWidth(), font.AtlasHeight(), premultiply, scratch);
         if (texture.handle && texture.version == font.Version() &&
-            renderer.UiUpdateTexture(texture.handle, 0, 0, font.AtlasWidth(), font.AtlasHeight(), scratch.data(),
-                                     font.AtlasWidth() * 4)) {
+            renderer.UiUpdateTexture(texture.handle, 0, 0, font.AtlasWidth(), font.AtlasHeight(),
+                                     scratch.data(), font.AtlasWidth() * 4)) {
             texture.revision = font.Revision();
             return;
         }
         if (texture.handle)
             renderer.UiDestroyTexture(texture.handle);
-        texture.handle = renderer.UiCreateTexture(font.AtlasWidth(), font.AtlasHeight(), scratch.data(), false);
+        texture.handle =
+            renderer.UiCreateTexture(font.AtlasWidth(), font.AtlasHeight(), scratch.data(), false);
         texture.version = font.Version();
         texture.revision = font.Revision();
     }

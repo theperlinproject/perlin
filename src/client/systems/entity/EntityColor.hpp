@@ -7,7 +7,9 @@ namespace perlin::entity {
     inline constexpr float kDeg = 3.14159265358979323846f / 180.0f;
 
     inline uint32_t PackColor(const glm::vec3& c, float alpha = 1.0f) {
-        auto q = [](float x) { return static_cast<uint32_t>(std::clamp(x, 0.0f, 1.0f) * 255.0f + 0.5f); };
+        auto q = [](float x) {
+            return static_cast<uint32_t>(std::clamp(x, 0.0f, 1.0f) * 255.0f + 0.5f);
+        };
         return (q(alpha) << 24) | (q(c.b) << 16) | (q(c.g) << 8) | q(c.r);
     }
 

@@ -29,16 +29,18 @@ namespace perlin::ui {
         std::vector<uint8_t> scaled(static_cast<size_t>(baseWidth) * static_cast<size_t>(baseHeight) * 4, 0);
         for (int y = 0; y < baseHeight; y++)
             for (int x = 0; x < baseWidth; x++) {
-                const int x0 = x * pack.width / baseWidth, x1 = std::max(x0 + 1, (x + 1) * pack.width / baseWidth);
+                const int x0 = x * pack.width / baseWidth,
+                          x1 = std::max(x0 + 1, (x + 1) * pack.width / baseWidth);
                 const int y0 = y * pack.height / baseHeight,
                           y1 = std::max(y0 + 1, (y + 1) * pack.height / baseHeight);
                 double r = 0, g = 0, b = 0, a = 0;
                 int n = 0;
                 for (int yy = y0; yy < y1 && yy < pack.height; yy++)
                     for (int xx = x0; xx < x1 && xx < pack.width; xx++) {
-                        const uint8_t* p = &pack.pixels[(static_cast<size_t>(yy) * static_cast<size_t>(pack.width) +
-                                                         static_cast<size_t>(xx)) *
-                                                        4];
+                        const uint8_t* p =
+                            &pack.pixels[(static_cast<size_t>(yy) * static_cast<size_t>(pack.width) +
+                                          static_cast<size_t>(xx)) *
+                                         4];
                         r += p[0] * p[3];
                         g += p[1] * p[3];
                         b += p[2] * p[3];
@@ -97,8 +99,8 @@ namespace perlin::ui {
         }
     }
 
-    void AddSprite(SceneBuilder& builder, const std::string& resource, int srcX, int srcY, int width, int height,
-                   int dstX, int dstY) {
+    void AddSprite(SceneBuilder& builder, const std::string& resource, int srcX, int srcY, int width,
+                   int height, int dstX, int dstY) {
         static std::map<std::string, std::vector<SceneNode>> cache;
         static std::mutex mutex;
         const std::string key = std::to_string(TexturePack::Instance().Generation()) + "/" + resource + ":" +

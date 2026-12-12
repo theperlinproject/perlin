@@ -5,8 +5,14 @@
 using namespace perlin;
 
 static int checks = 0, failures = 0;
-#define CHECK(condition) do { ++checks; if (!(condition)) { \
-    std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition); ++failures; } } while (0)
+#define CHECK(condition)                                                                                     \
+    do {                                                                                                     \
+        ++checks;                                                                                            \
+        if (!(condition)) {                                                                                  \
+            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition);                                \
+            ++failures;                                                                                      \
+        }                                                                                                    \
+    } while (0)
 
 static ui::HudItem Stack(const char* name, int count) {
     ui::HudItem item;

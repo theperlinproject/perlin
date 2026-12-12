@@ -43,10 +43,14 @@ namespace perlin::discord {
         Client& operator=(const Client&) = delete;
 
         void Set(std::optional<Presence> presence);
-        void SetAutoAccept(bool accept) { autoAccept = accept; }
+        void SetAutoAccept(bool accept) {
+            autoAccept = accept;
+        }
         std::optional<std::string> TakeJoin();
         std::optional<JoinRequest> TakeAccepted();
-        bool Connected() const { return connected; }
+        bool Connected() const {
+            return connected;
+        }
         std::string User() const;
 
     private:

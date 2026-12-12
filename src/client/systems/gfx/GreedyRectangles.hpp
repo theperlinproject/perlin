@@ -108,7 +108,9 @@ namespace perlin::mesh {
     RectanglePlan GreedyRectangles(std::array<uint16_t, 16> rows, Matches matches, bool improve = true,
                                    bool combine = true) {
         const auto build = [&](std::array<uint16_t, 16> remaining, bool transpose) {
-            const auto original = [](int i) { return (i % 16) * 16 + i / 16; };
+            const auto original = [](int i) {
+                return (i % 16) * 16 + i / 16;
+            };
             const auto match = [&](int a, int b, int dx, int dy) {
                 return transpose ? matches(original(a), original(b), dy, dx) : matches(a, b, dx, dy);
             };

@@ -2,7 +2,7 @@
 #include "client/application/AppServices.hpp"
 #include "client/features/packs/PackManager.hpp"
 #include "client/features/servers/ServerBrowser.hpp"
-#include "client/screen/screens/TitlePorts.hpp"
+#include "client/screen/screens/title/TitlePorts.hpp"
 #include "client/systems/resources/ServerPacks.hpp"
 
 #include <atomic>
@@ -65,7 +65,9 @@ namespace perlin {
         void Quit() override;
 
     private:
-        services::AccountService& Service() { return *appServices.accounts; }
+        services::AccountService& Service() {
+            return *appServices.accounts;
+        }
 
         servers::ServerBrowser& serverBrowser;
         AppServices& appServices;

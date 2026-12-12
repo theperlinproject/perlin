@@ -14,7 +14,9 @@
 namespace perlin {
     struct BlockClassifyProbe {
         using Info = LevelCollision::Info;
-        static Info Classify(uint16_t id) { return LevelCollision::ClassifyVanilla(id, nullptr); }
+        static Info Classify(uint16_t id) {
+            return LevelCollision::ClassifyVanilla(id, nullptr);
+        }
     };
 }
 
@@ -108,7 +110,8 @@ int main(int argc, char** argv) {
     std::string expected;
     std::getline(goldenFile, expected);
     if (expected != actual) {
-        std::fprintf(stderr, "block classification changed: expected '%s', got '%s'\n", expected.c_str(), actual);
+        std::fprintf(stderr, "block classification changed: expected '%s', got '%s'\n", expected.c_str(),
+                     actual);
         return 1;
     }
     std::printf("block_classify %s\n", actual);

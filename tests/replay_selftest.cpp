@@ -68,18 +68,23 @@ int main(int argc, char** argv) {
     {
         using namespace perlin::entity;
         StateCache actors;
-        actors.OnToClient(11, {1,2,3,4});
+        actors.OnToClient(11, {1, 2, 3, 4});
         actors.OnToClient(58, positiveChunk);
-        LocalActor a; a.type="test:actor"; a.variables["pose"]=0.5f;
+        LocalActor a;
+        a.type = "test:actor";
+        a.variables["pose"] = 0.5f;
         actors.OnToClient(kLocalActorRecord, EncodeLocalActor(kLocalActorIdBase, false, a));
-        a.x=123; a.variant=2;
-        const auto updated=EncodeLocalActor(kLocalActorIdBase, false, a);
+        a.x = 123;
+        a.variant = 2;
+        const auto updated = EncodeLocalActor(kLocalActorIdBase, false, a);
         actors.OnToClient(kLocalActorRecord, updated);
-        auto state=actors.Snapshot();
+        auto state = actors.Snapshot();
         CHECK(state.back().id == kLocalActorRecord && state.back().body == updated);
         actors.OnToClient(kLocalActorRecord, EncodeLocalActor(kLocalActorIdBase, true));
-        state=actors.Snapshot();
-        CHECK(std::none_of(state.begin(),state.end(),[](const Record& r){return r.id == kLocalActorRecord;}));
+        state = actors.Snapshot();
+        CHECK(std::none_of(state.begin(), state.end(), [](const Record& r) {
+            return r.id == kLocalActorRecord;
+        }));
     }
     Metadata meta;
     meta.name = "selftest";
@@ -87,7 +92,11 @@ int main(int argc, char** argv) {
     meta.startPose = {1, 2, 3, 4, 5, true};
     Recorder rec;
     std::string error;
-    CHECK(rec.Start((base / "work").string(), meta, snap, error, [&] { return cache.Snapshot(); }, 100, 0));
+    CHECK(rec.Start((base / "work").string(), meta, snap, error,
+                    [&] {
+                        return cache.Snapshot();
+                    },
+                    100, 0));
     for (int i = 0; i < 10; i++) {
         rec.Push(Dir::ToClient, 9, std::vector<uint8_t>(3, static_cast<uint8_t>(i)));
         std::vector<uint8_t> input(32, 0);
@@ -102,7 +111,8 @@ int main(int argc, char** argv) {
     ReplayController c;
     CHECK(c.Open(file, error));
     CHECK(c.Meta().name == "selftest");
-    CHECK(c.RecordedPose().known && std::abs(c.RecordedPose().y - (meta.startPose.y + perlin::kPlayerEyeHeight)) < 0.001f);
+    CHECK(c.RecordedPose().known &&
+          std::abs(c.RecordedPose().y - (meta.startPose.y + perlin::kPlayerEyeHeight)) < 0.001f);
     CHECK(c.Meta().server == "127.0.0.1:19132");
     CHECK(c.DurationMs() >= 300);
     bool anySnapshotChunk = false;
@@ -119,7 +129,8 @@ int main(int argc, char** argv) {
             chat += r.id == 9;
             CHECK(clockMs >= r.timeMs);
         },
-        0, [&](double at) {
+        0,
+        [&](double at) {
             CHECK(at >= clockMs);
             clockMs = at;
         });

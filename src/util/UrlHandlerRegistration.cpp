@@ -62,12 +62,16 @@ namespace perlin::platform {
                 return RegCreateKeyExA(parent, path, 0, nullptr, 0, KEY_WRITE, nullptr, &key, nullptr) ==
                        ERROR_SUCCESS;
             }
-            void SetDefault(const std::string& value) const { Set(nullptr, value); }
+            void SetDefault(const std::string& value) const {
+                Set(nullptr, value);
+            }
             void Set(const char* name, const std::string& value) const {
                 RegSetValueExA(key, name, 0, REG_SZ, reinterpret_cast<const BYTE*>(value.c_str()),
                                static_cast<DWORD>(value.size() + 1));
             }
-            HKEY Handle() const { return key; }
+            HKEY Handle() const {
+                return key;
+            }
 
         private:
             HKEY key = nullptr;

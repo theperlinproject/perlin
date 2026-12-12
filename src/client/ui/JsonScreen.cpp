@@ -30,7 +30,8 @@ namespace perlin::ui {
         }
 
         const std::string& ScreenDefaults() {
-            static const std::string defaults = resources::ReadRequiredText(resources::path::kUiScreenDefaults);
+            static const std::string defaults =
+                resources::ReadRequiredText(resources::path::kUiScreenDefaults);
             return defaults;
         }
     }
@@ -43,7 +44,9 @@ namespace perlin::ui {
         out.index = -1;
         if (const size_t colon = rest.rfind(':'); colon != std::string::npos) {
             const std::string tail = rest.substr(colon + 1);
-            if (!tail.empty() && std::ranges::all_of(tail, [](unsigned char c) { return std::isdigit(c); })) {
+            if (!tail.empty() && std::ranges::all_of(tail, [](unsigned char c) {
+                    return std::isdigit(c);
+                })) {
                 out.index = std::stoi(tail);
                 rest.resize(colon);
             }
@@ -123,7 +126,8 @@ namespace perlin::ui {
         services.factoryTemplate = [this](DeferredFactory& factory) {
             BuildReport report;
             auto compiled = CompileFactory(library, factory, report);
-            for (const auto& missing : report.missingControls) Log("ui", "missing control {}", missing);
+            for (const auto& missing : report.missingControls)
+                Log("ui", "missing control {}", missing);
             return compiled;
         };
         services.anim = &anim;

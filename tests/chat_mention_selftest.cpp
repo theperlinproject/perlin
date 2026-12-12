@@ -12,10 +12,22 @@
 #include <vector>
 using namespace perlin;
 using namespace perlin::ui;
-static auto key(int k, bool ctrl = false, bool shift = false) { return InputManager::Typed{false, k, ctrl, shift}; }
-static auto ch(int c) { return InputManager::Typed{true, c}; }
+static auto key(int k, bool ctrl = false, bool shift = false) {
+    return InputManager::Typed{false, k, ctrl, shift};
+}
+static auto ch(int c) {
+    return InputManager::Typed{true, c};
+}
 int main() {
-    const std::vector<std::string> players{"Alice", "Alfred", "Alice Smith", "BOB", "alice", "bad\nname", "\xC2\xA7" "aFake", "Jean \xC3\x89"};
+    const std::vector<std::string> players{"Alice",
+                                           "Alfred",
+                                           "Alice Smith",
+                                           "BOB",
+                                           "alice",
+                                           "bad\nname",
+                                           "\xC2\xA7"
+                                           "aFake",
+                                           "Jean \xC3\x89"};
     const auto all = mentions::Complete("@", 1, players);
     assert(all.values.front() == "@here");
     assert(all.values.size() == 6);
@@ -29,8 +41,12 @@ int main() {
     assert(mentions::MatchAt("hi @Alice2", 3, "alice") == 0);
     assert(mentions::MatchAt("hi @Alice Smith", 3, "Alice Smith") == 12);
     assert(mentions::MatchAt("@here", 0, "other") == 5);
-    assert(mentions::MatchAt("@Alice\xC2\xA7" "r!", 0, "Alice") == 6);
-    assert(mentions::MatchAt("x\xC2\xA7" "a@Alice", 4, "Alice") == 0);
+    assert(mentions::MatchAt("@Alice\xC2\xA7"
+                             "r!",
+                             0, "Alice") == 6);
+    assert(mentions::MatchAt("x\xC2\xA7"
+                             "a@Alice",
+                             4, "Alice") == 0);
     assert(mentions::ReplacementEnd("hi @Alice then", 3, 6, "@Alice") == 9);
     assert(mentions::ReplacementEnd("@Jean \xC3\x89", 0, 6, "@Jean \xC3\x89") == 8);
     ChatLog chat;
@@ -63,22 +79,24 @@ int main() {
     assert(send.send && send.text == "hello @here");
     chat.Close();
     chat.Open("@Alice Smith hi", 0);
-    chat.Type({key(Key::Home),key(Key::Right),key(Key::Right),key(Key::Right)}, 0);
+    chat.Type({key(Key::Home), key(Key::Right), key(Key::Right), key(Key::Right)}, 0);
     chat.Fill(hud, 0, 0);
     assert(hud.chatCaret == 3);
     // Choose the complete name in the middle of existing text, retaining following prose.
     size_t row = 0;
-    while (row < hud.chatSuggestions.size() && hud.chatSuggestions[row] != "@Alice Smith") ++row;
+    while (row < hud.chatSuggestions.size() && hud.chatSuggestions[row] != "@Alice Smith")
+        ++row;
     assert(row < hud.chatSuggestions.size());
     assert(chat.ChooseVisibleSuggestion(row));
     send = chat.Type({key(Key::Enter)}, 0);
     assert(send.text == "@Alice Smith hi");
     chat.Close();
     chat.Open("@Alice Smith hi", 0);
-    chat.Type({key(Key::Home),key(Key::Right),key(Key::Right),key(Key::Right)}, 0);
+    chat.Type({key(Key::Home), key(Key::Right), key(Key::Right), key(Key::Right)}, 0);
     chat.Fill(hud, 0, 0);
     row = 0;
-    while (row < hud.chatSuggestions.size() && hud.chatSuggestions[row] != "@Alfred") ++row;
+    while (row < hud.chatSuggestions.size() && hud.chatSuggestions[row] != "@Alfred")
+        ++row;
     assert(row < hud.chatSuggestions.size());
     assert(chat.ChooseVisibleSuggestion(row));
     assert(chat.Type({key(Key::Enter)}, 0).text == "@Alfred hi");
@@ -91,23 +109,30 @@ int main() {
     chat.Fill(hud, 0, 0);
     assert(hud.chatSuggestions == std::vector<std::string>{"@Ally"});
     chat.Close();
-    chat.SetCommands({CommandInfo{"tp", "", {{CommandParam{.name="target", .target=true}}}}});
+    chat.SetCommands({CommandInfo{"tp", "", {{CommandParam{.name = "target", .target = true}}}}});
     chat.Open("/tp @", 0);
     chat.Fill(hud, 0, 0);
-    assert(std::find(hud.chatSuggestions.begin(),hud.chatSuggestions.end(),"@s") != hud.chatSuggestions.end());
-    assert(std::find(hud.chatSuggestions.begin(),hud.chatSuggestions.end(),"@here") == hud.chatSuggestions.end());
+    assert(std::find(hud.chatSuggestions.begin(), hud.chatSuggestions.end(), "@s") !=
+           hud.chatSuggestions.end());
+    assert(std::find(hud.chatSuggestions.begin(), hud.chatSuggestions.end(), "@here") ==
+           hud.chatSuggestions.end());
     chat.Close();
-    chat.Open(std::string(254, 'x')+" @", 0);
+    chat.Open(std::string(254, 'x') + " @", 0);
     chat.Fill(hud, 0, 0);
     assert(!chat.ChooseVisibleSuggestion(0));
-    assert(chat.Type({key(Key::Enter)},0).text.size()==256);
+    assert(chat.Type({key(Key::Enter)}, 0).text.size() == 256);
     chat.Close();
-    const std::string line = "\xC2\xA7" "bHi @Alice Smith! @here";
+    const std::string line = "\xC2\xA7"
+                             "bHi @Alice Smith! @here";
     chat.AddMessage(line, 1);
     chat.Fill(hud, 1, 0);
     assert(hud.rawChat[0].text == line);
-    assert(hud.chatLines[0].text.find("\xC2\xA7" "e@Alice Smith\xC2\xA7" "r\xC2\xA7" "b") != std::string::npos);
-    assert(hud.chatLines[0].text.find("\xC2\xA7" "e@here") != std::string::npos);
+    assert(hud.chatLines[0].text.find("\xC2\xA7"
+                                      "e@Alice Smith\xC2\xA7"
+                                      "r\xC2\xA7"
+                                      "b") != std::string::npos);
+    assert(hud.chatLines[0].text.find("\xC2\xA7"
+                                      "e@here") != std::string::npos);
     assert(StripFormatCodes(hud.chatLines[0].text) == StripFormatCodes(line));
     chat.AddMessage("visit https://example.com [1, 2, 3]", 2);
     chat.Open("", 0);
@@ -117,7 +142,7 @@ int main() {
     for (int i = 0; i < 50; ++i) {
         chat.Fill(hud, 2, i);
         assert(hud.chatLines[0].clicks.size() == clicks.size());
-        for (size_t j=0;j<clicks.size();++j) {
+        for (size_t j = 0; j < clicks.size(); ++j) {
             assert(hud.chatLines[0].clicks[j].x == clicks[j].x);
             assert(hud.chatLines[0].clicks[j].w == clicks[j].w);
             assert(hud.chatLines[0].clicks[j].command == clicks[j].command);

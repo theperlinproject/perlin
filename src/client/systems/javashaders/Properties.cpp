@@ -79,10 +79,13 @@ namespace perlin::jshader {
                 value.pop_back();
             if (key.empty())
                 return;
-            if (preprocess && !macros.empty() && (key.starts_with("uniform.") || key.starts_with("variable."))) {
+            if (preprocess && !macros.empty() &&
+                (key.starts_with("uniform.") || key.starts_with("variable."))) {
                 std::string expanded;
                 for (size_t i = 0; i < value.size();) {
-                    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+                    const auto word = [](char c) {
+                        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+                    };
                     if (!word(value[i]) || std::isdigit(static_cast<unsigned char>(value[i])) ||
                         (i > 0 && (word(value[i - 1]) || value[i - 1] == '.'))) {
                         expanded += value[i++];

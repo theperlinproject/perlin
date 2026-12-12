@@ -303,7 +303,9 @@ namespace perlin::jshader {
     std::string ShaderPackInstance::ResolveDimensionFolder(const std::string& token) const {
         if (dimensionProps.entries.empty())
             return token;
-        const std::string name = token == "world-1" ? "the_nether" : token == "world1" ? "the_end" : "overworld";
+        const std::string name = token == "world-1"  ? "the_nether"
+                                 : token == "world1" ? "the_end"
+                                                     : "overworld";
         std::string wildcard;
         for (const auto& [key, value] : dimensionProps.entries) {
             if (!key.starts_with("dimension."))
@@ -346,10 +348,12 @@ namespace perlin::jshader {
             while (i < expr.size()) {
                 if (std::isalpha(static_cast<unsigned char>(expr[i])) || expr[i] == '_') {
                     size_t j = i;
-                    while (j < expr.size() && (std::isalnum(static_cast<unsigned char>(expr[j])) || expr[j] == '_'))
+                    while (j < expr.size() &&
+                           (std::isalnum(static_cast<unsigned char>(expr[j])) || expr[j] == '_'))
                         j++;
                     const std::string id = expr.substr(i, j - i);
-                    if (id != "defined" && !engine.contains(id) && !id.starts_with("MC_") && !id.starts_with("IS_"))
+                    if (id != "defined" && !engine.contains(id) && !id.starts_with("MC_") &&
+                        !id.starts_with("IS_"))
                         return false;
                     i = j;
                 } else {
@@ -403,7 +407,8 @@ namespace perlin::jshader {
                     for (const Frame& f : stack)
                         all = all && f.evaluable && f.value;
                     size_t e = 0;
-                    while (e < rest.size() && (std::isalnum(static_cast<unsigned char>(rest[e])) || rest[e] == '_'))
+                    while (e < rest.size() &&
+                           (std::isalnum(static_cast<unsigned char>(rest[e])) || rest[e] == '_'))
                         e++;
                     if (all && e > 0 && str::Trim(rest.substr(e)).empty())
                         out[rest.substr(0, e)] = "";

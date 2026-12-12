@@ -3,7 +3,8 @@ IndentWidth: 4
 ColumnLimit: 110
 NamespaceIndentation: All
 AccessModifierOffset: -4
-AllowShortFunctionsOnASingleLine: Inline
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortLambdasOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 AllowShortBlocksOnASingleLine: Empty

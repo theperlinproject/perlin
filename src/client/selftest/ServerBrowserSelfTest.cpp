@@ -19,11 +19,26 @@ namespace {
         std::string authPath = "/nonexistent/perlin_selftest_auth.json";
         std::vector<std::string> hints;
         int hidden = 0, connected = 0;
-        servers::ServerBrowser browser{servers::ServerBrowser::Deps{
-            options, selftest::G().uiAssets, workers, tasks, [this] { return microsoft; },
-            [this] { return authPath; }, [this](const std::string& h) { hints.push_back(h); },
-            [this] { hidden++; }, [this] { connected++; },
-            [this](bool isJava) { return editionError ? editionError(isJava) : std::string(); }}};
+        servers::ServerBrowser browser{
+            servers::ServerBrowser::Deps{options, selftest::G().uiAssets, workers, tasks,
+                                         [this] {
+                                             return microsoft;
+                                         },
+                                         [this] {
+                                             return authPath;
+                                         },
+                                         [this](const std::string& h) {
+                                             hints.push_back(h);
+                                         },
+                                         [this] {
+                                             hidden++;
+                                         },
+                                         [this] {
+                                             connected++;
+                                         },
+                                         [this](bool isJava) {
+                                             return editionError ? editionError(isJava) : std::string();
+                                         }}};
 
         template <class Pred> bool WaitFor(Pred done, int timeoutMs = 8000) {
             const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
@@ -54,17 +69,23 @@ namespace perlin::selftest {
         {
             Rig r;
             ui::TitleModel title;
-            r.editionError=[](bool isJava){return isJava?std::string("Java account required"):std::string();};
+            r.editionError = [](bool isJava) {
+                return isJava ? std::string("Java account required") : std::string();
+            };
             r.browser.JoinServer("java://localhost:25565");
             r.browser.Poll(title);
-            t.Check(r.hidden==0&&r.connected==0&&title.joinMessage=="Java account required","Bedrock selection blocks Java join before networking");
-            r.editionError=[](bool isJava){return isJava?std::string():std::string("Bedrock account required");};
+            t.Check(r.hidden == 0 && r.connected == 0 && title.joinMessage == "Java account required",
+                    "Bedrock selection blocks Java join before networking");
+            r.editionError = [](bool isJava) {
+                return isJava ? std::string() : std::string("Bedrock account required");
+            };
             r.browser.JoinServer("localhost:19132");
             r.browser.Poll(title);
-            t.Check(r.hidden==0&&r.connected==0&&title.joinMessage=="Bedrock account required","Java selection blocks Bedrock join before networking");
-            r.editionError={};
+            t.Check(r.hidden == 0 && r.connected == 0 && title.joinMessage == "Bedrock account required",
+                    "Java selection blocks Bedrock join before networking");
+            r.editionError = {};
             r.browser.JoinServer("java://localhost:25565");
-            t.Check(r.connected==1&&r.hidden==1,"compatible edition starts connection");
+            t.Check(r.connected == 1 && r.hidden == 1, "compatible edition starts connection");
         }
         {
             Rig r;
@@ -112,9 +133,9 @@ namespace perlin::selftest {
                 title.tab = tab;
                 r.browser.RefreshTab(tab);
                 t.Check(r.WaitFor([&] {
-                            r.browser.Poll(title);
-                            return title.tabMessage == "Try signing in again with your Microsoft account.";
-                        }),
+                    r.browser.Poll(title);
+                    return title.tabMessage == "Try signing in again with your Microsoft account.";
+                }),
                         "missing saved login shows a recovery message on the selected tab");
             }
         }
@@ -139,9 +160,12 @@ namespace perlin::selftest {
             ui::ServerEntry host{.name = "Host", .address = "", .hosting = true};
             host.xuid = "123";
             r.browser.JoinFriend(host);
-            t.Check(!r.hints.empty() && r.hints.front() == "Joining Host...", "lease join announces progress");
+            t.Check(!r.hints.empty() && r.hints.front() == "Joining Host...",
+                    "lease join announces progress");
             t.Equal(r.hidden, 1, "lease join hides the title screen");
-            const bool failed = r.WaitFor([&] { return r.browser.TakeLeaseJoinFailed(); });
+            const bool failed = r.WaitFor([&] {
+                return r.browser.TakeLeaseJoinFailed();
+            });
             t.Check(failed, "a failing sign-in reports the lease join as failed");
             t.Check(!r.browser.LeaseJoining(), "failed lease join stops joining");
             t.Check(!r.hints.empty() && r.hints.back().empty(), "failed lease join clears the status hint");
@@ -159,7 +183,10 @@ namespace perlin::selftest {
             ui::TitleModel title;
             r.browser.SetJoinMessage("x");
             r.browser.JoinRealm(7);
-            t.Check(r.WaitFor([&] { return r.browser.TakeLeaseJoinFailed(); }), "realm join failure is reported");
+            t.Check(r.WaitFor([&] {
+                return r.browser.TakeLeaseJoinFailed();
+            }),
+                    "realm join failure is reported");
             t.Equal(r.connected, 0, "realm join failure never connects");
         }
         {
@@ -172,7 +199,8 @@ namespace perlin::selftest {
                     "pinging marks the entry as in flight");
             t.Check(r.WaitFor([&] {
                 return r.browser.PingResult(address).status == ui::ServerEntry::Status::Offline;
-            }), "an unparseable address ends offline");
+            }),
+                    "an unparseable address ends offline");
             r.browser.ForgetPing(address);
             t.Check(r.browser.PingResult(address).status == ui::ServerEntry::Status::Unknown,
                     "forgetting a ping resets it");
@@ -181,7 +209,8 @@ namespace perlin::selftest {
             r.browser.Ping({address, address});
             t.Check(r.WaitFor([&] {
                 return r.browser.PingResult(address).status == ui::ServerEntry::Status::Offline;
-            }), "duplicate addresses in one ping settle");
+            }),
+                    "duplicate addresses in one ping settle");
         }
         {
             Rig r;

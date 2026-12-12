@@ -15,13 +15,15 @@
 namespace perlin::debug {
     using Clock = std::chrono::steady_clock;
     Overlay::Overlay(Deps d)
-        : options(d.options), blockPalette(d.blockPalette), uiAssets(d.uiAssets), input(d.input), inputManager(d.inputManager), camera(d.camera), chat(d.chat),
-          hudState(d.hudState), entityRenderer(d.entityRenderer), sounds(d.sounds),
-          levelRenderer(d.levelRenderer), renderer(d.renderer), hud(d.hud), aimHit(d.aimHit),
-          hudTicks(d.hudTicks), framebufferSize(std::move(d.framebufferSize)),
-          setClipboard(std::move(d.setClipboard)), applyModDebugLines(std::move(d.applyModDebugLines)) {}
+        : options(d.options), blockPalette(d.blockPalette), uiAssets(d.uiAssets), input(d.input),
+          inputManager(d.inputManager), camera(d.camera), chat(d.chat), hudState(d.hudState),
+          entityRenderer(d.entityRenderer), sounds(d.sounds), levelRenderer(d.levelRenderer),
+          renderer(d.renderer), hud(d.hud), aimHit(d.aimHit), hudTicks(d.hudTicks),
+          framebufferSize(std::move(d.framebufferSize)), setClipboard(std::move(d.setClipboard)),
+          applyModDebugLines(std::move(d.applyModDebugLines)) {}
 
-    void Overlay::RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach, ui::DebugInfo& info) {
+    void Overlay::RayTargets(Level& level, glm::vec3 origin, glm::vec3 dir, double reach,
+                             ui::DebugInfo& info) {
         BlockPalette& palette = blockPalette;
         const auto classify = [&](uint16_t id) {
             const auto it = blockKinds.find(id);
@@ -65,7 +67,9 @@ namespace perlin::debug {
         int x = static_cast<int>(std::floor(origin.x)), y = static_cast<int>(std::floor(origin.y)),
             z = static_cast<int>(std::floor(origin.z));
         const int stepX = dir.x > 0 ? 1 : -1, stepY = dir.y > 0 ? 1 : -1, stepZ = dir.z > 0 ? 1 : -1;
-        const auto inv = [](float d) { return d != 0.0f ? std::fabs(1.0f / d) : 1e30f; };
+        const auto inv = [](float d) {
+            return d != 0.0f ? std::fabs(1.0f / d) : 1e30f;
+        };
         const float dx = inv(dir.x), dy = inv(dir.y), dz = inv(dir.z);
         const auto firstBoundary = [](float o, int cell, int step, float delta) {
             return (step > 0 ? (static_cast<float>(cell) + 1.0f - o) : (o - static_cast<float>(cell))) *
@@ -136,7 +140,8 @@ namespace perlin::debug {
         d.tx = state.txRate;
         d.rx = state.rxRate;
         d.renderDistance = options.renderDistance;
-        d.effectiveRenderDistance = levelRenderer ? levelRenderer->EffectiveDistance() : options.renderDistance;
+        d.effectiveRenderDistance =
+            levelRenderer ? levelRenderer->EffectiveDistance() : options.renderDistance;
         d.serverRenderDistance = live ? live->GrantedRadius() : 0;
         d.simulationDistance = options.renderDistance;
         if (levelRenderer) {
@@ -170,7 +175,7 @@ namespace perlin::debug {
         d.memPeak = sysinfo::ProcessPeakMemory();
         d.memTotal = sysinfo::TotalMemory();
         {
-                        const auto now = std::chrono::steady_clock::now();
+            const auto now = std::chrono::steady_clock::now();
             if (renderer && now - vramQueryAt > std::chrono::milliseconds(500)) {
                 vramQueryAt = now;
                 vramKnown = renderer->GpuMemoryUsage(vramDedicated, vramShared);

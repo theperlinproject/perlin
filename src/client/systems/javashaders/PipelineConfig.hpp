@@ -124,7 +124,8 @@ namespace perlin::jshader {
              shadowTranslucent = true, shadowTerrain = true;
 
         bool shadowEntities = true, shadowPlayer = true, shadowBlockEntities = true;
-        bool backFaceSolid = true, backFaceCutout = true, backFaceCutoutMipped = true, backFaceTranslucent = true;
+        bool backFaceSolid = true, backFaceCutout = true, backFaceCutoutMipped = true,
+             backFaceTranslucent = true;
         bool occlusionCulling = true;
         std::string shadowCulling = "true";
         std::string clouds = "default";

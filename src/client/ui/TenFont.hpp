@@ -11,7 +11,6 @@
 namespace perlin::ui {
     class TenFont {
     public:
-
         static constexpr float kEm = 10.0f;
 
         explicit TenFont(FontKind kind = FontKind::Ten) : kind(kind) {}
@@ -23,14 +22,22 @@ namespace perlin::ui {
         bool Load();
 
         void EnsureLoaded();
-        bool Available() const { return ready; }
-        const std::string& Path() const { return path; }
+        bool Available() const {
+            return ready;
+        }
+        const std::string& Path() const {
+            return path;
+        }
 
-        float Em(float scale) const { return FontEm(kind) * scale; }
+        float Em(float scale) const {
+            return FontEm(kind) * scale;
+        }
         float Ascent(float scale) const;
         float Descent(float scale) const;
         float XHeight(float scale) const;
-        float LineHeight(float scale) const { return 9.0f * scale; }
+        float LineHeight(float scale) const {
+            return 9.0f * scale;
+        }
         float Advance(uint32_t cp, float scale) const;
         float Width(const std::string& utf8, float scale) const;
 

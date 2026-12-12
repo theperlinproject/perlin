@@ -32,9 +32,9 @@ namespace perlin::ui::kit {
     SceneNode& Dim(SceneBuilder& b, float w, float h, int alpha);
     SceneNode& ContainerBackdrop(SceneBuilder& b, float w, float h);
     void Append(std::vector<SceneNode>& dst, std::vector<SceneNode>& src);
-    SceneNode& Container(std::vector<SceneNode>& dst, const std::string& id, float x, float y, float w, float h,
-                         const std::string& z, std::vector<SceneNode> children = {});
-    void TopLayer(std::vector<SceneNode>& dst, float w, float h, const std::string& z, std::vector<SceneNode>& cursor,
-                  std::vector<SceneNode>& tooltip);
+    SceneNode& Container(std::vector<SceneNode>& dst, const std::string& id, float x, float y, float w,
+                         float h, const std::string& z, std::vector<SceneNode> children = {});
+    void TopLayer(std::vector<SceneNode>& dst, float w, float h, const std::string& z,
+                  std::vector<SceneNode>& cursor, std::vector<SceneNode>& tooltip);
     SceneNode& Heading(SceneBuilder& b, float guiW, float y, const std::string& title);
 }

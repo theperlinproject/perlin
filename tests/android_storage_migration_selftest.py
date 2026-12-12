@@ -13,6 +13,6 @@ if not javac or not java:
     sys.exit(77)
 with tempfile.TemporaryDirectory() as directory:
     subprocess.run([javac, '-d', directory,
-                    str(root / 'android/app/src/main/java/io/perlin/client/StorageMigration.java'),
+                    str(root / 'platforms/android/app/src/main/java/io/perlin/client/StorageMigration.java'),
                     str(root / 'tests/AndroidStorageMigrationSelfTest.java')], check=True)
     subprocess.run([java, '-cp', directory, 'io.perlin.client.AndroidStorageMigrationSelfTest'], check=True)

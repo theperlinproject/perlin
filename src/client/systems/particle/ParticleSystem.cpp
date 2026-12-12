@@ -463,7 +463,6 @@ namespace perlin::particle {
                     const auto& end = *p.endTint;
                     particle.endColour = glm::vec3(end[0], end[1], end[2]);
                 }
-
             }
         }
         return count;
@@ -473,7 +472,9 @@ namespace perlin::particle {
         std::string name = rawName;
         if (name.starts_with("minecraft:"))
             name = name.substr(10);
-        const auto has = [&](const char* s) { return name.contains(s); };
+        const auto has = [&](const char* s) {
+            return name.contains(s);
+        };
         const auto burst = [&](Kind k, int n, double spread, float scale = 1.0f) {
             for (int i = 0; i < n; i++)
                 Spawn(k,
@@ -798,7 +799,9 @@ namespace perlin::particle {
             e.age++;
         }
         emitters.erase(std::remove_if(emitters.begin(), emitters.end(),
-                                      [](const Emitter& e) { return e.age >= e.lifetime; }),
+                                      [](const Emitter& e) {
+                                          return e.age >= e.lifetime;
+                                      }),
                        emitters.end());
         for (Particle& p : particles)
             Step(p, world);
@@ -806,7 +809,9 @@ namespace perlin::particle {
             Spawn(Kind::Smoke, at, vel);
         pendingSmoke.clear();
         particles.erase(std::remove_if(particles.begin(), particles.end(),
-                                       [](const Particle& p) { return p.age > p.lifetime; }),
+                                       [](const Particle& p) {
+                                           return p.age > p.lifetime;
+                                       }),
                         particles.end());
         if (particles.size() > 6000)
             particles.erase(particles.begin(),

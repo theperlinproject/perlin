@@ -25,37 +25,57 @@ namespace perlin::auth::vault {
         // Only account-key operations use this worker, never the render loop.
         std::string TransformKey(const std::string& input, bool protect) {
             try {
-                return std::async(std::launch::async, [&input, protect] {
-                    winrt::init_apartment(winrt::apartment_type::multi_threaded);
-                    struct Apartment { ~Apartment() { winrt::uninit_apartment(); } } apartment;
-                    using namespace winrt::Windows::Security::Cryptography;
-                    using DataProtection::DataProtectionProvider;
-                    const auto* data = reinterpret_cast<const uint8_t*>(input.data());
-                    auto buffer = CryptographicBuffer::CreateFromByteArray({data, data + input.size()});
-                    auto provider = protect ? DataProtectionProvider(L"LOCAL=user") : DataProtectionProvider();
-                    auto result = protect ? provider.ProtectAsync(buffer).get() : provider.UnprotectAsync(buffer).get();
-                    winrt::com_array<uint8_t> bytes;
-                    CryptographicBuffer::CopyToByteArray(result, bytes);
-                    std::string out(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-                    if (!protect && bytes.size()) SecureZeroMemory(bytes.data(), bytes.size());
-                    return out;
-                }).get();
-            } catch (...) { return {}; }
+                return std::async(
+                           std::launch::async,
+                           [&input, protect] {
+                               winrt::init_apartment(winrt::apartment_type::multi_threaded);
+                               struct Apartment {
+                                   ~Apartment() {
+                                       winrt::uninit_apartment();
+                                   }
+                               } apartment;
+                               using namespace winrt::Windows::Security::Cryptography;
+                               using DataProtection::DataProtectionProvider;
+                               const auto* data = reinterpret_cast<const uint8_t*>(input.data());
+                               auto buffer =
+                                   CryptographicBuffer::CreateFromByteArray({data, data + input.size()});
+                               auto provider =
+                                   protect ? DataProtectionProvider(L"LOCAL=user") : DataProtectionProvider();
+                               auto result = protect ? provider.ProtectAsync(buffer).get()
+                                                     : provider.UnprotectAsync(buffer).get();
+                               winrt::com_array<uint8_t> bytes;
+                               CryptographicBuffer::CopyToByteArray(result, bytes);
+                               std::string out(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+                               if (!protect && bytes.size())
+                                   SecureZeroMemory(bytes.data(), bytes.size());
+                               return out;
+                           })
+                    .get();
+            } catch (...) {
+                return {};
+            }
         }
         class UwpVault final : public SecretVault {
         public:
-            const char* Name() const override { return "UWP DataProtectionProvider"; }
-            bool Available() override { return true; }
+            const char* Name() const override {
+                return "UWP DataProtectionProvider";
+            }
+            bool Available() override {
+                return true;
+            }
             Result Load(const std::string& id, std::string& secret) override {
                 std::string encrypted;
-                if (!file::Read(id + ".key", encrypted)) return Result::Missing;
+                if (!file::Read(id + ".key", encrypted))
+                    return Result::Missing;
                 auto plain = TransformKey(encrypted, false);
-                if (plain.size() != 32) return Result::Unavailable;
+                if (plain.size() != 32)
+                    return Result::Unavailable;
                 secret = std::move(plain);
                 return Result::Ok;
             }
             bool Store(const std::string& id, const std::string& secret) override {
-                if (secret.size() != 32) return false;
+                if (secret.size() != 32)
+                    return false;
                 const auto encrypted = TransformKey(secret, true);
                 return !encrypted.empty() && WriteFileAtomic(id + ".key", encrypted);
             }
@@ -65,13 +85,19 @@ namespace perlin::auth::vault {
             }
         };
     }
-    std::shared_ptr<SecretVault> MakeDpapi() { return std::make_shared<UwpVault>(); }
+    std::shared_ptr<SecretVault> MakeDpapi() {
+        return std::make_shared<UwpVault>();
+    }
 #elif defined(_WIN32)
     namespace {
         class DpapiVault final : public SecretVault {
         public:
-            const char* Name() const override { return "Windows DPAPI"; }
-            bool Available() override { return true; }
+            const char* Name() const override {
+                return "Windows DPAPI";
+            }
+            bool Available() override {
+                return true;
+            }
 
             Result Load(const std::string& id, std::string& secret) override {
                 std::string blob;

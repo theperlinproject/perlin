@@ -10,8 +10,8 @@ namespace perlin::session {
     }
 
     LoginProtocolSelection SelectLoginProtocol(int transportProtocol, int advertisedProtocol,
-                                                int previousProtocol, bool transfer,
-                                                int overrideProtocol, bool retryCurrent) {
+                                               int previousProtocol, bool transfer, int overrideProtocol,
+                                               bool retryCurrent) {
         using Source = LoginProtocolSelection::Source;
         if (overrideProtocol > 0)
             return {overrideProtocol, Source::Override};
@@ -19,10 +19,10 @@ namespace perlin::session {
             return {kBedrockProtocol, Source::CurrentRetry};
         if (advertisedProtocol >= kOldestBedrockProtocol && advertisedProtocol < kBedrockProtocol)
             return {advertisedProtocol, Source::Advertisement};
-        const bool advertisedSupported = advertisedProtocol >= kOldestBedrockProtocol &&
-                                         advertisedProtocol <= kBedrockProtocol;
-        const bool previousSupported = previousProtocol >= kOldestBedrockProtocol &&
-                                       previousProtocol <= kBedrockProtocol;
+        const bool advertisedSupported =
+            advertisedProtocol >= kOldestBedrockProtocol && advertisedProtocol <= kBedrockProtocol;
+        const bool previousSupported =
+            previousProtocol >= kOldestBedrockProtocol && previousProtocol <= kBedrockProtocol;
         // Some transfer destinations advertise a placeholder version. It does not
         // select a new wire format for an already working connection profile.
         if (transfer && !advertisedSupported && previousSupported)

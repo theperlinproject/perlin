@@ -20,17 +20,23 @@
 
 namespace perlin::packs {
     PackManager::PackManager(Deps d)
-        : options(d.options), uiAssets(d.uiAssets), texturePack(d.texturePack), serverPacks(d.serverPacks), serverBlocks(d.serverBlocks), jsonScreens(d.jsonScreens), mcFont(d.mcFont), shaderPack(d.shaderPack), blockPalette(d.blockPalette), lightRegistry(d.lightRegistry), renderer(d.renderer), levelRenderer(d.levelRenderer), hud(d.hud),
-          entityRenderer(d.entityRenderer), handRenderer(d.handRenderer), hudState(d.hudState),
-          audioEngine(d.audioEngine), sounds(d.sounds), stopHeldBuild(std::move(d.stopHeldBuild)), chat(d.chat), hudTicks(d.hudTicks),
+        : options(d.options), uiAssets(d.uiAssets), texturePack(d.texturePack), serverPacks(d.serverPacks),
+          serverBlocks(d.serverBlocks), jsonScreens(d.jsonScreens), mcFont(d.mcFont),
+          shaderPack(d.shaderPack), blockPalette(d.blockPalette), lightRegistry(d.lightRegistry),
+          renderer(d.renderer), levelRenderer(d.levelRenderer), hud(d.hud), entityRenderer(d.entityRenderer),
+          handRenderer(d.handRenderer), hudState(d.hudState), audioEngine(d.audioEngine), sounds(d.sounds),
+          stopHeldBuild(std::move(d.stopHeldBuild)), chat(d.chat), hudTicks(d.hudTicks),
           shaderPackCache(d.shaderPackCache), modTexturePacks(std::move(d.modTexturePacks)),
-          resourcesReloaded(std::move(d.resourcesReloaded)), resetLevelScreens(std::move(d.resetLevelScreens)) {}
+          resourcesReloaded(std::move(d.resourcesReloaded)),
+          resetLevelScreens(std::move(d.resetLevelScreens)) {}
 
     namespace {
         std::string TreeStamp(const std::string& path) {
             std::error_code ec;
             uint64_t h = 1469598103934665603ull;
-            const auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+            const auto mix = [&h](uint64_t v) {
+                h = (h ^ v) * 1099511628211ull;
+            };
             if (!std::filesystem::exists(path, ec))
                 return "none";
             if (!std::filesystem::is_directory(path, ec)) {
@@ -198,8 +204,9 @@ namespace perlin::packs {
                 }
                 return out;
             });
-            renderer->SetBlockEmissionLookup(
-                [&registry = lightRegistry](uint16_t id) { return static_cast<int>(registry.Resolve(id).emission); });
+            renderer->SetBlockEmissionLookup([&registry = lightRegistry](uint16_t id) {
+                return static_cast<int>(registry.Resolve(id).emission);
+            });
             if (renderer->SetJavaShaderPack(path, jshader::ReadJavaPackOptions(path), error)) {
                 javaPackPending.clear();
                 levelRenderer->RemeshAll();
@@ -263,7 +270,8 @@ namespace perlin::packs {
             return;
         stamps = hotScan.get();
 #endif
-        if (stamps.textureNames != options.texturePacks || stamps.shaderName != options.shaderPack) return;
+        if (stamps.textureNames != options.texturePacks || stamps.shaderName != options.shaderPack)
+            return;
         const std::string& tex = stamps.tex;
         if (hotTexStamp.empty())
             hotTexStamp = tex;

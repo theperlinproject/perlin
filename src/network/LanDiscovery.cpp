@@ -419,8 +419,9 @@ namespace perlin::lan {
             lock.unlock();
             Scan();
             lock.lock();
-            if (impl->cv.wait_for(lock, std::chrono::milliseconds(500),
-                                  [&] { return impl->hosts.contains(networkId); }))
+            if (impl->cv.wait_for(lock, std::chrono::milliseconds(500), [&] {
+                    return impl->hosts.contains(networkId);
+                }))
                 break;
             if (std::chrono::steady_clock::now() > end)
                 return false;

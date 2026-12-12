@@ -23,8 +23,8 @@ namespace perlin::screen {
     inline constexpr std::size_t kScreenCount = static_cast<std::size_t>(Id::Asset) + 1;
 
     inline constexpr std::array<Id, kScreenCount> kUpdateOrder = {
-        Id::Title,  Id::Disconnect, Id::Loading, Id::Replay, Id::Credits, Id::Death,
-        Id::Form,   Id::Inventory,  Id::Pause,   Id::Bed,    Id::Chat,    Id::Asset,
+        Id::Title, Id::Disconnect, Id::Loading, Id::Replay, Id::Credits, Id::Death,
+        Id::Form,  Id::Inventory,  Id::Pause,   Id::Bed,    Id::Chat,    Id::Asset,
     };
 
     constexpr bool UpdateOrderIsPermutation() {
@@ -58,10 +58,16 @@ namespace perlin::screen {
         Screen(const Screen&) = delete;
         Screen& operator=(const Screen&) = delete;
 
-        Id GetId() const { return id; }
-        const Traits& GetTraits() const { return traits; }
+        Id GetId() const {
+            return id;
+        }
+        const Traits& GetTraits() const {
+            return traits;
+        }
 
-        virtual bool IsOpen() const { return open; }
+        virtual bool IsOpen() const {
+            return open;
+        }
         virtual Claim Update(Frame& frame) = 0;
 
     private:

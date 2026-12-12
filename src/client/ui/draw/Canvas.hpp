@@ -20,9 +20,13 @@ namespace perlin::ui::draw {
     public:
         virtual ~TextureSource() = default;
         virtual TexInfo Get(const std::string& key) = 0;
-        virtual TexInfo GetImage(const std::string& key, bool bilinear, bool grayscale) { return Get(key); }
+        virtual TexInfo GetImage(const std::string& key, bool bilinear, bool grayscale) {
+            return Get(key);
+        }
         virtual int Device() const = 0;
-        virtual TextureSidecar Sidecar(const std::string&) { return {}; }
+        virtual TextureSidecar Sidecar(const std::string&) {
+            return {};
+        }
     };
 
     struct Batch {
@@ -59,13 +63,19 @@ namespace perlin::ui::draw {
     public:
         Canvas(TextureSource& textures, std::vector<Batch>& out);
 
-        int Device() const override { return device; }
-        uint32_t Texture(const std::string& key) override { return tex.Get(key).handle; }
-        void Quad(uint32_t texture, float x, float y, float w, float h, float u0, float v0, float u1, float v1,
-                  uint32_t color) override;
+        int Device() const override {
+            return device;
+        }
+        uint32_t Texture(const std::string& key) override {
+            return tex.Get(key).handle;
+        }
+        void Quad(uint32_t texture, float x, float y, float w, float h, float u0, float v0, float u1,
+                  float v1, uint32_t color) override;
         void Skewed(uint32_t texture, const float xy[8], const float uv[8], uint32_t color) override;
 
-        float Snap(float v) const { return std::round(v * static_cast<float>(device)) / static_cast<float>(device); }
+        float Snap(float v) const {
+            return std::round(v * static_cast<float>(device)) / static_cast<float>(device);
+        }
         void Solid(float x, float y, float w, float h, Color c);
         void Gradient(float x, float y, float w, float h, bool vertical, Color a, Color b);
         void Image(const ImageSpec& spec);
@@ -75,11 +85,21 @@ namespace perlin::ui::draw {
         void PushClip(float x0, float y0, float x1, float y1);
         void PopClip();
         bool ClipEmpty() const;
-        void SetLayer(UiLayer l) { layer = l; }
-        UiLayer Layer() const { return layer; }
-        void SetShift(int s) { shift = s; }
-        int Shift() const { return shift; }
-        bool Starved() const { return starved; }
+        void SetLayer(UiLayer l) {
+            layer = l;
+        }
+        UiLayer Layer() const {
+            return layer;
+        }
+        void SetShift(int s) {
+            shift = s;
+        }
+        int Shift() const {
+            return shift;
+        }
+        bool Starved() const {
+            return starved;
+        }
 
     private:
         struct Scissor {
@@ -87,7 +107,8 @@ namespace perlin::ui::draw {
             int r[4];
         };
         Batch& Current(uint32_t texture, bool glint);
-        static void Append(Batch& b, const std::array<float, 8>& xy, const std::array<float, 8>& uv, uint32_t color);
+        static void Append(Batch& b, const std::array<float, 8>& xy, const std::array<float, 8>& uv,
+                           uint32_t color);
 
         TextureSource& tex;
         std::vector<Batch>& out;

@@ -66,8 +66,13 @@ int main() {
             f();
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     };
-    std::cout << "Snapshot 200 iterations: full " << time([&] { tracker.Snapshot(full); }) << " ms; compact "
-              << time([&] { tracker.SnapshotCollision(compactActors); }) << " ms\n";
+    std::cout << "Snapshot 200 iterations: full " << time([&] {
+        tracker.Snapshot(full);
+    }) << " ms; compact "
+              << time([&] {
+                     tracker.SnapshotCollision(compactActors);
+                 })
+              << " ms\n";
     std::cout << "Snapshot elements: " << full.size() << " full, " << compactActors.size()
               << " compact; sizeof: " << sizeof(entity::Entity) << " / " << sizeof(entity::CollisionActor)
               << " bytes\n";

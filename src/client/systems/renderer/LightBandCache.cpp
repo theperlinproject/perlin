@@ -32,12 +32,13 @@ namespace perlin {
             }
         }
         if (fresh || (budget > 0 && ((counter != b.counter && age > std::chrono::milliseconds(400)) ||
-                                          age > std::chrono::seconds(20)))) {
+                                     age > std::chrono::seconds(20)))) {
             budget--;
             const uint64_t area = level.AreaVersion(cx, cz);
             std::unique_lock lock(level.mutex, std::try_to_lock);
             if (lock.owns_lock()) {
-                LightStore::For(level, registry).Extract(level, {cx, cz}, band * 16 - 8, band * 16 + 23, b.lit);
+                LightStore::For(level, registry)
+                    .Extract(level, {cx, cz}, band * 16 - 8, band * 16 + 23, b.lit);
                 lock.unlock();
                 b.at = now;
                 b.counter = counter;

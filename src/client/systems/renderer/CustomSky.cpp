@@ -118,8 +118,8 @@ namespace perlin::sky {
                 return -1;
             const size_t colon = s.find(':');
             int h = 0, m = 0;
-            if (colon == std::string::npos || !ParseInt(s.substr(0, colon), h) || !ParseInt(s.substr(colon + 1), m) ||
-                h < 0 || h > 23 || m < 0 || m > 59) {
+            if (colon == std::string::npos || !ParseInt(s.substr(0, colon), h) ||
+                !ParseInt(s.substr(colon + 1), m) || h < 0 || h > 23 || m < 0 || m > 59) {
                 Log("sky", "invalid time: {}", s);
                 return -1;
             }
@@ -190,7 +190,8 @@ namespace perlin::sky {
         if (const std::string axis = get("axis"); !axis.empty()) {
             const auto parts = Tokens(axis, " \t");
             if (parts.size() == 3) {
-                const float x = std::strtof(parts[0].c_str(), nullptr), y = std::strtof(parts[1].c_str(), nullptr),
+                const float x = std::strtof(parts[0].c_str(), nullptr),
+                            y = std::strtof(parts[1].c_str(), nullptr),
                             z = std::strtof(parts[2].c_str(), nullptr);
                 if (x * x + y * y + z * z >= 1e-5f)
                     l.axis = {z, y, -x};
@@ -240,14 +241,17 @@ namespace perlin::sky {
             return 1.0f;
         if (TimeBetween(t, l.startFadeIn, l.endFadeIn)) {
             const int span = NormalizeTime(l.endFadeIn - l.startFadeIn);
-            return span == 0 ? 1.0f : static_cast<float>(NormalizeTime(t - l.startFadeIn)) / static_cast<float>(span);
+            return span == 0
+                       ? 1.0f
+                       : static_cast<float>(NormalizeTime(t - l.startFadeIn)) / static_cast<float>(span);
         }
         if (TimeBetween(t, l.endFadeIn, l.startFadeOut))
             return 1.0f;
         if (TimeBetween(t, l.startFadeOut, l.endFadeOut)) {
             const int span = NormalizeTime(l.endFadeOut - l.startFadeOut);
             return span == 0 ? 0.0f
-                             : 1.0f - static_cast<float>(NormalizeTime(t - l.startFadeOut)) / static_cast<float>(span);
+                             : 1.0f - static_cast<float>(NormalizeTime(t - l.startFadeOut)) /
+                                          static_cast<float>(span);
         }
         return 0.0f;
     }
@@ -305,11 +309,11 @@ namespace perlin::sky {
                 float offset = 0.0f;
                 if (l.speed != std::round(l.speed)) {
                     const int64_t days = (in.worldTime + 18000) / 24000;
-                    offset = static_cast<float>(
-                        std::fmod(static_cast<double>(std::fmod(l.speed, 1.0f)) * static_cast<double>(days), 1.0));
+                    offset = static_cast<float>(std::fmod(
+                        static_cast<double>(std::fmod(l.speed, 1.0f)) * static_cast<double>(days), 1.0));
                 }
-                d.rotation = glm::rotate(glm::mat4(1.0f), glm::radians(360.0f * (offset + in.celestialAngle * l.speed)),
-                                         l.axis);
+                d.rotation = glm::rotate(
+                    glm::mat4(1.0f), glm::radians(360.0f * (offset + in.celestialAngle * l.speed)), l.axis);
             }
             out.push_back(d);
         }

@@ -63,9 +63,9 @@ namespace {
             });
             proto::ItemRegistryPacket registry;
             int16_t id = 10;
-            for (const char* name : {"minecraft:arrow", "minecraft:saddle", "minecraft:wind_charge",
-                                     "minecraft:ender_pearl", "minecraft:chainmail_leggings",
-                                     "minecraft:iron_leggings", "minecraft:player_head"}) {
+            for (const char* name :
+                 {"minecraft:arrow", "minecraft:saddle", "minecraft:wind_charge", "minecraft:ender_pearl",
+                  "minecraft:chainmail_leggings", "minecraft:iron_leggings", "minecraft:player_head"}) {
                 proto::ItemstatesEntry entry;
                 entry.name = name;
                 entry.runtimeId = id++;
@@ -74,9 +74,11 @@ namespace {
             Inject(registry);
         }
 
-        ~Rig() { session.SetSentTap({}); }
+        ~Rig() {
+            session.SetSentTap({});
+        }
 
-        template<class Packet> bool Inject(const Packet& packet) {
+        template <class Packet> bool Inject(const Packet& packet) {
             const net::context::ScopedSettings context({session.ServerProtocol(), -1});
             std::vector<uint8_t> bytes;
             const bool ok = net::EncodeChecked(packet, bytes);
@@ -99,13 +101,16 @@ namespace {
             Inject(packet);
         }
 
-        void AckLatest(proto::ItemStackResponsesEntryStatus status = proto::ItemStackResponsesEntryStatus::Ok) {
-            if (requests.empty()) return;
+        void
+        AckLatest(proto::ItemStackResponsesEntryStatus status = proto::ItemStackResponsesEntryStatus::Ok) {
+            if (requests.empty())
+                return;
             proto::ItemStackResponsePacket p;
             proto::ItemStackResponsesEntry response;
             response.requestId = requests.back().requestId;
             response.status = status;
-            if (status == proto::ItemStackResponsesEntryStatus::Ok) response.containers.emplace();
+            if (status == proto::ItemStackResponsesEntryStatus::Ok)
+                response.containers.emplace();
             p.responses.push_back(response);
             Inject(p);
         }
@@ -119,7 +124,8 @@ namespace {
             layer.enabled = enabled ? 1u << 11 : 0;
             packet.abilities.push_back(layer);
             Inject(packet);
-            check.Check(session.Instabuild() == enabled, "the incoming layered ability supplies Instabuild to item use");
+            check.Check(session.Instabuild() == enabled,
+                        "the incoming layered ability supplies Instabuild to item use");
         }
     };
 }
@@ -147,10 +153,12 @@ namespace perlin::selftest {
             if (transaction.actions.size() == 2) {
                 const auto& armor = transaction.actions[0];
                 const auto& hand = transaction.actions[1];
-                t.Check(armor.windowId == 120 && armor.slot == 2 && armor.oldItem.networkId == (occupied ? 15 : 0) &&
-                            armor.newItem.networkId == 14 && hand.windowId == 0 && hand.slot == 4 &&
-                            hand.oldItem.networkId == 14 && hand.newItem.networkId == (occupied ? 15 : 0),
-                        "armor use moves the legs item and returns the previous equipment to the selected slot");
+                t.Check(
+                    armor.windowId == 120 && armor.slot == 2 &&
+                        armor.oldItem.networkId == (occupied ? 15 : 0) && armor.newItem.networkId == 14 &&
+                        hand.windowId == 0 && hand.slot == 4 && hand.oldItem.networkId == 14 &&
+                        hand.newItem.networkId == (occupied ? 15 : 0),
+                    "armor use moves the legs item and returns the previous equipment to the selected slot");
             }
             const auto& legacy = transaction.legacy;
             t.Check(legacy.legacyRequestId < 0 && legacy.legacyRequestId % 2 == 0 &&
@@ -198,20 +206,23 @@ namespace perlin::selftest {
                 rig.Inject(proto::SetPlayerGameTypePacket{proto::GameMode::Creative});
             auto worn = Item(15, 1, 62);
             std::get<proto::ItemExtraDataWithoutBlockingTick>(worn.extra).nbt->nbt.bytes = {
-                10, 0, 0, 9, 4, 0, 'e', 'n', 'c', 'h', 10, 1, 0, 0, 0,
-                2, 2, 0, 'i', 'd', 27, 0, 2, 3, 0, 'l', 'v', 'l', 1, 0, 0, 0};
+                10, 0, 0,   9,   4,  0, 'e', 'n', 'c', 'h', 10,  1,   0, 0, 0, 2,
+                2,  0, 'i', 'd', 27, 0, 2,   3,   0,   'l', 'v', 'l', 1, 0, 0, 0};
             rig.Slot(120, 2, worn);
             rig.Slot(0, 4, Item(14, 1, 61));
             rig.session.SelectHotbarSlot(4);
             rig.session.SendUseItemInAir(eye, false);
-            t.Check(rig.transactions.size() == 1 && rig.transactions.back().actions.size() == (creative ? 2 : 0),
+            t.Check(rig.transactions.size() == 1 &&
+                        rig.transactions.back().actions.size() == (creative ? 2 : 0),
                     "Curse of Binding blocks the wearable swap in survival and allows it in creative");
         }
         {
             Rig rig(t, kBedrockProtocol);
             rig.Slot(0, 4, Item(14, 1, 61));
             rig.session.SelectHotbarSlot(4);
-            rig.duringUseSend = [&] { rig.Slot(120, 2, Item(15, 1, 62)); };
+            rig.duringUseSend = [&] {
+                rig.Slot(120, 2, Item(15, 1, 62));
+            };
             rig.session.SendUseItemInAir(eye, false);
             const auto inventory = rig.session.GetInventory();
             t.Check(inventory.armor[2].name == "minecraft:iron_leggings" &&
@@ -232,8 +243,10 @@ namespace perlin::selftest {
                     rig.Slot(offhand ? 119 : 0, offhand ? 0 : 4, before);
                     rig.session.SelectHotbarSlot(4);
                     rig.session.SetUseOffhand(offhand);
-                    t.Check(rig.session.SendUseItemInAir(eye, false), "immediate throwable air use sends its inventory transaction");
-                    t.Check(rig.transactions.size() == 1, "an immediate use produces one complex transaction");
+                    t.Check(rig.session.SendUseItemInAir(eye, false),
+                            "immediate throwable air use sends its inventory transaction");
+                    t.Check(rig.transactions.size() == 1,
+                            "an immediate use produces one complex transaction");
                     if (rig.transactions.empty())
                         continue;
                     const auto& transaction = rig.transactions.back();
@@ -243,53 +256,60 @@ namespace perlin::selftest {
                     const auto wireHand = offhand && protocol >= 2193
                                               ? proto::TransactionUseItemHand::OffHand
                                               : proto::TransactionUseItemHand::MainHand;
-                    t.Check(use && use->heldItem.networkId == itemId && use->heldItem.count == count &&
-                                use->hotbarSlot == (offhand ? 0 : 4) &&
-                                use->hand == wireHand &&
-                                use->clientPrediction == proto::TransactionUseItemClientPrediction::Failure &&
-                                use->clientCooldownState == proto::TransactionUseItemClientCooldownState::Off,
-                            "air-use fields retain the pre-use stack, profile's hand field and native prediction/cooldown states");
+                    t.Check(
+                        use && use->heldItem.networkId == itemId && use->heldItem.count == count &&
+                            use->hotbarSlot == (offhand ? 0 : 4) && use->hand == wireHand &&
+                            use->clientPrediction == proto::TransactionUseItemClientPrediction::Failure &&
+                            use->clientCooldownState == proto::TransactionUseItemClientCooldownState::Off,
+                        "air-use fields retain the pre-use stack, profile's hand field and native prediction/cooldown states");
                     const int remaining = count - (instabuild ? 0 : 1);
                     const auto inventory = rig.session.GetInventory();
-                    t.Check((offhand ? inventory.offhand.count : inventory.hotbar[4].count) == remaining &&
-                                rig.session.ItemCooldownTicks(name) == (remaining ? duration : 0),
-                            "local use consumes only without Instabuild and starts cooldown only for a surviving stack");
+                    t.Check(
+                        (offhand ? inventory.offhand.count : inventory.hotbar[4].count) == remaining &&
+                            rig.session.ItemCooldownTicks(name) == (remaining ? duration : 0),
+                        "local use consumes only without Instabuild and starts cooldown only for a surviving stack");
                     t.Check(transaction.actions.size() == (instabuild ? 0u : 1u),
                             "only an actual count change adds an inventory action");
                     if (protocol == 2193)
-                        t.Check(use && !use->heldItem.hasStackId && !use->heldItem.stackId,
-                                "matched2193 client held-item descriptor omits its network stack ID on the wire");
+                        t.Check(
+                            use && !use->heldItem.hasStackId && !use->heldItem.stackId,
+                            "matched2193 client held-item descriptor omits its network stack ID on the wire");
                     if (!instabuild && !transaction.actions.empty()) {
                         const auto& action = transaction.actions[0];
-                        t.Check(action.sourceType == proto::TransactionActionsEntrySourceType::Container &&
-                                    action.windowId == (offhand ? 119 : 0) && !action.flags &&
-                                    action.slot == (offhand ? 0u : 4u) && action.oldItem.count == count &&
-                                    action.newItem.count == remaining &&
-                                    action.newItem.networkId == (remaining ? itemId : 0),
-                                "the count change is encoded as the exact old/new main-hand or offhand container action");
+                        t.Check(
+                            action.sourceType == proto::TransactionActionsEntrySourceType::Container &&
+                                action.windowId == (offhand ? 119 : 0) && !action.flags &&
+                                action.slot == (offhand ? 0u : 4u) && action.oldItem.count == count &&
+                                action.newItem.count == remaining &&
+                                action.newItem.networkId == (remaining ? itemId : 0),
+                            "the count change is encoded as the exact old/new main-hand or offhand container action");
                         if (protocol == 2193)
-                            t.Check(!action.oldItem.hasStackId && !action.oldItem.stackId &&
-                                        !action.newItem.hasStackId && !action.newItem.stackId,
-                                    "matched2193 client action descriptors omit IDs while raw prediction retains them");
+                            t.Check(
+                                !action.oldItem.hasStackId && !action.oldItem.stackId &&
+                                    !action.newItem.hasStackId && !action.newItem.stackId,
+                                "matched2193 client action descriptors omit IDs while raw prediction retains them");
                     }
                     const int32_t requestId = transaction.legacy.legacyRequestId;
                     if (remaining && !instabuild) {
                         const auto& legacy = transaction.legacy.legacyTransactions;
-                        t.Check(requestId < 0 && requestId % 2 == 0 && legacy && legacy->size() == 1 &&
-                                    (*legacy)[0].containerId == (offhand ? 34 : 29) &&
-                                    (*legacy)[0].changedSlots.size() == 1 &&
-                                    (*legacy)[0].changedSlots[0].slotId == (offhand ? 0 : 4),
-                                "a surviving predicted stack records its negative-even legacy ID and exact changed slot");
+                        t.Check(
+                            requestId < 0 && requestId % 2 == 0 && legacy && legacy->size() == 1 &&
+                                (*legacy)[0].containerId == (offhand ? 34 : 29) &&
+                                (*legacy)[0].changedSlots.size() == 1 &&
+                                (*legacy)[0].changedSlots[0].slotId == (offhand ? 0 : 4),
+                            "a surviving predicted stack records its negative-even legacy ID and exact changed slot");
                         if (offhand)
                             rig.session.InvClick(GameSession::kInvOffhand, false);
                         else
                             rig.session.DropInventorySlot(4, false);
-                        t.Check(!rig.requests.empty() && !rig.requests.back().actions.empty() &&
-                                    rig.requests.back().actions[0].source.stackId == requestId,
-                                "the next ordinary inventory request references the surviving legacy-predicted stack");
+                        t.Check(
+                            !rig.requests.empty() && !rig.requests.back().actions.empty() &&
+                                rig.requests.back().actions[0].source.stackId == requestId,
+                            "the next ordinary inventory request references the surviving legacy-predicted stack");
                     } else {
-                        t.Check(requestId == 0 && !transaction.legacy.legacyTransactions,
-                                "an empty resulting stack or unchanged Instabuild use has no legacy changed-slot metadata");
+                        t.Check(
+                            requestId == 0 && !transaction.legacy.legacyTransactions,
+                            "an empty resulting stack or unchanged Instabuild use has no legacy changed-slot metadata");
                     }
                     t.Check(std::find(rig.packetIds.begin(), rig.packetIds.end(),
                                       proto::ClientStartItemCooldownPacket::kId) == rig.packetIds.end(),
@@ -313,8 +333,9 @@ namespace perlin::selftest {
             rig.Inject(proto::ClientStartItemCooldownPacket{"ender_pearl", 0});
             rig.session.SelectHotbarSlot(0);
             rig.session.SendUseItemInAir(eye, false);
-            t.Check(rig.transactions.back().legacy.legacyRequestId == firstId - 6,
-                    "blocked and non-consuming ordinary air calls both advance the process-wide legacy scope counter");
+            t.Check(
+                rig.transactions.back().legacy.legacyRequestId == firstId - 6,
+                "blocked and non-consuming ordinary air calls both advance the process-wide legacy scope counter");
         }
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             Rig rig(t, protocol);
@@ -324,11 +345,12 @@ namespace perlin::selftest {
             start.serverAuthoritativeInventory = false;
             rig.Inject(start);
             rig.Slot(0, 0, Item(13, 3, 61));
-            t.Check(rig.session.SendUseItemInAir(eye, false) && !rig.transactions.empty() &&
-                        rig.transactions.back().actions.size() == 1 &&
-                        rig.transactions.back().legacy.legacyRequestId < 0 &&
-                        rig.transactions.back().legacy.legacyRequestId % 2 == 0,
-                    "ordinary legacy-inventory mode still decorates a surviving predicted stack with a legacy request ID");
+            t.Check(
+                rig.session.SendUseItemInAir(eye, false) && !rig.transactions.empty() &&
+                    rig.transactions.back().actions.size() == 1 &&
+                    rig.transactions.back().legacy.legacyRequestId < 0 &&
+                    rig.transactions.back().legacy.legacyRequestId % 2 == 0,
+                "ordinary legacy-inventory mode still decorates a surviving predicted stack with a legacy request ID");
         }
         for (int correction = 0; correction < 6; ++correction) {
             Rig rig(t, 2193);
@@ -337,21 +359,35 @@ namespace perlin::selftest {
             rig.session.SelectHotbarSlot(4);
             rig.duringUseSend = [&] {
                 switch (correction) {
-                case 0: rig.Slot(0, 4, Item(13, 5, 72)); break;
-                case 1: rig.Slot(0, 4, original); break;
-                case 2: rig.Slot(0, 9, Item(10, 8, 73)); break;
-                case 3: rig.Inject(proto::ClientStartItemCooldownPacket{"minecraft:ender_pearl", 7}); break;
-                case 4: rig.Inject(proto::ClientStartItemCooldownPacket{"wind_charge", 7}); break;
-                case 5: rig.session.BeginReplayMode("new-use-world", 7, 2193); break;
+                case 0:
+                    rig.Slot(0, 4, Item(13, 5, 72));
+                    break;
+                case 1:
+                    rig.Slot(0, 4, original);
+                    break;
+                case 2:
+                    rig.Slot(0, 9, Item(10, 8, 73));
+                    break;
+                case 3:
+                    rig.Inject(proto::ClientStartItemCooldownPacket{"minecraft:ender_pearl", 7});
+                    break;
+                case 4:
+                    rig.Inject(proto::ClientStartItemCooldownPacket{"wind_charge", 7});
+                    break;
+                case 5:
+                    rig.session.BeginReplayMode("new-use-world", 7, 2193);
+                    break;
                 }
             };
-            t.Check(rig.session.SendUseItemInAir(eye, false), "use can receive an authoritative update during its send callback");
+            t.Check(rig.session.SendUseItemInAir(eye, false),
+                    "use can receive an authoritative update during its send callback");
             rig.duringUseSend = {};
             const int expectedCount = correction == 0 ? 5 : correction == 1 || correction == 5 ? 3 : 2;
             const int expectedCooldown = correction == 3 ? 7 : correction == 5 ? 0 : 20;
-            t.Check(rig.session.GetInventory().hotbar[4].count == expectedCount &&
-                        rig.session.ItemCooldownTicks("minecraft:ender_pearl") == expectedCooldown,
-                    "server slot/category/reset updates win without unrelated updates discarding valid local prediction");
+            t.Check(
+                rig.session.GetInventory().hotbar[4].count == expectedCount &&
+                    rig.session.ItemCooldownTicks("minecraft:ender_pearl") == expectedCooldown,
+                "server slot/category/reset updates win without unrelated updates discarding valid local prediction");
         }
         {
             Rig rig(t, 2193);
@@ -377,7 +413,8 @@ namespace perlin::selftest {
                     "local charge completion is a consume-once input reset event");
             rig.Inject(event);
             rig.session.BeginReplayMode("next-item-session", 0, protocol);
-            t.Check(!rig.session.TakeChargedItemUseReset(), "a new replay session clears an old charge-completion event");
+            t.Check(!rig.session.TakeChargedItemUseReset(),
+                    "a new replay session clears an old charge-completion event");
             event.runtimeEntityId = 0;
             rig.Inject(event);
             t.Check(!rig.session.TakeChargedItemUseReset(),
@@ -411,15 +448,17 @@ namespace perlin::selftest {
             rig.session.InvClick(0, false);
             rig.AckLatest();
             const float eye[3] = {0, 2, 0};
-            t.Check(rig.session.SendUseItemInAir(eye, false), "the restored horse item can be inspected on the use wire path");
-            const proto::TransactionUseItem* use = rig.transactions.empty()
-                                                       ? nullptr
-                                                       : std::get_if<proto::TransactionUseItem>(
-                                                             &rig.transactions.back().transactionData);
-            const auto* extra = use ? std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&use->heldItem.extra)
-                                    : nullptr;
+            t.Check(rig.session.SendUseItemInAir(eye, false),
+                    "the restored horse item can be inspected on the use wire path");
+            const proto::TransactionUseItem* use =
+                rig.transactions.empty()
+                    ? nullptr
+                    : std::get_if<proto::TransactionUseItem>(&rig.transactions.back().transactionData);
+            const auto* extra =
+                use ? std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&use->heldItem.extra) : nullptr;
             t.Check(use && use->heldItem.networkId == 11 && use->heldItem.count == 1 && extra && extra->nbt &&
-                        extra->nbt->nbt.bytes == std::get<proto::ItemExtraDataWithoutBlockingTick>(saddle.extra).nbt->nbt.bytes,
+                        extra->nbt->nbt.bytes ==
+                            std::get<proto::ItemExtraDataWithoutBlockingTick>(saddle.extra).nbt->nbt.bytes,
                     "drop rollback preserves unrelated horse NBT through later selection and item use");
         }
         for (int protocol : {944, 2193, kBedrockProtocol}) {
@@ -431,8 +470,9 @@ namespace perlin::selftest {
             t.Check(rig.requests.size() == 1, "dependent inventory click waits for the first response");
             rig.AckLatest();
             const auto view = rig.session.GetInventory();
-            t.Check(view.hotbar[0].Empty() && view.hotbar[1].count == 64 && view.cursor.count == 6,
-                    "wind charges merge to their native stack limit of64 and retain the excess on the cursor");
+            t.Check(
+                view.hotbar[0].Empty() && view.hotbar[1].count == 64 && view.cursor.count == 6,
+                "wind charges merge to their native stack limit of64 and retain the excess on the cursor");
             t.Check(rig.requests.size() == 2 && rig.requests.back().actions.size() == 1 &&
                         rig.requests.back().actions[0].count == 34 &&
                         rig.requests.back().actions[0].source.stackId == 71 &&
@@ -441,10 +481,11 @@ namespace perlin::selftest {
             rig.AckLatest();
             rig.Slot(0, 1, Item(12, 32, 99));
             rig.session.InvClick(1, true);
-            t.Check(rig.session.GetInventory().hotbar[1].count == 33 &&
-                        rig.session.GetInventory().cursor.count == 5 && rig.requests.size() == 3 &&
-                        rig.requests.back().actions[0].destination.stackId == 99,
-                    "a server slot correction supplies the count and stack ID used by the next inventory action");
+            t.Check(
+                rig.session.GetInventory().hotbar[1].count == 33 &&
+                    rig.session.GetInventory().cursor.count == 5 && rig.requests.size() == 3 &&
+                    rig.requests.back().actions[0].destination.stackId == 99,
+                "a server slot correction supplies the count and stack ID used by the next inventory action");
         }
         {
             Rig rig(t, kBedrockProtocol);
@@ -457,7 +498,7 @@ namespace perlin::selftest {
             rig.AckLatest(proto::ItemStackResponsesEntryStatus::Error);
             const auto v = rig.session.GetInventory();
             t.Check(v.hotbar[0].count == 8 && v.hotbar[1].count == 12 && v.cursor.Empty() &&
-                    rig.requests.size() == 1 && !rig.session.InvBusy(),
+                        rig.requests.size() == 1 && !rig.session.InvBusy(),
                     "rejected request does not overwrite newer server corrections or send dependent clicks");
         }
         {

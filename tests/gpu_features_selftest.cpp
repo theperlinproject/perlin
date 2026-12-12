@@ -26,15 +26,18 @@ namespace {
 int main() {
     std::array<bool, GpuFeatures::kFeatureCount> on{};
     GpuFeatures::Profile p = Desktop();
-    Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDrivenOcclusion, "discrete gpu gets every feature");
-    Check(on[GpuFeatures::GpuCull] && on[GpuFeatures::Occlusion] && on[GpuFeatures::EntityCull] && on[GpuFeatures::GpuUi],
+    Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDrivenOcclusion,
+          "discrete gpu gets every feature");
+    Check(on[GpuFeatures::GpuCull] && on[GpuFeatures::Occlusion] && on[GpuFeatures::EntityCull] &&
+              on[GpuFeatures::GpuUi],
           "discrete gpu features on");
 
     p = Desktop();
     p.type = conduit::adapter_type::integrated;
     p.vendor = 0x8086;
     p.name = "Intel(R) UHD Graphics 620";
-    Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDrivenOcclusion, "intel integrated is eligible for adaptive occlusion");
+    Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::GpuDrivenOcclusion,
+          "intel integrated is eligible for adaptive occlusion");
     Check(on[GpuFeatures::GpuCull] && on[GpuFeatures::Occlusion], "intel integrated can use occlusion");
 
     p = Desktop();
@@ -56,8 +59,10 @@ int main() {
 
     p = Desktop();
     p.gpuDriven = false;
-    Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::MultiDraw, "no indirect count falls back to multi-draw");
-    Check(!on[GpuFeatures::GpuCull] && !on[GpuFeatures::Occlusion] && on[GpuFeatures::GpuUi], "multi-draw features");
+    Check(GpuFeatures::Choose(p, on) == GpuFeatures::Level::MultiDraw,
+          "no indirect count falls back to multi-draw");
+    Check(!on[GpuFeatures::GpuCull] && !on[GpuFeatures::Occlusion] && on[GpuFeatures::GpuUi],
+          "multi-draw features");
 
     p = Desktop();
     p.multiDraw = false;

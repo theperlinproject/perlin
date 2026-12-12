@@ -26,7 +26,8 @@ namespace perlin::paths::detail {
         while (true) {
             const auto split = path.find(':');
             const auto directory = path.substr(0, split);
-            auto resolved = check(fs::path(directory.empty() ? std::string_view(".") : directory) / fs::path(name));
+            auto resolved =
+                check(fs::path(directory.empty() ? std::string_view(".") : directory) / fs::path(name));
             if (!resolved.empty())
                 return resolved;
             if (split == std::string_view::npos)

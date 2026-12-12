@@ -1,0 +1,764 @@
+#include "client/systems/hand/ItemNames.hpp"
+#include "client/systems/attachable/BedrockHandAnimation.hpp"
+#include "client/systems/hand/JumpTilt.hpp"
+#include "client/systems/model/ProjectileMotion.hpp"
+#include "client/systems/attachable/AnimationStyle.hpp"
+#include "client/systems/sprites/ItemData.hpp"
+#include "client/systems/hand/HandRenderer.hpp"
+#include "client/systems/model/ClassicVisuals.hpp"
+#include "util/Env.hpp"
+
+#include "client/systems/sprites/ItemDisplay.hpp"
+#include "client/systems/sprites/SpecialItemModels.hpp"
+#include "client/systems/sprites/UiImagePath.hpp"
+#include "client/systems/resources/TextureLoader.hpp"
+
+#include "client/systems/sprites/Glint.hpp"
+#include "client/systems/sprites/UiAssets.hpp"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include "util/Resources.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace perlin {
+    using hand::ShortName;
+    namespace hand {
+        std::string ShortName(const std::string& name) {
+            return name.starts_with("minecraft:") ? name.substr(10) : name;
+        }
+
+    }
+    namespace {
+        bool SameItem(const ui::HudItem& a, const ui::HudItem& b) {
+            if (a.Empty() || b.Empty())
+                return a.Empty() && b.Empty();
+            return a.name == b.name && (a.maxDamage > 0 || a.aux == b.aux);
+        }
+
+    }
+    HandRenderer::HandRenderer()
+        : uiAssets(ui::UiAssets::Instance()), attachables([this](const std::string& path, Texture& texture) {
+              return uiAssets.Image(path, texture);
+          }) {}
+
+    void HandRenderer::Initialize(RenderContext& r) {
+        renderer = &r;
+    }
+
+    void HandRenderer::ClearItems() {
+        if (renderer)
+            for (auto& [key, model] : items) {
+                if (model.texture)
+                    renderer->UiDestroyTexture(model.texture);
+                for (const Model& part : model.parts)
+                    if (part.texture)
+                        renderer->UiDestroyTexture(part.texture);
+            }
+        items.clear();
+        ClearMeshCache();
+        if (renderer)
+            for (const auto& [path, id] : attachableTextures)
+                if (id)
+                    renderer->UiDestroyTexture(id);
+        attachableTextures.clear();
+        attachables.Clear();
+    }
+
+    void HandRenderer::UnloadLevelResources() {
+        ClearItems();
+        if (renderer) {
+            if (skinFallback && skinTexture)
+                renderer->UiDestroyTexture(skinTexture);
+            if (glintTexture)
+                renderer->UiDestroyTexture(glintTexture);
+            if (scopeTexture)
+                renderer->UiDestroyTexture(scopeTexture);
+        }
+        if (skinFallback)
+            skinTexture = 0;
+        glintTexture = scopeTexture = 0;
+        sleeve3dSerial = ~0ull;
+        sleeve3dValid = false;
+        itemGeneration = uiAssets.Generation();
+    }
+
+    void HandRenderer::Shutdown() {
+        if (renderer) {
+            for (uint32_t mesh : pendingMeshes)
+                renderer->UiDestroyMesh(mesh);
+            pendingMeshes.clear();
+            ClearItems();
+            if (skinTexture)
+                renderer->UiDestroyTexture(skinTexture);
+            if (glintTexture)
+                renderer->UiDestroyTexture(glintTexture);
+            if (scopeTexture)
+                renderer->UiDestroyTexture(scopeTexture);
+        }
+        scopeTexture = 0;
+        skinTexture = 0;
+        glintTexture = 0;
+        renderer = nullptr;
+    }
+
+    float HandRenderer::Unwrap(float yaw) {
+        if (!haveYaw) {
+            haveYaw = true;
+            yawUnwrapped = yaw;
+        } else {
+            float d = std::fmod(yaw - lastYawRaw, 360.0f);
+            if (d > 180.0f)
+                d -= 360.0f;
+            if (d < -180.0f)
+                d += 360.0f;
+            yawUnwrapped += d;
+        }
+        lastYawRaw = yaw;
+        return yawUnwrapped;
+    }
+
+    void HandRenderer::Swing(const HandSettings&) {
+        armSwing.Start();
+    }
+
+    void HandRenderer::Attack(const HandSettings& s, bool resetsCooldown) {
+        Swing(s);
+        if (resetsCooldown)
+            attackStrengthTicker = 0;
+    }
+
+    float HandRenderer::SwingProgress(float partial) const {
+        return forcedSwing >= 0.0f ? forcedSwing : armSwing.Progress(partial);
+    }
+
+    float HandRenderer::SwingDuration() const {
+        return static_cast<float>(armSwing.duration) / 20.0f;
+    }
+
+    bool HandRenderer::ModernItem(const std::string& full) {
+        const std::string n = ShortName(full);
+        return n == "shield" || n == "trident" || n == "crossbow" || n == "spyglass" || n == "goat_horn" ||
+               n == "brush";
+    }
+
+    void HandRenderer::Tick(const TickIn& in, const HandSettings& s) {
+        const int swingTicks = s.swingSpeed == 1.0f
+                                   ? in.swingTicks
+                                   : static_cast<int>(std::lround(static_cast<float>(in.swingTicks) /
+                                                                  std::max(0.1f, s.swingSpeed)));
+        armSwing.Tick(swingTicks);
+        offSwing.Tick(swingTicks);
+        showSwing = s.swing;
+        attackStrengthTicker++;
+
+        if (!in.eating)
+            eatLatched = false;
+        if (in.eating && !eatLatched) {
+            if (++eatTicks > 32) {
+                eatTicks = 0;
+                eatLatched = true;
+            }
+        } else {
+            eatTicks = 0;
+        }
+        {
+            const auto is = [](const ui::HudItem& i, const char* n) {
+                return i.name == n;
+            };
+            const ui::HudItem& user = in.useOff ? in.off : in.main;
+            const bool sameUse = useOffhandAnim == in.useOff && usedItemName == user.name &&
+                                 usedItemSlot == (in.useOff ? 45 : in.slot);
+            useOffhandAnim = in.useOff;
+            modernJavaHands = in.java1122;
+            usedItemName = user.name;
+            usedItemSlot = in.useOff ? 45 : in.slot;
+            const bool drawable =
+                is(user, "minecraft:bow") || is(user, "minecraft:crossbow") || is(user, "minecraft:trident");
+            const bool shield = is(in.main, "minecraft:shield") || is(in.off, "minecraft:shield");
+            useHeld = in.useHeld && drawable;
+            swordBlocking = in.useHeld && !in.useOff && in.javaEdition && !in.java1122 &&
+                            in.main.name.ends_with("_sword");
+            usedTicks = useHeld ? (sameUse ? usedTicks + 1 : 1) : 0;
+            blocking = OffhandExperiment()
+                           ? shield && (in.sneaking || (in.useHeld && is(user, "minecraft:shield")))
+                           : shield && (in.sneaking ||
+                                        (in.useHeld && (is(in.main, "minecraft:shield") || !drawable)));
+            if (in.java1122)
+                blocking = in.useHeld && is(user, "minecraft:shield");
+            scoping = in.useHeld && is(user, "minecraft:spyglass");
+            oScopeScale = scopeScale;
+            scopeScale = scoping ? scopeScale + (1.125f - scopeScale) * 0.5f : 0.5f;
+            if (!scoping)
+                oScopeScale = 0.5f;
+        }
+
+        const float yaw = Unwrap(in.yaw);
+        if (firstTick) {
+            xBob = xBobO = in.pitch;
+            yBob = yBobO = yaw;
+        }
+        xBobO = xBob;
+        yBobO = yBob;
+        xBob += (in.pitch - xBob) * 0.5f;
+        yBob += (yaw - yBob) * 0.5f;
+
+        oMainHandHeight = mainHandHeight;
+        oOffHandHeight = offHandHeight;
+        if (firstTick) {
+            mainShown = in.main;
+            offShown = in.off;
+            mainSlot = in.slot;
+            mainHandHeight = oMainHandHeight = 1.0f;
+            offHandHeight = oOffHandHeight = 1.0f;
+            firstTick = false;
+        }
+        if (!s.equipAnimation) {
+            mainShown = in.main;
+            offShown = in.off;
+            mainSlot = in.slot;
+            mainHandHeight = 1.0f;
+            offHandHeight = 1.0f;
+        } else {
+            hand::TickEquip(mainShown, mainSlot, mainHandHeight, in.main, in.slot,
+                            SameItem(mainShown, in.main));
+            int offSlot = 0;
+            hand::TickEquip(offShown, offSlot, offHandHeight, in.off, 0, SameItem(offShown, in.off));
+        }
+    }
+
+    namespace {
+        template <typename Q>
+        void AddBox(std::vector<Q>& out, glm::vec3 mn, glm::vec3 mx, float u0, float v0, float w, float h,
+                    float d, float texW, float texH) {
+            auto uv = [&](float u, float v) {
+                return glm::vec2(u / texW, v / texH);
+            };
+            auto push = [&](glm::vec3 a, glm::vec2 ta, glm::vec3 b, glm::vec2 tb, glm::vec3 c, glm::vec2 tc,
+                            glm::vec3 e, glm::vec2 te, glm::vec3 n) {
+                Q q;
+                q.p[0] = a;
+                q.p[1] = b;
+                q.p[2] = c;
+                q.p[3] = e;
+                q.uv[0] = ta;
+                q.uv[1] = tb;
+                q.uv[2] = tc;
+                q.uv[3] = te;
+                q.n = n;
+                out.push_back(q);
+            };
+            const float x0 = mn.x, x1 = mx.x, y0 = mn.y, y1 = mx.y, z0 = mn.z, z1 = mx.z;
+            {
+                const float U0 = u0 + d, U1 = u0 + d + w, V0 = v0 + d, V1 = v0 + d + h;
+                push({x0, y0, z0}, uv(U0, V0), {x1, y0, z0}, uv(U1, V0), {x1, y1, z0}, uv(U1, V1),
+                     {x0, y1, z0}, uv(U0, V1), {0, 0, -1});
+            }
+            {
+                const float U0 = u0 + d + w + d, U1 = u0 + d + w + d + w, V0 = v0 + d, V1 = v0 + d + h;
+                push({x1, y0, z1}, uv(U0, V0), {x0, y0, z1}, uv(U1, V0), {x0, y1, z1}, uv(U1, V1),
+                     {x1, y1, z1}, uv(U0, V1), {0, 0, 1});
+            }
+            {
+                const float U0 = u0, U1 = u0 + d, V0 = v0 + d, V1 = v0 + d + h;
+                push({x0, y0, z1}, uv(U0, V0), {x0, y0, z0}, uv(U1, V0), {x0, y1, z0}, uv(U1, V1),
+                     {x0, y1, z1}, uv(U0, V1), {-1, 0, 0});
+            }
+            {
+                const float U0 = u0 + d + w, U1 = u0 + d + w + d, V0 = v0 + d, V1 = v0 + d + h;
+                push({x1, y0, z0}, uv(U0, V0), {x1, y0, z1}, uv(U1, V0), {x1, y1, z1}, uv(U1, V1),
+                     {x1, y1, z0}, uv(U0, V1), {1, 0, 0});
+            }
+            {
+                const float U0 = u0 + d, U1 = u0 + d + w, V0 = v0, V1 = v0 + d;
+                push({x0, y0, z1}, uv(U0, V0), {x1, y0, z1}, uv(U1, V0), {x1, y0, z0}, uv(U1, V1),
+                     {x0, y0, z0}, uv(U0, V1), {0, -1, 0});
+            }
+            {
+                const float U0 = u0 + d + w, U1 = u0 + d + w + w, V0 = v0, V1 = v0 + d;
+                push({x0, y1, z0}, uv(U0, V0), {x1, y1, z0}, uv(U1, V0), {x1, y1, z1}, uv(U1, V1),
+                     {x0, y1, z1}, uv(U0, V1), {0, 1, 0});
+            }
+        }
+    }
+
+    void HandRenderer::BuildArms(bool slim) {
+        if (armsBuilt && (slim ? !armSlim[0].base.empty() : !armClassic[0].base.empty()))
+            return;
+        armsBuilt = true;
+        for (int side = 0; side < 2; side++) {
+            const bool right = side == 0;
+            ArmModel& m = slim ? armSlim[side] : armClassic[side];
+            m.base.clear();
+            m.sleeve.clear();
+            const float w = slim ? 3.0f : 4.0f;
+            const float minX = right ? (slim ? -2.0f : -3.0f) : -1.0f;
+            const glm::vec3 mn(minX, -2.0f, -2.0f), mx(minX + w, 10.0f, 2.0f);
+            const float u0 = right ? 40.0f : 32.0f, v0 = right ? 16.0f : 48.0f;
+            const float su = right ? 40.0f : 48.0f, sv = right ? 32.0f : 48.0f;
+            AddBox(m.base, mn, mx, u0, v0, w, 12.0f, 4.0f, 64.0f, 64.0f);
+            const float g = 0.25f;
+            AddBox(m.sleeve, mn - glm::vec3(g), mx + glm::vec3(g), su, sv, w, 12.0f, 4.0f, 64.0f, 64.0f);
+        }
+    }
+
+    void HandRenderer::EnsureSkin(const FrameIn& in) {
+        if (!renderer || (skinTexture && skinSerialUploaded == in.skinSerial && uploadedSlim == in.slimArm))
+            return;
+        if (skinTexture)
+            renderer->UiDestroyTexture(skinTexture);
+        skinTexture = 0;
+        skinSerialUploaded = in.skinSerial;
+        uploadedSlim = in.slimArm;
+
+        const LoadedSkin* skin = in.skin;
+        bool usable = skin && skin->hasSkin() && skin->skinWidth >= 64 && skin->skinHeight >= 64 &&
+                      skin->skinWidth <= 128 && skin->skinHeight <= 128 &&
+                      skin->skinRgba.size() == static_cast<size_t>(skin->skinWidth) * skin->skinHeight * 4;
+        if (usable) {
+            size_t opaque = 0;
+            for (size_t i = 3; i < skin->skinRgba.size(); i += 4)
+                opaque += skin->skinRgba[i] > 16 ? 1 : 0;
+            usable = opaque > 64;
+        }
+        if (usable) {
+            skinTexture =
+                renderer->UiCreateTexture(skin->skinWidth, skin->skinHeight, skin->skinRgba.data(), false);
+            if (skinTexture) {
+                skinFallback = false;
+                return;
+            }
+        }
+        {
+            Texture tex;
+            if (uiAssets.Image(in.slimArm ? "textures/entity/alex.png" : "textures/entity/steve.png", tex) &&
+                tex.width >= 64 && tex.height >= 64) {
+                skinTexture = renderer->UiCreateTexture(tex.width, tex.height, tex.pixels.data(), false);
+                skinFallback = true;
+                if (skinTexture)
+                    return;
+            }
+        }
+        std::vector<uint8_t> px(64 * 64 * 4);
+        auto fill = [&](int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++) {
+                    uint8_t* p = &px[(static_cast<size_t>(y) * 64 + x) * 4];
+                    p[0] = r;
+                    p[1] = g;
+                    p[2] = b;
+                    p[3] = a;
+                }
+        };
+        fill(0, 0, 64, 64, 0xb2, 0x84, 0x65, 255);
+        fill(40, 16, 56, 24, 0x00, 0xa8, 0xa8, 255);
+        fill(32, 48, 48, 56, 0x00, 0xa8, 0xa8, 255);
+        fill(40, 32, 56, 48, 0, 0, 0, 0);
+        fill(48, 48, 64, 64, 0, 0, 0, 0);
+        skinTexture = renderer->UiCreateTexture(64, 64, px.data(), false);
+        skinFallback = true;
+    }
+
+    bool HandRenderer::BuildSpecialModel(const ui::HudItem& item, const itemdisplay::Entry& display,
+                                         ui::UiAssets& assets, Model& out) {
+        std::vector<ui::special::Part> parts;
+        if (!renderer || !ui::special::Build(display, item.name, parts))
+            return false;
+        Model model;
+        for (ui::special::Part& part : parts) {
+            Texture tex;
+            if (!assets.ModelTexture(part.texture, tex) || tex.pixels.empty())
+                continue;
+            Model piece;
+            piece.texture = renderer->UiCreateTexture(tex.width, tex.height, tex.pixels.data(), false);
+            if (!piece.texture)
+                continue;
+            piece.quads = std::move(part.quads);
+            piece.tint = part.tint;
+            piece.block = piece.valid = piece.special = true;
+            if (!model.valid)
+                model = std::move(piece);
+            else
+                model.parts.push_back(std::move(piece));
+        }
+        if (!model.valid)
+            return false;
+        out = std::move(model);
+        return true;
+    }
+
+    glm::mat4 HandRenderer::DisplayPose(const Model& model, const itemdisplay::Entry& display,
+                                        const itemdisplay::Transform& t, bool leftHand) {
+        // Special models already carry the item definition's transformation in their quads.
+        return model.special ? itemdisplay::Pose(t, leftHand) : itemdisplay::ModelPose(display, t, leftHand);
+    }
+
+    void HandRenderer::DrawItemModel(const Model& model, const glm::mat4& m, const glm::vec3& light,
+                                     bool glint, float whiteFlash) {
+        DrawModel(model.quads, model.texture, m, light * model.tint, 0.1f, glint, 0.0f, &model, whiteFlash);
+        for (const Model& part : model.parts)
+            DrawModel(part.quads, part.texture, m, light * part.tint, 0.1f, glint, 0.0f, &part, whiteFlash);
+    }
+
+    const HandRenderer::Model& HandRenderer::ItemModel(const ui::HudItem& item,
+                                                       itemdisplay::Context context) {
+        auto& assets = ui::UiAssets::Instance();
+        if (assets.Generation() != itemGeneration) {
+            UnloadLevelResources();
+        }
+        // Java picks a different model per display context for some items (the trident and spyglass are
+        // flat on the ground, the raised shield is shield_blocking), so the context is part of the key.
+        std::string key = item.Key();
+        // Java 1.8.9 draws a bed item as its flat sprite (items/bed.png), not a 3D bed.
+        const bool flatBed = javaItems && item.name.ends_with("bed");
+        if (flatBed)
+            key += "|j";
+        if (context != itemdisplay::Context::Hand) {
+            key += '|';
+            key += static_cast<char>('0' + static_cast<int>(context));
+        }
+        auto it = items.find(key);
+        if (it != items.end())
+            return it->second;
+        const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
+        Model model;
+        if (context == itemdisplay::Context::Hand && item.name == "minecraft:spyglass" &&
+            BuildSpyglassModel(model))
+            return items.emplace(key, std::move(model)).first->second;
+        if (!flatBed && display.found && display.kind == itemdisplay::Entry::Kind::Special &&
+            BuildSpecialModel(item, display, assets, model))
+            return items.emplace(key, std::move(model)).first->second;
+        // Use the actual Java inventory mesh for block items. The legacy
+        // synthetic cube/post/stair meshes below remain a fallback for packs
+        // and states with no Java model, but should not override a real mesh.
+        // Flat items such as doors and signs skip the block mesh.
+        const std::string_view itemId = item.name;
+        const bool flatBedrock =
+            itemId.starts_with("minecraft:") && ui::FlatBlockItemTexture(itemId.substr(10));
+        const bool flatKind =
+            flatBed || flatBedrock || (display.found && display.kind == itemdisplay::Entry::Kind::Flat);
+        Texture itemAtlas;
+        if (!flatKind && assets.ItemMesh(item.name, model.quads, itemAtlas)) {
+            model.texture =
+                renderer->UiCreateTexture(itemAtlas.width, itemAtlas.height, itemAtlas.pixels.data(), false);
+            if (model.texture) {
+                model.valid = true;
+                model.block = true;
+                return items.emplace(key, std::move(model)).first->second;
+            }
+            model.quads.clear();
+        }
+        const ui::ItemSprite* sprite = assets.Item(item.Key());
+        ui::ItemSprite baked;
+        if (!sprite || sprite->generic || sprite->fromBlock) {
+            // ItemIcon gives the flat Java-style sprite for flat-kind items (lantern, chain) even when the
+            // Bedrock id only resolved to a block.
+            Texture icon;
+            if (assets.ItemIcon(item.Key(), icon) && icon.width > 0 && !icon.pixels.empty() &&
+                (flatKind || !sprite || sprite->generic || !sprite->block)) {
+                baked.ok = true;
+                baked.w = icon.width;
+                baked.h = icon.height;
+                baked.rgba = std::move(icon.pixels);
+                sprite = &baked;
+            }
+        }
+        if (sprite && sprite->ok) {
+            if (sprite->block && sprite->tile > 0) {
+                const int t = sprite->tile;
+                std::vector<uint8_t> atlas(static_cast<size_t>(t) * 3 * t * 4, 0);
+                auto blit = [&](const std::vector<uint8_t>& face, int slot) {
+                    for (int y = 0; y < t; y++)
+                        std::copy_n(face.data() + static_cast<size_t>(y) * t * 4, static_cast<size_t>(t) * 4,
+                                    atlas.data() +
+                                        (static_cast<size_t>(y) * t * 3 + static_cast<size_t>(slot) * t) * 4);
+                };
+                blit(sprite->top, 0);
+                blit(sprite->left, 1);
+                blit(sprite->right, 2);
+                model.texture = renderer->UiCreateTexture(t * 3, t, atlas.data(), false);
+                model.block = true;
+                const float e = 0.02f / static_cast<float>(t);
+                auto rect = [&](int slot, float& a, float& b, float& c, float& d) {
+                    a = (static_cast<float>(slot) + e) / 3.0f;
+                    c = (static_cast<float>(slot) + 1.0f - e) / 3.0f;
+                    b = e;
+                    d = 1.0f - e;
+                };
+                int clearRows = 0;
+                while (clearRows < t / 2) {
+                    bool empty = true;
+                    for (int x = 0; x < t && empty; x++)
+                        empty = sprite->left[(static_cast<size_t>(clearRows) * t + x) * 4 + 3] == 0;
+                    if (!empty)
+                        break;
+                    clearRows++;
+                }
+                const float top = 1.0f - static_cast<float>(clearRows) / static_cast<float>(t);
+                struct Box {
+                    glm::vec3 lo, hi;
+                };
+                std::vector<Box> boxes;
+                const std::string& nm = item.name;
+                auto has = [&](const char* k) {
+                    return nm.contains(k);
+                };
+                if (has("_stairs"))
+                    boxes = {{{0, 0, 0}, {1, 0.5f, 1}}, {{0, 0.5f, 0.5f}, {1, 1, 1}}};
+                else if (has("_slab") && !has("double"))
+                    boxes = {{{0, 0, 0}, {1, 0.5f, 1}}};
+                else if (has("_fence_gate"))
+                    boxes = {{{0, 5.0f / 16, 7.0f / 16}, {2.0f / 16, 1, 9.0f / 16}},
+                             {{14.0f / 16, 5.0f / 16, 7.0f / 16}, {1, 1, 9.0f / 16}},
+                             {{6.0f / 16, 6.0f / 16, 7.0f / 16}, {10.0f / 16, 15.0f / 16, 9.0f / 16}}};
+                else if (has("_fence") || has("_wall"))
+                    boxes = {{{6.0f / 16, 0, 6.0f / 16},
+                              {10.0f / 16, has("_wall") ? 14.0f / 16 : 1.0f, 10.0f / 16}}};
+                else if (has("_trapdoor"))
+                    boxes = {{{0, 0, 0}, {1, 3.0f / 16, 1}}};
+                else if (has("carpet") || has("pressure_plate"))
+                    boxes = {{{0, 0, 0}, {1, has("carpet") ? 1.0f / 16 : 1.0f / 16, 1}}};
+                else if (has("daylight_detector"))
+                    boxes = {{{0, 0, 0}, {1, 6.0f / 16, 1}}};
+                else if (has("_bed") && false)
+                    boxes = {};
+                else
+                    boxes = {{{0, 0, 0}, {1, top, 1}}};
+                auto face = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 n, int slot,
+                                const Box& bx) {
+                    auto uvOf = [&](glm::vec3 p) -> glm::vec2 {
+                        float fu, fv;
+                        if (slot == 0) {
+                            fu = p.x;
+                            fv = p.z;
+                        } else if (slot == 1) {
+                            fu = (n.z > 0) ? p.x : (n.z < 0 ? 1.0f - p.x : p.x);
+                            fv = 1.0f - p.y;
+                        } else {
+                            fu = (n.x > 0) ? 1.0f - p.z : p.z;
+                            fv = 1.0f - p.y;
+                        }
+                        float u0, v0, u1, v1;
+                        rect(slot, u0, v0, u1, v1);
+                        return {u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv};
+                    };
+                    (void)bx;
+                    Quad q;
+                    q.p[0] = a;
+                    q.p[1] = b;
+                    q.p[2] = c;
+                    q.p[3] = d;
+                    q.uv[0] = uvOf(a);
+                    q.uv[1] = uvOf(b);
+                    q.uv[2] = uvOf(c);
+                    q.uv[3] = uvOf(d);
+                    q.n = n;
+                    model.quads.push_back(q);
+                };
+                for (Box bx : boxes) {
+                    const glm::vec3 l = bx.lo, h = bx.hi;
+                    face({l.x, h.y, l.z}, {h.x, h.y, l.z}, {h.x, h.y, h.z}, {l.x, h.y, h.z}, {0, 1, 0}, 0,
+                         bx);
+                    face({l.x, l.y, h.z}, {h.x, l.y, h.z}, {h.x, l.y, l.z}, {l.x, l.y, l.z}, {0, -1, 0}, 1,
+                         bx);
+                    face({h.x, h.y, l.z}, {l.x, h.y, l.z}, {l.x, l.y, l.z}, {h.x, l.y, l.z}, {0, 0, -1}, 1,
+                         bx);
+                    face({l.x, h.y, h.z}, {h.x, h.y, h.z}, {h.x, l.y, h.z}, {l.x, l.y, h.z}, {0, 0, 1}, 1,
+                         bx);
+                    face({l.x, h.y, l.z}, {l.x, h.y, h.z}, {l.x, l.y, h.z}, {l.x, l.y, l.z}, {-1, 0, 0}, 2,
+                         bx);
+                    face({h.x, h.y, h.z}, {h.x, h.y, l.z}, {h.x, l.y, l.z}, {h.x, l.y, h.z}, {1, 0, 0}, 2,
+                         bx);
+                }
+                model.valid = true;
+            } else if (sprite->w > 0 && sprite->h > 0 && !sprite->rgba.empty()) {
+                const int w = sprite->w, h = sprite->h;
+                model.texture = renderer->UiCreateTexture(w, h, sprite->rgba.data(), false);
+                const float sx = 16.0f / static_cast<float>(w), sy = 16.0f / static_cast<float>(h);
+                auto alpha = [&](int x, int y) -> int {
+                    if (x < 0 || y < 0 || x >= w || y >= h)
+                        return 0;
+                    const int a = sprite->rgba[(static_cast<size_t>(y) * w + x) * 4 + 3];
+                    return a < 26 ? 0 : a;
+                };
+                const float zf = 7.5f / 16.0f, zb = 8.5f / 16.0f;
+                auto P = [&](float px, float py, float z) {
+                    return glm::vec3(px * sx / 16.0f, (16.0f - py * sy) / 16.0f, z);
+                };
+                Quad front;
+                front.p[0] = P(0, 0, zb);
+                front.p[1] = P(static_cast<float>(w), 0, zb);
+                front.p[2] = P(static_cast<float>(w), static_cast<float>(h), zb);
+                front.p[3] = P(0, static_cast<float>(h), zb);
+                front.uv[0] = {0, 0};
+                front.uv[1] = {1, 0};
+                front.uv[2] = {1, 1};
+                front.uv[3] = {0, 1};
+                front.n = {0, 0, 1};
+                model.quads.push_back(front);
+                Quad back;
+                back.p[0] = P(static_cast<float>(w), 0, zf);
+                back.p[1] = P(0, 0, zf);
+                back.p[2] = P(0, static_cast<float>(h), zf);
+                back.p[3] = P(static_cast<float>(w), static_cast<float>(h), zf);
+                back.uv[0] = {1, 0};
+                back.uv[1] = {0, 0};
+                back.uv[2] = {0, 1};
+                back.uv[3] = {1, 1};
+                back.n = {0, 0, -1};
+                model.quads.push_back(back);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) {
+                        if (alpha(x, y) == 0)
+                            continue;
+                        const glm::vec2 c((static_cast<float>(x) + 0.5f) / static_cast<float>(w),
+                                          (static_cast<float>(y) + 0.5f) / static_cast<float>(h));
+                        const float fx = static_cast<float>(x), fy = static_cast<float>(y);
+                        auto side = [&](glm::vec3 a, glm::vec3 b, glm::vec3 cc, glm::vec3 d, glm::vec3 n) {
+                            Quad q;
+                            q.p[0] = a;
+                            q.p[1] = b;
+                            q.p[2] = cc;
+                            q.p[3] = d;
+                            for (auto& t : q.uv)
+                                t = c;
+                            q.n = n;
+                            model.quads.push_back(q);
+                        };
+                        if (alpha(x - 1, y) == 0)
+                            side(P(fx, fy, zf), P(fx, fy, zb), P(fx, fy + 1, zb), P(fx, fy + 1, zf),
+                                 {-1, 0, 0});
+                        if (alpha(x + 1, y) == 0)
+                            side(P(fx + 1, fy, zb), P(fx + 1, fy, zf), P(fx + 1, fy + 1, zf),
+                                 P(fx + 1, fy + 1, zb), {1, 0, 0});
+                        if (alpha(x, y - 1) == 0)
+                            side(P(fx, fy, zb), P(fx + 1, fy, zb), P(fx + 1, fy, zf), P(fx, fy, zf),
+                                 {0, 1, 0});
+                        if (alpha(x, y + 1) == 0)
+                            side(P(fx, fy + 1, zf), P(fx + 1, fy + 1, zf), P(fx + 1, fy + 1, zb),
+                                 P(fx, fy + 1, zb), {0, -1, 0});
+                    }
+                model.valid = true;
+            }
+        }
+        return items.emplace(key, std::move(model)).first->second;
+    }
+
+    bool HandRenderer::BuildSpyglassModel(Model& model) {
+        std::string bytes;
+        Texture tex;
+        if (!resources::Read("spyglass_model.png", bytes) ||
+            !LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), tex))
+            return false;
+        model.texture = renderer->UiCreateTexture(tex.width, tex.height, tex.pixels.data(), false);
+        if (!model.texture)
+            return false;
+        auto box = [&](glm::vec3 from, glm::vec3 to, bool down, glm::vec2 s0, float v0, float v1,
+                       glm::vec2 up, glm::vec2 dn) {
+            const glm::vec3 l = from / 16.0f, h = to / 16.0f;
+            auto uv = [](float u, float v) {
+                return glm::vec2(u / 16.0f, v / 16.0f);
+            };
+            auto face = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 n, glm::vec2 lo,
+                            glm::vec2 hi) {
+                Quad q;
+                q.p[0] = a;
+                q.p[1] = b;
+                q.p[2] = c;
+                q.p[3] = d;
+                q.uv[0] = uv(lo.x, lo.y);
+                q.uv[1] = uv(hi.x, lo.y);
+                q.uv[2] = uv(hi.x, hi.y);
+                q.uv[3] = uv(lo.x, hi.y);
+                q.n = n;
+                model.quads.push_back(q);
+            };
+            const glm::vec2 sideLo(s0.x, v0), sideHi(s0.y, v1);
+            face({l.x, h.y, l.z}, {h.x, h.y, l.z}, {h.x, h.y, h.z}, {l.x, h.y, h.z}, {0, 1, 0}, up,
+                 up + glm::vec2(2, 2));
+            if (down)
+                face({l.x, l.y, h.z}, {h.x, l.y, h.z}, {h.x, l.y, l.z}, {l.x, l.y, l.z}, {0, -1, 0}, dn,
+                     dn + glm::vec2(2, 2));
+            face({h.x, h.y, l.z}, {l.x, h.y, l.z}, {l.x, l.y, l.z}, {h.x, l.y, l.z}, {0, 0, -1}, sideLo,
+                 sideHi);
+            face({l.x, h.y, h.z}, {h.x, h.y, h.z}, {h.x, l.y, h.z}, {l.x, l.y, h.z}, {0, 0, 1}, sideLo,
+                 sideHi);
+            face({l.x, h.y, l.z}, {l.x, h.y, h.z}, {l.x, l.y, h.z}, {l.x, l.y, l.z}, {-1, 0, 0}, sideLo,
+                 sideHi);
+            face({h.x, h.y, h.z}, {h.x, h.y, l.z}, {h.x, l.y, l.z}, {h.x, l.y, h.z}, {1, 0, 0}, sideLo,
+                 sideHi);
+        };
+        box({7, 8.5f, 7}, {9, 13.5f, 9}, false, {0, 2}, 2, 7, {0, 0}, {0, 0});
+        box({6.9f, 2.4f, 6.9f}, {9.1f, 8.6f, 9.1f}, true, {0, 2}, 7, 13, {0, 5}, {0, 13});
+        model.block = true;
+        model.valid = true;
+        return true;
+    }
+
+    void HandRenderer::RenderScope(int width, int height, float partial) {
+        if (!renderer || !scoping || width <= 0 || height <= 0)
+            return;
+        for (uint32_t mesh : scopeMeshes)
+            renderer->UiDestroyMesh(mesh);
+        scopeMeshes.clear();
+        if (!scopeTexture) {
+            std::string bytes;
+            Texture tex;
+            if (resources::Read("spyglass_scope.png", bytes) &&
+                LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), tex))
+                scopeTexture = renderer->UiCreateTexture(tex.width, tex.height, tex.pixels.data(), false);
+        }
+        const float scale = oScopeScale + (scopeScale - oScopeScale) * partial;
+        const float side = std::floor(static_cast<float>(std::min(width, height)) * scale);
+        const float x0 = std::floor((static_cast<float>(width) - side) * 0.5f),
+                    y0 = std::floor((static_cast<float>(height) - side) * 0.5f);
+        const float x1 = x0 + side, y1 = y0 + side;
+        const float W = static_cast<float>(width), H = static_cast<float>(height);
+        std::vector<UiVertex> v;
+        std::vector<uint32_t> idx;
+        auto quad = [&](float ax, float ay, float bx, float by, uint32_t color, float u0, float v0, float u1,
+                        float v1) {
+            if (bx <= ax || by <= ay)
+                return;
+            const uint32_t base = static_cast<uint32_t>(v.size());
+            v.push_back({ax, ay, 0, color, u0, v0});
+            v.push_back({bx, ay, 0, color, u1, v0});
+            v.push_back({bx, by, 0, color, u1, v1});
+            v.push_back({ax, by, 0, color, u0, v1});
+            for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+                idx.push_back(base + i);
+        };
+        const uint32_t black = 0xff000000u, white = 0xffffffffu;
+        const uint32_t mesh0 = [&] {
+            quad(0, 0, W, std::max(0.0f, y0), black, 0, 0, 0, 0);
+            quad(0, y1, W, H, black, 0, 0, 0, 0);
+            quad(0, std::max(0.0f, y0), std::max(0.0f, x0), std::min(H, y1), black, 0, 0, 0, 0);
+            quad(x1, std::max(0.0f, y0), W, std::min(H, y1), black, 0, 0, 0, 0);
+            return renderer->UiCreateFrameMesh(v.data(), static_cast<uint32_t>(v.size()), idx.data(),
+                                               static_cast<uint32_t>(idx.size()));
+        }();
+        if (mesh0) {
+            scopeMeshes.push_back(mesh0);
+            UiDraw d;
+            d.mesh = mesh0;
+            renderer->UiSubmit(UiLayer::Gui, d);
+        }
+        if (scopeTexture) {
+            v.clear();
+            idx.clear();
+            quad(x0, y0, x1, y1, white, 0, 0, 1, 1);
+            const uint32_t mesh1 = renderer->UiCreateFrameMesh(v.data(), static_cast<uint32_t>(v.size()),
+                                                               idx.data(), static_cast<uint32_t>(idx.size()));
+            if (mesh1) {
+                scopeMeshes.push_back(mesh1);
+                UiDraw d;
+                d.mesh = mesh1;
+                d.texture = scopeTexture;
+                renderer->UiSubmit(UiLayer::Gui, d);
+            }
+        }
+    }
+
+}

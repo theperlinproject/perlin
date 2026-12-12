@@ -13,9 +13,13 @@ namespace perlin {
             next = (next + 1) % values.size();
             count = std::min(count + 1, values.size());
         }
-        struct Summary { double p50 = -1, p95 = -1, p99 = -1; size_t count = 0; };
+        struct Summary {
+            double p50 = -1, p95 = -1, p99 = -1;
+            size_t count = 0;
+        };
         Summary Read() const {
-            if (!count) return {};
+            if (!count)
+                return {};
             auto sorted = values;
             std::sort(sorted.begin(), sorted.begin() + count);
             const auto percentile = [&](size_t p) {
@@ -23,6 +27,7 @@ namespace perlin {
             };
             return {percentile(50), percentile(95), percentile(99), count};
         }
+
     private:
         std::array<double, 512> values{};
         size_t next = 0, count = 0;

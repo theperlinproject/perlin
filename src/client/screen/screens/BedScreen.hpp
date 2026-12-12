@@ -18,7 +18,6 @@ namespace perlin::screen {
         BedScreen(Id id, Traits traits, const Host& host) : OverlayScreen(id, traits), host(host) {}
         Claim Update(Frame& frame) override;
 
-
     private:
         void UpdateBed(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         const Host& host;

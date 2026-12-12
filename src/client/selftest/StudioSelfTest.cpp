@@ -25,23 +25,45 @@ namespace {
             w = width;
             h = height;
         }
-        void SetCursorCaptured(bool captured) override { cursorCaptured = captured; }
-        void OpenUrl(const std::string& url) override { events.push_back("OpenUrl:" + url); }
-        bool Running() const override { return running; }
-        void SetStatusHint(const std::string& text) override { events.push_back("Status:" + text); }
-        bool LoadingDone() const override { return loadingDone; }
-        void ResetLoading() override { events.push_back("ResetLoading"); }
-        bool PauseOpen() const override { return pauseOpen; }
+        void SetCursorCaptured(bool captured) override {
+            cursorCaptured = captured;
+        }
+        void OpenUrl(const std::string& url) override {
+            events.push_back("OpenUrl:" + url);
+        }
+        bool Running() const override {
+            return running;
+        }
+        void SetStatusHint(const std::string& text) override {
+            events.push_back("Status:" + text);
+        }
+        bool LoadingDone() const override {
+            return loadingDone;
+        }
+        void ResetLoading() override {
+            events.push_back("ResetLoading");
+        }
+        bool PauseOpen() const override {
+            return pauseOpen;
+        }
         void UpdatePause(ui::Hud&, GameSession*, int, int) override {}
         void OpenPauseOptions(std::chrono::steady_clock::time_point) override {}
-        void ClosePause() override { events.push_back("ClosePause"); }
-        void DeactivateTitle() override { events.push_back("DeactivateTitle"); }
+        void ClosePause() override {
+            events.push_back("ClosePause");
+        }
+        void DeactivateTitle() override {
+            events.push_back("DeactivateTitle");
+        }
         void ReportOpenFailure(const std::string& message) override {
             failure = message;
             events.push_back("OpenFailure");
         }
-        void ReturnToReplayList(ui::Hud&) override { events.push_back("ReturnToReplayList"); }
-        int Count(const std::string& e) const { return static_cast<int>(std::count(events.begin(), events.end(), e)); }
+        void ReturnToReplayList(ui::Hud&) override {
+            events.push_back("ReturnToReplayList");
+        }
+        int Count(const std::string& e) const {
+            return static_cast<int>(std::count(events.begin(), events.end(), e));
+        }
     };
 
     struct Rig {
@@ -65,10 +87,27 @@ namespace {
         std::atomic<uint64_t> connectGeneration{0};
         replay::ReplayController controller;
         FakeHost host;
-        replay::Studio studio{replay::Studio::Deps{
-            options, selftest::G().uiAssets, selftest::G().serverPacks, input, inputManager, camera, player, chat,
-            ticks, entityRenderer, sounds, levelRenderer, renderer, hud, particleLevel, session, retired,
-            sessionReady, connectGeneration, controller, host}};
+        replay::Studio studio{replay::Studio::Deps{options,
+                                                   selftest::G().uiAssets,
+                                                   selftest::G().serverPacks,
+                                                   input,
+                                                   inputManager,
+                                                   camera,
+                                                   player,
+                                                   chat,
+                                                   ticks,
+                                                   entityRenderer,
+                                                   sounds,
+                                                   levelRenderer,
+                                                   renderer,
+                                                   hud,
+                                                   particleLevel,
+                                                   session,
+                                                   retired,
+                                                   sessionReady,
+                                                   connectGeneration,
+                                                   controller,
+                                                   host}};
     };
 
     std::string MakeReplay(const std::string& dir, const std::string& name, int steps) {
@@ -106,10 +145,12 @@ namespace perlin::selftest {
             Rig r;
             r.studio.StartPlayback(dir + "/missing.perlinreplay");
             t.Equal(r.host.Count("OpenFailure"), 1, "a missing replay is reported to the host");
-            t.Check(r.host.failure.starts_with("Could not open the replay"), "failure message names the problem");
+            t.Check(r.host.failure.starts_with("Could not open the replay"),
+                    "failure message names the problem");
             t.Check(!r.controller.Playing(), "a failed open leaves playback off");
             t.Check(r.session != nullptr && r.retired.empty(), "a failed open keeps the current session");
-            t.Equal(r.connectGeneration.load(), uint64_t{0}, "a failed open does not invalidate pending connections");
+            t.Equal(r.connectGeneration.load(), uint64_t{0},
+                    "a failed open does not invalidate pending connections");
             t.Check(r.host.Count("DeactivateTitle") == 0, "a failed open keeps the title screen state");
         }
         {
@@ -142,8 +183,10 @@ namespace perlin::selftest {
             r.studio.StartPlayback(file);
             t.Check(r.controller.Playing(), "a valid replay opens");
             t.Equal(r.host.failure, std::string(), "a valid replay reports no failure");
-            t.Equal(r.connectGeneration.load(), uint64_t{1}, "opening a replay invalidates pending connections");
-            t.Check(r.sessionReady.load() && r.session.get() != original, "opening a replay installs a fresh ready session");
+            t.Equal(r.connectGeneration.load(), uint64_t{1},
+                    "opening a replay invalidates pending connections");
+            t.Check(r.sessionReady.load() && r.session.get() != original,
+                    "opening a replay installs a fresh ready session");
             t.Check(r.particleLevel == nullptr, "opening a replay drops the particle level");
             t.Check(r.session != nullptr && r.session.get() != original && r.session->IsReplay(),
                     "playback installs a replay session");
@@ -187,7 +230,8 @@ namespace perlin::selftest {
                 replay::ReplayController writer;
                 std::string error;
                 t.Check(writer.Open(file, error), "replay can be reopened to attach a timeline");
-                t.Check(writer.SaveArchiveFile("editor.json", timeline.ToJson(), error), "timeline saved into the replay");
+                t.Check(writer.SaveArchiveFile("editor.json", timeline.ToJson(), error),
+                        "timeline saved into the replay");
                 writer.Close();
             }
             Rig r;
@@ -196,7 +240,8 @@ namespace perlin::selftest {
             t.Check(r.studio.TimeOfDayAt(500.0, noon), "a saved timeline is loaded with the replay");
             t.Check(noon > 11000.0f && noon < 13000.0f, "time of day interpolates between keyframes");
             float before = 0;
-            t.Check(r.studio.TimeOfDayAt(0.0, before) && before == 6000.0f, "first keyframe value at its time");
+            t.Check(r.studio.TimeOfDayAt(0.0, before) && before == 6000.0f,
+                    "first keyframe value at its time");
             SimClock::ExitVirtual();
         }
         return t.Finish();

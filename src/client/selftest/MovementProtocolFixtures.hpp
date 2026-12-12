@@ -4,26 +4,48 @@
 
 namespace perlin {
     struct MovementProtocolTestAccess {
-        static void Initialize(GameSession& session) { session.initializedSent = true; }
-        static void SetUniqueId(GameSession& session, int64_t id) { session.uniqueId = id; }
-        static void ResetPlayerState(GameSession& session) { session.ResetPlayerState(); }
-        static void SetAuthTick(GameSession& session, uint64_t tick) { session.authTick = tick; }
+        static void Initialize(GameSession& session) {
+            session.loadProgress.initializedSent = true;
+        }
+        static void SetUniqueId(GameSession& session, int64_t id) {
+            session.motionState.uniqueId = id;
+        }
+        static void ResetPlayerState(GameSession& session) {
+            session.ResetPlayerState();
+        }
+        static void SetAuthTick(GameSession& session, uint64_t tick) {
+            session.motionState.authTick = tick;
+        }
         static void SettleColumn(GameSession& session, int x, int z) {
-            std::lock_guard lock(session.reqMutex);
-            session.seenColumns.insert({x, z});
-            session.colPending.erase({x, z});
+            std::lock_guard lock(session.loadProgress.reqMutex);
+            session.loadProgress.seenColumns.insert({x, z});
+            session.chunkPipeline.colPending.erase({x, z});
         }
-        static void ReplayTransport(GameSession& session, bool available) { session.replayMode = available; }
-        static void Reset(GameSession& session) { session.ResetMovementProtocolState(); }
-        static bool HasSentPosition(const GameSession& session) { return session.haveLastAuthPos; }
-        static bool SendInitialized(GameSession& session) { return session.SendSetLocalPlayerAsInitialized(); }
+        static void ReplayTransport(GameSession& session, bool available) {
+            session.observers.replayMode = available;
+        }
+        static void Reset(GameSession& session) {
+            session.ResetMovementProtocolState();
+        }
+        static bool HasSentPosition(const GameSession& session) {
+            return session.motionState.haveLastAuthPos;
+        }
+        static bool SendInitialized(GameSession& session) {
+            return session.SendSetLocalPlayerAsInitialized();
+        }
         static void MarkInitialSpawn(GameSession& session) {
-            session.spawnSeen = true;
-            session.startGameSeen = true;
+            session.loadProgress.spawnSeen = true;
+            session.loadProgress.startGameSeen = true;
         }
-        static void FinishSpawn(GameSession& session) { session.FinishLoadingIfReady(); }
-        static bool RepeatedSpawn(const GameSession& session) { return session.repeatSpawn; }
-        static auto SpawnTime(const GameSession& session) { return session.spawnAt; }
+        static void FinishSpawn(GameSession& session) {
+            session.FinishLoadingIfReady();
+        }
+        static bool RepeatedSpawn(const GameSession& session) {
+            return session.loadProgress.repeatSpawn;
+        }
+        static auto SpawnTime(const GameSession& session) {
+            return session.loadProgress.spawnAt;
+        }
         static void Place(LocalPlayer& player, const physics::State& state) {
             player.state = state;
             player.previous = state;
@@ -55,8 +77,8 @@ namespace perlin {
         static size_t AttributeEvents(const LocalPlayer& player, size_t index) {
             return player.history.at(index).attributeUpdates.size();
         }
-        static const GameSession::MovementAttributeState& FrameMovementAttribute(
-            const LocalPlayer& player, size_t index) {
+        static const GameSession::MovementAttributeState& FrameMovementAttribute(const LocalPlayer& player,
+                                                                                 size_t index) {
             return player.history.at(index).movementAttribute;
         }
         static const physics::State& FrameBefore(const LocalPlayer& player, size_t index) {
@@ -95,11 +117,15 @@ namespace perlin {
             return player.history.at(index).effectUpdates.size();
         }
         static const GameSession::EffectUpdate& EffectEvent(const LocalPlayer& player, size_t frame,
-                                                              size_t index) {
+                                                            size_t index) {
             return player.history.at(frame).effectUpdates.at(index);
         }
-        static size_t PendingEffects(const LocalPlayer& player) { return player.futureEffectUpdates.size(); }
-        static bool ItemSlow(const LocalPlayer& player) { return player.itemSlow; }
+        static size_t PendingEffects(const LocalPlayer& player) {
+            return player.futureEffectUpdates.size();
+        }
+        static bool ItemSlow(const LocalPlayer& player) {
+            return player.itemSlow;
+        }
         static void Tick(LocalPlayer& player, GameSession& session, const InputManager& input,
                          const Camera& camera, const physics::World& world) {
             player.Tick(session, input, camera, world);

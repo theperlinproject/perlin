@@ -80,7 +80,8 @@ namespace perlin::ui {
             row["#gamerpic_visible"] = json::Value(false);
             row["#local_icon_visible"] = json::Value(p.local);
             row["#is_platform_icon_visible"] = json::Value(false);
-            row["#player_permission_level_icon_texture"] = json::Value(std::string(PermissionTexture(p.permission)));
+            row["#player_permission_level_icon_texture"] =
+                json::Value(std::string(PermissionTexture(p.permission)));
             row["#texture"] = json::Value(std::string());
             row["#texture_source"] = json::Value(std::string());
             rows.push_back(std::move(row));

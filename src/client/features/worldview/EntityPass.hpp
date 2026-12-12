@@ -63,7 +63,6 @@ namespace perlin::worldview {
 
         bool previewEntitiesSpawned = false;
 
-
     private:
         struct EntityLightEntry {
             std::chrono::steady_clock::time_point at;
@@ -79,7 +78,7 @@ namespace perlin::worldview {
         void AttachEntityLighting(FrameContext& f, Level& entityLevel, entity::EntityRenderer::FrameIn& ein);
         void RenderBlockEntityPass(FrameContext& f, const entity::EntityRenderer::FrameIn& ein);
         void TickParticles(FrameContext& f, Level& entityLevel, entity::EntityRenderer::FrameIn& ein,
-                               const std::vector<entity::Entity>& entities);
+                           const std::vector<entity::Entity>& entities);
         void RenderWeather(FrameContext& f);
         void SpawnPreviewEntities();
 

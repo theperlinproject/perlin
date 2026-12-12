@@ -1,4 +1,4 @@
-#include "network/PacketDispatcher.hpp"
+#include "network/bedrock/PacketDispatcher.hpp"
 #include "network/Uuid.hpp"
 #include "protocol/Packets.hpp"
 #include "protocol/v944/Types.hpp"
@@ -59,8 +59,8 @@ static void LegacyRequestSwitch() {
     CHECK((encoded == std::vector<uint8_t>{0x02, 0x00}));
     Legacy empty;
     net::ReadStream emptyInput(encoded.data(), encoded.size());
-    CHECK(proto944::Read(emptyInput, empty) && emptyInput.remaining() == 0 &&
-          empty.legacyRequestId == 1 && empty.legacyTransactions && empty.legacyTransactions->empty());
+    CHECK(proto944::Read(emptyInput, empty) && emptyInput.remaining() == 0 && empty.legacyRequestId == 1 &&
+          empty.legacyTransactions && empty.legacyTransactions->empty());
 
     const std::vector<uint8_t> nested{0x01, 0x02, 0x07, 0x02, 0x03, 0x04, 0x09, 0x01, 0x0B};
     Legacy decoded;
@@ -71,8 +71,8 @@ static void LegacyRequestSwitch() {
     if (decoded.legacyTransactions && decoded.legacyTransactions->size() == 2) {
         const auto& first = (*decoded.legacyTransactions)[0];
         const auto& second = (*decoded.legacyTransactions)[1];
-        CHECK(first.containerId == 7 && first.changedSlots.size() == 2 &&
-              first.changedSlots[0].slotId == 3 && first.changedSlots[1].slotId == 4);
+        CHECK(first.containerId == 7 && first.changedSlots.size() == 2 && first.changedSlots[0].slotId == 3 &&
+              first.changedSlots[1].slotId == 4);
         CHECK(second.containerId == 9 && second.changedSlots.size() == 1 &&
               second.changedSlots[0].slotId == 11);
     }
@@ -94,8 +94,8 @@ static void SharedDefaultSwitch() {
         CHECK((encoded == std::vector<uint8_t>{selector, 0xA5}));
         const std::vector<uint8_t> literal{selector, 0xA5};
         net::ReadStream input(literal.data(), literal.size());
-        CHECK(switch_fixture::Read(input, value) && input.remaining() == 0 &&
-              value.selector == selector && value.payload.index() == 0 && value.tail == 0xA5);
+        CHECK(switch_fixture::Read(input, value) && input.remaining() == 0 && value.selector == selector &&
+              value.payload.index() == 0 && value.tail == 0xA5);
     }
     for (const uint8_t selector : {1, 2, 9}) {
         value.selector = selector;
@@ -116,8 +116,8 @@ static void SharedDefaultSwitch() {
     Switch word;
     const std::vector<uint8_t> wordLiteral{0x03, 0xEF, 0xBE, 0xA5};
     net::ReadStream wordInput(wordLiteral.data(), wordLiteral.size());
-    CHECK(switch_fixture::Read(wordInput, word) && wordInput.remaining() == 0 &&
-          word.payload.index() == 2 && std::get<2>(word.payload) == 0xBEEF && word.tail == 0xA5);
+    CHECK(switch_fixture::Read(wordInput, word) && wordInput.remaining() == 0 && word.payload.index() == 2 &&
+          std::get<2>(word.payload) == 0xBEEF && word.tail == 0xA5);
     value.selector = 9;
     CHECK(!net::EncodeChecked(value, encoded));
     value.payload.emplace<0>();
@@ -134,8 +134,8 @@ static void SharedDefaultSwitch() {
     CHECK((encoded == std::vector<uint8_t>{0x09, 0xA5}));
     const std::vector<uint8_t> absentLiteral{0x09, 0xA5};
     net::ReadStream absentInput(absentLiteral.data(), absentLiteral.size());
-    CHECK(switch_fixture::Read(absentInput, absent) && absentInput.remaining() == 0 &&
-          !absent.payload && absent.tail == 0xA5);
+    CHECK(switch_fixture::Read(absentInput, absent) && absentInput.remaining() == 0 && !absent.payload &&
+          absent.tail == 0xA5);
     absent.selector = 1;
     CHECK(!net::EncodeChecked(absent, encoded));
 }
@@ -280,7 +280,9 @@ int main() {
             calls++;
             seen = p.time;
         });
-        dispatcher.On<SetTimePacket>([&](const SetTimePacket&) { calls++; });
+        dispatcher.On<SetTimePacket>([&](const SetTimePacket&) {
+            calls++;
+        });
         SetTimePacket p;
         p.time = 12000;
         const std::vector<uint8_t> body = net::Encode(p);
@@ -293,7 +295,9 @@ int main() {
               net::PacketDispatcher::Result::Unhandled);
         CHECK(calls == 2);
         int partialCalls = 0;
-        dispatcher.OnPartial<SetTimePacket>([&](const SetTimePacket&) { partialCalls++; });
+        dispatcher.OnPartial<SetTimePacket>([&](const SetTimePacket&) {
+            partialCalls++;
+        });
         CHECK(dispatcher.Dispatch(SetTimePacket::kId, body.data(), 0) ==
               net::PacketDispatcher::Result::Malformed);
         CHECK(calls == 2 && partialCalls == 1);

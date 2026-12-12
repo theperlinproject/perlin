@@ -270,8 +270,7 @@ namespace perlin::physics::vehicle {
                        buoyancy, world);
     }
 
-    namespace {
-    }
+    namespace {}
 
     void TickHorse(Horse& h, const HorseInput& in, const World& world) {
         State& s = h.state;

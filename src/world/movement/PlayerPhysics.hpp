@@ -38,7 +38,9 @@ namespace perlin::physics {
             return {x0 + dx, y0 + dy, z0 + dz, x1 + dx, y1 + dy, z1 + dz};
         }
         Box Expand(double dx, double dy, double dz) const;
-        Box Inflate(double d) const { return {x0 - d, y0 - d, z0 - d, x1 + d, y1 + d, z1 + d}; }
+        Box Inflate(double d) const {
+            return {x0 - d, y0 - d, z0 - d, x1 + d, y1 + d, z1 + d};
+        }
         bool Intersects(const Box& o) const;
     };
 
@@ -70,7 +72,9 @@ namespace perlin::physics {
         bool javaBedBounce = false;
         bool javaLilyPad = false;
         bool javaSuffocates = false;
-        bool Empty() const { return boxes.empty(); }
+        bool Empty() const {
+            return boxes.empty();
+        }
         bds::Float3 OffsetAt(int x, int y, int z) const {
             return randomOffset ? bds::GenerateBlockOffset(*randomOffset, {x, y, z}) : bds::Float3{};
         }
@@ -81,15 +85,23 @@ namespace perlin::physics {
         virtual ~World() = default;
         virtual BlockShape Query(int x, int y, int z) const = 0;
         virtual bds::ScaffoldingCell ClimberCell(int x, int y, int z) const;
-        virtual bool CollisionChunkReady(int x, int z) const { return true; }
+        virtual bool CollisionChunkReady(int x, int z) const {
+            return true;
+        }
         virtual bool CollisionColumnPresent(int x, int z) const {
             return CollisionChunkReady(x >> 4, z >> 4);
         }
-        virtual bds::TerrainHeightLimits CollisionHeightLimits() const { return {}; }
+        virtual bds::TerrainHeightLimits CollisionHeightLimits() const {
+            return {};
+        }
         virtual bool InsideRegionReady(const bds::CollisionBox& bounds) const;
 
-        virtual BlockShape CollisionQuery(int x, int y, int z) const { return Query(x, y, z); }
-        virtual const std::vector<Box>* CollisionEntityBoxes() const { return nullptr; }
+        virtual BlockShape CollisionQuery(int x, int y, int z) const {
+            return Query(x, y, z);
+        }
+        virtual const std::vector<Box>* CollisionEntityBoxes() const {
+            return nullptr;
+        }
     };
 
     struct Attributes {
@@ -202,7 +214,9 @@ namespace perlin::physics {
         bool hasBox = false;
         bool hasTeleported = false;
 
-        bool HorizontalPose() const { return crawling || swimming || gliding || spinAttack; }
+        bool HorizontalPose() const {
+            return crawling || swimming || gliding || spinAttack;
+        }
         double Height(bool sneaking) const {
             if (mobSize)
                 return (*mobSize)[1];

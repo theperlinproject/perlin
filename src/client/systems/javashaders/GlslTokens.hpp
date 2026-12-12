@@ -26,5 +26,6 @@ namespace perlin::jshader::glsl {
         std::string name;
     };
     std::vector<ImageDecl> FindImageDeclarations(const std::string& text);
-    std::vector<ImageDecl> FindImageDeclarationsSlow(const std::string& text); // the whole-text regex, for tests
+    std::vector<ImageDecl>
+    FindImageDeclarationsSlow(const std::string& text); // the whole-text regex, for tests
 }

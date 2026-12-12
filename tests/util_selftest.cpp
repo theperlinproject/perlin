@@ -88,24 +88,47 @@ namespace {
         every += "\"\\end";
         json::Value parsed;
         std::string error;
-        Expect(json::Value::Parse(json::Quote(every), parsed, error) && parsed.IsString() && parsed.string == every,
+        Expect(json::Value::Parse(json::Quote(every), parsed, error) && parsed.IsString() &&
+                   parsed.string == every,
                "quote round trips through the parser");
     }
 
     void TestStripFormatting() {
         Expect(str::StripFormatting("").empty(), "strip empty");
         Expect(str::StripFormatting("plain") == "plain", "strip plain");
-        Expect(str::StripFormatting("\xC2\xA7" "aHi") == "Hi", "strip code");
-        Expect(str::StripFormatting("\xC2\xA7" "aHi \xC2\xA7r ") == "Hi  ", "strip keeps surrounding space");
-        Expect(str::StripFormatting("\xC2\xA7" "a") .empty(), "strip trailing code");
+        Expect(str::StripFormatting("\xC2\xA7"
+                                    "aHi") == "Hi",
+               "strip code");
+        Expect(str::StripFormatting("\xC2\xA7"
+                                    "aHi \xC2\xA7r ") == "Hi  ",
+               "strip keeps surrounding space");
+        Expect(str::StripFormatting("\xC2\xA7"
+                                    "a")
+                   .empty(),
+               "strip trailing code");
         Expect(str::StripFormatting("\xC2\xA7").empty(), "strip lone section sign");
         Expect(str::StripFormatting("\xC2").size() == 1, "strip lone lead byte kept");
-        Expect(str::StripFormatting("\xC2\xA7" "a\xC2\xA7" "bX") == "X", "strip consecutive codes");
-        Expect(str::StripFormatting("\xE2\x80\xA7x") == "\xE2\x80\xA7x", "strip leaves other 0xA7 continuation");
-        Expect(str::StripFormatting("\xA7" "aX") == "\xA7" "aX", "latin1 not stripped by default");
-        Expect(str::StripFormatting("\xA7" "aX", str::SectionEncoding::Utf8OrLatin1) == "X", "latin1 stripped on request");
-        Expect(str::StripFormatting("\xC2\xA7" "bY", str::SectionEncoding::Utf8OrLatin1) == "Y", "utf8 stripped in latin1 mode");
-        Expect(str::Trim(str::StripFormatting("\xC2\xA7" "aHi \xC2\xA7r ")) == "Hi", "strip then trim");
+        Expect(str::StripFormatting("\xC2\xA7"
+                                    "a\xC2\xA7"
+                                    "bX") == "X",
+               "strip consecutive codes");
+        Expect(str::StripFormatting("\xE2\x80\xA7x") == "\xE2\x80\xA7x",
+               "strip leaves other 0xA7 continuation");
+        Expect(str::StripFormatting("\xA7"
+                                    "aX") == "\xA7"
+                                             "aX",
+               "latin1 not stripped by default");
+        Expect(str::StripFormatting("\xA7"
+                                    "aX",
+                                    str::SectionEncoding::Utf8OrLatin1) == "X",
+               "latin1 stripped on request");
+        Expect(str::StripFormatting("\xC2\xA7"
+                                    "bY",
+                                    str::SectionEncoding::Utf8OrLatin1) == "Y",
+               "utf8 stripped in latin1 mode");
+        Expect(str::Trim(str::StripFormatting("\xC2\xA7"
+                                              "aHi \xC2\xA7r ")) == "Hi",
+               "strip then trim");
     }
 
     void TestTextMetrics() {
@@ -133,7 +156,8 @@ namespace {
         for (float a = -1000.0f; a < 1000.0f; a += 7.3f) {
             const float w = math::WrapDegrees(a);
             Expect(w >= -180.0f && w < 180.0f, "wrap range");
-            Expect(Near(std::remainder(a - w, 360.0f), 0.0f) || std::fabs(std::remainder(a - w, 360.0f)) < 0.05f,
+            Expect(Near(std::remainder(a - w, 360.0f), 0.0f) ||
+                       std::fabs(std::remainder(a - w, 360.0f)) < 0.05f,
                    "wrap congruent");
         }
     }

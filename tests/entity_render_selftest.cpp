@@ -179,13 +179,15 @@ int main() {
     geometries.Load(R"({"format_version":"1.12.0","minecraft:geometry":[
       {"description":{"identifier":"geometry.test:rig","texture_width":64,"texture_height":32},"bones":[{"name":"head"},{"name":"hat"}]},
       {"description":{"identifier":"geometry.test.child:geometry.test:rig"},"bones":[{"name":"eye","parent":"head"}]}]})");
-    const auto* modern=geometries.Find("geometry.test:rig");
-    Check(modern && modern->bones.size()==2 && modern->bones[1].parent==-1,"modern independent hat inherited head");
-    const auto* child=geometries.Find("geometry.test.child:geometry.test:rig");
-    Check(child && child->textureHeight==32 && child->bones.size()==3,"inherited atlas dimensions lost");
-    geometries.Load(R"({"format_version":"1.8.0","geometry.test.legacy":{"bones":[{"name":"head"},{"name":"hat"}]}})");
-    const auto* legacy=geometries.Find("geometry.test.legacy");
-    Check(legacy && legacy->bones[1].parent==0,"legacy implicit hat binding lost");
+    const auto* modern = geometries.Find("geometry.test:rig");
+    Check(modern && modern->bones.size() == 2 && modern->bones[1].parent == -1,
+          "modern independent hat inherited head");
+    const auto* child = geometries.Find("geometry.test.child:geometry.test:rig");
+    Check(child && child->textureHeight == 32 && child->bones.size() == 3, "inherited atlas dimensions lost");
+    geometries.Load(
+        R"({"format_version":"1.8.0","geometry.test.legacy":{"bones":[{"name":"head"},{"name":"hat"}]}})");
+    const auto* legacy = geometries.Find("geometry.test.legacy");
+    Check(legacy && legacy->bones[1].parent == 0, "legacy implicit hat binding lost");
     Texture sprite;
     sprite.width = 3;
     sprite.height = 1;
@@ -260,7 +262,8 @@ int main() {
     Check(PlayerBodyPitch(false, 0.0f, 15.0f) == 0.0f, "standing player was tilted");
     Check(PlayerBodyPitch(false, 0.25f, 0.0f) == -22.5f, "glide tilt did not ease in");
     Check(PlayerBodyPitch(false, 0.5f, 0.0f) == -90.0f, "level glide did not become horizontal");
-    Check(PlayerBodyPitch(false, 2.0f, 15.0f) == -105.0f, "glide tilt did not follow pitch or cap its easing");
+    Check(PlayerBodyPitch(false, 2.0f, 15.0f) == -105.0f,
+          "glide tilt did not follow pitch or cap its easing");
     Check(PlayerBodyPitch(true, 0.0f, 15.0f) == -90.0f, "sleeping player was upright");
 
     context.e = &actor;
@@ -294,9 +297,15 @@ int main() {
     Check(!actor.dying, "respawned entity kept its death pose");
     std::this_thread::sleep_for(std::chrono::milliseconds(1200));
     const auto alive = tracker.Snapshot();
-    Check(std::ranges::none_of(alive, [](const entity::Entity& e) { return e.runtimeId == 11; }),
+    Check(std::ranges::none_of(alive,
+                               [](const entity::Entity& e) {
+                                   return e.runtimeId == 11;
+                               }),
           "corpse was never removed");
-    Check(std::ranges::any_of(alive, [](const entity::Entity& e) { return e.runtimeId == 13; }),
+    Check(std::ranges::any_of(alive,
+                              [](const entity::Entity& e) {
+                                  return e.runtimeId == 13;
+                              }),
           "respawned entity was removed with the corpses");
 
     auto& palette = BlockPalette::Instance();

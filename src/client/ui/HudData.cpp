@@ -237,7 +237,8 @@ namespace perlin::ui {
     }
 
     int HudData::CollectionSize(const std::string& collection) const {
-        if (collection == "chat_text_grid") return static_cast<int>(s.rawChat.size());
+        if (collection == "chat_text_grid")
+            return static_cast<int>(s.rawChat.size());
         if (collection == "boss_bars")
             return static_cast<int>(s.bossBars.size());
         if (collection == "scoreboard_players" || collection == "scoreboard_scores")
@@ -252,11 +253,15 @@ namespace perlin::ui {
             return true;
         };
         if (collection == "chat_text_grid") {
-            if (index < 0 || static_cast<size_t>(index) >= s.rawChat.size()) return false;
+            if (index < 0 || static_cast<size_t>(index) >= s.rawChat.size())
+                return false;
             const auto& message = s.rawChat[static_cast<size_t>(index)];
-            if (binding == "#chat_text" || binding == "#text") return set(json::Value(message.text));
-            if (binding == "#chat_visible") return set(B(s.visible));
-            if (binding == "#chat_alpha") return set(N(1.0));
+            if (binding == "#chat_text" || binding == "#text")
+                return set(json::Value(message.text));
+            if (binding == "#chat_visible")
+                return set(B(s.visible));
+            if (binding == "#chat_alpha")
+                return set(N(1.0));
             return false;
         }
         if (collection == "boss_bars") {
@@ -291,7 +296,8 @@ namespace perlin::ui {
         if (binding == "#item_id_aux")
             return set(N(item.Empty() ? 0 : 1));
         if (binding == "#inventory_stack_count")
-            return set(json::Value(!item.Empty() && item.count > 1 ? std::to_string(item.count) : std::string()));
+            return set(
+                json::Value(!item.Empty() && item.count > 1 ? std::to_string(item.count) : std::string()));
         if (binding == "#stack_count_visible")
             return set(B(!item.Empty() && item.count > 1));
         if (binding == "#item_durability_visible")
@@ -314,14 +320,15 @@ namespace perlin::ui {
     std::vector<FactoryItem> HudData::Factory(const std::string& name) const {
         std::vector<FactoryItem> items;
         if (name == "chat_item_factory") {
-            if (s.visible) for (size_t i = 0; i < s.rawChat.size(); ++i) {
-                const auto& message = s.rawChat[i];
-                FactoryItem item{"chat_item", {}, "chat_text_grid", static_cast<int>(i)};
-                item.identity = "message:" + std::to_string(message.id);
-                item.age = message.age;
-                item.vars["$chat_text"] = json::Value(message.text);
-                items.push_back(std::move(item));
-            }
+            if (s.visible)
+                for (size_t i = 0; i < s.rawChat.size(); ++i) {
+                    const auto& message = s.rawChat[i];
+                    FactoryItem item{"chat_item", {}, "chat_text_grid", static_cast<int>(i)};
+                    item.identity = "message:" + std::to_string(message.id);
+                    item.age = message.age;
+                    item.vars["$chat_text"] = json::Value(message.text);
+                    items.push_back(std::move(item));
+                }
         } else if (name == "player_list_factory" || name == "player_score_factory") {
             const bool players = name == "player_list_factory";
             for (size_t i = 0; i < s.sidebar.size(); i++)
@@ -366,7 +373,9 @@ namespace perlin::ui {
 
     uint64_t HudSignature(const HudState& s) {
         uint64_t h = 1469598103934665603ull;
-        const auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+        const auto mix = [&](uint64_t v) {
+            h = (h ^ v) * 1099511628211ull;
+        };
         const auto mixf = [&](float v) {
             mix(static_cast<uint64_t>(static_cast<int64_t>(std::lround(v * 256.0f))));
         };
@@ -382,7 +391,8 @@ namespace perlin::ui {
         mix(s.paperDoll);
         mix(s.hardcore);
         mix(static_cast<uint64_t>(s.screenAnimation + 1));
-        if (s.screenAnimation >= 0) mixf(s.screenAnimationT);
+        if (s.screenAnimation >= 0)
+            mixf(s.screenAnimationT);
         mix(s.bossBars.size());
         for (const auto& bar : s.bossBars) {
             mixs(bar.title);
@@ -439,7 +449,9 @@ namespace perlin::ui {
         mixs(s.title);
         mixs(s.subtitle);
         mix(s.titleSerial);
-        mix(s.titleFadeIn); mix(s.titleStay); mix(s.titleFadeOut);
+        mix(s.titleFadeIn);
+        mix(s.titleStay);
+        mix(s.titleFadeOut);
         mixq(s.titleAlpha);
         for (const HudState::SubtitleLine& l : s.subtitles) {
             mixs(l.text);
@@ -463,9 +475,15 @@ namespace perlin::ui {
         mix(s.chatOpen);
         mix(s.tabOpen);
         if (s.tabOpen) {
-            mix(s.javaTab);mixs(s.tabHeader);mixs(s.tabFooter);
+            mix(s.javaTab);
+            mixs(s.tabHeader);
+            mixs(s.tabFooter);
             for (const auto& t : s.tabEntries) {
-                mixs(t.name);mixs(t.headKey);mixs(t.badgeKey);mix(static_cast<uint64_t>(t.latency));mix(t.spectator);
+                mixs(t.name);
+                mixs(t.headKey);
+                mixs(t.badgeKey);
+                mix(static_cast<uint64_t>(t.latency));
+                mix(t.spectator);
             }
         }
         mix(s.sidebarVisible);
@@ -489,7 +507,10 @@ namespace perlin::ui {
             (static_cast<uint64_t>(s.chatPageLines) << 40));
         mixq(s.chatTextAlpha);
         mixq(s.chatBackgroundAlpha);
-        for (const auto& message : s.rawChat) { mix(message.id); mixs(message.text); }
+        for (const auto& message : s.rawChat) {
+            mix(message.id);
+            mixs(message.text);
+        }
         for (const auto& l : s.chatLines) {
             mixs(l.text);
             mixq(l.alpha);

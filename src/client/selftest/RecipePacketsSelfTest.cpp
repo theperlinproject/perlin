@@ -15,12 +15,12 @@ namespace {
         }
     }
 
-    template<class Packet> void Inject(perlin::GameSession& session, const Packet& packet) {
+    template <class Packet> void Inject(perlin::GameSession& session, const Packet& packet) {
         session.InjectIncoming(Packet::kId, perlin::net::Encode(packet));
     }
 
     perlin::proto::ShapelessRecipe Recipe(std::string id, std::string ingredient, int output,
-                                         bool always = false) {
+                                          bool always = false) {
         using namespace perlin::proto;
         ShapelessRecipe recipe;
         recipe.recipeId = std::move(id);
@@ -63,7 +63,9 @@ namespace {
     }
 
     bool Has(const std::vector<perlin::GameSession::RecipeEntry>& recipes, const char* item) {
-        return std::ranges::any_of(recipes, [&](const auto& recipe) { return recipe.out.name == item; });
+        return std::ranges::any_of(recipes, [&](const auto& recipe) {
+            return recipe.out.name == item;
+        });
     }
 }
 
@@ -73,10 +75,12 @@ namespace perlin::selftest {
         GameSession session;
         session.BeginReplayMode("recipes", 7, kBedrockProtocol);
         int sends = 0;
-        session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) { ++sends; });
+        session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+            ++sends;
+        });
         proto::ItemRegistryPacket registry;
-        const char* names[]{"minecraft:oak_planks", "minecraft:cobblestone", "minecraft:stick",
-                            "minecraft:crafting_table", "minecraft:bread", "minecraft:iron_ingot"};
+        const char* names[]{"minecraft:oak_planks",     "minecraft:cobblestone", "minecraft:stick",
+                            "minecraft:crafting_table", "minecraft:bread",       "minecraft:iron_ingot"};
         for (int index = 0; index < 6; index++) {
             proto::ItemstatesEntry item;
             item.name = names[index];
@@ -105,7 +109,9 @@ namespace perlin::selftest {
               "Empty creates recipe knowledge without unlocking conditional recipes");
         Unlock(session, 1, {"test:stone_stick", "test:stone_stick"});
         auto visible = session.GetRecipes(2);
-        const auto stick = std::ranges::find_if(visible, [](const auto& item) { return item.out.name == "minecraft:stick"; });
+        const auto stick = std::ranges::find_if(visible, [](const auto& item) {
+            return item.out.name == "minecraft:stick";
+        });
         Check(visible.size() == 2 && stick != visible.end() && stick->craftable && stick->index == 1,
               "one unlocked alternative exposes its output while preserving craftable recipe selection");
         Unlock(session, 1, {"test:bread"});
@@ -135,7 +141,8 @@ namespace perlin::selftest {
         Rule(session, false);
         Check(session.GetRecipes(2).size() == 4, "recipesUnlock=false exposes the full crafting catalog");
         Rule(session, true);
-        Check(session.GetRecipes(2).size() == 2, "reenabling recipe unlocking retains the server's knowledge");
+        Check(session.GetRecipes(2).size() == 2,
+              "reenabling recipe unlocking retains the server's knowledge");
         proto::SetPlayerGameTypePacket gameType;
         gameType.gamemode = static_cast<decltype(gameType.gamemode)>(1);
         Inject(session, gameType);
@@ -146,7 +153,8 @@ namespace perlin::selftest {
         Check(sends == sendsBeforeStaleSelection, "recipe synchronization emits no network acknowledgements");
         Unlock(session, 2, {"test:wood_stick"});
         session.InvFillRecipe(1);
-        Check(sends > sendsBeforeStaleSelection && session.GetInventory().craft[0].name == "minecraft:oak_planks",
+        Check(sends > sendsBeforeStaleSelection &&
+                  session.GetInventory().craft[0].name == "minecraft:oak_planks",
               "an unlocked recipe remains usable through the normal inventory request path");
         session.SetSentTap({});
         GameSession crafting;

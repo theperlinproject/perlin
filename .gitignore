@@ -21,3 +21,6 @@ CMakeUserPresets.json
 *.keystore
 *.p12
 *.pfx
+
+# Local Finder metadata
+.DS_Store

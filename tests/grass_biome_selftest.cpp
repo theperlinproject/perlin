@@ -69,7 +69,9 @@ namespace {
                     return 0xff79bf5a;
                 return 0xffffffff;
             });
-            Texture("textures/colormap/foliage.png", 16, [](int, int) { return 0xff32af58; });
+            Texture("textures/colormap/foliage.png", 16, [](int, int) {
+                return 0xff32af58;
+            });
             // The Bedrock swamp palette changes color at column 129 of the last row.
             Texture("textures/colormap/swamp_grass.png", 256, [](int x, int y) -> uint32_t {
                 if (y != 255)
@@ -121,16 +123,27 @@ namespace {
                 "bush":{"textures":"textures/blocks/bush"},
                 "tall_grass_top":{"textures":"textures/blocks/double_plant_grass_top"},
                 "tall_grass_bottom":{"textures":"textures/blocks/double_plant_grass_bottom"}}})");
-            Texture("textures/blocks/grass_top.png", 16, [](int, int) { return 0xffcdcdcd; });
-            Texture("textures/blocks/dirt.png", 16, [](int, int) { return 0xff835d3c; });
-            Texture("textures/blocks/grass_side.png", 16,
-                    [](int, int y) { return y < 5 ? 0xffcdcdcd : 0x00835d3cu; });
-            Texture("textures/blocks/bush.png", 16, [](int x, int) { return x < 6 ? 0xff939393u : 0u; });
-            Texture("textures/blocks/tallgrass.png", 16, [](int x, int) { return x < 6 ? 0xff939393u : 0u; });
-            Texture("textures/blocks/double_plant_grass_top.png", 16,
-                    [](int x, int) { return x < 6 ? 0xff9a9a9au : 0u; });
-            Texture("textures/blocks/double_plant_grass_bottom.png", 16,
-                    [](int x, int) { return x < 6 ? 0xff747474u : 0u; });
+            Texture("textures/blocks/grass_top.png", 16, [](int, int) {
+                return 0xffcdcdcd;
+            });
+            Texture("textures/blocks/dirt.png", 16, [](int, int) {
+                return 0xff835d3c;
+            });
+            Texture("textures/blocks/grass_side.png", 16, [](int, int y) {
+                return y < 5 ? 0xffcdcdcd : 0x00835d3cu;
+            });
+            Texture("textures/blocks/bush.png", 16, [](int x, int) {
+                return x < 6 ? 0xff939393u : 0u;
+            });
+            Texture("textures/blocks/tallgrass.png", 16, [](int x, int) {
+                return x < 6 ? 0xff939393u : 0u;
+            });
+            Texture("textures/blocks/double_plant_grass_top.png", 16, [](int x, int) {
+                return x < 6 ? 0xff9a9a9au : 0u;
+            });
+            Texture("textures/blocks/double_plant_grass_bottom.png", 16, [](int x, int) {
+                return x < 6 ? 0xff747474u : 0u;
+            });
         }
     };
 
@@ -144,12 +157,15 @@ namespace {
         for (size_t i = 0; i < mesh.Quads().size(); i++) {
             const QuadInfo& quad = mesh.Quads()[i];
             const Vertex* vertices = mesh.Vertices().data() + i * 4;
-            if (quad.bx != x || quad.by != y || quad.bz != z || (tile >= 0 && (vertices[0].light >> 16) != tile))
+            if (quad.bx != x || quad.by != y || quad.bz != z ||
+                (tile >= 0 && (vertices[0].light >> 16) != tile))
                 continue;
             const float shade = static_cast<float>(vertices[0].normal >> 24) / 255.0f;
             ++found;
             const auto packed = Packed(color, shade);
-            if (!std::all_of(vertices, vertices + 4, [&](const Vertex& v) { return v.rgba == packed; })) {
+            if (!std::all_of(vertices, vertices + 4, [&](const Vertex& v) {
+                    return v.rgba == packed;
+                })) {
                 std::cerr << "grass quad at " << x << ',' << y << ',' << z << " got 0x" << std::hex
                           << vertices[0].rgba << " expected 0x" << packed << std::dec << '\n';
                 return false;
@@ -188,7 +204,9 @@ int main() {
         return 1;
     }
     auto& palette = BlockPalette::Instance();
-    const auto id = [&](const char* name) { return palette.Intern(BlockPalette::HashState(name, {})); };
+    const auto id = [&](const char* name) {
+        return palette.Intern(BlockPalette::HashState(name, {}));
+    };
     const auto grass = id("minecraft:grass_block"), shortGrass = id("minecraft:short_grass");
     const auto tallId = [&](int upper) {
         return palette.Intern(BlockPalette::HashState(
@@ -287,8 +305,8 @@ int main() {
     lower.fill(1);
     biomes.fill(1);
     // At the grid point, cherry replaces ice plains in the frequency heap.
-    const std::array<uint8_t, 27> ids{1, 1, 1, 1, 12, 12, 12, 12, 6, 6, 6, 6, 6,
-                                      29, 29, 29, 29, 29, 29, 29, 192, 192, 192, 192, 192, 192, 192};
+    const std::array<uint8_t, 27> ids{1,  1,  1,  1,  12, 12, 12,  12,  6,   6,   6,   6,   6,  29,
+                                      29, 29, 29, 29, 29, 29, 192, 192, 192, 192, 192, 192, 192};
     size_t i = 0;
     for (int z : {4, 8, 12})
         for (int y : {-4, 0, 4})
@@ -370,21 +388,29 @@ int main() {
     const auto baseOnly = packs / "BaseGrass/assets/minecraft/textures/block";
     const auto overlayOnly = packs / "OverlayGrass/assets/minecraft/textures/block";
     const auto native = packs / "NativeGrass/textures/blocks";
-    const auto basePixel = [](int, int y) { return y < 3 ? 0xff358c24u : 0xff9b6532u; };
+    const auto basePixel = [](int, int y) {
+        return y < 3 ? 0xff358c24u : 0xff9b6532u;
+    };
     Fixture::TextureAt(legacy / "grass_side.png", 16, basePixel);
-    Fixture::TextureAt(legacy / "grass_side_overlay.png", 16,
-                       [](int, int y) { return y < 3 ? 0xffb0b0b0u : 0u; });
+    Fixture::TextureAt(legacy / "grass_side_overlay.png", 16, [](int, int y) {
+        return y < 3 ? 0xffb0b0b0u : 0u;
+    });
     Fixture::TextureAt(modern / "grass_block_side.png", 16, basePixel);
-    Fixture::TextureAt(modern / "grass_block_side_overlay.png", 32,
-                       [](int x, int y) { return y < 8 && x < 16 ? 0xff808080u : 0u; });
+    Fixture::TextureAt(modern / "grass_block_side_overlay.png", 32, [](int x, int y) {
+        return y < 8 && x < 16 ? 0xff808080u : 0u;
+    });
     Fixture::TextureAt(baseOnly / "grass_block_side.png", 16, basePixel);
-    Fixture::TextureAt(overlayOnly / "grass_block_side_overlay.png", 16, [](int, int) { return 0u; });
-    Fixture::TextureAt(native / "grass_side.png", 16,
-                       [](int, int y) { return y < 4 ? 0xff777777u : 0x00835d3cu; });
+    Fixture::TextureAt(overlayOnly / "grass_block_side_overlay.png", 16, [](int, int) {
+        return 0u;
+    });
+    Fixture::TextureAt(native / "grass_side.png", 16, [](int, int y) {
+        return y < 4 ? 0xff777777u : 0x00835d3cu;
+    });
 
     auto checkPack = [&](const std::vector<std::string>& names, int expectedPx, uint32_t expectedBase,
                          uint32_t expectedOverlay, bool transparentMask, bool checkBetterGrass) {
-        Check(TexturePack::Instance().OpenStack(packs.string(), names, error), "Java grass pack did not open");
+        Check(TexturePack::Instance().OpenStack(packs.string(), names, error),
+              "Java grass pack did not open");
         BlockLibrary packed;
         packed.SetTexturePack(true);
         Check(packed.OwnTilePx() == expectedPx, "grass overlay resolution not included in atlas size");
@@ -401,8 +427,8 @@ int main() {
         if (base.size() < 4 || overlay.size() < 4)
             return;
         const auto pixel = [](const std::vector<uint8_t>& rgba, size_t i) {
-            return (uint32_t(rgba[i + 3]) << 24) | (uint32_t(rgba[i]) << 16) |
-                   (uint32_t(rgba[i + 1]) << 8) | uint32_t(rgba[i + 2]);
+            return (uint32_t(rgba[i + 3]) << 24) | (uint32_t(rgba[i]) << 16) | (uint32_t(rgba[i + 1]) << 8) |
+                   uint32_t(rgba[i + 2]);
         };
         Check(pixel(base, base.size() - 4) == expectedBase, "pack changed the untinted side dirt");
         Check(pixel(overlay, 0) == expectedOverlay, "wrong grass overlay selected from pack stack");
@@ -421,14 +447,16 @@ int main() {
         BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints);
         mesh.End();
         Check(CheckQuads(mesh, 4, 0, 4, look.side, 0xffffff, 4), "packed side base got a biome tint");
-        Check(CheckQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 4), "packed grass overlay lost its biome tint");
+        Check(CheckQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 4),
+              "packed grass overlay lost its biome tint");
         if (checkBetterGrass) {
             packed.SetBetterGrass(1);
             mesh.Begin();
             BuildChunkMesh(single, {0, 0}, mesh, &packed, &tints);
             mesh.End();
             Check(CheckQuads(mesh, 4, 0, 4, look.top, 0x92bc58, 5), "Better Grass failed with Java textures");
-            Check(CheckQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 0), "Better Grass left side overlays");
+            Check(CheckQuads(mesh, 4, 0, 4, look.overlayTile, 0x92bc58, 0),
+                  "Better Grass left side overlays");
         }
     };
     checkPack({"LegacyGrass"}, 16, 0xff9b6532, 0xffb0b0b0, false, true);
@@ -445,7 +473,8 @@ int main() {
     Fixture::Write(fixture.root / "metadata/vanilladata_modules/mojang-biomes.json", R"({"data_items":[
         {"id":1,"name":"minecraft:plains"}, {"id":192,"name":"minecraft:cherry_grove"}]})");
     BiomeTints javaTints;
-    Check(javaTints.EnsureLoaded(rp) && !javaTints.UsesVanillaGrassBlend(), "Java biome blending not selected");
+    Check(javaTints.EnsureLoaded(rp) && !javaTints.UsesVanillaGrassBlend(),
+          "Java biome blending not selected");
     Level javaLevel;
     javaLevel.EnsureChunk(0, 0);
     javaLevel.SetBlock(4, 0, 4, shortGrass);

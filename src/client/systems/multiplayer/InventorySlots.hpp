@@ -3,9 +3,9 @@
 
 namespace perlin::inventory {
 
-    inline constexpr int kArmor0 = 36, kOffhand = 40, kCraft0 = 41, kOutput = 45,
-                         kCursor = 46, kWork0 = 47, kPlayerSlots = 56, kHorse0 = 56,
-                         kHorseCount = 17, kChest0 = 73, kChestCount = 54, kTotal = 127;
+    inline constexpr int kArmor0 = 36, kOffhand = 40, kCraft0 = 41, kOutput = 45, kCursor = 46, kWork0 = 47,
+                         kPlayerSlots = 56, kHorse0 = 56, kHorseCount = 17, kChest0 = 73, kChestCount = 54,
+                         kTotal = 127;
 
     struct ContainerState {
         bool chestOpen = false;

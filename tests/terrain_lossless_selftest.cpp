@@ -29,7 +29,9 @@ struct OldCave {
     std::vector<Move> moves;
     std::span<const uint32_t> Walk(int w, int d, int h, int sx, int sz, int ss,
                                    const std::vector<uint16_t>& conn) {
-        const auto column = [w](int x, int z) { return size_t(z) * w + x; };
+        const auto column = [w](int x, int z) {
+            return size_t(z) * w + x;
+        };
         entered.assign(size_t(w) * d * h, 0);
         reached.assign(size_t(w) * d, 0);
         const auto connected = [&](int x, int z, int s, int a, int b) {
@@ -91,8 +93,9 @@ static void TestCave() {
         }
         const int x = rng() % w, z = rng() % d, s = rng() % h;
         const auto a = old.Walk(w, d, h, x, z, s, conn);
-        const auto b =
-            scratch.Walk(w, d, h, x, z, s, [&](size_t col, int section) { return conn[col * h + section]; });
+        const auto b = scratch.Walk(w, d, h, x, z, s, [&](size_t col, int section) {
+            return conn[col * h + section];
+        });
         assert(std::equal(a.begin(), a.end(), b.begin(), b.end()));
     }
     std::cout << "1800 randomized cave grids: identical reached-section masks\n";
@@ -100,8 +103,9 @@ static void TestCave() {
     std::vector<uint16_t> open(size_t(w) * d * h, 0x7fff);
     CaveTraversal large;
     old.Walk(w, d, h, w / 2, d / 2, h / 2, open);
-    large.Walk(w, d, h, w / 2, d / 2, h / 2,
-               [&](size_t col, int section) { return open[col * h + section]; });
+    large.Walk(w, d, h, w / 2, d / 2, h / 2, [&](size_t col, int section) {
+        return open[col * h + section];
+    });
     size_t sum = 0;
     auto start = Clock::now();
     for (int i = 0; i < 4; ++i) {
@@ -110,10 +114,13 @@ static void TestCave() {
     }
     auto mid = Clock::now();
     for (int i = 0; i < 4; ++i) {
-        const auto b = large.Walk(w, d, h, w / 2 + i, d / 2, h / 2,
-                                  [&](size_t col, int section) { return open[col * h + section]; });
+        const auto b = large.Walk(w, d, h, w / 2 + i, d / 2, h / 2, [&](size_t col, int section) {
+            return open[col * h + section];
+        });
         sum -= b[0];
-        assert(std::all_of(b.begin(), b.end(), [](auto v) { return v == ((1u << h) - 1); }));
+        assert(std::all_of(b.begin(), b.end(), [](auto v) {
+            return v == ((1u << h) - 1);
+        }));
     }
     auto end = Clock::now();
     assert(sum == 0);
@@ -291,8 +298,9 @@ static void TestFrustum() {
             p[1][1] = std::numeric_limits<float>::quiet_NaN();
         bool outside = false;
         for (const auto& plane : p) {
-            const float maxDistance = plane[0] * (plane[0] >= 0 ? x1 : x0) + plane[1] * (plane[1] >= 0 ? y1 : y0) +
-                              plane[2] * (plane[2] >= 0 ? z1 : z0) + plane[3];
+            const float maxDistance = plane[0] * (plane[0] >= 0 ? x1 : x0) +
+                                      plane[1] * (plane[1] >= 0 ? y1 : y0) +
+                                      plane[2] * (plane[2] >= 0 ? z1 : z0) + plane[3];
             if (maxDistance < 0) {
                 outside = true;
                 break;

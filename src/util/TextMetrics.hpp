@@ -4,15 +4,37 @@
 namespace perlin::text {
     constexpr int DefaultGlyphWidth(char c) noexcept {
         switch (c) {
-        case 'i': case '!': case '.': case ',': case ':': case ';': case '|': case '\'':
+        case 'i':
+        case '!':
+        case '.':
+        case ',':
+        case ':':
+        case ';':
+        case '|':
+        case '\'':
             return 2;
-        case 'l': case '`':
+        case 'l':
+        case '`':
             return 3;
-        case 'I': case 't': case '[': case ']': case ' ':
+        case 'I':
+        case 't':
+        case '[':
+        case ']':
+        case ' ':
             return 4;
-        case 'f': case 'k': case '<': case '>': case '{': case '}': case '(': case ')': case '*': case '"':
+        case 'f':
+        case 'k':
+        case '<':
+        case '>':
+        case '{':
+        case '}':
+        case '(':
+        case ')':
+        case '*':
+        case '"':
             return 5;
-        case '@': case '~':
+        case '@':
+        case '~':
             return 7;
         default:
             return 6;

@@ -170,26 +170,38 @@ namespace perlin {
             res.status = reply.status;
             res.set_content(reply.body, "application/json");
         };
-        if (replay.submit) p.server.Post("/replay/submit", [fn = std::move(replay.submit), respond](const auto& req, auto& res) {
-            if (req.get_header_value("Content-Type") != "application/json") { res.status = 415; return; }
-            respond(fn(req.body), res);
-        });
-        if (replay.result) p.server.Get("/replay/result", [fn = std::move(replay.result), respond](const auto& req, auto& res) {
-            respond(fn(req.get_param_value("ticket")), res);
-        });
-        if (replay.status) p.server.Get("/replay/status", [fn = std::move(replay.status), respond](const auto&, auto& res) {
-            respond(fn(), res);
-        });
-        if (replay.timeline) p.server.Get("/replay/timeline", [fn = std::move(replay.timeline), respond](const auto&, auto& res) {
-            respond(fn(), res);
-        });
+        if (replay.submit)
+            p.server.Post("/replay/submit",
+                          [fn = std::move(replay.submit), respond](const auto& req, auto& res) {
+                              if (req.get_header_value("Content-Type") != "application/json") {
+                                  res.status = 415;
+                                  return;
+                              }
+                              respond(fn(req.body), res);
+                          });
+        if (replay.result)
+            p.server.Get("/replay/result",
+                         [fn = std::move(replay.result), respond](const auto& req, auto& res) {
+                             respond(fn(req.get_param_value("ticket")), res);
+                         });
+        if (replay.status)
+            p.server.Get("/replay/status", [fn = std::move(replay.status), respond](const auto&, auto& res) {
+                respond(fn(), res);
+            });
+        if (replay.timeline)
+            p.server.Get("/replay/timeline",
+                         [fn = std::move(replay.timeline), respond](const auto&, auto& res) {
+                             respond(fn(), res);
+                         });
         if (!p.server.bind_to_port("127.0.0.1", port))
             return false;
         p.stopEncoder = false;
         p.encoder = std::thread([&p] {
             std::unique_lock lock(p.encodeMutex);
             for (;;) {
-                p.encodeReady.wait(lock, [&p] { return p.hasPending || p.stopEncoder; });
+                p.encodeReady.wait(lock, [&p] {
+                    return p.hasPending || p.stopEncoder;
+                });
                 if (p.stopEncoder)
                     return;
                 auto rgb = std::move(p.pendingRgb);
@@ -209,7 +221,9 @@ namespace perlin {
                 lock.lock();
             }
         });
-        p.thread = std::thread([&p] { p.server.listen_after_bind(); });
+        p.thread = std::thread([&p] {
+            p.server.listen_after_bind();
+        });
         return true;
     }
 

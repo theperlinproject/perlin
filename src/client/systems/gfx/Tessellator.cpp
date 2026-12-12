@@ -92,7 +92,8 @@ namespace perlin {
             const Vertex& v0 = *corners[0];
             bool flat = true;
             for (int i = 1; i < 4 && flat; i++)
-                flat = corners[i]->rgba == v0.rgba && corners[i]->light == v0.light && corners[i]->tangent == v0.tangent;
+                flat = corners[i]->rgba == v0.rgba && corners[i]->light == v0.light &&
+                       corners[i]->tangent == v0.tangent;
             if (flat) {
                 // The usual case (open sky, no AO): one value all over.
                 int c0[6];
@@ -119,12 +120,14 @@ namespace perlin {
             out.aoAt = ao[0];
             out.aoStepA = ao[1] - ao[0];
             out.aoStepB = ao[2] - ao[0];
-            return ao[0] + ao[3] == ao[1] + ao[2] && ao[0] + out.aoStepA == ao[1] && ao[0] + out.aoStepB == ao[2];
+            return ao[0] + ao[3] == ao[1] + ao[2] && ao[0] + out.aoStepA == ao[1] &&
+                   ao[0] + out.aoStepB == ao[2];
         }
 
         // Whether the face `da` blocks along a and `db` along b from `origin` continues its plane exactly.
         bool Continues(const Plane& origin, const Plane& other, int da, int db) {
-            if (!mesh::ContinueChannels(origin.at, origin.stepA, origin.stepB, other.at, other.stepA, other.stepB, da, db))
+            if (!mesh::ContinueChannels(origin.at, origin.stepA, origin.stepB, other.at, other.stepA,
+                                        other.stepB, da, db))
                 return false;
             if (other.aoStepA != origin.aoStepA || other.aoStepB != origin.aoStepB)
                 return false;
@@ -198,8 +201,8 @@ namespace perlin {
                 ok = ok && seen == 15 && ub[3] == ub[1] + ub[2] - ub[0] && vb[3] == vb[1] + vb[2] - vb[0] &&
                      PlaneOf(corners, shade);
                 if (ok) {
-                    code = static_cast<uint8_t>(ub[0] | (ub[1] << 1) | (ub[2] << 2) | (vb[0] << 3) | (vb[1] << 4) |
-                                                (vb[2] << 5) | 0x80);
+                    code = static_cast<uint8_t>(ub[0] | (ub[1] << 1) | (ub[2] << 2) | (vb[0] << 3) |
+                                                (vb[1] << 4) | (vb[2] << 5) | 0x80);
                     const int along = static_cast<int>(p0[n]);
                     plane = (positive ? along - 1 : along) & 15;
                     la = static_cast<int>(minA) & 15;
@@ -230,89 +233,90 @@ namespace perlin {
             const Plane* shades = scratch.plane[plane];
             uint64_t* occupied = scratch.occupied[plane];
             std::array<uint16_t, 16> rows{};
-            for (unsigned y=0; y<16; ++y)
-                rows[y] = static_cast<uint16_t>(occupied[y/4] >> ((y%4)*16));
+            for (unsigned y = 0; y < 16; ++y)
+                rows[y] = static_cast<uint16_t>(occupied[y / 4] >> ((y % 4) * 16));
             // Compare exact rectangle partitions before editing any source faces.
             // The chosen plan never emits more rectangles than either greedy orientation.
             const auto plan = mesh::GreedyRectangles(rows, [&](int cell, int other, int da, int db) {
-                if (!grid[other] || codes[other] != codes[cell]) return false;
-                const uint32_t base = group[static_cast<size_t>(grid[cell]-1)*6] & ~3u;
-                const uint32_t otherBase = group[static_cast<size_t>(grid[other]-1)*6] & ~3u;
+                if (!grid[other] || codes[other] != codes[cell])
+                    return false;
+                const uint32_t base = group[static_cast<size_t>(grid[cell] - 1) * 6] & ~3u;
+                const uint32_t otherBase = group[static_cast<size_t>(grid[other] - 1) * 6] & ~3u;
                 return SameConstants(vertices[base], vertices[otherBase]) &&
                        Continues(shades[cell], shades[other], da, db);
             });
-            for (unsigned ri=0;ri<plan.count;++ri) {
-                    const auto rect = plan.rectangles[ri];
-                    const int cell = rect.cell, w = rect.width, h = rect.height;
-                    const size_t k = static_cast<size_t>(grid[cell]-1);
-                    const uint32_t* idx = &group[k*6];
-                    const uint32_t base = idx[0] & ~3u;
-                    const uint8_t code = codes[cell];
-                    // The far corners of the merged face take their values from the faces there.
-                    const auto quadAt = [&](int x, int y) -> const Vertex* {
-                        return &vertices[group[static_cast<size_t>(grid[cell + y * 16 + x] - 1) * 6] & ~3u];
-                    };
-                    const Vertex* farA = quadAt(w - 1, 0);
-                    const Vertex* farB = quadAt(0, h - 1);
-                    const Vertex* farAB = quadAt(w - 1, h - 1);
-                    for (int y = 0; y < h; y++)
-                        for (int x = 0; x < w; x++) {
-                            const int other = cell + y * 16 + x;
-                            if (other != cell) {
-                                dead[(group[static_cast<size_t>(grid[other] - 1) * 6] & ~3u) >> 2] = 1;
-                                mergedAway++;
-                            }
-                        }
-                    if (w > 1 || h > 1) {
-                        Vertex* q = &vertices[base];
-                        float minA = (&q[0].x)[a], minB = (&q[0].x)[b];
-                        for (int i = 1; i < 4; i++) {
-                            minA = std::min(minA, (&q[i].x)[a]);
-                            minB = std::min(minB, (&q[i].x)[b]);
-                        }
-                        // Corner c of each far face, picked by where it sits (min/max along a and b).
-                        const auto cornerOf = [&](const Vertex* quad, bool hiA, bool hiB) -> const Vertex& {
-                            float qa = (&quad[0].x)[a], qb = (&quad[0].x)[b];
-                            for (int i = 1; i < 4; i++) {
-                                qa = std::min(qa, (&quad[i].x)[a]);
-                                qb = std::min(qb, (&quad[i].x)[b]);
-                            }
-                            for (int i = 0; i < 4; i++)
-                                if (((&quad[i].x)[a] != qa) == hiA && ((&quad[i].x)[b] != qb) == hiB)
-                                    return quad[i];
-                            return quad[0];
-                        };
-                        struct Shade {
-                            uint32_t rgba, light;
-                            float tangent;
-                        } shade[4];
-                        for (int i = 0; i < 4; i++) {
-                            const bool hiA = (&q[i].x)[a] != minA, hiB = (&q[i].x)[b] != minB;
-                            const Vertex& from = hiA && hiB ? cornerOf(farAB, true, true)
-                                                 : hiA      ? cornerOf(farA, true, false)
-                                                 : hiB      ? cornerOf(farB, false, true)
-                                                            : q[i];
-                            shade[i] = {from.rgba, from.light, from.tangent};
-                        }
-                        const int u0 = code & 1, u1 = (code >> 1) & 1, u2 = (code >> 2) & 1;
-                        const int v0 = (code >> 3) & 1, v1 = (code >> 4) & 1, v2 = (code >> 5) & 1;
-                        for (int i = 0; i < 4; i++) {
-                            float* p = &q[i].x;
-                            const int da = p[a] != minA ? w : 0, db = p[b] != minB ? h : 0;
-                            p[a] = minA + static_cast<float>(da);
-                            p[b] = minB + static_cast<float>(db);
-                            q[i].u = static_cast<float>(u0 + da * (u1 - u0) + db * (u2 - u0));
-                            q[i].v = static_cast<float>(v0 + da * (v1 - v0) + db * (v2 - v0));
-                            q[i].rgba = shade[i].rgba;
-                            q[i].light = shade[i].light;
-                            q[i].tangent = shade[i].tangent;
+            for (unsigned ri = 0; ri < plan.count; ++ri) {
+                const auto rect = plan.rectangles[ri];
+                const int cell = rect.cell, w = rect.width, h = rect.height;
+                const size_t k = static_cast<size_t>(grid[cell] - 1);
+                const uint32_t* idx = &group[k * 6];
+                const uint32_t base = idx[0] & ~3u;
+                const uint8_t code = codes[cell];
+                // The far corners of the merged face take their values from the faces there.
+                const auto quadAt = [&](int x, int y) -> const Vertex* {
+                    return &vertices[group[static_cast<size_t>(grid[cell + y * 16 + x] - 1) * 6] & ~3u];
+                };
+                const Vertex* farA = quadAt(w - 1, 0);
+                const Vertex* farB = quadAt(0, h - 1);
+                const Vertex* farAB = quadAt(w - 1, h - 1);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) {
+                        const int other = cell + y * 16 + x;
+                        if (other != cell) {
+                            dead[(group[static_cast<size_t>(grid[other] - 1) * 6] & ~3u) >> 2] = 1;
+                            mergedAway++;
                         }
                     }
-                    for (int y = 0; y < h; y++)
-                        for (int x = 0; x < w; x++)
-                            grid[cell + y * 16 + x] = 0;
-                    keep.insert(keep.end(), idx, idx + 6);
+                if (w > 1 || h > 1) {
+                    Vertex* q = &vertices[base];
+                    float minA = (&q[0].x)[a], minB = (&q[0].x)[b];
+                    for (int i = 1; i < 4; i++) {
+                        minA = std::min(minA, (&q[i].x)[a]);
+                        minB = std::min(minB, (&q[i].x)[b]);
+                    }
+                    // Corner c of each far face, picked by where it sits (min/max along a and b).
+                    const auto cornerOf = [&](const Vertex* quad, bool hiA, bool hiB) -> const Vertex& {
+                        float qa = (&quad[0].x)[a], qb = (&quad[0].x)[b];
+                        for (int i = 1; i < 4; i++) {
+                            qa = std::min(qa, (&quad[i].x)[a]);
+                            qb = std::min(qb, (&quad[i].x)[b]);
+                        }
+                        for (int i = 0; i < 4; i++)
+                            if (((&quad[i].x)[a] != qa) == hiA && ((&quad[i].x)[b] != qb) == hiB)
+                                return quad[i];
+                        return quad[0];
+                    };
+                    struct Shade {
+                        uint32_t rgba, light;
+                        float tangent;
+                    } shade[4];
+                    for (int i = 0; i < 4; i++) {
+                        const bool hiA = (&q[i].x)[a] != minA, hiB = (&q[i].x)[b] != minB;
+                        const Vertex& from = hiA && hiB ? cornerOf(farAB, true, true)
+                                             : hiA      ? cornerOf(farA, true, false)
+                                             : hiB      ? cornerOf(farB, false, true)
+                                                        : q[i];
+                        shade[i] = {from.rgba, from.light, from.tangent};
+                    }
+                    const int u0 = code & 1, u1 = (code >> 1) & 1, u2 = (code >> 2) & 1;
+                    const int v0 = (code >> 3) & 1, v1 = (code >> 4) & 1, v2 = (code >> 5) & 1;
+                    for (int i = 0; i < 4; i++) {
+                        float* p = &q[i].x;
+                        const int da = p[a] != minA ? w : 0, db = p[b] != minB ? h : 0;
+                        p[a] = minA + static_cast<float>(da);
+                        p[b] = minB + static_cast<float>(db);
+                        q[i].u = static_cast<float>(u0 + da * (u1 - u0) + db * (u2 - u0));
+                        q[i].v = static_cast<float>(v0 + da * (v1 - v0) + db * (v2 - v0));
+                        q[i].rgba = shade[i].rgba;
+                        q[i].light = shade[i].light;
+                        q[i].tangent = shade[i].tangent;
+                    }
                 }
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        grid[cell + y * 16 + x] = 0;
+                keep.insert(keep.end(), idx, idx + 6);
+            }
             occupied[0] = occupied[1] = occupied[2] = occupied[3] = 0;
         }
         group.swap(keep);
@@ -517,7 +521,8 @@ namespace perlin {
                 std::vector<uint32_t>& group = pending[static_cast<size_t>(s)][static_cast<size_t>(g)];
                 if (merging)
                     MergeGroup(group, g);
-                cur.faces[static_cast<size_t>(s)][static_cast<size_t>(g)] = static_cast<uint32_t>(group.size());
+                cur.faces[static_cast<size_t>(s)][static_cast<size_t>(g)] =
+                    static_cast<uint32_t>(group.size());
                 out.insert(out.end(), group.begin(), group.end());
                 group.clear();
             }
@@ -579,12 +584,16 @@ namespace perlin {
     }
 
     size_t Tessellator::RetainedBytes() const noexcept {
-        const auto bytes = [](const auto& v) { return v.capacity() * sizeof(v[0]); };
+        const auto bytes = [](const auto& v) {
+            return v.capacity() * sizeof(v[0]);
+        };
         size_t total = sizeof(*this) + bytes(vertices) + bytes(packVertices) + bytes(sections) +
                        bytes(visibility) + bytes(specials) + bytes(quads) + bytes(dead) + bytes(pinned);
-        for (const auto& list : indices) total += bytes(list);
+        for (const auto& list : indices)
+            total += bytes(list);
         for (const auto& layer : pending)
-            for (const auto& group : layer) total += bytes(group);
+            for (const auto& group : layer)
+                total += bytes(group);
         return total;
     }
 

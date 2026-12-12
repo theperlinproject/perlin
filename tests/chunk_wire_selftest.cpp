@@ -23,8 +23,8 @@ namespace {
         net::ReadStream stream(bytes.data(), bytes.size());
         return proto::Read(stream, packet) && stream.remaining() == 0;
     }
-    template <class Packet> void Encodes(const Packet& packet, const std::vector<uint8_t>& expected,
-                                         const char* message) {
+    template <class Packet>
+    void Encodes(const Packet& packet, const std::vector<uint8_t>& expected, const char* message) {
         std::vector<uint8_t> bytes;
         Check(net::EncodeChecked(packet, bytes) && bytes == expected, message);
     }
@@ -51,8 +51,8 @@ namespace {
         decoded.highestSubchunkCount = 91;
         decoded.blobs = {kHash};
         Check(Decode(ordinary, decoded), "literal ordinary column is fully decoded");
-        Check(decoded.x == -2 && decoded.z == 3 && decoded.dimension == 1 &&
-                  decoded.subChunkCount == 2 && decoded.payload == packet.payload,
+        Check(decoded.x == -2 && decoded.z == 3 && decoded.dimension == 1 && decoded.subChunkCount == 2 &&
+                  decoded.payload == packet.payload,
               "ordinary column coordinates, count and payload survive the bridge");
         Check(!decoded.highestSubchunkCount && decoded.blobs.empty(),
               "ordinary column does not invent request mode or retain old cache metadata");
@@ -61,8 +61,7 @@ namespace {
             // Mojang's legacy request-system guide specifies UINT32_MAX for
             // unlimited requests, UINT32_MAX-1 followed by a uint16 index for
             // bounded requests. Current request mode is the present optional.
-            std::vector<uint8_t> bytes{3, 6, 2,
-                                       static_cast<uint8_t>(limit < 0 ? 0xff : 0xfe),
+            std::vector<uint8_t> bytes{3,    6,    2,    static_cast<uint8_t>(limit < 0 ? 0xff : 0xfe),
                                        0xff, 0xff, 0xff, 0x0f};
             if (limit >= 0) {
                 bytes.push_back(static_cast<uint8_t>(limit));
@@ -122,8 +121,8 @@ namespace {
         entry.dx = -1;
         entry.dy = 2;
         entry.dz = -3;
-        entry.result = air ? proto::SubChunkEntryEntryResult::SuccessAllAir
-                           : proto::SubChunkEntryEntryResult::Success;
+        entry.result =
+            air ? proto::SubChunkEntryEntryResult::SuccessAllAir : proto::SubChunkEntryEntryResult::Success;
         if (!air)
             entry.payload = std::vector<uint8_t>{0xaa, 0xbb};
         if (cache)
@@ -136,7 +135,8 @@ namespace {
                 for (size_t col = 0; col < 16; ++col) {
                     const auto value = static_cast<uint8_t>(row * 16 + col);
                     (*entry.heightmap)[row].push_back(std::bit_cast<int8_t>(value));
-                    (*entry.renderHeightmap)[row].push_back(std::bit_cast<int8_t>(static_cast<uint8_t>(255 - value)));
+                    (*entry.renderHeightmap)[row].push_back(
+                        std::bit_cast<int8_t>(static_cast<uint8_t>(255 - value)));
                 }
             }
         }
@@ -147,9 +147,25 @@ namespace {
         if (profile == 2168) {
             // This transitional profile already has the new fixed-int origin,
             // varuint entry count and option flags, but maps are still 256 bytes.
-            std::vector<uint8_t> bytes{static_cast<uint8_t>(cache), 2,
-                                       0xfe, 0xff, 0xff, 0xff, 0xfc, 0xff, 0xff, 0xff, 3, 0, 0, 0,
-                                       1, 0xff, 2, 0xfd, static_cast<uint8_t>(air ? 6 : 1),
+            std::vector<uint8_t> bytes{static_cast<uint8_t>(cache),
+                                       2,
+                                       0xfe,
+                                       0xff,
+                                       0xff,
+                                       0xff,
+                                       0xfc,
+                                       0xff,
+                                       0xff,
+                                       0xff,
+                                       3,
+                                       0,
+                                       0,
+                                       0,
+                                       1,
+                                       0xff,
+                                       2,
+                                       0xfd,
+                                       static_cast<uint8_t>(air ? 6 : 1),
                                        static_cast<uint8_t>(!air)};
             if (!air)
                 bytes.insert(bytes.end(), {2, 0xaa, 0xbb});
@@ -169,8 +185,8 @@ namespace {
         // cache flag, signed dimension/origin, fixed little-endian entry count,
         // signed byte offsets, result. Uncached all-air still carries an empty
         // ByteArray; cached all-air omits that field entirely in these profiles.
-        std::vector<uint8_t> bytes{static_cast<uint8_t>(cache), 2, 3, 7, 6, 1, 0, 0, 0,
-                                   0xff, 2, 0xfd, static_cast<uint8_t>(air ? 6 : 1)};
+        std::vector<uint8_t> bytes{static_cast<uint8_t>(cache),      2, 3, 7, 6, 1, 0, 0, 0, 0xff, 2, 0xfd,
+                                   static_cast<uint8_t>(air ? 6 : 1)};
         if (!air)
             bytes.insert(bytes.end(), {2, 0xaa, 0xbb});
         else if (!cache)
@@ -194,7 +210,8 @@ namespace {
                 for (bool heightmaps : {false, true}) {
                     const auto bytes = ReplyBytes(cache, air, heightmaps);
                     const auto sent = Reply(cache, air, heightmaps);
-                    Encodes(sent, bytes, "reply selects the caching variant and literal payload/heightmap layout");
+                    Encodes(sent, bytes,
+                            "reply selects the caching variant and literal payload/heightmap layout");
                     auto received = Reply(true, false, true);
                     Check(Decode(bytes, received) && received.entries.size() == 1,
                           "literal cached or uncached reply is fully decoded");
@@ -203,7 +220,8 @@ namespace {
                     const auto& entry = received.entries[0];
                     Check(received.cacheEnabled == cache && received.dimension == 1 &&
                               received.origin.x == -2 && received.origin.y == -4 && received.origin.z == 3 &&
-                              entry.dx == -1 && entry.dy == 2 && entry.dz == -3 && entry.result == sent.entries[0].result,
+                              entry.dx == -1 && entry.dy == 2 && entry.dz == -3 &&
+                              entry.result == sent.entries[0].result,
                           "reply header, signed coordinates and result are retained");
                     Check(entry.blobId == (cache ? std::optional<uint64_t>{kHash} : std::nullopt),
                           "blob ID is present only on the cached legacy variant");
@@ -235,7 +253,9 @@ namespace {
                 expected.erase(expected.begin() + 14, expected.begin() + 16);
                 expected[13] = 0;
             }
-            Encodes(empty, expected, "absent inline payload respects the target profile's required-or-optional representation");
+            Encodes(
+                empty, expected,
+                "absent inline payload respects the target profile's required-or-optional representation");
         }
     }
 
@@ -246,8 +266,8 @@ namespace {
         if (profile >= 1001) {
             // 1001 already moved requests before the origin, made their count
             // varuint, and changed the origin to fixed little-endian int32.
-            bytes = {2, 2, 0xff, 2, 0xfd, 0x7f, 0x80, 1,
-                     0xfe, 0xff, 0xff, 0xff, 0xfc, 0xff, 0xff, 0xff, 3, 0, 0, 0};
+            bytes = {2,    2,    0xff, 2,    0xfd, 0x7f, 0x80, 1, 0xfe, 0xff,
+                     0xff, 0xff, 0xfc, 0xff, 0xff, 0xff, 3,    0, 0,    0};
         }
         proto::SubchunkRequestPacket packet;
         packet.dimension = 1;
@@ -258,8 +278,9 @@ namespace {
         Check(Decode(bytes, received) && received.requests.size() == 2,
               "literal old request packet is fully decoded");
         if (received.requests.size() == 2)
-            Check(received.requests[0].x == -1 && received.requests[0].y == 2 && received.requests[0].z == -3 &&
-                      received.requests[1].x == 127 && received.requests[1].y == -128 && received.requests[1].z == 1,
+            Check(received.requests[0].x == -1 && received.requests[0].y == 2 &&
+                      received.requests[0].z == -3 && received.requests[1].x == 127 &&
+                      received.requests[1].y == -128 && received.requests[1].z == 1,
                   "both request offsets survive incoming conversion");
     }
 
@@ -268,7 +289,7 @@ namespace {
         present.entries[0].heightmapType = proto::HeightMapDataType::NoData;
         present.entries[0].renderHeightmapType = proto::HeightMapDataType::TooLow;
         auto bytes = ReplyBytes(false, false, true);
-        bytes[23] = 0;  // type and option presence are independent in 2168
+        bytes[23] = 0; // type and option presence are independent in 2168
         bytes[281] = 3;
         Encodes(present, bytes, "2168 preserves present map bytes independently of the type enum");
         proto::SubchunkPacket received;
@@ -282,12 +303,13 @@ namespace {
               "2168 rejects malformed present render-map data even when its type is not HasData");
 
         auto absent = Reply(false, false, false);
-        absent.entries[0].heightmapType = absent.entries[0].renderHeightmapType = proto::HeightMapDataType::HasData;
+        absent.entries[0].heightmapType = absent.entries[0].renderHeightmapType =
+            proto::HeightMapDataType::HasData;
         bytes = ReplyBytes(false, false, false);
         bytes[23] = bytes[25] = 1;
         Encodes(absent, bytes, "2168 retains absent map options independently of HasData type values");
-        Check(Decode(bytes, received) && received.entries.size() == 1 &&
-                  !received.entries[0].heightmap && !received.entries[0].renderHeightmap,
+        Check(Decode(bytes, received) && received.entries.size() == 1 && !received.entries[0].heightmap &&
+                  !received.entries[0].renderHeightmap,
               "2168 does not invent absent map contents from a HasData enum");
     }
 }
@@ -321,6 +343,7 @@ int main() {
             TransitionalMapPresence();
         }
     }
-    std::printf("chunk_wire_selftest: %s (%d checks, %d failures)\n", failures ? "FAIL" : "ok", checks, failures);
+    std::printf("chunk_wire_selftest: %s (%d checks, %d failures)\n", failures ? "FAIL" : "ok", checks,
+                failures);
     return failures ? 1 : 0;
 }

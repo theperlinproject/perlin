@@ -40,8 +40,12 @@ namespace perlin::entity {
         void LoadDetached(const std::string& root, material::Mode mode);
         void AddDirectory(const std::string& dir);
         MaterialInfo Find(const std::string& name) const;
-        const material::Def* Def(const std::string& name) const { return db.Find(name); }
-        size_t CustomCount() const { return db.Count(); }
+        const material::Def* Def(const std::string& name) const {
+            return db.Find(name);
+        }
+        size_t CustomCount() const {
+            return db.Count();
+        }
         static MaterialInfo Builtin(const std::string& name);
 
     private:

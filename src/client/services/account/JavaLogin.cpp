@@ -1,6 +1,6 @@
 #include "client/services/account/JavaLogin.hpp"
-#include "network/JavaProtocol.hpp"
-#include "network/JavaOAuth.hpp"
+#include "network/java/JavaProtocol.hpp"
+#include "network/java/JavaOAuth.hpp"
 #include "network/Http.hpp"
 #include "network/TokenStore.hpp"
 #include "util/JsonValue.hpp"
@@ -273,8 +273,9 @@ namespace perlin::services {
             return fail("Minecraft Java profile");
         p.name = Get(pr, "name");
         p.uuid = Get(pr, "id");
-        if (!java::ValidUsername(p.name) || !p.Valid() ||
-            !std::ranges::all_of(p.uuid, [](unsigned char c) { return std::isxdigit(c) != 0; }))
+        if (!java::ValidUsername(p.name) || !p.Valid() || !std::ranges::all_of(p.uuid, [](unsigned char c) {
+                return std::isxdigit(c) != 0;
+            }))
             return fail("Minecraft Java profile");
         p.textures.slim = java::DefaultSlim(p.uuid);
         if (const auto* skins = pr.Find("skins"); skins && skins->IsArray())

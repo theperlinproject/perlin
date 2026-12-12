@@ -1,6 +1,6 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/level/block/BlockPalette.hpp"
-#include "network/ClientIdentity.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
 
 namespace perlin {
     GameSession::GameSession() : GameSession(BlockPalette::Instance()) {}
@@ -9,61 +9,72 @@ namespace perlin {
         RegisterPacketHandlers();
         StartChunkWorker();
     }
-    GameSession::~GameSession() { Retire(); }
+    GameSession::~GameSession() {
+        Retire();
+    }
 
     const char* GameSession::PacketName(uint32_t id) {
         return proto::PacketName(id);
     }
 
     bool GameSession::Connect(const std::string& host, uint16_t port) {
-        if (IsJava()) return ConnectJava(host, port);
+        if (IsJava())
+            return ConnectJava(host, port);
         return ConnectWithRetry(host, port, false);
     }
 
     void GameSession::SetDisconnectInfo(int reason, const std::string& message, bool lost) {
-        std::lock_guard<std::mutex> lk(disconnectMutex);
-        if (disconnectInfo.happened && !lost)
+        std::lock_guard<std::mutex> lk(connectionState.disconnectMutex);
+        if (connectionState.disconnectInfo.happened && !lost)
             return;
-        disconnectInfo.happened = true;
-        disconnectInfo.reason = reason;
-        disconnectInfo.message = message;
-        disconnectInfo.connectionLost = lost;
+        connectionState.disconnectInfo.happened = true;
+        connectionState.disconnectInfo.reason = reason;
+        connectionState.disconnectInfo.message = message;
+        connectionState.disconnectInfo.connectionLost = lost;
     }
 
     void GameSession::Retire() {
         CancelConnect();
         Disconnect();
-        if (authTask.valid()) authTask.wait();
+        if (connectionState.authTask.valid())
+            connectionState.authTask.wait();
         StopChunkWorker();
     }
 
     void GameSession::Disconnect() {
-        transferRequested = false;
-        if (transferThread.joinable() && !IsTransferWorker())
-            transferThread.join();
+        connectionState.transferRequested = false;
+        if (connectionState.transferThread.joinable() && !IsTransferWorker())
+            connectionState.transferThread.join();
         state = State::Disconnected;
-        if (JavaTransport()) JavaTransport()->Close();
+        if (JavaTransport())
+            JavaTransport()->Close();
         StopBatchPipeline();
         bedrockSession.Disconnect();
-        { std::lock_guard<std::mutex> lk(scriptMutex); scriptMessages.Clear(); }
+        {
+            std::lock_guard<std::mutex> lk(scriptMutex);
+            scriptMessages.Clear();
+        }
         entities.ClearServerAnimations();
-        cacheStatusSent = false;
-        packsCompletedSent = false;
-        lastRequestedChunkRadius = 0;
+        loadProgress.ResetNegotiation();
         SetEmbeddedPaused(false);
     }
 
+    bool GameSession::CanUpdate() const {
+        return !Cancelled() &&
+               (!connectionState.transferring.load(std::memory_order_acquire) || IsTransferWorker());
+    }
+
     void GameSession::Update() {
-        if (Cancelled() || (transferring.load(std::memory_order_acquire) && !IsTransferWorker()))
+        if (!CanUpdate())
             return;
-        std::lock_guard lock(updateMutex);
-        if (Cancelled() || (transferring.load(std::memory_order_acquire) && !IsTransferWorker()))
+        std::lock_guard lock(connectionState.updateMutex);
+        if (!CanUpdate())
             return;
         if (IsJava()) {
             UpdateJava();
             return;
         }
-        if (transferRequested && !transferring && !IsTransferWorker()) {
+        if (connectionState.transferRequested && !connectionState.transferring && !IsTransferWorker()) {
             BeginTransfer();
             return;
         }

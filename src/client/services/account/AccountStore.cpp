@@ -64,13 +64,17 @@ namespace perlin::services {
             // Drop only broken associations, never credentials.
             for (auto& e : entries)
                 if (!e.linkedId.empty()) {
-                    const auto other =
-                        std::ranges::find_if(entries, [&](const auto& o) { return o.id == e.linkedId; });
+                    const auto other = std::ranges::find_if(entries, [&](const auto& o) {
+                        return o.id == e.linkedId;
+                    });
                     if (other == entries.end() || other->linkedId != e.id || !e.microsoft ||
                         !other->microsoft || other->IsJava() == e.IsJava())
                         e.linkedId.clear();
                 }
-            if (std::ranges::none_of(entries, [&](const AccountEntry& e) { return e.id == activeId; }) &&
+            if (std::ranges::none_of(entries,
+                                     [&](const AccountEntry& e) {
+                                         return e.id == activeId;
+                                     }) &&
                 !entries.empty())
                 activeId = entries.front().id;
             return;
@@ -178,8 +182,12 @@ namespace perlin::services {
     bool AccountStore::Link(const std::string& first, const std::string& second) {
         if (first == second)
             return false;
-        auto a = std::ranges::find_if(entries, [&](const auto& e) { return e.id == first; });
-        auto b = std::ranges::find_if(entries, [&](const auto& e) { return e.id == second; });
+        auto a = std::ranges::find_if(entries, [&](const auto& e) {
+            return e.id == first;
+        });
+        auto b = std::ranges::find_if(entries, [&](const auto& e) {
+            return e.id == second;
+        });
         if (a == entries.end() || b == entries.end() || !a->microsoft || !b->microsoft || a->name.empty() ||
             b->name.empty() || a->IsJava() == b->IsJava() || !a->linkedId.empty() || !b->linkedId.empty())
             return false;
@@ -197,7 +205,9 @@ namespace perlin::services {
     }
 
     bool AccountStore::Unlink(const std::string& id) {
-        auto a = std::ranges::find_if(entries, [&](const auto& e) { return e.id == id; });
+        auto a = std::ranges::find_if(entries, [&](const auto& e) {
+            return e.id == id;
+        });
         if (a == entries.end() || a->linkedId.empty())
             return false;
         const auto otherId = a->linkedId;
@@ -289,7 +299,9 @@ namespace perlin::services {
     }
 
     void AccountStore::SetSkin(const std::string& id, const std::string& skin, const std::string& cape) {
-        const auto source = std::ranges::find_if(entries, [&](const auto& e) { return e.id == id; });
+        const auto source = std::ranges::find_if(entries, [&](const auto& e) {
+            return e.id == id;
+        });
         if (source == entries.end())
             return;
         const auto* partner = Linked(*source);
@@ -319,7 +331,9 @@ namespace perlin::services {
             entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(i));
             break;
         }
-        if (std::ranges::none_of(entries, [&](const AccountEntry& e) { return e.id == activeId; })) {
+        if (std::ranges::none_of(entries, [&](const AccountEntry& e) {
+                return e.id == activeId;
+            })) {
             const auto* e = Active();
             activeId = e ? e->id : (entries.empty() ? std::string() : entries.front().id);
         }

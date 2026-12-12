@@ -74,9 +74,13 @@ namespace perlin::entity {
         void Configure(const std::string& root);
         bool ConfigureAsync(const std::string& root);
         void SyncOverlays();
-        bool Loaded() const { return loaded; }
+        bool Loaded() const {
+            return loaded;
+        }
         bool Current() const;
-        uint64_t Revision() const { return revision; }
+        uint64_t Revision() const {
+            return revision;
+        }
         const ClientEntityDef* Entity(const std::string& identifier) const;
         const RenderControllerDef* RenderController(const std::string& id) const;
         bool CollisionBox(const std::string& identifier, float& width, float& height) const;
@@ -84,8 +88,12 @@ namespace perlin::entity {
         attachable::AnimationLibrary animations;
         attachable::AnimationLibrary javaAnimationOverrides;
         attachable::GeometryLibrary geometries;
-        size_t EntityCount() const { return entities.size(); }
-        const std::string& Root() const { return root; }
+        size_t EntityCount() const {
+            return entities.size();
+        }
+        const std::string& Root() const {
+            return root;
+        }
 
     public:
         bool Seat(const std::string& identifier, float& x, float& y, float& z) const;

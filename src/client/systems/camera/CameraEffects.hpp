@@ -159,7 +159,9 @@ namespace perlin {
         bool shakeActive = false;
 
         bool fadeActive = false;
-        struct FadeKey { float time, alpha; };
+        struct FadeKey {
+            float time, alpha;
+        };
         std::vector<FadeKey> fadeKeys;
         double fadeT0 = 0, fadeEnd = 0;
         glm::vec3 fadeColor{0.0f};

@@ -57,15 +57,20 @@ namespace perlin::services {
             std::string executablePath;
             std::function<bool()> supported;
             std::function<std::unique_ptr<Link>()> connect;
-            std::function<void(const std::string& applicationId, const std::string& executable)> registerLaunch;
+            std::function<void(const std::string& applicationId, const std::string& executable)>
+                registerLaunch;
         };
 
         DiscordService(Config config, Hooks hooks);
 
-        bool Due(Clock::time_point now) const { return config.supported && config.supported() && now >= nextUpdate; }
+        bool Due(Clock::time_point now) const {
+            return config.supported && config.supported() && now >= nextUpdate;
+        }
         void Tick(Clock::time_point now, const Settings& settings, const Snapshot& snapshot);
         void Stop();
-        bool Connected() const { return link != nullptr; }
+        bool Connected() const {
+            return link != nullptr;
+        }
 
         static Config RealConfig(std::string version);
 
@@ -85,6 +90,7 @@ namespace perlin::services {
     uint32_t PartyHash(const std::string& text);
     std::string BareAddress(const std::string& address);
     std::optional<std::string> JoinTarget(const std::string& secret);
-    discord::Presence BuildPresence(const DiscordService::Config& config, const DiscordService::Settings& settings,
+    discord::Presence BuildPresence(const DiscordService::Config& config,
+                                    const DiscordService::Settings& settings,
                                     const DiscordService::Snapshot& snapshot, int64_t sinceUnix);
 }

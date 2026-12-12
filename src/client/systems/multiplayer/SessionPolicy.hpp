@@ -21,8 +21,8 @@ namespace perlin::session {
     };
 
     LoginProtocolSelection SelectLoginProtocol(int transportProtocol, int advertisedProtocol,
-                                                int previousProtocol, bool transfer,
-                                                int overrideProtocol = 0, bool retryCurrent = false);
+                                               int previousProtocol, bool transfer, int overrideProtocol = 0,
+                                               bool retryCurrent = false);
 
     bool IsInformativeAdvertisement(int protocol, std::string_view version);
 
@@ -63,7 +63,9 @@ namespace perlin::session {
         constexpr double blockLimit = std::numeric_limits<int>::max();
         if (!(std::abs(x) + padding <= blockLimit && std::abs(z) + padding <= blockLimit))
             return false;
-        const auto chunk = [](double position) { return static_cast<int>(std::floor(position / 16.0)); };
+        const auto chunk = [](double position) {
+            return static_cast<int>(std::floor(position / 16.0));
+        };
         const int minX = chunk(x - padding), maxX = chunk(x + padding);
         const int minZ = chunk(z - padding), maxZ = chunk(z + padding);
         for (int cx = minX; cx <= maxX; ++cx)
@@ -88,7 +90,7 @@ namespace perlin::session {
     enum class SpawnTerrain { Wait, Player, Publisher };
 
     constexpr bool CanAcknowledgeSpawnBeforeTerrain(bool initialRemoteSpawn, bool poseKnown,
-                                                   int chunksReceived, int publisherRadius) {
+                                                    int chunksReceived, int publisherRadius) {
         return initialRemoteSpawn && poseKnown && chunksReceived == 0 && publisherRadius <= 0;
     }
 
@@ -96,20 +98,24 @@ namespace perlin::session {
     // Only use the publisher to unblock that ACK when the unconfirmed initial
     // position lies outside the streamed area; never treat it as a player pose.
     template <class ColumnReady>
-    SpawnTerrain SelectSpawnTerrain(double x, double z, bool known, bool allowPublisher,
-                                    int publisherX, int publisherZ, int radius, ColumnReady&& ready) {
-        if (!known) return SpawnTerrain::Wait;
-        if (TerrainFootprintReady(x, z, 0.5, ready)) return SpawnTerrain::Player;
+    SpawnTerrain SelectSpawnTerrain(double x, double z, bool known, bool allowPublisher, int publisherX,
+                                    int publisherZ, int radius, ColumnReady&& ready) {
+        if (!known)
+            return SpawnTerrain::Wait;
+        if (TerrainFootprintReady(x, z, 0.5, ready))
+            return SpawnTerrain::Player;
         constexpr double bound = std::numeric_limits<int>::max();
         if (!allowPublisher || radius <= 0 || !std::isfinite(x) || !std::isfinite(z) ||
-            std::abs(x) >= bound || std::abs(z) >= bound) return SpawnTerrain::Wait;
+            std::abs(x) >= bound || std::abs(z) >= bound)
+            return SpawnTerrain::Wait;
         const double cx = std::floor(x / 16.0), cz = std::floor(z / 16.0);
         if (std::max(std::abs(cx - publisherX), std::abs(cz - publisherZ)) <= double(radius) + 1.0)
             return SpawnTerrain::Wait;
         // Require the center and its eight neighbours, not just an arbitrary
         // chunk count or a single placeholder column.
         return TerrainFootprintReady(publisherX * 16.0 + 8, publisherZ * 16.0 + 8, 16, ready)
-                   ? SpawnTerrain::Publisher : SpawnTerrain::Wait;
+                   ? SpawnTerrain::Publisher
+                   : SpawnTerrain::Wait;
     }
 
     std::string DescribeDisconnect(int reason, const std::string& message);

@@ -1,6 +1,6 @@
 #include "client/selftest/Check.hpp"
-#include "client/screen/screens/CreativeScreen.hpp"
-#include "client/screen/screens/InventoryScreen.hpp"
+#include "client/screen/screens/inventory/CreativeScreen.hpp"
+#include "client/screen/screens/inventory/InventoryScreen.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
@@ -20,22 +20,33 @@ namespace {
     // without a window, graphics device or texture-dependent assertions.
     struct UiRenderer final : RenderContext {
         uint32_t next = 1;
-        bool Initialize(RenderSurface&, const Options&) override { return true; }
+        bool Initialize(RenderSurface&, const Options&) override {
+            return true;
+        }
         void Shutdown() override {}
         void BeginFrame(const FrameParams&) override {}
-        bool EndFrame() override { return false; }
+        bool EndFrame() override {
+            return false;
+        }
         void RequestScreenshot(const std::string&) override {}
         void UploadCrosshair(const Texture&) override {}
         void DrawHudCursor(float, float, float, float, int) override;
         void UploadSkyTextures(const Texture&, const Texture&, const Texture&) override {}
         void UploadAtlas(const uint8_t*, int, int) override {}
         void UpdateAtlasRegion(int, const uint8_t*) override {}
-        uint32_t UiCreateTexture(int, int, const uint8_t*, bool, bool = false) override { return next++; }
+        uint32_t UiCreateTexture(int, int, const uint8_t*, bool, bool = false) override {
+            return next++;
+        }
         void UiDestroyTexture(uint32_t) override {}
-        uint32_t UiCreateMesh(const UiVertex*, uint32_t, const uint32_t*, uint32_t) override { return next++; }
+        uint32_t UiCreateMesh(const UiVertex*, uint32_t, const uint32_t*, uint32_t) override {
+            return next++;
+        }
         void UiDestroyMesh(uint32_t) override {}
         void UiSubmit(UiLayer, const UiDraw&) override {}
-        void FramebufferSize(int& width, int& height) const override { width = 640; height = 480; }
+        void FramebufferSize(int& width, int& height) const override {
+            width = 640;
+            height = 480;
+        }
         void UpdateChunkMesh(int, int, const Tessellator&, uint64_t) override {}
         void RemoveChunkMesh(int, int) override {}
         void ClearChunkMeshes() override {}
@@ -54,9 +65,24 @@ namespace {
             extra.nbt.emplace();
             extra.nbt->version = 1;
             auto& bytes = extra.nbt->nbt.bytes;
-            bytes = {10, 0, 0, 3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', damage, 0, 0, 0,
-                     10, 7, 0, 'd', 'i', 's', 'p', 'l', 'a', 'y',
-                     8, 4, 0, 'N', 'a', 'm', 'e', static_cast<uint8_t>(label.size()), 0};
+            bytes = {10,     0,
+                     0,      3,
+                     6,      0,
+                     'D',    'a',
+                     'm',    'a',
+                     'g',    'e',
+                     damage, 0,
+                     0,      0,
+                     10,     7,
+                     0,      'd',
+                     'i',    's',
+                     'p',    'l',
+                     'a',    'y',
+                     8,      4,
+                     0,      'N',
+                     'a',    'm',
+                     'e',    static_cast<uint8_t>(label.size()),
+                     0};
             bytes.insert(bytes.end(), label.begin(), label.end());
             bytes.insert(bytes.end(), {0, 0});
             extra.canPlaceOn = {"minecraft:stone"};
@@ -102,9 +128,20 @@ namespace {
         ui::ChatLog chat;
         ui::HudState hudState;
         bool advanced = false;
-        screen::Host host{screens, input, inputManager, options, [](bool) {},
-                          [] { return std::vector<std::string>{}; }, chat, hudState,
-                          [](int, bool, bool) { return false; }, advanced};
+        screen::Host host{screens,
+                          input,
+                          inputManager,
+                          options,
+                          [](bool) {},
+                          [] {
+                              return std::vector<std::string>{};
+                          },
+                          chat,
+                          hudState,
+                          [](int, bool, bool) {
+                              return false;
+                          },
+                          advanced};
         screen::InventoryScreen& inventory =
             screens.Emplace<screen::InventoryScreen>(screen::Id::Inventory, screen::Traits{true}, host);
         UiRenderer renderer;
@@ -130,7 +167,8 @@ namespace {
                 } else if (id == proto::InventoryTransactionPacket::kId) {
                     proto::InventoryTransactionPacket packet;
                     decoded &= proto::Read(stream, packet) && stream.remaining() == 0;
-                    if (const auto* use = std::get_if<proto::TransactionUseItem>(&packet.transaction.transactionData))
+                    if (const auto* use =
+                            std::get_if<proto::TransactionUseItem>(&packet.transaction.transactionData))
                         uses.push_back(*use);
                 }
             });
@@ -154,7 +192,7 @@ namespace {
             hud.Overlay().Shutdown();
         }
 
-        template<class Packet> void Inject(const Packet& packet) {
+        template <class Packet> void Inject(const Packet& packet) {
             const net::context::ScopedSettings context({session.ServerProtocol(), -1});
             std::vector<uint8_t> body;
             const bool ok = net::EncodeChecked(packet, body);
@@ -164,7 +202,8 @@ namespace {
         }
 
         void AckLatest() {
-            if (requests.empty()) return;
+            if (requests.empty())
+                return;
             proto::ItemStackResponsePacket p;
             proto::ItemStackResponsesEntry response;
             response.status = proto::ItemStackResponsesEntryStatus::Ok;
@@ -232,7 +271,8 @@ namespace perlin::selftest {
             Rig rig(protocol);
             const auto packet = Catalog();
             rig.Inject(packet);
-            t.Check(rig.encoded, "the creative registry/catalog fixtures fully encode for the selected profile");
+            t.Check(rig.encoded,
+                    "the creative registry/catalog fixtures fully encode for the selected profile");
             const auto catalog = rig.session.Creative();
             t.Check(catalog.items.size() == 8 && catalog.groups.size() == 5 &&
                         catalog.items[0].entryId == 5003 && catalog.items[4].entryId == 41,
@@ -241,16 +281,18 @@ namespace perlin::selftest {
             // access. Later profiles must still run and report their result.
             if (catalog.items.size() != 8 || catalog.groups.size() != 5)
                 continue;
-            t.Check(catalog.groups[0].icon.customName == "Header icon" && catalog.groups[0].icon.damage == 7 &&
+            t.Check(catalog.groups[0].icon.customName == "Header icon" &&
+                        catalog.groups[0].icon.damage == 7 &&
                         catalog.items[4].info.customName == "Variant B" && catalog.items[4].info.damage == 12,
                     "group icons and selectable entries retain their own NBT metadata");
             t.Check(catalog.items.back().group == -1,
                     "the ungrouped wire sentinel does not alias a category or a group index");
             const std::set<size_t> collapsed;
             const auto cells = creative::Category(catalog, 1, collapsed);
-            t.Equal(cells, std::vector<creative::Cell>{{0, creative::CellKind::CollapsedGroup},
-                                                      {2, creative::CellKind::Item},
-                                                      {3, creative::CellKind::CollapsedGroup}},
+            t.Equal(cells,
+                    std::vector<creative::Cell>{{0, creative::CellKind::CollapsedGroup},
+                                                {2, creative::CellKind::Item},
+                                                {3, creative::CellKind::CollapsedGroup}},
                     "the live catalog projects named and anonymous groups in server order");
             rig.Update();
             const size_t before = rig.sends;
@@ -263,9 +305,9 @@ namespace perlin::selftest {
                     "clicking an expanded group collapses it without crafting its icon");
             rig.Click(0);
             rig.Click(2, Mouse::Right);
-            t.Check(rig.decoded && rig.requests.size() == 1 &&
-                        !rig.requests[0].actions.empty() &&
-                        rig.requests[0].actions[0].typeId == proto::ItemStackRequestActionsEntryTypeId::CraftCreative &&
+            t.Check(rig.decoded && rig.requests.size() == 1 && !rig.requests[0].actions.empty() &&
+                        rig.requests[0].actions[0].typeId ==
+                            proto::ItemStackRequestActionsEntryTypeId::CraftCreative &&
                         rig.requests[0].actions[0].itemId == 41,
                     "clicking a projected child sends its original noncontiguous creative entry ID");
             t.Check(rig.session.GetInventory().cursor.customName == "Variant B" &&
@@ -276,14 +318,18 @@ namespace perlin::selftest {
             rig.AckLatest();
             const float eye[]{0, 65, 0};
             rig.session.SendUseItemInAir(eye, false);
-            t.Check(rig.decoded && rig.uses.size() == 1, "the selected creative stack reaches a real use transaction");
+            t.Check(rig.decoded && rig.uses.size() == 1,
+                    "the selected creative stack reaches a real use transaction");
             if (!rig.uses.empty()) {
-                const auto* raw = std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&rig.uses.back().heldItem.extra);
-                const auto* expected = std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&packet.items[4].item.extra);
-                t.Check(raw && expected && raw->nbt && expected->nbt &&
-                            raw->nbt->nbt.bytes == expected->nbt->nbt.bytes &&
-                            raw->canPlaceOn == expected->canPlaceOn && raw->canDestroy == expected->canDestroy,
-                        "creative selection preserves raw NBT and placement/destruction metadata into outgoing wire data");
+                const auto* raw =
+                    std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&rig.uses.back().heldItem.extra);
+                const auto* expected =
+                    std::get_if<proto::ItemExtraDataWithoutBlockingTick>(&packet.items[4].item.extra);
+                t.Check(
+                    raw && expected && raw->nbt && expected->nbt &&
+                        raw->nbt->nbt.bytes == expected->nbt->nbt.bytes &&
+                        raw->canPlaceOn == expected->canPlaceOn && raw->canDestroy == expected->canDestroy,
+                    "creative selection preserves raw NBT and placement/destruction metadata into outgoing wire data");
             }
             auto malformed = net::Encode(packet);
             malformed.pop_back();
@@ -310,18 +356,16 @@ namespace perlin::selftest {
             const auto doc = ui::BuildCreativeScreen(view, 640, 480);
             std::vector<std::string> tabs, images;
             FindImages(doc.scene.nodes, tabs, images);
-            t.Equal(tabs, std::vector<std::string>{"textures/ui/icon_recipe_construction",
-                                                  "textures/ui/icon_recipe_equipment",
-                                                  "textures/ui/icon_recipe_item",
-                                                  "textures/ui/icon_recipe_nature",
-                                                  "textures/ui/magnifyingGlass",
-                                                  "textures/ui/inventory_icon"},
+            t.Equal(tabs,
+                    std::vector<std::string>{"textures/ui/icon_recipe_construction",
+                                             "textures/ui/icon_recipe_equipment",
+                                             "textures/ui/icon_recipe_item", "textures/ui/icon_recipe_nature",
+                                             "textures/ui/magnifyingGlass", "textures/ui/inventory_icon"},
                     "actual tab scene uses fixed Bedrock composite textures in UI order");
-            for (const char* path : {"textures/ui/recipe_book_light_button",
-                                     "textures/ui/recipe_book_dark_button_pressed",
-                                     "textures/ui/recipe_book_dark_button",
-                                     "textures/ui/recipe_book_expand_icon",
-                                     "textures/ui/recipe_book_collapse_icon"})
+            for (const char* path :
+                 {"textures/ui/recipe_book_light_button", "textures/ui/recipe_book_dark_button_pressed",
+                  "textures/ui/recipe_book_dark_button", "textures/ui/recipe_book_expand_icon",
+                  "textures/ui/recipe_book_collapse_icon"})
                 t.Check(std::ranges::find(images, path) != images.end(),
                         "actual group scene exposes the corresponding native header/child texture");
         }

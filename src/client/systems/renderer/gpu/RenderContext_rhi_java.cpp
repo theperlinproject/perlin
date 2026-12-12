@@ -132,7 +132,8 @@ namespace perlin {
         if (javaTexReady)
             return true;
         const auto flat = [&](TexRec& rec, uint8_t r, uint8_t g, uint8_t b, uint8_t a, const char* name) {
-            if (!MakeTexture(rec, 1, 1, 1, 1, conduit::format::rgba8_unorm, gpu::SamplerKind::LinearClamp, name))
+            if (!MakeTexture(rec, 1, 1, 1, 1, conduit::format::rgba8_unorm, gpu::SamplerKind::LinearClamp,
+                             name))
                 return false;
             const uint8_t px[4] = {r, g, b, a};
             gpu.WriteTexture(rec.handle, 0, 0, 0, 1, 1, px);
@@ -142,8 +143,8 @@ namespace perlin {
             !flat(javaNormalDef, 128, 128, 255, 255, "java flat normal") ||
             !flat(javaSpecDef, 0, 0, 0, 255, "java rough specular"))
             return false;
-        if (!MakeTexture(javaNoise, 128, 128, 1, 1, conduit::format::rgba8_unorm, gpu::SamplerKind::LinearRepeat,
-                         "java noise"))
+        if (!MakeTexture(javaNoise, 128, 128, 1, 1, conduit::format::rgba8_unorm,
+                         gpu::SamplerKind::LinearRepeat, "java noise"))
             return false;
         std::vector<uint8_t> noise(128 * 128 * 4);
         std::mt19937 rng(0xC0FFEEu);
@@ -260,7 +261,8 @@ namespace perlin {
             if (program == Program::JavaDeferred && javaCloudWater.used)
                 BindTexture("s_colortex3", javaCloudWater.handle, gpu::SamplerKind::LinearRepeat);
             if (program == Program::JavaComposite4 && !PERLIN_ENV("PERLIN_NO_BAKED_JAVA_TARGET_REUSE"))
-                BindTexture("s_colortex3", javaBlack.used ? javaBlack.handle : gpu.White2D(), gpu::SamplerKind::LinearClamp);
+                BindTexture("s_colortex3", javaBlack.used ? javaBlack.handle : gpu.White2D(),
+                            gpu::SamplerKind::LinearClamp);
             ViewData& vd = views[static_cast<size_t>(view)];
             vd.colorCount = static_cast<uint32_t>(outs);
             vd.colorFormat1 = conduit::format::rgba16_float;
@@ -276,13 +278,16 @@ namespace perlin {
         pass(View::JavaComposite6, Program::JavaComposite6, 2);
         pass(View::JavaComposite7, Program::JavaComposite7, 1);
         JavaChainBinds();
-        FullscreenPass(View::JavaFinal, Program::JavaFinal, (plan.temporal || plan.finalAA) ? conduit::format::rgba8_unorm : gpu.TargetFormat(), w, h, false);
+        FullscreenPass(View::JavaFinal, Program::JavaFinal,
+                       (plan.temporal || plan.finalAA) ? conduit::format::rgba8_unorm : gpu.TargetFormat(), w,
+                       h, false);
     }
 
     void RenderContext_rhi::FeedJavaUniforms(const FrameParams& params) {
         const glm::mat4 view = glm::make_mat4(params.view);
         glm::mat4 proj = glm::make_mat4(params.projection);
-        if (plan.temporal) gpu::ApplyJitter(glm::value_ptr(proj), plan.jitter[0], plan.jitter[1]);
+        if (plan.temporal)
+            gpu::ApplyJitter(glm::value_ptr(proj), plan.jitter[0], plan.jitter[1]);
         glm::mat4 playerView = view;
         playerView[3] = glm::vec4(0, 0, 0, 1);
         glm::mat4 glProj = proj;

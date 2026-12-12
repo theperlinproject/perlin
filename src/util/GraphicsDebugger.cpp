@@ -61,7 +61,8 @@ namespace perlin::gfxdebug {
                 module = LoadLibraryW((std::wstring(base) + L"\\RenderDoc\\renderdoc.dll").c_str());
         }
         if (module)
-            getApi = reinterpret_cast<GetApiFn>(reinterpret_cast<void*>(GetProcAddress(module, "RENDERDOC_GetAPI")));
+            getApi = reinterpret_cast<GetApiFn>(
+                reinterpret_cast<void*>(GetProcAddress(module, "RENDERDOC_GetAPI")));
 #elif defined(__linux__) && !defined(__ANDROID__)
         void* module = nullptr;
         if (const char* path = std::getenv("PERLIN_RENDERDOC_DLL"); path && *path)
@@ -78,7 +79,8 @@ namespace perlin::gfxdebug {
 #endif
 #if defined(_WIN32) && !defined(PERLIN_UWP) || (defined(__linux__) && !defined(__ANDROID__))
         if (!module) {
-            std::printf("[renderdoc] renderdoc could not be loaded; install it or set PERLIN_RENDERDOC_DLL\n");
+            std::printf(
+                "[renderdoc] renderdoc could not be loaded; install it or set PERLIN_RENDERDOC_DLL\n");
             return false;
         }
         void** api = nullptr;

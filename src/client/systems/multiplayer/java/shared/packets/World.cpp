@@ -1,15 +1,15 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "network/JavaChunks.hpp"
-#include "network/Java1122SessionWire.hpp"
-#include "network/Java1122Registry.hpp"
+#include "network/java/JavaChunks.hpp"
+#include "network/java/1.12.2/Java1122SessionWire.hpp"
+#include "network/java/1.12.2/Java1122Registry.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
-#include "network/JavaChat.hpp"
-#include "network/JavaLegacyText.hpp"
-#include "network/JavaEntityMetadata.hpp"
-#include "network/JavaLegacyBlocks.hpp"
-#include "network/JavaTarget.hpp"
-#include "network/JavaWorldEvents.hpp"
-#include "network/JavaWire.hpp"
+#include "network/java/JavaChat.hpp"
+#include "network/java/JavaLegacyText.hpp"
+#include "network/java/JavaEntityMetadata.hpp"
+#include "network/java/JavaLegacyBlocks.hpp"
+#include "network/java/JavaTarget.hpp"
+#include "network/java/JavaWorldEvents.hpp"
+#include "network/java/JavaWire.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Log.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -53,13 +53,13 @@ namespace perlin {
             } // doPreChunk(x, z, false)
             // Chunk.fillChunk reads only the bytes it needs; a short array fails in the
             // scheduled task without closing the connection.
-            const auto expected = java::ColumnBytes(mask, javaSkyLight, full);
+            const auto expected = java::ColumnBytes(mask, javaPlay.skyLight, full);
             if (data.size() < expected) {
                 Log("java", "ignored short chunk {},{} ({} of {} bytes)", x, z, data.size(), expected);
                 return true;
             }
             java::Reader col{data.first(expected)};
-            JavaColumn(col, x, z, mask, javaSkyLight, full);
+            JavaColumn(col, x, z, mask, javaPlay.skyLight, full);
             return true;
         }
         case 0x22: {
@@ -96,7 +96,7 @@ namespace perlin {
             java::BlockAction action;
             if (!java::ReadBlockAction(in, action))
                 return false;
-            if (!javaModern && (action.y < 0 || action.y > 255))
+            if (!javaPlay.modern && (action.y < 0 || action.y > 255))
                 return true;
             if (action.ChestLid())
                 blockEntities.SetLidOpen(action.x, action.y, action.z, action.value > 0);
@@ -127,15 +127,16 @@ namespace perlin {
             java::BlockBreakAnimation animation;
             if (!java::ReadBreakAnimation(in, animation))
                 return false;
-            if (animation.entity == runtimeId)
+            if (animation.entity == motionState.runtimeId)
                 return true;
-            std::lock_guard lock(crackMutex);
-            std::erase_if(crackStates,
-                          [&](const CrackState& c) { return c.javaBreaker == animation.entity; });
-            const int bottom = javaModern ? javaDimension.bottom * 16 : 0;
-            const int top = javaModern ? bottom + javaDimension.sections * 16 : 256;
+            std::lock_guard lock(blockChanges.crackMutex);
+            std::erase_if(blockChanges.crackStates, [&](const CrackState& c) {
+                return c.javaBreaker == animation.entity;
+            });
+            const int bottom = javaPlay.modern ? javaPlay.dimension.bottom * 16 : 0;
+            const int top = javaPlay.modern ? bottom + javaPlay.dimension.sections * 16 : 256;
             if (!animation.Clear() && animation.y >= bottom && animation.y < top &&
-                crackStates.size() < 1024) {
+                blockChanges.crackStates.size() < 1024) {
                 CrackState c{};
                 c.x = animation.x;
                 c.y = animation.y;
@@ -143,7 +144,7 @@ namespace perlin {
                 c.javaBreaker = animation.entity;
                 c.javaStage = animation.stage;
                 c.since = std::chrono::steady_clock::now();
-                crackStates.push_back(c);
+                blockChanges.crackStates.push_back(c);
             }
             return true;
         }
@@ -172,18 +173,18 @@ namespace perlin {
             return in.ok && in.Remaining() == 0;
         }
         case 0x27: { // S27: Explosion.doExplosionB(true) clears the listed cells, then the motion is added.
-            const double x = javaModern ? in.F64() : in.F32();
-            const double y = javaModern ? in.F64() : in.F32();
-            const double z = javaModern ? in.F64() : in.F32();
+            const double x = javaPlay.modern ? in.F64() : in.F32();
+            const double y = javaPlay.modern ? in.F64() : in.F32();
+            const double z = javaPlay.modern ? in.F64() : in.F32();
             const float radius = in.F32();
-            const auto n = javaModern ? in.Var() : in.U32();
+            const auto n = javaPlay.modern ? in.Var() : in.U32();
             if (!in.ok || in.Remaining() < 12 || n > (in.Remaining() - 12) / 3)
                 return false;
             const bool finite = std::isfinite(x) && std::isfinite(y) && std::isfinite(z) &&
                                 std::abs(x) < 3.0e7f && std::abs(y) < 3.0e7f && std::abs(z) < 3.0e7f;
-            const int bx = finite ? static_cast<int>(javaModern ? std::floor(x) : x) : 0;
-            const int by = finite ? static_cast<int>(javaModern ? std::floor(y) : y) : 0;
-            const int bz = finite ? static_cast<int>(javaModern ? std::floor(z) : z) : 0;
+            const int bx = finite ? static_cast<int>(javaPlay.modern ? std::floor(x) : x) : 0;
+            const int by = finite ? static_cast<int>(javaPlay.modern ? std::floor(y) : y) : 0;
+            const int bz = finite ? static_cast<int>(javaPlay.modern ? std::floor(z) : z) : 0;
 
             for (uint32_t i = 0; i < n; i++) {
                 int dx = static_cast<int8_t>(in.U8()), dy = static_cast<int8_t>(in.U8()),
@@ -381,37 +382,37 @@ namespace perlin {
                 return false;
             // NetHandlerPlayClient.handleChangeGameState.
             if (reason == 0)
-                PushJavaChat(java::ReadRichChat(R"({"translate":"tile.bed.notValid"})"));
+                PushRichChat(java::ReadRichChat(R"({"translate":"tile.bed.notValid"})"));
             else if (reason == 1)
-                rainTarget = 1;
+                worldState.rainTarget = 1;
             else if (reason == 2)
-                rainTarget = 0; // 1: WorldInfo.setRaining(true), 2: false
+                worldState.rainTarget = 0; // 1: WorldInfo.setRaining(true), 2: false
             else if (reason == 3) {
                 const int m = std::isfinite(value) ? static_cast<int>(std::floor(value + 0.5f)) : 0;
                 JavaApplyGameType(m == 3 ? 6 : (m >= 0 && m <= 2 ? m : 0));
             } // MathHelper.floor_float(f + 0.5F)
             else if (reason == 4)
-                creditsRequested = true; // GuiWinGame; C16 PERFORM_RESPAWN when it closes.
+                worldState.creditsRequested = true; // GuiWinGame; C16 PERFORM_RESPAWN when it closes.
             else if (reason == 6) {
                 SoundRequest r;
                 r.name = "random.successful_hit";
-                r.x = float(javaPosition[0]);
-                r.y = float(javaPosition[1] + 1.62);
-                r.z = float(javaPosition[2]);
+                r.x = float(javaPlay.position[0]);
+                r.y = float(javaPlay.position[1] + 1.62);
+                r.z = float(javaPlay.position[2]);
                 r.volume = .18f;
                 r.pitch = .45f;
                 r.serverInitiated = true;
                 PushSound(std::move(r));
             } else if (reason == 7 && std::isfinite(value))
-                rainTarget = std::clamp(value, 0.f, 1.f);
+                worldState.rainTarget = std::clamp(value, 0.f, 1.f);
             else if (reason == 8 && std::isfinite(value))
-                thunderTarget = std::clamp(value, 0.f, 1.f);
+                worldState.thunderTarget = std::clamp(value, 0.f, 1.f);
             else if (reason == 10) {
                 SoundRequest r;
                 r.name = "mob.guardian.curse";
-                r.x = float(javaPosition[0]);
-                r.y = float(javaPosition[1]);
-                r.z = float(javaPosition[2]);
+                r.x = float(javaPlay.position[0]);
+                r.y = float(javaPlay.position[1]);
+                r.z = float(javaPlay.position[2]);
                 r.volume = 1;
                 r.pitch = 1;
                 r.serverInitiated = true;
@@ -426,12 +427,12 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
             if (kind == 1) {
-                if (javaLightning.size() >= 128) {
-                    entities.RemoveRuntime(javaLightning.begin()->first);
-                    javaLightning.erase(javaLightning.begin());
+                if (javaPlay.lightning.size() >= 128) {
+                    entities.RemoveRuntime(javaPlay.lightning.begin()->first);
+                    javaPlay.lightning.erase(javaPlay.lightning.begin());
                 }
                 entities.AddEntity(eid, eid, "minecraft:lightning_bolt", pos, 0, 0, 0, 0, 1, 0, 0, 0, true);
-                javaLightning[eid] = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
+                javaPlay.lightning[eid] = std::chrono::steady_clock::now() + std::chrono::milliseconds(800);
                 SoundRequest thunder;
                 thunder.name = "ambient.weather.thunder";
                 thunder.x = float(pos.x);

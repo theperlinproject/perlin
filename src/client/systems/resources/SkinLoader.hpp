@@ -21,8 +21,12 @@ namespace perlin {
         bool slimArms = false;
         std::string skinId;
         std::string capeId;
-        bool hasSkin() const { return !skinRgba.empty(); }
-        bool hasCape() const { return !capeRgba.empty(); }
+        bool hasSkin() const {
+            return !skinRgba.empty();
+        }
+        bool hasCape() const {
+            return !capeRgba.empty();
+        }
     };
 
     SkinConfig MakeSkinConfig(const std::string& skinPath, const std::string& capePath,

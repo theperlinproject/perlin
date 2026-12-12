@@ -7,8 +7,8 @@
 namespace perlin {
     // Return true only when the visible RGBA payload changes. Keep flipbook
     // interpolation, rounding and the nearly transparent sample rule exact.
-    inline bool UpdateAnimationFrame(uint8_t* dst, const uint8_t* current, const uint8_t* next,
-                                     size_t bytes, uint64_t ticks, uint64_t subframe) {
+    inline bool UpdateAnimationFrame(uint8_t* dst, const uint8_t* current, const uint8_t* next, size_t bytes,
+                                     uint64_t ticks, uint64_t subframe) {
         if (subframe == 0 || current == next) {
             if (std::memcmp(dst, current, bytes) == 0)
                 return false;

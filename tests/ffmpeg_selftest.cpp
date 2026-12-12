@@ -14,9 +14,13 @@ namespace {
             return 1;
         }
         std::filesystem::create_directories(dir);
-        struct Case { const char* container; const char* codec; const char* ext; };
-        for (const Case c : {Case{"mp4", "mpeg4", "mp4"}, Case{"mkv", "ffv1", "mkv"},
-                             Case{"mov", "prores", "mov"}}) {
+        struct Case {
+            const char* container;
+            const char* codec;
+            const char* ext;
+        };
+        for (const Case c :
+             {Case{"mp4", "mpeg4", "mp4"}, Case{"mkv", "ffv1", "mkv"}, Case{"mov", "prores", "mov"}}) {
             Settings s;
             s.container = c.container;
             s.codec = c.codec;
@@ -51,13 +55,15 @@ namespace {
             }
             std::ifstream file(s.outputPath, std::ios::binary);
             char header[12]{};
-            if (!file.read(header, sizeof header) || std::filesystem::file_size(s.outputPath) <= sizeof header) {
+            if (!file.read(header, sizeof header) ||
+                std::filesystem::file_size(s.outputPath) <= sizeof header) {
                 std::printf("FAIL embedded %s output\n", c.codec);
                 return 1;
             }
-            if (std::string_view(c.container) == "mkv" &&
-                (static_cast<unsigned char>(header[0]) != 0x1a || static_cast<unsigned char>(header[1]) != 0x45 ||
-                 static_cast<unsigned char>(header[2]) != 0xdf || static_cast<unsigned char>(header[3]) != 0xa3)) {
+            if (std::string_view(c.container) == "mkv" && (static_cast<unsigned char>(header[0]) != 0x1a ||
+                                                           static_cast<unsigned char>(header[1]) != 0x45 ||
+                                                           static_cast<unsigned char>(header[2]) != 0xdf ||
+                                                           static_cast<unsigned char>(header[3]) != 0xa3)) {
                 std::puts("FAIL embedded Matroska header");
                 return 1;
             }
@@ -72,7 +78,8 @@ namespace {
 }
 
 int main(int argc, char** argv) {
-    if (argc > 2 && std::string_view(argv[1]) == "--embedded") return EmbeddedSmoke(argv[2]);
+    if (argc > 2 && std::string_view(argv[1]) == "--embedded")
+        return EmbeddedSmoke(argv[2]);
     std::string path = argc > 1 ? argv[1] : FindExecutable();
     Catalog cat = Query(path);
     if (!cat.available) {

@@ -1,4 +1,4 @@
-#include "client/screen/screens/PauseScreen.hpp"
+#include "client/screen/screens/pause/PauseScreen.hpp"
 
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/ui/SceneKit.hpp"
@@ -13,7 +13,10 @@ namespace perlin::ui {
         SceneDoc MenuDoc(const std::string& dimClass, int guiW, int guiH) {
             SceneDoc doc;
             doc.scene.theme = Theme::Menu;
-            const int alpha = dimClass == "dim70" ? 70 : dimClass == "dim140" ? 140 : dimClass == "dim150" ? 150 : 0;
+            const int alpha = dimClass == "dim70"    ? 70
+                              : dimClass == "dim140" ? 140
+                              : dimClass == "dim150" ? 150
+                                                     : 0;
             if (alpha > 0) {
                 SceneBuilder b(doc.scene.nodes);
                 kit::Dim(b, static_cast<float>(guiW), static_cast<float>(guiH), alpha);
@@ -21,8 +24,8 @@ namespace perlin::ui {
             return doc;
         }
 
-        SceneNode& Btn(SceneBuilder& b, const std::string& id, float x, float y, float w, const std::string& label,
-                       bool off) {
+        SceneNode& Btn(SceneBuilder& b, const std::string& id, float x, float y, float w,
+                       const std::string& label, bool off) {
             auto& n = kit::Button(b, id, x, y, w, kit::Plain(label), off);
             n.cls += " ellipsis";
             return n;
@@ -124,8 +127,8 @@ namespace perlin::ui {
                 SceneNode& wrap = kit::Label(b, 40, y + 13, textW, "wrap", kit::Formatted(e.desc), "2");
                 wrap.h = 18;
                 const std::string id = std::string(1, prefix) + std::to_string(i);
-                const auto zone = [&](const std::string& zid, float zx, float zy, float zw, float zh, char dir,
-                                      float cx, float cy) {
+                const auto zone = [&](const std::string& zid, float zx, float zy, float zw, float zh,
+                                      char dir, float cx, float cy) {
                     kit::Begin(b, zx, zy, zw, zh, "zone", zid);
                     chevron(dir, cx, cy, "ch");
                     b.End();
@@ -147,7 +150,8 @@ namespace perlin::ui {
                     b.End();
                 }
             }
-            Bar(b, l.panelW - 6.0f, 0, h, static_cast<float>(items.size()) * l.rowH + 4.0f, scroll, maxScroll);
+            Bar(b, l.panelW - 6.0f, 0, h, static_cast<float>(items.size()) * l.rowH + 4.0f, scroll,
+                maxScroll);
             b.End();
         };
         column(available, l.leftX, scrollA, l.maxScrollA, availableLabel, 'a');
@@ -209,8 +213,8 @@ namespace perlin::ui {
                 kit::Box(b, l.colX + l.colW, y - 1, 1, 20, "frame");
             }
             kit::Box(b, l.colX, y, l.colW, 18, "srow", "sh" + std::to_string(i));
-            Text(b, l.colX, y + 5, l.colW, rows[static_cast<size_t>(i)], "", selected && !toggle ? "#ffff55" : nullptr,
-                 true);
+            Text(b, l.colX, y + 5, l.colW, rows[static_cast<size_t>(i)], "",
+                 selected && !toggle ? "#ffff55" : nullptr, true);
         }
         Text(b, l.colX, l.RowY(static_cast<int>(rows.size()), scroll) - l.listTop + 5, l.colW, dragText, "g",
              nullptr, true);
@@ -249,16 +253,19 @@ namespace perlin::ui {
         kit::Box(b, l.x, l.bottom, l.width, 1, "listline");
         kit::Box(b, l.x, l.top, l.width, h, "listback");
         kit::Begin(b, l.x, l.top, l.width - 10.0f, h, "listclip");
-        const size_t first = std::min(lines.size(), static_cast<size_t>(std::max(0.0f, scroll - 4.0f) / l.lineHeight));
+        const size_t first =
+            std::min(lines.size(), static_cast<size_t>(std::max(0.0f, scroll - 4.0f) / l.lineHeight));
         for (size_t i = first; i < lines.size(); ++i) {
             const float y = 4.0f + static_cast<float>(i) * l.lineHeight - scroll;
-            if (y >= h) break;
-            if (y + l.lineHeight <= 0.0f) continue;
+            if (y >= h)
+                break;
+            if (y + l.lineHeight <= 0.0f)
+                continue;
             kit::Label(b, 4.0f, y, l.width - 18.0f, "t clip", kit::Plain(lines[i]));
         }
         b.End();
-        Bar(b, l.x + l.width - 8.0f, l.top, h, static_cast<float>(lines.size()) * l.lineHeight + 8.0f,
-            scroll, l.maxScroll);
+        Bar(b, l.x + l.width - 8.0f, l.top, h, static_cast<float>(lines.size()) * l.lineHeight + 8.0f, scroll,
+            l.maxScroll);
         Btn(b, "logcopy", l.copyX, l.buttonY, l.buttonW, copyLabel, !canCopy);
         Btn(b, "logdone", l.doneX, l.buttonY, l.buttonW, "Done", false);
         return doc;
@@ -326,10 +333,11 @@ namespace perlin::ui {
         return l;
     }
 
-    SceneDoc BuildWardrobeScene(const std::vector<WardrobeCard>& skins, const std::vector<WardrobeCard>& capes,
-                                bool skinOpen, bool capeOpen, int firstLine, const std::string& previewImg,
-                                const std::string& previewName, bool slim, bool canTrashSkin, bool canTrashCape,
-                                const WardrobeText& t, int guiW, int guiH) {
+    SceneDoc BuildWardrobeScene(const std::vector<WardrobeCard>& skins,
+                                const std::vector<WardrobeCard>& capes, bool skinOpen, bool capeOpen,
+                                int firstLine, const std::string& previewImg, const std::string& previewName,
+                                bool slim, bool canTrashSkin, bool canTrashCape, const WardrobeText& t,
+                                int guiW, int guiH) {
         const WardrobeLayout l =
             ComputeWardrobeLayout(static_cast<int>(skins.size()), static_cast<int>(capes.size()), skinOpen,
                                   capeOpen, firstLine, guiW, guiH);
@@ -345,15 +353,16 @@ namespace perlin::ui {
                 const std::string count = std::to_string(cards.size() - 1);
                 kit::Box(b, l.listX, line.y, l.ToggleW(), l.headH, "prow", isSkin ? "wdhs" : "wdhc");
                 kit::Image(b, l.listX + 4.0f, line.y + 6.0f, 8, 8,
-                           open ? "textures/ui/chevron_white_down.png" : "textures/ui/chevron_white_up.png", "8");
+                           open ? "textures/ui/chevron_white_down.png" : "textures/ui/chevron_white_up.png",
+                           "8");
                 Text(b, l.listX + 18.0f, line.y + 6.0f, l.ToggleW() - 20.0f,
                      (isSkin ? t.skins : t.capes) + " [" + count + "]", "", isSkin ? "#ff99ff" : "#ffcc55");
                 const bool canTrash = isSkin ? canTrashSkin : canTrashCape;
                 Btn(b, isSkin ? "wdtrashs" : "wdtrashc", l.TrashX(), line.y, l.trashW, "", !canTrash);
                 kit::Image(b, l.TrashX() + (l.trashW - 10.0f) / 2.0f, line.y + 4.0f, 10, 11,
                            "textures/ui/icon_trash.png", "8");
-                Btn(b, isSkin ? "wdaddskin" : "wdaddcape", l.AddX(), line.y, l.addW, isSkin ? t.addSkin : t.addCape,
-                    false);
+                Btn(b, isSkin ? "wdaddskin" : "wdaddcape", l.AddX(), line.y, l.addW,
+                    isSkin ? t.addSkin : t.addCape, false);
                 kit::Image(b, l.AddX() + 6.0f, line.y + 5.0f, 9, 9, "textures/ui/plus.png", "8");
             } else {
                 for (int c = 0; c < l.cols; c++) {
@@ -372,7 +381,8 @@ namespace perlin::ui {
                     }
                     if (!card.img.empty())
                         kit::Image(b, x + (l.cardW - 36.0f) / 2.0f, y + 2.0f, 36, 52, card.img);
-                    Text(b, x, y + l.cardH - 11.0f, l.cardW, card.name, "", card.selected ? "#ffff55" : nullptr, true);
+                    Text(b, x, y + l.cardH - 11.0f, l.cardW, card.name, "",
+                         card.selected ? "#ffff55" : nullptr, true);
                 }
             }
         }
@@ -393,9 +403,9 @@ namespace perlin::ui {
         return doc;
     }
 
-    SceneDoc BuildLanguageScreen(const std::vector<std::string>& rows, int selectedRow, const std::string& title,
-                                 const std::string& subtitle, const std::string& done, float scroll, int guiW,
-                                 int guiH) {
+    SceneDoc BuildLanguageScreen(const std::vector<std::string>& rows, int selectedRow,
+                                 const std::string& title, const std::string& subtitle,
+                                 const std::string& done, float scroll, int guiW, int guiH) {
         const ShaderScreenLayout l = ComputeShaderScreenLayout(static_cast<int>(rows.size()), guiW, guiH);
         const float h = l.listBottom - l.listTop;
         const float gw = static_cast<float>(guiW);
@@ -420,7 +430,8 @@ namespace perlin::ui {
                 kit::Box(b, l.colX + l.colW, y - 1, 1, 20, "frame");
             }
             kit::Box(b, l.colX, y, l.colW, 18, "srow", "lg" + std::to_string(i));
-            Text(b, l.colX, y + 5, l.colW, rows[static_cast<size_t>(i)], "", selected ? "#ffff55" : nullptr, true);
+            Text(b, l.colX, y + 5, l.colW, rows[static_cast<size_t>(i)], "", selected ? "#ffff55" : nullptr,
+                 true);
         }
         b.End();
         if (l.maxScroll > 0.0f)

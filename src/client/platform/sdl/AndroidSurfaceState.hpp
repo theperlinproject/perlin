@@ -24,7 +24,7 @@ namespace perlin::platform {
 
         // Even when Android reuses the same handle, the resumed swapchain must
         // be recreated. Never publish an old surface while paused.
-        template<class Prepare> bool Publish(void* nativeWindow, Prepare&& prepare) {
+        template <class Prepare> bool Publish(void* nativeWindow, Prepare&& prepare) {
             if (suspended || !nativeWindow) {
                 ready = false;
                 return false;
@@ -40,9 +40,15 @@ namespace perlin::platform {
             return replaced;
         }
 
-        bool Ready() const { return ready.load(); }
-        void* Window() const { return window.load(); }
-        bool TakeChanged() { return changed.exchange(false); }
+        bool Ready() const {
+            return ready.load();
+        }
+        void* Window() const {
+            return window.load();
+        }
+        bool TakeChanged() {
+            return changed.exchange(false);
+        }
 
     private:
         bool suspended = false; // SDL event thread only

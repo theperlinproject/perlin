@@ -126,7 +126,8 @@ namespace perlin::nbtle {
         }
         void Str(std::vector<uint8_t>& out, const std::string& s) {
             Le(out, std::min<size_t>(s.size(), 0xFFFF), 2);
-            out.insert(out.end(), s.begin(), s.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(s.size(), 0xFFFF)));
+            out.insert(out.end(), s.begin(),
+                       s.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(s.size(), 0xFFFF)));
         }
 
         void Emit(std::vector<uint8_t>& out, const Tag& t) {
@@ -248,10 +249,12 @@ namespace perlin::nbtle {
         std::ifstream f(Utf8Path(path), std::ios::binary);
         if (!f)
             return false;
-        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)),
+                                         std::istreambuf_iterator<char>());
         if (bytes.size() < 8)
             return false;
-        storageVersion = static_cast<uint32_t>(bytes[0] | bytes[1] << 8 | bytes[2] << 16 | static_cast<uint32_t>(bytes[3]) << 24);
+        storageVersion = static_cast<uint32_t>(bytes[0] | bytes[1] << 8 | bytes[2] << 16 |
+                                               static_cast<uint32_t>(bytes[3]) << 24);
         return Read(std::span<const uint8_t>(bytes.data() + 8, bytes.size() - 8), root);
     }
 

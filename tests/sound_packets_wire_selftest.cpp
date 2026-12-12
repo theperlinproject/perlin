@@ -1,5 +1,5 @@
 #include "network/Stream.hpp"
-#include "network/PacketDispatcher.hpp"
+#include "network/bedrock/PacketDispatcher.hpp"
 #include "protocol/Packets.hpp"
 
 #include <array>
@@ -40,10 +40,10 @@ int main() {
     // variants; 2225 writes one uint8-tagged event. Fade is duration, target.
     const std::array<std::vector<uint8_t>, 7> events{
         std::vector<uint8_t>{0},
-        std::vector<uint8_t>{1, 0, 0, 0xa0, 0x3f}, // volume 1.25
-        std::vector<uint8_t>{2, 0, 0, 0x20, 0x40}, // pitch 2.5
+        std::vector<uint8_t>{1, 0, 0, 0xa0, 0x3f},                // volume 1.25
+        std::vector<uint8_t>{2, 0, 0, 0x20, 0x40},                // pitch 2.5
         std::vector<uint8_t>{3, 0, 0, 0, 0x40, 0, 0, 0x80, 0x3e}, // 2s -> .25
-        std::vector<uint8_t>{4, 0, 0, 0xc0, 0x3f}, // seek 1.5s
+        std::vector<uint8_t>{4, 0, 0, 0xc0, 0x3f},                // seek 1.5s
         std::vector<uint8_t>{5},
         std::vector<uint8_t>{6},
     };
@@ -100,13 +100,15 @@ int main() {
         // The native reader validates the full uint32 index before narrowing.
         // 256 must not become Stop, and 257..262 must not become real controls.
         const std::array<std::vector<uint8_t>, 6> unknownTags{
-            std::vector<uint8_t>{7}, std::vector<uint8_t>{0xff, 1},
+            std::vector<uint8_t>{7},       std::vector<uint8_t>{0xff, 1},
             std::vector<uint8_t>{0x80, 2}, std::vector<uint8_t>{0x81, 2},
             std::vector<uint8_t>{0x86, 2}, std::vector<uint8_t>{0xff, 0xff, 0xff, 0xff, 0x0f},
         };
         net::PacketDispatcher dispatcher;
         int controls = 0;
-        dispatcher.On<proto::ClientboundUpdateSoundDataPacket>([&](const auto&) { ++controls; });
+        dispatcher.On<proto::ClientboundUpdateSoundDataPacket>([&](const auto&) {
+            ++controls;
+        });
         for (const auto& tag : unknownTags) {
             for (int badCopy = 0; badCopy < 7; ++badCopy) {
                 bytes = PacketBytes({}, 0);
@@ -124,7 +126,8 @@ int main() {
                           received.update.pitch == 3,
                       "invalid legacy indices cannot narrow to a known control or update the destination");
                 Check(dispatcher.Dispatch(received.kId, bytes.data(), bytes.size()) ==
-                          net::PacketDispatcher::Result::Malformed && controls == 0,
+                              net::PacketDispatcher::Result::Malformed &&
+                          controls == 0,
                       "invalid legacy variants never reach a strict sound-control callback");
             }
         }

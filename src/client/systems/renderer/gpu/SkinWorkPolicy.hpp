@@ -20,13 +20,15 @@ namespace perlin::gpu {
         uint32_t nsPerVertex = 0;
         uint64_t sampledNs = 0, sampledVertices = 0;
         void Observe(uint32_t vertices, uint64_t ns) noexcept {
-            if (!vertices || !ns) return;
+            if (!vertices || !ns)
+                return;
             sampledVertices += vertices;
             sampledNs += std::min<uint64_t>(ns, 10000000);
         }
         void Reset() noexcept {
             if (sampledVertices >= 64) {
-                const auto sample = static_cast<uint32_t>(std::clamp<uint64_t>(sampledNs / sampledVertices, 1, 100000));
+                const auto sample =
+                    static_cast<uint32_t>(std::clamp<uint64_t>(sampledNs / sampledVertices, 1, 100000));
                 nsPerVertex = nsPerVertex ? (nsPerVertex * 7 + sample + 4) / 8 : sample;
                 // Leave a small exploration budget so recovery from a slow
                 // sample does not permanently disable the measured path.
@@ -51,7 +53,8 @@ namespace perlin::gpu {
     // all of them are consumed only after the final vertex-buffer barrier.
     inline void OrderSkinBatches(std::span<const SkinBatchInput> jobs, std::vector<uint32_t>& order) {
         order.resize(jobs.size());
-        for (uint32_t i = 0; i < order.size(); ++i) order[i] = i;
+        for (uint32_t i = 0; i < order.size(); ++i)
+            order[i] = i;
         const auto less = [&](uint32_t a, uint32_t b) {
             const auto& x = jobs[a];
             const auto& y = jobs[b];
@@ -69,18 +72,22 @@ namespace perlin::gpu {
         bool valid = false;
     };
     inline SkinBatchRange SkinBonesRange(std::span<const SkinBatchInput> jobs,
-                                        std::span<const uint32_t> order) noexcept {
-        if (order.empty()) return {};
+                                         std::span<const uint32_t> order) noexcept {
+        if (order.empty())
+            return {};
         uint64_t lo = UINT64_MAX, hi = 0;
         for (auto i : order) {
-            if (i >= jobs.size()) return {};
-            const auto& job = jobs[i];
-            if (!SameSkinBatch(jobs[order.front()], job) || !job.bytes ||
-                job.offset % 16 || job.bytes % 16 || job.offset > UINT64_MAX - job.bytes)
+            if (i >= jobs.size())
                 return {};
-            lo = std::min(lo, job.offset); hi = std::max(hi, job.offset + job.bytes);
+            const auto& job = jobs[i];
+            if (!SameSkinBatch(jobs[order.front()], job) || !job.bytes || job.offset % 16 || job.bytes % 16 ||
+                job.offset > UINT64_MAX - job.bytes)
+                return {};
+            lo = std::min(lo, job.offset);
+            hi = std::max(hi, job.offset + job.bytes);
         }
-        if (hi - lo > UINT32_MAX) return {};
+        if (hi - lo > UINT32_MAX)
+            return {};
         return {lo, hi - lo, true};
     }
 }

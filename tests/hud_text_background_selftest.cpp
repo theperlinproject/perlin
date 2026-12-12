@@ -23,7 +23,8 @@ int main() {
     perlin::json::Value value;
     check(data.Global("#hud_text_background_alpha", value) && value.IsNumber() && value.number == 0);
     check(data.Global("#objective_background_opacity", value) && value.IsNumber() && value.number == 0.3);
-    check(data.Global("#scoreboard_objective_background_opacity", value) && value.IsNumber() && value.number == 0.4);
+    check(data.Global("#scoreboard_objective_background_opacity", value) && value.IsNumber() &&
+          value.number == 0.4);
     check(data.Global("#title_alpha", value) && value.number == state.titleAlpha);
     check(data.Global("#hud_title_text_string", value) && value.string == state.title);
     check(data.Global("#hud_subtitle_text_string", value) && value.string == state.subtitle);

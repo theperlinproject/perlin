@@ -11,7 +11,13 @@
 #include <string>
 #include <vector>
 
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x); std::abort(); } } while (0)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                                             \
+            std::abort();                                                                                    \
+        }                                                                                                    \
+    } while (0)
 
 namespace {
     struct Matrix {
@@ -60,7 +66,8 @@ int main() {
         const size_t index = rng() % uniforms;
         const int32_t next = step % 5 == 0 ? values[index] : static_cast<int32_t>(rng());
         const uint64_t previous = store.Version();
-        if (step % 2) store.SetI(ids[index], &next, 1);
+        if (step % 2)
+            store.SetI(ids[index], &next, 1);
         else {
             const float bits = std::bit_cast<float>(next);
             store.Set(ids[index], &bits, 1);
@@ -69,13 +76,16 @@ int main() {
             CHECK(store.Version() == previous + 1);
             values[index] = next;
             revisions[index] = store.Version();
-        } else CHECK(store.Version() == previous);
-        if (step % 5003 == 0) store.ForgetBinders();
+        } else
+            CHECK(store.Version() == previous);
+        if (step % 5003 == 0)
+            store.ForgetBinders();
         const size_t program = step % 3 ? 15 : rng() % programs;
         const auto& p = reflection[program];
         const auto& binder = store.For(p, static_cast<int>(program));
         uint64_t expected = 0;
-        for (size_t j : dependencies[program]) expected = std::max(expected, revisions[j]);
+        for (size_t j : dependencies[program])
+            expected = std::max(expected, revisions[j]);
         CHECK(store.Revision(binder) == expected);
         if (step % 127 == 0) {
             std::vector<uint8_t> bytes(p.uniform_bytes);
@@ -96,13 +106,17 @@ int main() {
     CHECK(store.Revision(direct) == store.Version());
 
     Matrix p{}, v{};
-    for (unsigned i = 0; i < 4; ++i) p.m[i][i] = v.m[i][i] = 1.0f;
+    for (unsigned i = 0; i < 4; ++i)
+        p.m[i][i] = v.m[i][i] = 1.0f;
     perlin::gpu::ViewProjectionCache<Matrix> cache;
     uint64_t recomputed = 0;
     for (unsigned step = 0; step < 100000; ++step) {
-        if (step % 101 == 0) p.m[rng()%4][rng()%4] = static_cast<float>(int(rng()%200)-100)*0.125f;
-        if (step % 67 == 0) v.m[rng()%4][rng()%4] = static_cast<float>(int(rng()%200)-100)*0.125f;
-        if (step == 55) v.m[0][1] = -0.0f;
+        if (step % 101 == 0)
+            p.m[rng() % 4][rng() % 4] = static_cast<float>(int(rng() % 200) - 100) * 0.125f;
+        if (step % 67 == 0)
+            v.m[rng() % 4][rng() % 4] = static_cast<float>(int(rng() % 200) - 100) * 0.125f;
+        if (step == 55)
+            v.m[0][1] = -0.0f;
         const uint64_t before = Matrix::products;
         const Matrix& actual = cache.Get(p, v);
         recomputed += Matrix::products - before;

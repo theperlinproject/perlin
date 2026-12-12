@@ -30,29 +30,53 @@ if(NOT TARGET perlin_gpu)
     add_library(perlin_gpu STATIC
         ${PERLIN_JSHADER_SOURCES}
         JavaPack.cpp
+        pack/Textures.cpp
+        pack/Programs.cpp
+        pack/Bindings.cpp
         pack/JavaPackAtlas.cpp
         pack/JavaPackFrame.cpp
+        pack/Geometry.cpp
+        pack/ExternalDraws.cpp
         JavaProgramCache.cpp
         PackConvert.cpp
         PackSkyMesh.cpp
         PostEffects.cpp
         ShadowMath.cpp
         GpuCore.cpp
+        GpuFrame.cpp
+        transfer/Staging.cpp
+        transfer/Uploads.cpp
+        transfer/ScatterAndReadback.cpp
         ModGpuHub.cpp
         ModGpu.cpp
         ModGpuRun.cpp
+        ModGpuBindings.cpp
+        ModGpuPass.cpp
+        ModGpuCommands.cpp
         ChunkMeshStore.cpp
+        terrain/ChunkUploads.cpp
+        terrain/ChunkSelection.cpp
         GpuTerrain.cpp
+        terrain/Culling.cpp
         GpuChunkCull.cpp
         GpuFeatures.cpp
         RenderContext_rhi.cpp
+        passes/Resources.cpp
+        passes/DrawCommands.cpp
+        passes/Frame.cpp
         RenderContext_rhi_java.cpp
         RenderContext_rhi_pack.cpp
         RenderContext_rhi_post.cpp
+        passes/PostTargets.cpp
+        passes/PostEffects.cpp
+        passes/FrameGeneration.cpp
+        passes/StageRecording.cpp
         RenderContext_rhi_shadow.cpp
         RenderContext_rhi_ui.cpp
         RenderContext_rhi_skin.cpp
         RenderContext_rhi_world.cpp
+        passes/Atlas.cpp
+        passes/Sky.cpp
         ../../../../util/GraphicsDebugger.cpp)
     target_include_directories(perlin_gpu PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../../..")
 

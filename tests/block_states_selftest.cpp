@@ -62,20 +62,23 @@ int main() {
     }
 
     {
-        const char* const shapes[] = {"north_south", "east_west", "ascending_east", "ascending_west",
-                                      "ascending_north", "ascending_south", "south_east", "south_west",
-                                      "north_west", "north_east"};
+        const char* const shapes[] = {
+            "north_south",     "east_west",  "ascending_east", "ascending_west", "ascending_north",
+            "ascending_south", "south_east", "south_west",     "north_west",     "north_east"};
         for (int direction = 0; direction < 10; ++direction) {
             const JavaBlock rail = ToJavaBlock("minecraft:rail|rail_direction=" + std::to_string(direction));
             Check(rail.Find("shape") && *rail.Find("shape") == shapes[direction], "rail shape");
         }
         const JavaBlock powered = ToJavaBlock("minecraft:golden_rail|rail_direction=4|rail_data_bit=1");
-        Check(powered.name == "powered_rail" && powered.Find("shape") && *powered.Find("shape") == "ascending_north" &&
-                  powered.Find("powered") && *powered.Find("powered") == "true", "powered rail slope");
+        Check(powered.name == "powered_rail" && powered.Find("shape") &&
+                  *powered.Find("shape") == "ascending_north" && powered.Find("powered") &&
+                  *powered.Find("powered") == "true",
+              "powered rail slope");
         Check(!ToJavaBlock("minecraft:rail|rail_direction=10").Find("shape"), "unknown rail shape");
         const char* const facings[] = {"north", "south", "west", "east"};
         for (int direction = 2; direction <= 5; ++direction) {
-            const JavaBlock ladder = ToJavaBlock("minecraft:ladder|facing_direction=" + std::to_string(direction));
+            const JavaBlock ladder =
+                ToJavaBlock("minecraft:ladder|facing_direction=" + std::to_string(direction));
             Check(ladder.Find("facing") && *ladder.Find("facing") == facings[direction - 2], "ladder facing");
         }
     }

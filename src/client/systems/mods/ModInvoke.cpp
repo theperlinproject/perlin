@@ -26,7 +26,8 @@ namespace perlin::mods {
         return InvokeOpLocked(op, ctx, reader, writer);
     }
 
-    abi::Status ModManager::InvokeOpLocked(abi::Op op, CallContext& ctx, abi::Reader& reader, abi::Writer& writer) {
+    abi::Status ModManager::InvokeOpLocked(abi::Op op, CallContext& ctx, abi::Reader& reader,
+                                           abi::Writer& writer) {
         const auto it = ops.find(static_cast<uint32_t>(op));
         if (it == ops.end())
             return abi::Status::UnknownOp;
@@ -46,12 +47,15 @@ namespace perlin::mods {
         // The apply batch has a fixed-size reply; reject undersized buffers before
         // invoking any operation so the SDK's resize/retry cannot repeat mutations.
         if (op == static_cast<uint32_t>(abi::Op::BatchApply)) {
-            if (inLen < 4 || inLen > abi::kGfxMaxBytes) return static_cast<int32_t>(abi::Status::BadArguments);
+            if (inLen < 4 || inLen > abi::kGfxMaxBytes)
+                return static_cast<int32_t>(abi::Status::BadArguments);
             uint32_t count = 0;
             std::memcpy(&count, in, sizeof(count));
-            if (count > 64) return static_cast<int32_t>(abi::Status::BadArguments);
+            if (count > 64)
+                return static_cast<int32_t>(abi::Status::BadArguments);
             const uint32_t needed = 4 + count * 4;
-            if (outCap < needed) return -(abi::kNeedMoreBase + static_cast<int32_t>(needed));
+            if (outCap < needed)
+                return -(abi::kNeedMoreBase + static_cast<int32_t>(needed));
         }
         abi::Reader reader(in, inLen);
         abi::Writer writer;
@@ -60,14 +64,20 @@ namespace perlin::mods {
         if (wireCheck && !abi::host::RequestMatchesSchema(opId, {in, inLen}))
             Log("mods", "wire check: {} sent {} bytes to {} that do not match the schema", mod.name, inLen,
                 abi::NameOf(opId));
-        const bool profile = mod.profileEnabled.load(std::memory_order_relaxed) && opId != abi::Op::PluginProfileGet && opId != abi::Op::PluginProfileReset && opId != abi::Op::PluginProfileEnable;
+        const bool profile = mod.profileEnabled.load(std::memory_order_relaxed) &&
+                             opId != abi::Op::PluginProfileGet && opId != abi::Op::PluginProfileReset &&
+                             opId != abi::Op::PluginProfileEnable;
         const auto started = profile ? Clock::now() : Clock::time_point{};
         const abi::Status status = InvokeOp(static_cast<abi::Op>(op), ctx, reader, writer);
         if (profile) {
             mod.hostCalls.fetch_add(1, std::memory_order_relaxed);
-            mod.hostNanos.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-started).count()), std::memory_order_relaxed);
+            mod.hostNanos.fetch_add(
+                static_cast<uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - started).count()),
+                std::memory_order_relaxed);
             mod.requestBytes.fetch_add(inLen, std::memory_order_relaxed);
-            if (status == abi::Status::Ok && writer.Size() <= outCap) mod.responseBytes.fetch_add(writer.Size(), std::memory_order_relaxed);
+            if (status == abi::Status::Ok && writer.Size() <= outCap)
+                mod.responseBytes.fetch_add(writer.Size(), std::memory_order_relaxed);
         }
         if (status != abi::Status::Ok)
             return static_cast<int32_t>(status);

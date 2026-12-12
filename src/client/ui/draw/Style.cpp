@@ -28,20 +28,28 @@ namespace perlin::ui::draw {
             const HoverSet& hover;
             Style& s;
 
-            bool Has(const char* c) const { return HasClass(n, c); }
+            bool Has(const char* c) const {
+                return HasClass(n, c);
+            }
             const SceneNode* Ancestor(const char* c) const {
                 for (auto it = anc.rbegin(); it != anc.rend(); ++it)
                     if (HasClass(**it, c))
                         return *it;
                 return nullptr;
             }
-            bool Hot(const SceneNode* node) const { return node && hover.contains(node); }
-            bool SelfHot() const { return hover.contains(&n); }
+            bool Hot(const SceneNode* node) const {
+                return node && hover.contains(node);
+            }
+            bool SelfHot() const {
+                return hover.contains(&n);
+            }
             void Bg(uint32_t rgb, uint8_t a = 255) {
                 s.hasBg = true;
                 s.bg = Rgb(rgb, a);
             }
-            void Text(uint32_t rgb) { s.color = Rgb(rgb); }
+            void Text(uint32_t rgb) {
+                s.color = Rgb(rgb);
+            }
             void OnlyOnHover(const char* self, const char* host) {
                 if (!Has(self))
                     return;
@@ -347,7 +355,8 @@ namespace perlin::ui::draw {
                     c.s.family = "minecraft-shadow";
                     c.Text(0xffffff);
                 }
-                if (c.Has("accent")) c.Text(0xffff55);
+                if (c.Has("accent"))
+                    c.Text(0xffff55);
                 if (c.Has("gray"))
                     c.Text(0xaaaaaa);
                 if (c.Has("yellow"))

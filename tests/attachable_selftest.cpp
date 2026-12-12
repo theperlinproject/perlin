@@ -108,7 +108,9 @@ int main(int argc, char** argv) {
         for (int trial = 0; trial < 1000; ++trial) {
             attachable::Geometry g;
             attachable::Pose pose;
-            const auto component = [&] { return static_cast<float>(int(rng() % 100) - 50) * 0.25f; };
+            const auto component = [&] {
+                return static_cast<float>(int(rng() % 100) - 50) * 0.25f;
+            };
             for (int i = 0, n = 1 + int(rng() % 32); i < n; ++i) {
                 attachable::Bone bone;
                 bone.name = "bone" + std::to_string(i);
@@ -150,7 +152,9 @@ int main(int argc, char** argv) {
             }
             for (int group = 0; group < 3; ++group) {
                 auto masked = matrices;
-                const auto filter = [&](const std::string& name) { return (name.back() - '0') % 3 == group; };
+                const auto filter = [&](const std::string& name) {
+                    return (name.back() - '0') % 3 == group;
+                };
                 size_t expected = 0;
                 for (const auto& b : g.bones)
                     expected += !b.neverRender && !b.cubes.empty() && filter(b.name);
@@ -453,7 +457,12 @@ int main(int argc, char** argv) {
             t.width = t.height = 2;
             t.pixels = {255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255};
             attachable::BuiltMesh mesh;
-            attachable::BuildMesh(*bow, {}, [&](const std::string&) { return &t; }, mesh);
+            attachable::BuildMesh(
+                *bow, {},
+                [&](const std::string&) {
+                    return &t;
+                },
+                mesh);
             CHECK(mesh.extras.size() == 1 && mesh.extras[0].quads.size() > 2);
         }
     }

@@ -9,5 +9,5 @@ java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)"
 ${CXX:-c++} -std=c++23 -O2 -fPIC -shared -pthread -D__ANDROID__ \
     -I src -I tests/android_jni_stubs -I "$java_home/include" -I "$java_home/include/linux" \
     src/network/Http_android.cpp tests/android_jni/AndroidHttpSelfTest.cpp -o "$work/libperlin_jni_test.so"
-"$java_home/bin/javac" -d "$work" android/app/src/main/java/io/perlin/client/PerlinHttp.java tests/android_jni/AndroidHttpSelfTest.java
+"$java_home/bin/javac" -d "$work" platforms/android/app/src/main/java/io/perlin/client/PerlinHttp.java tests/android_jni/AndroidHttpSelfTest.java
 "$java_home/bin/java" -cp "$work" io.perlin.client.AndroidHttpSelfTest "$work/libperlin_jni_test.so"

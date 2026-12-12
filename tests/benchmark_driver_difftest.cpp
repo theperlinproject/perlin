@@ -15,7 +15,9 @@ namespace {
 
     struct Effects {
         std::vector<std::string> log;
-        void Add(const std::string& s) { log.push_back(s); }
+        void Add(const std::string& s) {
+            log.push_back(s);
+        }
     };
 
     struct Frame {
@@ -37,12 +39,16 @@ namespace {
             benchmarkJoinIssued = false;
             benchmarkLastFrame = {};
         }
-        void Hint(const std::string& s) { fx.Add("status:" + s); }
+        void Hint(const std::string& s) {
+            fx.Add("status:" + s);
+        }
         void Finish() {
             fx.Add("finish");
             benchmark.reset();
         }
-        const char* Env(const char* name) { return std::getenv(name); }
+        const char* Env(const char* name) {
+            return std::getenv(name);
+        }
 
         void Update(const Frame& f) {
             if (!benchmark)
@@ -58,7 +64,8 @@ namespace {
             if (!benchmarkJoinIssued) {
                 benchmarkJoinIssued = true;
                 if (const char* mode = Env("PERLIN_BENCHMARK_WORLD")) {
-                    fx.Add("join:" + std::to_string(run.Config().seed) + ":" + std::to_string(std::atoi(mode)));
+                    fx.Add("join:" + std::to_string(run.Config().seed) + ":" +
+                           std::to_string(std::atoi(mode)));
                     benchmarkWorldOnly = true;
                     return;
                 }
@@ -72,8 +79,8 @@ namespace {
                         size_t start = 0;
                         while (start < list.size()) {
                             const size_t end = list.find(';', start);
-                            const std::string c =
-                                list.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                            const std::string c = list.substr(
+                                start, end == std::string::npos ? std::string::npos : end - start);
                             if (!c.empty())
                                 fx.Add("cmd:" + c);
                             if (end == std::string::npos)
@@ -145,8 +152,9 @@ namespace {
                 fx.Add("log:" + *action.log);
             if (action.pose) {
                 char buf[160];
-                std::snprintf(buf, sizeof buf, "pose:%.9g,%.9g,%.9g,%.9g,%.9g", action.pose->x, action.pose->y,
-                              action.pose->z, action.pose->yaw, std::clamp(action.pose->pitch, -89.0f, 89.0f));
+                std::snprintf(buf, sizeof buf, "pose:%.9g,%.9g,%.9g,%.9g,%.9g", action.pose->x,
+                              action.pose->y, action.pose->z, action.pose->yaw,
+                              std::clamp(action.pose->pitch, -89.0f, 89.0f));
                 fx.Add(buf);
             }
             if (action.status)
@@ -190,8 +198,14 @@ int main() {
         int steps = 800 + rng() % 800;
         for (int i = 0; i < steps; i++) {
             t += std::chrono::microseconds(1000 + rng() % 40000);
-            Frame f{t, rng() % 300 != 0, rng() % 4 != 0, rng() % 4 != 0, rng() % 8 != 0,
-                    (rng() % 1000) / 10.0, (rng() % 200) / 10.0, (rng() % 1000) / 10.0};
+            Frame f{t,
+                    rng() % 300 != 0,
+                    rng() % 4 != 0,
+                    rng() % 4 != 0,
+                    rng() % 8 != 0,
+                    (rng() % 1000) / 10.0,
+                    (rng() % 200) / 10.0,
+                    (rng() % 1000) / 10.0};
             if (i < 3)
                 f.liveExists = f.liveInitialized = f.sessionReady = true;
             orig.Update(f);

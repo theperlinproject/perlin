@@ -4,7 +4,7 @@ import sys
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = os.path.join(ROOT, 'packaging', 'icon', 'perlin.png')
+SOURCE = os.path.join(ROOT, 'platforms', 'icon', 'perlin.png')
 APP_ID = 'io.perlin.client'
 
 def load(path):
@@ -56,7 +56,7 @@ def circle(image):
 def main():
     master = resized(load(sys.argv[1] if len(sys.argv) > 1 else SOURCE), 1024)
     if len(sys.argv) > 1:
-        save(master, 'packaging', 'icon', 'perlin.png')
+        save(master, 'platforms', 'icon', 'perlin.png')
     bleed, fill = full_bleed(master)
     bleed = resized(bleed, 1024)
     mono = Image.new('RGBA', bleed.size, (255, 255, 255, 0))
@@ -64,18 +64,18 @@ def main():
 
     save(resized(master, 256), 'resources', 'branding', 'perlin_icon.png')
 
-    os.makedirs(os.path.join(ROOT, 'packaging', 'windows'), exist_ok=True)
-    master.save(os.path.join(ROOT, 'packaging', 'windows', 'perlin.ico'),
+    os.makedirs(os.path.join(ROOT, 'platforms', 'windows'), exist_ok=True)
+    master.save(os.path.join(ROOT, 'platforms', 'windows', 'perlin.ico'),
                 sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (96, 96), (128, 128), (256, 256)])
 
     mac = padded(master, 824 / 1024)
-    os.makedirs(os.path.join(ROOT, 'packaging', 'macos'), exist_ok=True)
-    mac.save(os.path.join(ROOT, 'packaging', 'macos', 'Perlin.icns'), sizes=[(16, 16), (32, 32), (64, 64), (128, 128), (256, 256), (512, 512), (1024, 1024)])
+    os.makedirs(os.path.join(ROOT, 'platforms', 'macos'), exist_ok=True)
+    mac.save(os.path.join(ROOT, 'platforms', 'macos', 'Perlin.icns'), sizes=[(16, 16), (32, 32), (64, 64), (128, 128), (256, 256), (512, 512), (1024, 1024)])
 
     for size in (16, 24, 32, 48, 64, 128, 256, 512):
-        save(resized(master, size), 'packaging', 'linux', 'icons', f'{size}x{size}', 'apps', f'{APP_ID}.png')
+        save(resized(master, size), 'platforms', 'linux', 'icons', f'{size}x{size}', 'apps', f'{APP_ID}.png')
 
-    res = ('android', 'app', 'src', 'main', 'res')
+    res = ('platforms', 'android', 'app', 'src', 'main', 'res')
     for density, scale in (('mdpi', 1.0), ('hdpi', 1.5), ('xhdpi', 2.0), ('xxhdpi', 3.0), ('xxxhdpi', 4.0)):
         save(resized(master, round(48 * scale)), *res, f'mipmap-{density}', 'ic_launcher.png')
         save(circle(resized(bleed, round(48 * scale))), *res, f'mipmap-{density}', 'ic_launcher_round.png')

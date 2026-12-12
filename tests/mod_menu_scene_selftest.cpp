@@ -14,8 +14,12 @@ namespace perlin::ui {
 }
 struct TestTextures : TextureSource {
     int scale = 1;
-    TexInfo Get(const std::string& k) override { return {k.starts_with("mcfont:") ? 2u : 1u, 256, 256}; }
-    int Device() const override { return scale; }
+    TexInfo Get(const std::string& k) override {
+        return {k.starts_with("mcfont:") ? 2u : 1u, 256, 256};
+    }
+    int Device() const override {
+        return scale;
+    }
 };
 static void Check(bool ok, const char* msg) {
     if (!ok) {

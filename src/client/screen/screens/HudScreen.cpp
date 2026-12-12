@@ -1,4 +1,4 @@
-#include "network/JavaLegacyText.hpp"
+#include "network/java/JavaLegacyText.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include <algorithm>
 #include "client/screen/screens/HudScreen.hpp"
@@ -138,8 +138,9 @@ namespace perlin::screen {
         }
 
         std::string LowerAscii(std::string v) {
-            std::ranges::transform(v, v.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            std::ranges::transform(v, v.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
             return v;
         }
     }
@@ -365,8 +366,9 @@ namespace perlin::screen {
             s.tabHeader = std::move(decoration.first);
             s.tabFooter = std::move(decoration.second);
         } else {
-            std::ranges::stable_sort(players, {},
-                                     [](const GameSession::TabPlayer& p) { return LowerAscii(p.name); });
+            std::ranges::stable_sort(players, {}, [](const GameSession::TabPlayer& p) {
+                return LowerAscii(p.name);
+            });
         }
         for (const GameSession::TabPlayer& p : players) {
             std::string key = "default";
@@ -472,7 +474,8 @@ namespace perlin::screen {
         if (!live)
             return;
         FillHudVitals(s, *live);
-        const bool attackIndicator = live->IsJava1122() ||
+        const bool attackIndicator =
+            live->IsJava1122() ||
             (live->IsJava() && live->ServerProtocol() == static_cast<int>(java::Version::Release1201));
         if (attackIndicator && s.visible && s.mode != ui::GameMode::Spectator &&
             camera.mode == PerspectiveMode::FirstPerson && !screens.AnyCoveringOpen() &&

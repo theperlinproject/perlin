@@ -12,7 +12,8 @@ namespace perlin::platform {
     bool RegisterWindowsProtocol(const std::string& classKey, const std::string& description,
                                  const std::string& executable);
 #elif defined(__APPLE__)
-#elif (defined(__linux__) && !defined(__ANDROID__)) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+#elif (defined(__linux__) && !defined(__ANDROID__)) || defined(__FreeBSD__) || defined(__OpenBSD__) ||       \
+    defined(__NetBSD__)
 #define PERLIN_HAS_XDG_URL_HANDLER 1
     bool RegisterXdgHandler(const std::string& desktopFileName, std::string_view categories,
                             const std::string& mimeType, const std::string& executable);

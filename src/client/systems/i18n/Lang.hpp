@@ -23,8 +23,12 @@ namespace perlin::i18n {
             configured = false;
         }
 
-        const std::string& Language() const { return code; }
-        uint64_t Version() const { return version; }
+        const std::string& Language() const {
+            return code;
+        }
+        uint64_t Version() const {
+            return version;
+        }
 
         bool Has(const std::string& key) const;
         bool Find(const std::string& key, std::string& out) const;

@@ -10,7 +10,9 @@ namespace perlin::javapack {
     struct Source {
         std::string path;
         float x0 = 0, y0 = 0, x1 = 1, y1 = 1;
-        bool Whole() const { return x0 == 0 && y0 == 0 && x1 == 1 && y1 == 1; }
+        bool Whole() const {
+            return x0 == 0 && y0 == 0 && x1 == 1 && y1 == 1;
+        }
     };
 
     std::vector<Source> Sources(const std::string& bedrockPath);
@@ -22,7 +24,7 @@ namespace perlin::javapack {
 
     // The two Java textures are independent overrides. A native side supplies
     // its own tint mask, so lower-priority Java overlays cannot replace it.
-    template<class IsJava, class LoadSide, class LoadOverlay>
+    template <class IsJava, class LoadSide, class LoadOverlay>
     GrassLayers ResolveGrassLayers(size_t count, IsJava isJava, LoadSide loadSide, LoadOverlay loadOverlay) {
         GrassLayers result;
         bool baseFound = false;

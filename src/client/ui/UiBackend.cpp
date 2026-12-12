@@ -40,7 +40,6 @@ namespace perlin::ui {
             }
         }
 
-
     }
 
     struct UiBackend::Impl : draw::TextureSource {
@@ -73,8 +72,12 @@ namespace perlin::ui {
         uint32_t fontRevision = 0;
         std::vector<uint8_t> fontScratch;
 
-        int Device() const override { return scale; }
-        TextureSidecar Sidecar(const std::string& key) override { return UiAssets::Instance().Sidecar(key); }
+        int Device() const override {
+            return scale;
+        }
+        TextureSidecar Sidecar(const std::string& key) override {
+            return UiAssets::Instance().Sidecar(key);
+        }
 
         draw::TexInfo Get(const std::string& key) override {
             const auto it = textures.find(key);
@@ -93,10 +96,12 @@ namespace perlin::ui {
         }
 
         draw::TexInfo GetImage(const std::string& key, bool bilinear, bool grayscale) override {
-            if (!bilinear && !grayscale) return Get(key);
-            const std::string cacheKey = std::string("\x01image:") + (bilinear ? "l" : "p") +
-                                         (grayscale ? "g:" : "c:") + key;
-            if (const auto it = textures.find(cacheKey); it != textures.end()) return it->second;
+            if (!bilinear && !grayscale)
+                return Get(key);
+            const std::string cacheKey =
+                std::string("\x01image:") + (bilinear ? "l" : "p") + (grayscale ? "g:" : "c:") + key;
+            if (const auto it = textures.find(cacheKey); it != textures.end())
+                return it->second;
             const auto info = Load(key, bilinear, grayscale);
             textures.emplace(cacheKey, info);
             return info;
@@ -117,7 +122,8 @@ namespace perlin::ui {
                 fontScratch.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
                 for (int row = 0; row < h; row++) {
                     const uint8_t* src =
-                        atlas.data() + (static_cast<size_t>(y + row) * static_cast<size_t>(f.AtlasWidth()) + x) * 4;
+                        atlas.data() +
+                        (static_cast<size_t>(y + row) * static_cast<size_t>(f.AtlasWidth()) + x) * 4;
                     uint8_t* dst = fontScratch.data() + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
                     for (int i = 0; i < w * 4; i += 4) {
                         const unsigned a = src[i + 3];
@@ -174,9 +180,11 @@ namespace perlin::ui {
                 t.pixels = f.Atlas();
             } else if (source.starts_with("mcvector:")) {
                 const auto separator = source.find('#', 9);
-                if (separator == std::string::npos) return none;
+                if (separator == std::string::npos)
+                    return none;
                 const auto kind = ParseFontKind(source.substr(9, separator - 9));
-                if (kind == FontKind::Bitmap) return none;
+                if (kind == FontKind::Bitmap)
+                    return none;
                 const int emPx = std::atoi(source.c_str() + separator + 1);
                 const TenFont::Page* page = TenFont::Instance(kind).PageFor(emPx);
                 if (!page || page->rgba.empty())
@@ -188,7 +196,8 @@ namespace perlin::ui {
                 std::string bytes;
                 std::string stem = source.substr(6);
                 bool fromPack = false;
-                if (!fromPack && !stem.starts_with("ui_book") && TexturePack::Instance().Active() && stem.starts_with("ui_")) {
+                if (!fromPack && !stem.starts_with("ui_book") && TexturePack::Instance().Active() &&
+                    stem.starts_with("ui_")) {
                     std::string name = stem;
                     if (name.size() > 4 && name.compare(name.size() - 4, 4, ".png") == 0)
                         name.resize(name.size() - 4);
@@ -209,9 +218,10 @@ namespace perlin::ui {
                         // Preserve the original resolution of custom book art, including server packs.
                         packPath = "textures/ui/screen_" + stem.substr(3);
                     } else if (stem.starts_with("effect_") && stem.ends_with(".png")) {
-                        packPath = "textures/ui/" + stem.substr(7, stem.size()-11) + "_effect";
+                        packPath = "textures/ui/" + stem.substr(7, stem.size() - 11) + "_effect";
                     }
-                    if (!packPath.empty()) fromPack = UiAssets::Instance().PackImage(packPath, t);
+                    if (!packPath.empty())
+                        fromPack = UiAssets::Instance().PackImage(packPath, t);
                 }
                 if (!fromPack && (!resources::Read(source.substr(6), bytes) ||
                                   !LoadTextureMemory(reinterpret_cast<const unsigned char*>(bytes.data()),
@@ -237,7 +247,8 @@ namespace perlin::ui {
                     const int x0 = (t.width - side) / 2, y0 = (t.height - side) / 2;
                     std::vector<uint8_t> cropped(static_cast<size_t>(side) * side * 4);
                     for (int y = 0; y < side; y++)
-                        std::copy_n(&t.pixels[(static_cast<size_t>(y + y0) * t.width + x0) * 4], static_cast<size_t>(side) * 4,
+                        std::copy_n(&t.pixels[(static_cast<size_t>(y + y0) * t.width + x0) * 4],
+                                    static_cast<size_t>(side) * 4,
                                     &cropped[static_cast<size_t>(y) * side * 4]);
                     t.pixels = std::move(cropped);
                     t.width = t.height = side;
@@ -267,15 +278,18 @@ namespace perlin::ui {
             }
             if (grayscale)
                 for (size_t i = 0; i + 3 < t.pixels.size(); i += 4) {
-                    const uint8_t v = static_cast<uint8_t>((54u*t.pixels[i] + 183u*t.pixels[i+1] + 19u*t.pixels[i+2] + 128u) / 256u);
-                    t.pixels[i] = t.pixels[i+1] = t.pixels[i+2] = v;
+                    const uint8_t v = static_cast<uint8_t>(
+                        (54u * t.pixels[i] + 183u * t.pixels[i + 1] + 19u * t.pixels[i + 2] + 128u) / 256u);
+                    t.pixels[i] = t.pixels[i + 1] = t.pixels[i + 2] = v;
                 }
             Premultiply(t);
             return Upload(t, bilinear);
         }
 
         void DestroyMeshes(Doc& d) {
-            draw::ReleaseMeshes(d.rendered.batches, [this](uint32_t id) { renderer->UiDestroyMesh(id); });
+            draw::ReleaseMeshes(d.rendered.batches, [this](uint32_t id) {
+                renderer->UiDestroyMesh(id);
+            });
         }
 
         // Retain only the active scene's GPU allocations. Dynamic form/HUD updates
@@ -284,17 +298,20 @@ namespace perlin::ui {
             d.hitValid = false;
             draw::Rendered next;
             draw::RenderScene(d.scene, d.hover, *this, guiW, guiH, next);
-            draw::ReconcileMeshes(d.rendered.batches, next.batches,
-                                  [this](uint32_t id) { renderer->UiDestroyMesh(id); });
+            draw::ReconcileMeshes(d.rendered.batches, next.batches, [this](uint32_t id) {
+                renderer->UiDestroyMesh(id);
+            });
             d.rendered = std::move(next);
             d.upload = true;
         }
 
         void UploadDoc(Doc& d) {
-            if (!d.upload) return;
+            if (!d.upload)
+                return;
             bool pending = false;
             for (auto& b : d.rendered.batches) {
-                if (b.mesh || b.vertices.empty() || b.indices.empty()) continue;
+                if (b.mesh || b.vertices.empty() || b.indices.empty())
+                    continue;
                 b.mesh = renderer->UiCreateMesh(b.vertices.data(), static_cast<uint32_t>(b.vertices.size()),
                                                 b.indices.data(), static_cast<uint32_t>(b.indices.size()));
                 pending |= !b.mesh;
@@ -304,16 +321,20 @@ namespace perlin::ui {
 
         void Clear(int slotIndex) {
             Slot& slot = slots[slotIndex];
-            for (auto& d : slot.cache) DestroyMeshes(*d);
+            for (auto& d : slot.cache)
+                DestroyMeshes(*d);
             slot.cache.clear();
             slot.current = nullptr;
         }
 
         int Hit(Doc& d) {
-            if (!mouse) return -1;
+            if (!mouse)
+                return -1;
             if (!d.hitValid || d.hitX != mx || d.hitY != my) {
                 d.hitIndex = draw::HitTest(d.rendered, mx, my);
-                d.hitX = mx; d.hitY = my; d.hitValid = true;
+                d.hitX = mx;
+                d.hitY = my;
+                d.hitValid = true;
             }
             return d.hitIndex;
         }
@@ -354,8 +375,12 @@ namespace perlin::ui {
             UploadDoc(d);
         }
 
-        static const McFont& Font() { return McFont::Instance(); }
-        static uint32_t FontStampNow() { return draw::FontStamp(); }
+        static const McFont& Font() {
+            return McFont::Instance();
+        }
+        static uint32_t FontStampNow() {
+            return draw::FontStamp();
+        }
 
         void UpdateAll() {
             if (slots[kSlotExit].current) {
@@ -380,7 +405,8 @@ namespace perlin::ui {
             if (!renderer)
                 return false;
             Slot& slot = slots[slotIndex];
-            if (slot.current && slot.current->scene == scene) return true;
+            if (slot.current && slot.current->scene == scene)
+                return true;
             static const bool dump = std::getenv("PERLIN_UI_DUMP") != nullptr;
             if (dump) {
                 SceneDoc sd;
@@ -402,7 +428,8 @@ namespace perlin::ui {
         }
 
         void Submit(Doc& d) {
-            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - d.start).count();
+            const double seconds =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - d.start).count();
             const float s = static_cast<float>(scale);
             for (const draw::Batch& b : d.rendered.batches) {
                 if (!b.mesh)
@@ -462,7 +489,9 @@ namespace perlin::ui {
     UiBackend::UiBackend() = default;
     UiBackend::~UiBackend() = default;
 
-    void UiBackend::SetImageSource(ImageSource source) { gImageSource = std::move(source); }
+    void UiBackend::SetImageSource(ImageSource source) {
+        gImageSource = std::move(source);
+    }
 
     bool UiBackend::Initialize(RenderContext& renderer) {
         if (ready)
@@ -499,7 +528,8 @@ namespace perlin::ui {
         return impl && impl->Load(kSlotDocument, scene, error);
     }
     bool UiBackend::SetOverlay(const Scene& scene, std::string& error) {
-        if (!impl) return false;
+        if (!impl)
+            return false;
         ClearExitOverlay();
         return impl->Load(kSlotOverlay, scene, error);
     }
@@ -515,9 +545,11 @@ namespace perlin::ui {
             impl->Clear(kSlotOverlay);
     }
     bool UiBackend::DetachOverlay(std::chrono::steady_clock::time_point deadline) {
-        if (!HasOverlay()) return false;
+        if (!HasOverlay())
+            return false;
         ClearExitOverlay();
-        if (!DetachOverlaySlot(impl->slots[kSlotOverlay], impl->slots[kSlotExit])) return false;
+        if (!DetachOverlaySlot(impl->slots[kSlotOverlay], impl->slots[kSlotExit]))
+            return false;
         impl->exitLifetime.deadline = deadline;
         return true;
     }
@@ -525,11 +557,12 @@ namespace perlin::ui {
         return HasExitOverlay() && impl->Load(kSlotExit, doc.scene, error);
     }
     void UiBackend::ClearExitOverlay() {
-        if (impl) impl->Clear(kSlotExit);
+        if (impl)
+            impl->Clear(kSlotExit);
     }
     bool UiBackend::HasExitOverlay() const {
         return impl && impl->slots[kSlotExit].current &&
-            impl->exitLifetime.Active(std::chrono::steady_clock::now());
+               impl->exitLifetime.Active(std::chrono::steady_clock::now());
     }
     void UiBackend::ClearPluginLayer() {
         if (impl)
@@ -539,8 +572,12 @@ namespace perlin::ui {
         if (impl)
             impl->Clear(kSlotServer);
     }
-    bool UiBackend::HasPluginLayer() const { return impl && impl->slots[kSlotPlugin].current != nullptr; }
-    bool UiBackend::HasOverlay() const { return impl && impl->slots[kSlotOverlay].current != nullptr; }
+    bool UiBackend::HasPluginLayer() const {
+        return impl && impl->slots[kSlotPlugin].current != nullptr;
+    }
+    bool UiBackend::HasOverlay() const {
+        return impl && impl->slots[kSlotOverlay].current != nullptr;
+    }
 
     void UiBackend::MoveOverlayElement(const char* id, int guiX, int guiY) {
         if (impl)

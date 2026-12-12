@@ -14,7 +14,9 @@
 class AppPlatform;
 
 namespace perlin {
-    namespace replay { class Studio; }
+    namespace replay {
+        class Studio;
+    }
     class ControlBridge {
     public:
         struct Context {
@@ -31,7 +33,9 @@ namespace perlin {
 
         bool Start(uint16_t port, replay::Studio& studio);
         void Stop();
-        bool Running() const { return control != nullptr; }
+        bool Running() const {
+            return control != nullptr;
+        }
         const std::string& Token() const;
 
         void Poll(const Context& context);

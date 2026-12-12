@@ -6,8 +6,9 @@ namespace perlin {
     TitlePortsImpl::TitlePortsImpl(Deps d)
         : serverBrowser(d.serverBrowser), appServices(d.appServices), packManager(d.packManager),
           connectsInFlight(d.connectsInFlight), serverPacks(d.serverPacks),
-          applyActiveAccount(std::move(d.applyActiveAccount)), joinSingleplayer(std::move(d.joinSingleplayer)),
-          updateAssetScreen(std::move(d.updateAssetScreen)), quit(std::move(d.quit)) {}
+          applyActiveAccount(std::move(d.applyActiveAccount)),
+          joinSingleplayer(std::move(d.joinSingleplayer)), updateAssetScreen(std::move(d.updateAssetScreen)),
+          quit(std::move(d.quit)) {}
 
     bool TitlePortsImpl::PollAccounts() {
         return Service().Poll();
@@ -23,7 +24,8 @@ namespace perlin {
         services::AccountService& accounts = Service();
         const std::string activeId = accounts.ActiveId();
         for (const services::AccountEntry& e : accounts.Entries())
-            snapshot.entries.push_back({e.id, e.name, e.microsoft, e.id == activeId, e.skinKnown, e.skin, e.IsJava(), e.linkedId});
+            snapshot.entries.push_back(
+                {e.id, e.name, e.microsoft, e.id == activeId, e.skinKnown, e.skin, e.IsJava(), e.linkedId});
         if (const services::AccountEntry* active = accounts.Active()) {
             snapshot.hasActive = true;
             snapshot.activeName = active->name;
@@ -49,7 +51,9 @@ namespace perlin {
         Service().BeginSignIn();
     }
 
-    void TitlePortsImpl::BeginJavaSignIn() { Service().BeginSignIn(true); }
+    void TitlePortsImpl::BeginJavaSignIn() {
+        Service().BeginSignIn(true);
+    }
 
     void TitlePortsImpl::CancelSignIn() {
         Service().CancelSignIn();
@@ -59,8 +63,12 @@ namespace perlin {
         Service().Remove(id);
     }
 
-    bool TitlePortsImpl::LinkAccount(const std::string& id) { return Service().Link(id); }
-    bool TitlePortsImpl::UnlinkAccount(const std::string& id) { return Service().Unlink(id); }
+    bool TitlePortsImpl::LinkAccount(const std::string& id) {
+        return Service().Link(id);
+    }
+    bool TitlePortsImpl::UnlinkAccount(const std::string& id) {
+        return Service().Unlink(id);
+    }
 
     bool TitlePortsImpl::SetActiveAccount(const std::string& id) {
         return Service().SetActive(id);

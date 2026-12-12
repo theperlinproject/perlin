@@ -74,7 +74,8 @@ namespace perlin::str {
 
     enum class SectionEncoding { Utf8, Utf8OrLatin1 };
 
-    inline std::string StripFormatting(std::string_view text, SectionEncoding encoding = SectionEncoding::Utf8) {
+    inline std::string StripFormatting(std::string_view text,
+                                       SectionEncoding encoding = SectionEncoding::Utf8) {
         std::string out;
         out.reserve(text.size());
         for (size_t i = 0; i < text.size(); i++) {

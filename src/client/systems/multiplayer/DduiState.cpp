@@ -207,7 +207,9 @@ namespace perlin::ui {
     bool DduiState::Remove(std::string_view name, std::string_view property) {
         if (property.empty()) {
             const auto before = properties.size();
-            std::erase_if(properties, [&](const auto& item) { return item.first.first == name; });
+            std::erase_if(properties, [&](const auto& item) {
+                return item.first.first == name;
+            });
             if (before == properties.size())
                 return false;
         } else if (!properties.erase({std::string(name), std::string(property)}))

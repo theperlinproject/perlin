@@ -68,7 +68,10 @@ namespace perlin {
         ClientControl();
         ~ClientControl();
         // Requests run on the HTTP thread; callbacks must only enqueue or read published snapshots.
-        struct ReplayReply { int status = 200; std::string body; };
+        struct ReplayReply {
+            int status = 200;
+            std::string body;
+        };
         struct ReplayHooks {
             std::function<ReplayReply(const std::string&)> submit, result;
             std::function<ReplayReply()> status, timeline;

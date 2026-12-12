@@ -46,7 +46,9 @@ namespace perlin::gpu::shadow {
         const float R = volume.radius, D = volume.depth;
         Matrices out;
         float S[16] = {};
-        const auto col = [&](int c, int r) -> float& { return S[c * 4 + r]; };
+        const auto col = [&](int c, int r) -> float& {
+            return S[c * 4 + r];
+        };
         for (int j = 0; j < 3; j++) {
             col(j, 0) = b.right[j] / (2.0f * R);
             col(j, 1) = b.up[j] / (2.0f * R);

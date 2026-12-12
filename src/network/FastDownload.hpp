@@ -14,7 +14,8 @@ namespace perlin::download {
     // Counters are written by the native download worker and read concurrently
     // by the UI. In particular, Java must not perform raw writes to std::atomic.
     inline bool ReportProgress(Progress& p, uint64_t done, uint64_t total) {
-        if (p.cancel.load(std::memory_order_relaxed)) return false;
+        if (p.cancel.load(std::memory_order_relaxed))
+            return false;
         p.total.store(total, std::memory_order_relaxed);
         p.done.store(done, std::memory_order_relaxed);
         return !p.cancel.load(std::memory_order_relaxed);

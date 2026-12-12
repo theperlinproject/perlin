@@ -23,14 +23,16 @@ namespace perlin::gpu {
         bool faces = false, cave = false, occlusion = false, rgss = false;
         bool operator==(const TerrainTimingProfile&) const = default;
         static TerrainTimingProfile From(const TerrainTimingKey& k) {
-            return {k.sections / 64, k.width, k.height, k.radius, k.shadowQuality,
-                    k.shadowDistance, k.faces, k.cave, k.occlusion, k.rgss};
+            return {k.sections / 64,  k.width, k.height, k.radius,    k.shadowQuality,
+                    k.shadowDistance, k.faces, k.cave,   k.occlusion, k.rgss};
         }
     };
     struct TerrainTimingSample {
         uint64_t generation = 0;
         uint32_t index = 0;
-        explicit operator bool() const { return generation != 0; }
+        explicit operator bool() const {
+            return generation != 0;
+        }
     };
     struct TerrainTiming {
         TerrainTimingSample sample{};
@@ -53,23 +55,33 @@ namespace perlin::gpu {
         bool Select(const TerrainTimingKey& next, bool eligible, bool baselineCpu) {
             ++clock;
             sample = {};
-            if (!eligible) { if (valid) InvalidateTrial(); return baselineCpu; }
+            if (!eligible) {
+                if (valid)
+                    InvalidateTrial();
+                return baselineCpu;
+            }
             const auto profile = TerrainTimingProfile::From(next);
             // Expiry is measured in selection calls, including moving scenes.
             // No allocation or on-disk driver-specific tuning data is needed.
             for (const auto& entry : learned) {
                 if (entry.valid && clock - entry.when < 900 && entry.profile == profile) {
-                    if (valid) InvalidateTrial();
+                    if (valid)
+                        InvalidateTrial();
                     choice = entry.cpu;
                     return choice;
                 }
             }
             if (!valid || key != next || age >= 900) {
-                InvalidateTrial(); key = next; valid = true; baseline = choice = baselineCpu;
+                InvalidateTrial();
+                key = next;
+                valid = true;
+                baseline = choice = baselineCpu;
             }
             ++age;
-            if (decided) return choice;
-            if (age <= 12) return baseline;
+            if (decided)
+                return choice;
+            if (age <= 12)
+                return baseline;
             // ABBA: each six-frame block has four warmup frames and two samples.
             // GPU mode may need to rebuild records after CPU mode.
             if (step < 24) {
@@ -80,48 +92,70 @@ namespace perlin::gpu {
                 }
                 return (n / 6 == 0 || n / 6 == 3) ? baseline : !baseline;
             }
-            if (age > 100) decided = true;
+            if (age > 100)
+                decided = true;
             return choice;
         }
-        TerrainTimingSample Sample() const noexcept { return sample; }
-        bool TrialActive() const noexcept { return valid && !decided && age > 12; }
-        bool ChoiceCpu() const noexcept { return choice; }
-        uint32_t Sections() const noexcept { return key.sections; }
-        double BaselineMs() const noexcept { return baselineMs; }
-        double AlternateMs() const noexcept { return alternateMs; }
+        TerrainTimingSample Sample() const noexcept {
+            return sample;
+        }
+        bool TrialActive() const noexcept {
+            return valid && !decided && age > 12;
+        }
+        bool ChoiceCpu() const noexcept {
+            return choice;
+        }
+        uint32_t Sections() const noexcept {
+            return key.sections;
+        }
+        double BaselineMs() const noexcept {
+            return baselineMs;
+        }
+        double AlternateMs() const noexcept {
+            return alternateMs;
+        }
         // Returns true exactly when all measurements have been accepted.
         bool Observe(const TerrainTiming& t) {
             if (!valid || decided || t.sample.generation != generation || t.sample.index >= timings.size() ||
                 !std::isfinite(t.cpuMs) || !std::isfinite(t.gpuMs) || t.cpuMs < 0 || t.gpuMs <= 0 ||
-                !(issued & (1u << t.sample.index)) || (received & (1u << t.sample.index))) return false;
+                !(issued & (1u << t.sample.index)) || (received & (1u << t.sample.index)))
+                return false;
             timings[t.sample.index] = std::max(t.cpuMs, t.gpuMs);
             received |= 1u << t.sample.index;
-            if (received != 0xffu) return false;
+            if (received != 0xffu)
+                return false;
             const double a0 = (timings[0] + timings[1]) * 0.5, a1 = (timings[6] + timings[7]) * 0.5;
             const double b0 = (timings[2] + timings[3]) * 0.5, b1 = (timings[4] + timings[5]) * 0.5;
             baselineMs = (a0 + a1) * 0.5;
             alternateMs = (b0 + b1) * 0.5;
-            const bool alternateWins = b0 < a0 && b1 < a1 &&
-                baselineMs - alternateMs >= std::max(0.1, baselineMs * 0.1);
-            const bool baselineWins = a0 < b0 && a1 < b1 &&
-                alternateMs - baselineMs >= std::max(0.1, alternateMs * 0.1);
-            if (alternateWins) choice = !baseline;
+            const bool alternateWins =
+                b0 < a0 && b1 < a1 && baselineMs - alternateMs >= std::max(0.1, baselineMs * 0.1);
+            const bool baselineWins =
+                a0 < b0 && a1 < b1 && alternateMs - baselineMs >= std::max(0.1, alternateMs * 0.1);
+            if (alternateWins)
+                choice = !baseline;
             decided = true;
             // Near ties and noisy trials remain local; do not propagate them.
             if (alternateWins || baselineWins) {
                 auto* slot = &learned.front();
                 const auto profile = TerrainTimingProfile::From(key);
                 for (auto& entry : learned) {
-                    if (entry.valid && entry.profile == profile) { slot = &entry; break; }
-                    if (!entry.valid || (slot->valid && entry.when < slot->when)) slot = &entry;
+                    if (entry.valid && entry.profile == profile) {
+                        slot = &entry;
+                        break;
+                    }
+                    if (!entry.valid || (slot->valid && entry.when < slot->when))
+                        slot = &entry;
                 }
                 *slot = {profile, clock, choice, true};
             }
             return true;
         }
+
     private:
         void InvalidateTrial() noexcept {
-            if (++generation == 0) ++generation;
+            if (++generation == 0)
+                ++generation;
             age = step = received = issued = 0;
             valid = decided = false;
             sample = {};

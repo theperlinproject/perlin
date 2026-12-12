@@ -30,9 +30,15 @@ namespace perlin {
             Trace<MovePlayerPacket>(*this);
         }
 
-        On<LevelChunkPacket>([this](const LevelChunkPacket& p) { HandleLevelChunk(p); });
-        On<SubchunkPacket>([this](const SubchunkPacket& p) { HandleSubChunk(p); });
-        On<ClientCacheMissResponsePacket>([this](const ClientCacheMissResponsePacket& p) { HandleCacheMiss(p); });
+        On<LevelChunkPacket>([this](const LevelChunkPacket& p) {
+            HandleLevelChunk(p);
+        });
+        On<SubchunkPacket>([this](const SubchunkPacket& p) {
+            HandleSubChunk(p);
+        });
+        On<ClientCacheMissResponsePacket>([this](const ClientCacheMissResponsePacket& p) {
+            HandleCacheMiss(p);
+        });
         RegisterPlayerStateHandlers();
     }
 

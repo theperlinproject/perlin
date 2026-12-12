@@ -40,8 +40,12 @@ namespace perlin::gpu {
 
     class JavaPack {
     public:
-        const std::shared_ptr<jshader::ShaderPackInstance>& Instance() const { return instance; }
-        bool VanillaClouds() const { return config.clouds != "off"; }
+        const std::shared_ptr<jshader::ShaderPackInstance>& Instance() const {
+            return instance;
+        }
+        bool VanillaClouds() const {
+            return config.clouds != "off";
+        }
         struct Config {
             std::string path;
             jshader::OptionValues options;
@@ -64,20 +68,27 @@ namespace perlin::gpu {
         };
 
         JavaPack(Gpu& gpu, ChunkMeshStore& meshes);
-        void DrawRunList(conduit::command_list& list, const std::vector<ChunkMeshStore::Run>& runList, RenderLayer layer);
+        void DrawRunList(conduit::command_list& list, const std::vector<ChunkMeshStore::Run>& runList,
+                         RenderLayer layer);
         ~JavaPack();
         JavaPack(const JavaPack&) = delete;
         JavaPack& operator=(const JavaPack&) = delete;
 
         bool Load(const Config& config, std::string& error);
-        const std::string& Name() const { return name; }
-        const std::string& Error() const { return lastError; }
+        const std::string& Name() const {
+            return name;
+        }
+        const std::string& Error() const {
+            return lastError;
+        }
 
         void SetDimension(const std::string& folder);
         void SetAtlas(const uint8_t* rgba, int tilePx, int tiles);
         bool AppendTiles(const uint8_t* rgba, int tilePx, int first, int tiles);
         void UpdateTile(int tile, const uint8_t* rgba);
-        bool HasAtlas() const { return static_cast<bool>(atlas); }
+        bool HasAtlas() const {
+            return static_cast<bool>(atlas);
+        }
 
         int WarmUp();
 
@@ -157,13 +168,17 @@ namespace perlin::gpu {
                                   size_t indexCount, const float model[16], int blockLight, int skyLight,
                                   std::vector<uint8_t>& out, const int8_t* vertexLight = nullptr,
                                   const float* faceToward = nullptr, bool noSkyLight = false);
-        void QueueDraw(ExternalDraw draw) { queued.push_back(std::move(draw)); }
+        void QueueDraw(ExternalDraw draw) {
+            queued.push_back(std::move(draw));
+        }
         bool ReusePreviousGeometry(ExternalDraw& draw) const {
-            if (!draw.sourceMesh || queued.empty()) return false;
+            if (!draw.sourceMesh || queued.empty())
+                return false;
             const ExternalDraw& last = queued.back();
             if (last.glintBlend || last.vertices.empty() || last.sourceMesh != draw.sourceMesh ||
                 last.sourceModel != draw.sourceModel || last.sourceBlockLight != draw.sourceBlockLight ||
-                last.sourceSkyLight != draw.sourceSkyLight) return false;
+                last.sourceSkyLight != draw.sourceSkyLight)
+                return false;
             draw.geometrySource = queued.size() - 1;
             draw.count = last.count;
             return true;
@@ -193,16 +208,22 @@ namespace perlin::gpu {
         bool WriteEngineDepth(conduit::command_list& list, const Output& out) {
             return engineDepthReady = DepthToEngine(list, out);
         }
-        bool EngineDepthReady() const { return engineDepthReady; }
+        bool EngineDepthReady() const {
+            return engineDepthReady;
+        }
 
         struct WarmProgress {
             int done = 0, total = 0;
             std::string current;
         };
         WarmProgress Progress() const;
-        bool ShadowsEnabled() const { return config.shadowEnabled && shadowDepth; }
+        bool ShadowsEnabled() const {
+            return config.shadowEnabled && shadowDepth;
+        }
 
-        const std::string& CloudSetting() const { return config.clouds; }
+        const std::string& CloudSetting() const {
+            return config.clouds;
+        }
 
     private:
         struct Buffer {
@@ -267,7 +288,9 @@ namespace perlin::gpu {
             uint64_t uniformFrame = 0;
             uint32_t uniformChunk = 0, uniformOffset = 0;
             bool uniformReady = false;
-            struct UniformLocation { uint32_t chunk = 0, offset = 0; };
+            struct UniformLocation {
+                uint32_t chunk = 0, offset = 0;
+            };
             PackUniformReuse<UniformLocation> uniformReuse;
             bool anyPerDraw = false;
             bool valid = false;
@@ -301,7 +324,7 @@ namespace perlin::gpu {
             conduit::compare_op depthOp = conduit::compare_op::less_equal;
             bool blend = false;
             conduit::blend_factor src = conduit::blend_factor::one, dst = conduit::blend_factor::zero,
-                             srcA = conduit::blend_factor::one, dstA = conduit::blend_factor::zero;
+                                  srcA = conduit::blend_factor::one, dstA = conduit::blend_factor::zero;
             conduit::color_mask mask = conduit::color_mask::all;
             bool firstTargetOnly = false, glintFallback = false;
         };
@@ -341,8 +364,8 @@ namespace perlin::gpu {
         bool CreateTargets(uint32_t w, uint32_t h);
         void DestroyTargets();
         void ReleaseAll();
-        conduit::texture_handle MakeTexture(uint32_t w, uint32_t h, conduit::format format, conduit::texture_usage usage,
-                                       const char* name);
+        conduit::texture_handle MakeTexture(uint32_t w, uint32_t h, conduit::format format,
+                                            conduit::texture_usage usage, const char* name);
         conduit::sampler_handle SamplerFor(int id);
         void BuildBlockMap();
         int PackBlockId(uint16_t palette);
@@ -352,18 +375,23 @@ namespace perlin::gpu {
         int PackBlockIdByName(const std::string& bedrockName);
 
     public:
-
-        int EntityIdFor(const std::string& bedrockType) { return PackEntityId(bedrockType); }
-        int ItemIdFor(const std::string& bedrockItem) { return PackItemId(bedrockItem); }
-        int BlockIdFor(const std::string& bedrockName) { return PackBlockIdByName(bedrockName); }
+        int EntityIdFor(const std::string& bedrockType) {
+            return PackEntityId(bedrockType);
+        }
+        int ItemIdFor(const std::string& bedrockItem) {
+            return PackItemId(bedrockItem);
+        }
+        int BlockIdFor(const std::string& bedrockName) {
+            return PackBlockIdByName(bedrockName);
+        }
 
     private:
-
         std::string KeyFor(const std::string& name, bool toBackbuffer) const;
         Program* GetProgram(const std::string& name, bool toBackbuffer,
                             const jshader::ExpandedSource* vs = nullptr,
                             const jshader::ExpandedSource* fs = nullptr,
-                            conduit::format backFormat = conduit::format::unknown, const std::string& alpha = {});
+                            conduit::format backFormat = conduit::format::unknown,
+                            const std::string& alpha = {});
 
         std::string AlphaFor(const std::string& progName, float defaultRef) const;
         std::string ComputeAlpha(const std::string& progName, float defaultRef) const;
@@ -382,7 +410,7 @@ namespace perlin::gpu {
         void FillUniforms(Program& p, const jshader::PackDrawState& draw, bool perDrawOnly);
         bool BindUniforms(conduit::command_list& list, Program& p, const jshader::PackDrawState& draw);
         conduit::bind_group_handle Textures(conduit::command_list& list, Program& p,
-                                      const std::vector<conduit::texture_handle>& attached);
+                                            const std::vector<conduit::texture_handle>& attached);
         conduit::bind_group_handle GroupFor(const PackSet& set);
 
         bool CreateStorage();
@@ -393,7 +421,8 @@ namespace perlin::gpu {
         Program* GetCompute(const std::string& name, size_t index);
         Program* FinishCompute(const std::string& key, const std::string& name, const Converted& c);
 
-        bool RunCompute(conduit::command_list& list, const std::string& name, uint32_t renderW, uint32_t renderH);
+        bool RunCompute(conduit::command_list& list, const std::string& name, uint32_t renderW,
+                        uint32_t renderH);
         void FillProgramResources(Program& p, const std::string& name,
                                   const std::vector<jshader::RhiSampler>& samplerList,
                                   const std::vector<std::string>& imageNames,
@@ -404,8 +433,10 @@ namespace perlin::gpu {
         jshader::PackDrawState TerrainDraw() const;
         void BeginPass(conduit::command_list& list, const std::vector<conduit::texture_handle>& colors,
                        conduit::texture_handle depth, uint32_t w, uint32_t h, bool clearDepth,
-                       const std::vector<std::array<float, 4>>* clears, const char* name, bool overwrite = false);
-        bool RunPass(conduit::command_list& list, const std::string& name, bool toBackbuffer, const Output& out);
+                       const std::vector<std::array<float, 4>>* clears, const char* name,
+                       bool overwrite = false);
+        bool RunPass(conduit::command_list& list, const std::string& name, bool toBackbuffer,
+                     const Output& out);
         void RunChain(conduit::command_list& list, const char* base);
         void ClearBuffers(conduit::command_list& list, const FrameParams& params);
         void DrawShadows(conduit::command_list& list);
@@ -413,7 +444,8 @@ namespace perlin::gpu {
         jshader::ShaderUsage CollectUsage() const;
         void ApplyUsage(const jshader::ShaderUsage& usage);
         void CreateImplicitImages();
-        conduit::texture_handle UploadStaticTexture(const char* name, uint32_t w, uint32_t h, const uint8_t* rgba);
+        conduit::texture_handle UploadStaticTexture(const char* name, uint32_t w, uint32_t h,
+                                                    const uint8_t* rgba);
         conduit::texture_handle LoadPackTexture(const std::string& file);
         conduit::texture_handle LoadRawTexture(const jshader::CustomTexture& ct, conduit::texture_dim& dim);
         int SamplerForPackTexture(const std::string& file);
@@ -421,7 +453,8 @@ namespace perlin::gpu {
         bool OpenInstance(const Config& cfg, std::string& error);
         void ResetShadowState(const Config& cfg);
         void RegisterConfiguredImages();
-        bool EnsurePlaceholderImage(const std::string& name, const std::string& type, const std::string& format);
+        bool EnsurePlaceholderImage(const std::string& name, const std::string& type,
+                                    const std::string& format);
         void PlaceholdersForUndeclaredImages(const std::string& text);
         void DrawSky(conduit::command_list& list);
         bool PrepareFrame(const FrameParams& params, const Output& out);
@@ -441,14 +474,16 @@ namespace perlin::gpu {
             const float* colorModulator = nullptr;
         };
         void DrawSkyMesh(conduit::command_list& list, const PackMesh& mesh, const SkyLayer& layer);
-        void DrawSkyObjects(conduit::command_list& list, const char* program, int stage, conduit::buffer_handle vb,
-                            uint32_t first, uint32_t count, conduit::buffer_handle ring, uint64_t ringOffset,
-                            const float* modelView, conduit::texture_handle texture, bool additive,
+        void DrawSkyObjects(conduit::command_list& list, const char* program, int stage,
+                            conduit::buffer_handle vb, uint32_t first, uint32_t count,
+                            conduit::buffer_handle ring, uint64_t ringOffset, const float* modelView,
+                            conduit::texture_handle texture, bool additive,
                             const float* colorModulator = nullptr);
         void DrawTranslucent(conduit::command_list& list);
         void DrawTerrain(conduit::command_list& list);
-        bool DrawLayers(conduit::command_list& list, const char* program, const std::vector<RenderLayer>& layers,
-                        bool translucent, bool shadow, int stage, float alphaRef);
+        bool DrawLayers(conduit::command_list& list, const char* program,
+                        const std::vector<RenderLayer>& layers, bool translucent, bool shadow, int stage,
+                        float alphaRef);
         bool DepthToEngine(conduit::command_list& list, const Output& out);
         bool engineDepthReady = false;
         void CopyDepth(conduit::command_list& list, conduit::texture_handle src, conduit::texture_handle dst);
@@ -461,7 +496,8 @@ namespace perlin::gpu {
         int prepassState = -1;
         conduit::shader_handle fragmentOverride;
         bool DepthPrepass(conduit::command_list& list, Program& p, const jshader::PackDrawState& draw,
-                          conduit::bind_group_handle textures, conduit::texture_handle depthTarget, uint32_t w, uint32_t h);
+                          conduit::bind_group_handle textures, conduit::texture_handle depthTarget,
+                          uint32_t w, uint32_t h);
         Frustum viewFrustum{};
         bool haveViewFrustum = false;
         size_t shadowCulled = 0, shadowKeptChunks = 0;
@@ -561,8 +597,7 @@ namespace perlin::gpu {
         std::array<Buffer, jshader::kMaxColorTex> bufs;
         conduit::texture_handle depth[3];
         conduit::texture_handle shadowDepth;
-        conduit::texture_handle
-            shadowDepthNoTranslucents;
+        conduit::texture_handle shadowDepthNoTranslucents;
         bool shadowCleared = false;
         bool resolvingWaterShadow = false;
 
@@ -596,7 +631,6 @@ namespace perlin::gpu {
         conduit::texture_handle atlas;
         int atlasTilePx = 16, atlasTiles = 0, gridCols = 1, gridRows = 1, atlasWidth = 0, atlasLevels = 1;
         int atlasCapacity = 0;
-
 
         float shadowView[16] = {}, shadowProjection[16] = {}, shadowDrawView[16] = {};
         float handProjection[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

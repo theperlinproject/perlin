@@ -63,7 +63,8 @@ namespace perlin::entity {
         bool signTextAvailable = false;
     };
 
-    BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws, const BlockEntityScene& scene);
+    BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
+                                               const BlockEntityScene& scene);
 
     const char* SkullBlockName(const std::string& texture);
     const char* BedBlockName(int color);

@@ -22,10 +22,10 @@ namespace perlin {
         // The game language closest to the operating system's preferred languages, for a first start
         // with no language saved yet.
         std::string SystemLanguage() {
-            static const char* const kLanguages[] = {"en_US", "en_GB", "de_DE", "es_ES", "es_MX", "fr_FR", "fr_CA", "it_IT",
-                                                     "ja_JP", "ko_KR", "pt_BR", "pt_PT", "ru_RU", "zh_CN", "zh_TW", "nl_NL",
-                                                     "bg_BG", "cs_CZ", "da_DK", "el_GR", "fi_FI", "hu_HU", "id_ID", "nb_NO",
-                                                     "pl_PL", "sk_SK", "sv_SE", "tr_TR", "uk_UA"};
+            static const char* const kLanguages[] = {
+                "en_US", "en_GB", "de_DE", "es_ES", "es_MX", "fr_FR", "fr_CA", "it_IT", "ja_JP", "ko_KR",
+                "pt_BR", "pt_PT", "ru_RU", "zh_CN", "zh_TW", "nl_NL", "bg_BG", "cs_CZ", "da_DK", "el_GR",
+                "fi_FI", "hu_HU", "id_ID", "nb_NO", "pl_PL", "sk_SK", "sv_SE", "tr_TR", "uk_UA"};
             int count = 0;
             SDL_Locale** locales = SDL_GetPreferredLocales(&count);
             std::string found;
@@ -216,7 +216,8 @@ namespace perlin {
             o.cloudRange = 64;
             o.menuBlur = 0;
             o.dynamicLights = "off";
-            if (!o.upscalerUserSelected) o.upscaler = "off";
+            if (!o.upscalerUserSelected)
+                o.upscaler = "off";
             o.mobileTune = 5;
             o.webTuned = true;
         }
@@ -365,20 +366,23 @@ namespace perlin {
         o.upscaler = o.upscalerUserSelected ? stored.upscaler : "off";
         o.upscaleQuality = stored.upscaleQuality;
         o.upscaleSharpness = std::clamp(stored.upscaleSharpness, 0, 100);
-        o.renderResolution = resolution::FromStored(stored.renderResolution, stored.upscaleCustom,
-                                                   o.upscaler != "off");
+        o.renderResolution =
+            resolution::FromStored(stored.renderResolution, stored.upscaleCustom, o.upscaler != "off");
         o.jumpTilt = stored.jumpTilt;
         o.upscaleTargetFps = std::clamp(stored.upscaleTargetFps, 0, 360);
         if (o.upscaler == "taa") {
             o.upscaler = "temporal";
-            if (stored.renderResolution < 0) o.renderResolution = 100;
+            if (stored.renderResolution < 0)
+                o.renderResolution = 100;
             o.upscaleSharpness = 0;
             o.upscaleTargetFps = 0;
         }
         if (o.upscaler != "off" && o.upscaler != "bilinear" && o.upscaler != "bicubic" &&
-            o.upscaler != "fsr1" && o.upscaler != "temporal") o.upscaler = "off";
-        o.frameGen = stored.frameGen == "2x" || stored.frameGen == "3x" || stored.frameGen == "4x" ? stored.frameGen
-                                                                                                 : "off";
+            o.upscaler != "fsr1" && o.upscaler != "temporal")
+            o.upscaler = "off";
+        o.frameGen = stored.frameGen == "2x" || stored.frameGen == "3x" || stored.frameGen == "4x"
+                         ? stored.frameGen
+                         : "off";
         o.skinParts = stored.skinParts;
         o.skinSlim = stored.skinSlim;
 #ifdef PERLIN_MOBILE
@@ -418,7 +422,8 @@ namespace perlin {
                          ? stored.renderer
                          : std::string("auto");
         if constexpr (platform::kAndroidArm32) {
-            if (o.renderer != "auto" && o.renderer != "gles") o.renderer = "auto";
+            if (o.renderer != "auto" && o.renderer != "gles")
+                o.renderer = "auto";
         }
         o.capePhysics = stored.capePhysics == "off" || stored.capePhysics == "shoulder" ? stored.capePhysics
                                                                                         : std::string("off");
@@ -493,9 +498,12 @@ namespace perlin {
         o.touchInteraction = stored.touchInteraction == 1 ? 1 : 0;
         if (stored.touchInteraction == 2)
             o.touchDpad = true;
-        o.touchCircleSize = std::isfinite(stored.touchCircleSize) ? std::clamp(stored.touchCircleSize, 0.3f, 3.0f) : 1.0f;
-        o.touchHoldDelay = std::isfinite(stored.touchHoldDelay) ? std::clamp(stored.touchHoldDelay, 0.1f, 1.0f) : 0.3f;
-        o.touchDpadGap = std::isfinite(stored.touchDpadGap) ? std::clamp(stored.touchDpadGap, 0.0f, 0.5f) : 0.12f;
+        o.touchCircleSize =
+            std::isfinite(stored.touchCircleSize) ? std::clamp(stored.touchCircleSize, 0.3f, 3.0f) : 1.0f;
+        o.touchHoldDelay =
+            std::isfinite(stored.touchHoldDelay) ? std::clamp(stored.touchHoldDelay, 0.1f, 1.0f) : 0.3f;
+        o.touchDpadGap =
+            std::isfinite(stored.touchDpadGap) ? std::clamp(stored.touchDpadGap, 0.0f, 0.5f) : 0.12f;
         o.touchDebugButtons = stored.touchDebugButtons;
         o.touchLeftHanded = stored.touchLeftHanded;
         o.touchInvertY = stored.touchInvertY;
@@ -506,7 +514,9 @@ namespace perlin {
         o.chat = stored.chat;
         for (float* v : {&o.chat.textOpacity, &o.chat.backgroundOpacity, &o.chat.lineSpacing})
             *v = std::isfinite(*v) ? std::clamp(*v, 0.0f, 1.0f) : 0.0f;
-        const auto limit = [](float& v, float hi) { v = std::isfinite(v) ? std::clamp(v, 0.0f, hi) : 0.0f; };
+        const auto limit = [](float& v, float hi) {
+            v = std::isfinite(v) ? std::clamp(v, 0.0f, hi) : 0.0f;
+        };
         limit(o.chat.scale, kChatMaxScale);
         limit(o.chat.width, kChatMaxWidth);
         limit(o.chat.focusedHeight, kChatMaxHeight);

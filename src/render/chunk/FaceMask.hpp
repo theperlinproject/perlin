@@ -12,7 +12,9 @@ namespace perlin::render {
         uint8_t borderUnknown = 0;
         uint32_t faceCount = 0;
 
-        bool Empty() const { return faceCount == 0; }
+        bool Empty() const {
+            return faceCount == 0;
+        }
     };
 
     void ColumnCoords(int axis, int p, int q, int depth, int& x, int& y, int& z);
@@ -22,7 +24,9 @@ namespace perlin::render {
 
     struct SectionKey {
         int x = 0, y = 0, z = 0;
-        bool operator==(const SectionKey& o) const { return x == o.x && y == o.y && z == o.z; }
+        bool operator==(const SectionKey& o) const {
+            return x == o.x && y == o.y && z == o.z;
+        }
     };
     struct SectionKeyHash {
         size_t operator()(const SectionKey& k) const {
@@ -35,16 +39,25 @@ namespace perlin::render {
 
     class FaceMaskCache {
     public:
-
         const FaceMask& Get(const SectionKey& key, uint64_t version, const SectionBlocks& section,
                             const SectionNeighbours& neighbours, const BlockTable& table);
-        void Invalidate(const SectionKey& key) { entries.erase(key); }
+        void Invalidate(const SectionKey& key) {
+            entries.erase(key);
+        }
 
         void InvalidateAround(const SectionKey& key);
-        void Clear() { entries.clear(); }
-        size_t Size() const { return entries.size(); }
-        uint64_t Hits() const { return hits; }
-        uint64_t Misses() const { return misses; }
+        void Clear() {
+            entries.clear();
+        }
+        size_t Size() const {
+            return entries.size();
+        }
+        uint64_t Hits() const {
+            return hits;
+        }
+        uint64_t Misses() const {
+            return misses;
+        }
 
     private:
         struct Entry {

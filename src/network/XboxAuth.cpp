@@ -1,21 +1,16 @@
+#include "network/XboxRequests.hpp"
 #include "network/XboxAuth.hpp"
 #include "network/XboxRelyingParties.hpp"
 #include <future>
 
-#include "network/ClientIdentity.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
 #include "network/TokenStore.hpp"
 #include "network/Http.hpp"
 #include "util/Json.hpp"
 #include "util/Strings.hpp"
 #include "util/UtcTime.hpp"
 
-#include <openssl/bio.h>
-#include <openssl/bn.h>
 #include <openssl/ec.h>
-#include <openssl/ecdsa.h>
-#include <openssl/evp.h>
-#include <openssl/obj_mac.h>
-#include <openssl/pem.h>
 
 #include <algorithm>
 #include <atomic>
@@ -37,6 +32,7 @@
 #endif
 
 namespace perlin::xbox {
+    using namespace detail;
     namespace {
         constexpr const char* kMsaClientId = "0000000048183522";
         constexpr const char* kMsaScope = "service::user.auth.xboxlive.com::MBI_SSL";
@@ -50,191 +46,6 @@ namespace perlin::xbox {
             std::string host;
             uint16_t port = 0;
         } g_testEndpoint;
-
-        std::string UrlEnc(const std::string& s) {
-            static const char* hex = "0123456789ABCDEF";
-            std::string out;
-            for (unsigned char c : s) {
-                if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~')
-                    out += static_cast<char>(c);
-                else {
-                    out += '%';
-                    out += hex[c >> 4];
-                    out += hex[c & 15];
-                }
-            }
-            return out;
-        }
-
-        std::string B64Decode(const std::string& s) {
-            return B64UrlDecode(s);
-        }
-
-        struct Url {
-            std::string host;
-            uint16_t port = 443;
-            bool tls = true;
-            std::string path = "/";
-            std::string Full() const { return std::string(tls ? "https://" : "http://") + host + path; }
-        };
-
-        bool ParseUrl(std::string s, Url& out) {
-            out = {};
-            if (s.starts_with("https://")) {
-                s = s.substr(8);
-            } else if (s.starts_with("http://")) {
-                s = s.substr(7);
-                out.tls = false;
-                out.port = 80;
-            } else {
-                return false;
-            }
-            const size_t slash = s.find('/');
-            std::string hostPort = slash == std::string::npos ? s : s.substr(0, slash);
-            out.path = slash == std::string::npos ? "/" : s.substr(slash);
-            const size_t colon = hostPort.rfind(':');
-            if (colon != std::string::npos) {
-                out.port = static_cast<uint16_t>(std::atoi(hostPort.c_str() + colon + 1));
-                hostPort.resize(colon);
-            }
-            out.host = hostPort;
-            return !out.host.empty();
-        }
-
-        bool GlobMatch(const std::string& pattern, const std::string& text) {
-            size_t p = 0, t = 0, star = std::string::npos, mark = 0;
-            while (t < text.size()) {
-                if (p < pattern.size() && pattern[p] == '*') {
-                    star = p++;
-                    mark = t;
-                } else if (p < pattern.size() && pattern[p] == text[t]) {
-                    p++;
-                    t++;
-                } else if (star != std::string::npos) {
-                    p = star + 1;
-                    t = ++mark;
-                } else {
-                    return false;
-                }
-            }
-            while (p < pattern.size() && pattern[p] == '*')
-                p++;
-            return p == pattern.size();
-        }
-
-        void PutBe32(std::string& out, uint32_t v) {
-            for (int i = 3; i >= 0; i--)
-                out += static_cast<char>((v >> (i * 8)) & 0xFF);
-        }
-        void PutBe64(std::string& out, uint64_t v) {
-            for (int i = 7; i >= 0; i--)
-                out += static_cast<char>((v >> (i * 8)) & 0xFF);
-        }
-
-        uint64_t WindowsTime(int64_t unixNanos) {
-            return static_cast<uint64_t>(unixNanos / 100 + 116444736000000000LL);
-        }
-
-        using Policy = auth::SignaturePolicy;
-
-        std::string Digest(const Policy& policy, const std::string& method, const std::string& path,
-                           const std::vector<std::string>& headerValues, const std::string& body,
-                           int64_t unixNanos) {
-            std::string data;
-            PutBe32(data, policy.version);
-            data += '\0';
-            PutBe64(data, WindowsTime(unixNanos));
-            data += '\0';
-            data += method;
-            data += '\0';
-            data += path;
-            data += '\0';
-            for (const std::string& h : headerValues) {
-                data += h;
-                data += '\0';
-            }
-            data.append(body, 0, policy.maxBody == 0 ? body.size() : std::min(policy.maxBody, body.size()));
-            data += '\0';
-            unsigned char digest[32];
-            unsigned int len = 0;
-            EVP_Digest(data.data(), data.size(), digest, &len, EVP_sha256(), nullptr);
-            return std::string(reinterpret_cast<char*>(digest), 32);
-        }
-
-        std::string SignWith(EC_KEY* key, const Policy& policy, const std::string& method,
-                             const std::string& path, const std::vector<std::string>& headerValues,
-                             const std::string& body, int64_t unixNanos) {
-            const std::string digest = Digest(policy, method, path, headerValues, body, unixNanos);
-            ECDSA_SIG* sig = ECDSA_do_sign(reinterpret_cast<const unsigned char*>(digest.data()), 32, key);
-            if (!sig)
-                return {};
-            const BIGNUM* r = nullptr;
-            const BIGNUM* s = nullptr;
-            ECDSA_SIG_get0(sig, &r, &s);
-            unsigned char raw[64];
-            BN_bn2binpad(r, raw, 32);
-            BN_bn2binpad(s, raw + 32, 32);
-            ECDSA_SIG_free(sig);
-            std::string out;
-            PutBe32(out, policy.version);
-            PutBe64(out, WindowsTime(unixNanos));
-            out.append(reinterpret_cast<char*>(raw), 64);
-            return B64Standard(out);
-        }
-
-        EC_KEY* NewProofKey() {
-            EC_KEY* key = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
-            if (key && !EC_KEY_generate_key(key)) {
-                EC_KEY_free(key);
-                return nullptr;
-            }
-            return key;
-        }
-
-        std::string KeyToPem(EC_KEY* key) {
-            BIO* bio = BIO_new(BIO_s_mem());
-            std::string out;
-            if (PEM_write_bio_ECPrivateKey(bio, key, nullptr, nullptr, 0, nullptr, nullptr) == 1) {
-                char* data = nullptr;
-                const long len = BIO_get_mem_data(bio, &data);
-                out.assign(data, static_cast<size_t>(len));
-            }
-            BIO_free(bio);
-            return out;
-        }
-
-        EC_KEY* KeyFromPem(const std::string& pem) {
-            BIO* bio = BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size()));
-            EC_KEY* key = PEM_read_bio_ECPrivateKey(bio, nullptr, nullptr, nullptr);
-            BIO_free(bio);
-            if (key && EC_GROUP_get_curve_name(EC_KEY_get0_group(key)) != NID_X9_62_prime256v1) {
-                EC_KEY_free(key);
-                return nullptr;
-            }
-            return key;
-        }
-
-        bool KeyFromPemValid(const std::string& pem) {
-            EC_KEY* key = KeyFromPem(pem);
-            if (!key)
-                return false;
-            EC_KEY_free(key);
-            return true;
-        }
-
-        std::string JwkJson(EC_KEY* key) {
-            BIGNUM* x = BN_new();
-            BIGNUM* y = BN_new();
-            EC_POINT_get_affine_coordinates(EC_KEY_get0_group(key), EC_KEY_get0_public_key(key), x, y,
-                                            nullptr);
-            unsigned char xb[32], yb[32];
-            BN_bn2binpad(x, xb, 32);
-            BN_bn2binpad(y, yb, 32);
-            BN_free(x);
-            BN_free(y);
-            return "{\"use\":\"sig\",\"kty\":\"EC\",\"crv\":\"P-256\",\"alg\":\"ES256\",\"x\":\"" +
-                   B64Url(xb, 32) + "\",\"y\":\"" + B64Url(yb, 32) + "\"}";
-        }
 
         using Tok = auth::Token;
 
@@ -277,51 +88,10 @@ namespace perlin::xbox {
     }
 
     namespace detail {
-        std::string SignRequest(void* ecKeyP256, const std::string& method, const std::string& pathAndQuery,
-                                const std::string& authorization, const std::string& body, int64_t unixNanos,
-                                size_t maxBodyBytes) {
-            Policy policy;
-            policy.maxBody = maxBodyBytes;
-            return SignWith(static_cast<EC_KEY*>(ecKeyP256), policy, method, pathAndQuery, {authorization},
-                            body, unixNanos);
-        }
-
-        std::string RequestDigest(const std::string& method, const std::string& pathAndQuery,
-                                  const std::string& authorization, const std::string& body,
-                                  int64_t unixNanos, size_t maxBodyBytes) {
-            Policy policy;
-            policy.maxBody = maxBodyBytes;
-            return Digest(policy, method, pathAndQuery, {authorization}, body, unixNanos);
-        }
-
         void SetTestEndpoint(const std::string& host, uint16_t port) {
             g_testEndpoint = {host, port};
         }
 
-        int64_t ParseIsoTime(const std::string& iso) {
-            int y, mo, d, h, mi, s;
-            if (std::sscanf(iso.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) != 6)
-                return 0;
-            return utc::UnixSeconds(y, mo, d, h, mi, s);
-        }
-
-        int64_t ParseHttpDate(const std::string& date) {
-            static const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-            char mon[4] = {};
-            int d, y, h, mi, s;
-            const size_t comma = date.find(',');
-            if (comma == std::string::npos ||
-                std::sscanf(date.c_str() + comma + 1, " %d %3s %d %d:%d:%d", &d, mon, &y, &h, &mi, &s) != 6)
-                return 0;
-            int m = -1;
-            for (int i = 0; i < 12; i++)
-                if (std::strcmp(mon, months[i]) == 0)
-                    m = i;
-            if (m < 0)
-                return 0;
-            return utc::UnixSeconds(y, m + 1, d, h, mi, s);
-        }
     }
 
     struct Account::Impl {
@@ -344,11 +114,16 @@ namespace perlin::xbox {
             return {auth::TokenStore::Scope::Account, persist, &cancelled};
         }
         auth::TokenStore::EnsureOptions Local(bool persist = true) const {
-            return {persist ? auth::TokenStore::Scope::Key : auth::TokenStore::Scope::Process, persist, &cancelled};
+            return {persist ? auth::TokenStore::Scope::Key : auth::TokenStore::Scope::Process, persist,
+                    &cancelled};
         }
 
-        int64_t ServerNow() const { return store->ServerNow(); }
-        int64_t ServerNanos() const { return store->ServerNanos(); }
+        int64_t ServerNow() const {
+            return store->ServerNow();
+        }
+        int64_t ServerNanos() const {
+            return store->ServerNanos();
+        }
         void NoteDate(const http::Response& r) {
             const auto it = r.headers.find("date");
             if (it == r.headers.end())
@@ -429,12 +204,15 @@ namespace perlin::xbox {
                             ep.path = e["Path"].str();
                             ep.relyingParty = e["RelyingParty"].str();
                             ep.port = e["Port"].integer(0);
-                            ep.policy = e.contains("SignaturePolicyIndex") ? e["SignaturePolicyIndex"].integer(-1) : -1;
+                            ep.policy = e.contains("SignaturePolicyIndex")
+                                            ? e["SignaturePolicyIndex"].integer(-1)
+                                            : -1;
                             fetched->endpoints.push_back(std::move(ep));
                         }
                     }
                     const int64_t now = store->LocalNow();
-                    const int64_t stamp = loaded ? now : now - auth::policy::kNsalTtlSec + auth::policy::kNsalRetrySec;
+                    const int64_t stamp =
+                        loaded ? now : now - auth::policy::kNsalTtlSec + auth::policy::kNsalRetrySec;
                     commit = [fetched, stamp](auth::State& s) {
                         s.nsal = fetched;
                         s.nsalAt = stamp;
@@ -535,7 +313,9 @@ namespace perlin::xbox {
         bool RefreshMsa(std::string& error) {
             return store->Ensure(
                 "msa", Cross(),
-                [this](const auth::State& s) { return auth::policy::MsaUsable(s, store->LocalNow()); },
+                [this](const auth::State& s) {
+                    return auth::policy::MsaUsable(s, store->LocalNow());
+                },
                 [this](const auth::State& snap, auth::Mutator& commit, std::string& why) {
                     if (snap.data.refreshToken.empty()) {
                         why = "no saved login";
@@ -642,7 +422,9 @@ namespace perlin::xbox {
         bool EnsureProofKey(std::string& error) {
             const bool ok = store->Ensure(
                 "proofkey", Cross(),
-                [](const auth::State& s) { return !s.data.proofKeyPem.empty() && KeyFromPemValid(s.data.proofKeyPem); },
+                [](const auth::State& s) {
+                    return !s.data.proofKeyPem.empty() && KeyFromPemValid(s.data.proofKeyPem);
+                },
                 [](const auth::State&, auth::Mutator& commit, std::string& why) {
                     EC_KEY* fresh = NewProofKey();
                     if (!fresh) {
@@ -670,7 +452,9 @@ namespace perlin::xbox {
                 return false;
             return store->Ensure(
                 "device", Cross(),
-                [this](const auth::State& s) { return auth::policy::DeviceUsable(s.data, ServerNow()); },
+                [this](const auth::State& s) {
+                    return auth::policy::DeviceUsable(s.data, ServerNow());
+                },
                 [this](const auth::State& snap, auth::Mutator& commit, std::string& why) {
                     const std::string deviceId =
                         snap.data.deviceId.empty() ? "{" + RandomUuid() + "}" : snap.data.deviceId;
@@ -731,13 +515,14 @@ namespace perlin::xbox {
                     }
                     Url u;
                     ParseUrl("https://sisu.xboxlive.com/authorize", u);
-                    const std::string body = "{\"AccessToken\":" + json::Quote("t=" + snap->msaAccess) +
-                                             ",\"AppId\":" + json::Quote(kMsaClientId) +
-                                             ",\"DeviceToken\":" + json::Quote(snap->data.deviceToken) +
-                                             ",\"Sandbox\":\"RETAIL\",\"UseModernGamertag\":true,"
-                                             "\"SiteName\":\"user.auth.xboxlive.com\",\"RelyingParty\":\"http://"
-                                             "xboxlive.com\",\"ProofKey\":" +
-                                             JwkJson(key.get()) + "}";
+                    const std::string body =
+                        "{\"AccessToken\":" + json::Quote("t=" + snap->msaAccess) +
+                        ",\"AppId\":" + json::Quote(kMsaClientId) +
+                        ",\"DeviceToken\":" + json::Quote(snap->data.deviceToken) +
+                        ",\"Sandbox\":\"RETAIL\",\"UseModernGamertag\":true,"
+                        "\"SiteName\":\"user.auth.xboxlive.com\",\"RelyingParty\":\"http://"
+                        "xboxlive.com\",\"ProofKey\":" +
+                        JwkJson(key.get()) + "}";
                     const http::Response r = PostSigned(u, body, {}, PolicyFor(u));
                     if (r.status != 200) {
                         const auto xerr = r.headers.find("x-err");
@@ -767,7 +552,9 @@ namespace perlin::xbox {
                 error);
         }
 
-        bool RefreshMsaIfNeeded(std::string& error) { return RefreshMsa(error); }
+        bool RefreshMsaIfNeeded(std::string& error) {
+            return RefreshMsa(error);
+        }
 
         void InvalidateSisu(const std::string& rejectedTitle) {
             store->Publish([rejectedTitle](auth::State& s) {
@@ -779,7 +566,9 @@ namespace perlin::xbox {
         }
 
         void InvalidateXsts(const std::string& relyingParty) {
-            store->Publish([relyingParty](auth::State& s) { s.data.xsts.erase(relyingParty); });
+            store->Publish([relyingParty](auth::State& s) {
+                s.data.xsts.erase(relyingParty);
+            });
         }
 
         bool Xsts(const std::string& relyingParty, Tok& out, std::string& error) {
@@ -791,8 +580,8 @@ namespace perlin::xbox {
                     [this, &relyingParty](const auth::State& s) {
                         return auth::policy::XstsUsable(s.data, relyingParty, ServerNow());
                     },
-                    [this, &relyingParty, &sisuRejected, &rejectedTitle](const auth::State&, auth::Mutator& commit,
-                                                         std::string& why) {
+                    [this, &relyingParty, &sisuRejected,
+                     &rejectedTitle](const auth::State&, auth::Mutator& commit, std::string& why) {
                         if (!EnsureDevice(why) || !EnsureSisu(why))
                             return false;
                         const auto snap = store->Current();
@@ -801,7 +590,8 @@ namespace perlin::xbox {
                             "{\"RelyingParty\":" + json::Quote(relyingParty) +
                             ",\"TokenType\":\"JWT\",\"Properties\":{\"SandboxId\":\"RETAIL\","
                             "\"DeviceToken\":" +
-                            json::Quote(snap->data.deviceToken) + ",\"TitleToken\":" + json::Quote(snap->data.sisu.title.token) +
+                            json::Quote(snap->data.deviceToken) +
+                            ",\"TitleToken\":" + json::Quote(snap->data.sisu.title.token) +
                             ",\"UserTokens\":[" + json::Quote(snap->data.sisu.user.token) + "]}}";
                         Url u;
                         ParseUrl("https://xsts.auth.xboxlive.com/xsts/authorize", u);
@@ -818,14 +608,17 @@ namespace perlin::xbox {
                             sisuRejected = r.status == 401 && !hasXErr;
                             return false;
                         }
-                        commit = [relyingParty, issued](auth::State& s) { s.data.xsts[relyingParty] = issued; };
+                        commit = [relyingParty, issued](auth::State& s) {
+                            s.data.xsts[relyingParty] = issued;
+                        };
                         return true;
                     },
                     error);
                 if (ok) {
                     const auto snap = store->Current();
                     const auto it = snap->data.xsts.find(relyingParty);
-                    if (it != snap->data.xsts.end() && auth::policy::XstsUsable(snap->data, relyingParty, ServerNow())) {
+                    if (it != snap->data.xsts.end() &&
+                        auth::policy::XstsUsable(snap->data, relyingParty, ServerNow())) {
                         out = it->second;
                         return true;
                     }
@@ -845,17 +638,24 @@ namespace perlin::xbox {
         std::string MinecraftDeviceId() {
             std::string error;
             store->Ensure(
-                "mcdevice", Cross(), [](const auth::State& s) { return !s.data.minecraftDeviceId.empty(); },
+                "mcdevice", Cross(),
+                [](const auth::State& s) {
+                    return !s.data.minecraftDeviceId.empty();
+                },
                 [](const auth::State&, auth::Mutator& commit, std::string&) {
                     const std::string id = RandomUuid();
-                    commit = [id](auth::State& s) { s.data.minecraftDeviceId = id; };
+                    commit = [id](auth::State& s) {
+                        s.data.minecraftDeviceId = id;
+                    };
                     return true;
                 },
                 error);
             return store->Current()->data.minecraftDeviceId;
         }
 
-        static std::string XblHeader(const Tok& t) { return "XBL3.0 x=" + t.uhs + ";" + t.token; }
+        static std::string XblHeader(const Tok& t) {
+            return "XBL3.0 x=" + t.uhs + ";" + t.token;
+        }
 
         struct ServiceEnv {
             std::string serviceUri = kFallbackServiceUri;
@@ -1024,7 +824,7 @@ namespace perlin::xbox {
                 const size_t b = a == std::string::npos ? a : s.find('.', a + 1);
                 if (b == std::string::npos)
                     continue;
-                auto payload = json::Document::Parse(B64Decode(s.substr(a + 1, b - a - 1)));
+                auto payload = json::Document::Parse(B64UrlDecode(s.substr(a + 1, b - a - 1)));
                 if (!payload)
                     continue;
                 const json::View extra = payload->root()["extraData"];
@@ -1038,8 +838,10 @@ namespace perlin::xbox {
         }
     };
 
-    Account::Account(std::string cachePath) : impl(std::make_unique<Impl>(auth::TokenStore::Open(cachePath))) {}
-    Account::Account(std::shared_ptr<auth::TokenStore> store) : impl(std::make_unique<Impl>(std::move(store))) {}
+    Account::Account(std::string cachePath)
+        : impl(std::make_unique<Impl>(auth::TokenStore::Open(cachePath))) {}
+    Account::Account(std::shared_ptr<auth::TokenStore> store)
+        : impl(std::make_unique<Impl>(std::move(store))) {}
     Account::~Account() = default;
 
     bool Account::HasSavedLogin() const {
@@ -1114,7 +916,7 @@ namespace perlin::xbox {
         const size_t a = jwt.find('.');
         const size_t b = a == std::string::npos ? a : jwt.find('.', a + 1);
         if (b != std::string::npos)
-            if (auto payload = json::Document::Parse(B64Decode(jwt.substr(a + 1, b - a - 1))))
+            if (auto payload = json::Document::Parse(B64UrlDecode(jwt.substr(a + 1, b - a - 1))))
                 if (payload->root()["pmid"].isString())
                     out.playerMessagingId = payload->root()["pmid"].str();
         out.issuer = env.issuer;
@@ -1132,8 +934,9 @@ namespace perlin::xbox {
         out = {};
         Impl& s = *impl;
         Log("auth", "contacting Xbox Live...");
-        auto discovery =
-            std::async(std::launch::async, [&s, &gameVersion] { return s.Discover(gameVersion); });
+        auto discovery = std::async(std::launch::async, [&s, &gameVersion] {
+            return s.Discover(gameVersion);
+        });
         std::string ensureError;
         const bool tokensReady = s.EnsureSisu(ensureError);
         struct Chain {

@@ -46,9 +46,15 @@ namespace perlin::gpu {
             std::memcpy(slot.data(), v, sizeof(int32_t) * static_cast<size_t>(count));
             Changed(id);
         }
-        void SetI(std::string_view name, const int32_t* v, int count) { SetI(Id(name), v, count); }
-        void SetI(std::string_view name, int32_t v) { SetI(Id(name), &v, 1); }
-        void Set(std::string_view name, const float* v, int count) { Set(Id(name), v, count); }
+        void SetI(std::string_view name, const int32_t* v, int count) {
+            SetI(Id(name), v, count);
+        }
+        void SetI(std::string_view name, int32_t v) {
+            SetI(Id(name), &v, 1);
+        }
+        void Set(std::string_view name, const float* v, int count) {
+            Set(Id(name), v, count);
+        }
         void Vec4(std::string_view name, float x, float y, float z, float w) {
             const float v[4] = {x, y, z, w};
             Set(Id(name), v, 4);
@@ -61,10 +67,16 @@ namespace perlin::gpu {
                     t[r * 4 + c] = columnMajor[c * 4 + r];
             Set(id, t, 16);
         }
-        void Mat4(std::string_view name, const float* columnMajor) { Mat4(Id(name), columnMajor); }
+        void Mat4(std::string_view name, const float* columnMajor) {
+            Mat4(Id(name), columnMajor);
+        }
 
-        const float* Get(int id) const { return values[static_cast<size_t>(id)].data(); }
-        uint64_t Version() const { return version; }
+        const float* Get(int id) const {
+            return values[static_cast<size_t>(id)].data();
+        }
+        uint64_t Version() const {
+            return version;
+        }
 
         struct Entry {
             int id;
@@ -81,7 +93,9 @@ namespace perlin::gpu {
             uint32_t BuiltinMask(std::span<const int> ids) const {
                 if (!builtinMaskReady) {
                     for (size_t i = 0; i < ids.size(); ++i)
-                        if (std::ranges::any_of(entries, [&](const Entry& e) { return e.id == ids[i]; }))
+                        if (std::ranges::any_of(entries, [&](const Entry& e) {
+                                return e.id == ids[i];
+                            }))
                             builtinMask |= 1u << i;
                     builtinMaskReady = true;
                 }
@@ -122,7 +136,8 @@ namespace perlin::gpu {
                     changes * std::bit_width(b.usedIds.size()) < b.entries.size()) {
                     for (uint64_t n = 0; n < changes; ++n) {
                         const uint64_t v = version - n;
-                        if (std::binary_search(b.usedIds.begin(), b.usedIds.end(), recent[v % recent.size()])) {
+                        if (std::binary_search(b.usedIds.begin(), b.usedIds.end(),
+                                               recent[v % recent.size()])) {
                             b.revision = v;
                             break;
                         }
@@ -144,7 +159,9 @@ namespace perlin::gpu {
                 std::memcpy(dst + e.offset, values[static_cast<size_t>(e.id)].data(), e.bytes);
         }
 
-        void ForgetBinders() { binders.clear(); }
+        void ForgetBinders() {
+            binders.clear();
+        }
 
     private:
         void Changed(int id) {
@@ -153,7 +170,9 @@ namespace perlin::gpu {
         }
         struct NameHash {
             using is_transparent = void;
-            size_t operator()(std::string_view v) const { return std::hash<std::string_view>{}(v); }
+            size_t operator()(std::string_view v) const {
+                return std::hash<std::string_view>{}(v);
+            }
         };
         std::unordered_map<std::string, int, NameHash, std::equal_to<>> ids;
         std::vector<std::array<float, kMaxFloats>> values;

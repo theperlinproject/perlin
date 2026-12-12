@@ -290,7 +290,9 @@ namespace perlin::ui {
                     }
                     if (hits.empty())
                         continue;
-                    std::ranges::sort(hits, [](const Hit& a, const Hit& b) { return a.t < b.t; });
+                    std::ranges::sort(hits, [](const Hit& a, const Hit& b) {
+                        return a.t < b.t;
+                    });
                     float r = 0, g = 0, bl = 0, a = 0;
                     for (const Hit& h : hits) {
                         const float ha = static_cast<float>(h.c[3]) / 255.0f;

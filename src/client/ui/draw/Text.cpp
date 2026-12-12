@@ -12,7 +12,8 @@ namespace perlin::ui::draw {
         Face face;
         for (auto kind : kThemeFonts) {
             const std::string_view prefix = FontFamily(kind);
-            if (family.starts_with(prefix) && (family.size() == prefix.size() || family[prefix.size()] == '-')) {
+            if (family.starts_with(prefix) &&
+                (family.size() == prefix.size() || family[prefix.size()] == '-')) {
                 face.font = TenFont::Resolve(kind);
                 break;
             }
@@ -59,8 +60,10 @@ namespace perlin::ui::draw {
         float width = 0;
         size_t i = 0;
         uint32_t cp;
-        while (McFont::Next(text, i, cp))
-            { const float adv = font.Advance(cp); width += adv + (face.bold && adv > 0 ? 1.0f : 0.0f); }
+        while (McFont::Next(text, i, cp)) {
+            const float adv = font.Advance(cp);
+            width += adv + (face.bold && adv > 0 ? 1.0f : 0.0f);
+        }
         return width * s;
     }
 
@@ -74,7 +77,9 @@ namespace perlin::ui::draw {
             return (p & 0xFF000000u) | (b << 16) | (g << 8) | r;
         }
 
-        uint32_t Black(uint32_t p) { return p & 0xFF000000u; }
+        uint32_t Black(uint32_t p) {
+            return p & 0xFF000000u;
+        }
 
         uint32_t Ink(uint32_t p, bool colored) {
             if (!colored)
@@ -96,7 +101,9 @@ namespace perlin::ui::draw {
             // The layout and every colored run share the same fractional GUI scale.
             // Rounding the scale itself expands or shrinks an entire word at once.
             const float kGeo = s;
-            const auto snap = [&](float v) { return std::round(v * device) / device; };
+            const auto snap = [&](float v) {
+                return std::round(v * device) / device;
+            };
             const auto quads = [&](float ox, float oy, uint32_t c) {
                 float pen = 0;
                 size_t i = 0;
@@ -119,12 +126,18 @@ namespace perlin::ui::draw {
                             }
                             const float top = (1.0f - 0.25f * g.top) * kGeo;
                             const float bottom = (1.0f - 0.25f * (g.top + g.height)) * kGeo;
-                            const float xy[8] = {snap(bx + top), snap(gy), snap(bx + w + top), snap(gy), snap(bx + w + bottom), snap(gy + h), snap(bx + bottom), snap(gy + h)};
+                            const float xy[8] = {
+                                snap(bx + top),        snap(gy),     snap(bx + w + top), snap(gy),
+                                snap(bx + w + bottom), snap(gy + h), snap(bx + bottom),  snap(gy + h)};
                             const float uv[8] = {g.u0, g.v0, g.u1, g.v0, g.u1, g.v1, g.u0, g.v1};
                             sink.Skewed(texture, xy, uv, ink);
                         }
                     }
-                    { const float adv = McFont::JavaMetrics() ? font.Advance(cp) : static_cast<float>(g.advance); pen += (adv + (f.bold && adv > 0 ? 1.0f : 0.0f)) * kGeo; }
+                    {
+                        const float adv =
+                            McFont::JavaMetrics() ? font.Advance(cp) : static_cast<float>(g.advance);
+                        pen += (adv + (f.bold && adv > 0 ? 1.0f : 0.0f)) * kGeo;
+                    }
                 }
                 return pen;
             };
@@ -156,9 +169,13 @@ namespace perlin::ui::draw {
             while (McFont::Next(text, gi, gc))
                 if (!page->glyphs.contains(gc))
                     McFont::Instance().Get(gc);
-            const uint32_t texture = sink.Texture(std::string("mcvector:") + FontFamily(f.font) + "#" + std::to_string(emPx));
-            const uint32_t fallback = sink.Texture("mcfont:atlas#" + std::to_string(McFont::Instance().Version()));
-            const auto snap = [&](float v) { return std::round(v * device) / device; };
+            const uint32_t texture =
+                sink.Texture(std::string("mcvector:") + FontFamily(f.font) + "#" + std::to_string(emPx));
+            const uint32_t fallback =
+                sink.Texture("mcfont:atlas#" + std::to_string(McFont::Instance().Version()));
+            const auto snap = [&](float v) {
+                return std::round(v * device) / device;
+            };
             const auto quads = [&](float ox, float oy, uint32_t c) {
                 const float baseX = x + ox;
                 const float baseY = baseline + oy;
@@ -179,9 +196,10 @@ namespace perlin::ui::draw {
                     const McFont::Glyph& mg = McFont::Instance().Get(cp);
                     if (mg.width > 0) {
                         const float ks = f.size / 8.0f;
-                        sink.Quad(fallback, snap(baseX + pen + mg.left * ks), snap(baseY - 7.0f * ks + mg.top * ks),
-                                  static_cast<float>(mg.width) * ks, static_cast<float>(mg.height) * ks, mg.u0,
-                                  mg.v0, mg.u1, mg.v1, Ink(c, mg.colored));
+                        sink.Quad(fallback, snap(baseX + pen + mg.left * ks),
+                                  snap(baseY - 7.0f * ks + mg.top * ks), static_cast<float>(mg.width) * ks,
+                                  static_cast<float>(mg.height) * ks, mg.u0, mg.v0, mg.u1, mg.v1,
+                                  Ink(c, mg.colored));
                         pen += static_cast<float>(mg.advance) * ks;
                         continue;
                     }
@@ -202,12 +220,16 @@ namespace perlin::ui::draw {
         }
     }
 
-    float EmitText(const Face& face, const std::string& text, float x, float baseline, Color color, TextSink& sink) {
+    float EmitText(const Face& face, const std::string& text, float x, float baseline, Color color,
+                   TextSink& sink) {
         if (text.empty())
             return 0;
         const uint32_t main = PackPremultiplied(color);
-        return face.font != FontKind::Bitmap ? EmitTen(face, text, x, baseline, main, sink) : EmitBitmap(face, text, x, baseline, main, sink);
+        return face.font != FontKind::Bitmap ? EmitTen(face, text, x, baseline, main, sink)
+                                             : EmitBitmap(face, text, x, baseline, main, sink);
     }
 
-    uint32_t FontStamp() { return McFont::Instance().Version() + TenFont::Revision(); }
+    uint32_t FontStamp() {
+        return McFont::Instance().Version() + TenFont::Revision();
+    }
 }

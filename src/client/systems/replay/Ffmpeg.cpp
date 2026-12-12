@@ -218,8 +218,9 @@ namespace perlin::replay::ffmpeg {
 
     bool CodecAvailable(const Codec& codec, const Catalog& cat) {
         return cat.available && (cat.HasEncoder(codec.encoder) ||
-                                 std::ranges::any_of(codec.fallbackEncoders,
-                                                     [&](const auto& e) { return cat.HasEncoder(e); }));
+                                 std::ranges::any_of(codec.fallbackEncoders, [&](const auto& e) {
+                                     return cat.HasEncoder(e);
+                                 }));
     }
 
     std::vector<std::string> SplitArgs(const std::string& line) {

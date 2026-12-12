@@ -360,7 +360,9 @@ namespace perlin::gpu {
                 }
             }
             pending.erase(std::remove_if(pending.begin(), pending.end(),
-                                         [&](const PendingWrite& w) { return w.plugin == op.plugin; }),
+                                         [&](const PendingWrite& w) {
+                                             return w.plugin == op.plugin;
+                                         }),
                           pending.end());
             return;
         }

@@ -74,8 +74,11 @@ namespace perlin::ui {
         left.push_back(d.version);
         left.push_back(
             T("perlin.debug.fps",
-              {N(d.fps) + " fps (" + (d.renderedFps > 0 && d.renderedFps < d.fps ? N(d.renderedFps) + " rendered, " : std::string()) +
-                   T("perlin.debug.low", {N(d.lowFps)}) + ")", d.maxFps > 0 ? N(d.maxFps) : T("perlin.debug.inf"),
+              {N(d.fps) + " fps (" +
+                   (d.renderedFps > 0 && d.renderedFps < d.fps ? N(d.renderedFps) + " rendered, "
+                                                               : std::string()) +
+                   T("perlin.debug.low", {N(d.lowFps)}) + ")",
+               d.maxFps > 0 ? N(d.maxFps) : T("perlin.debug.inf"),
                d.vsync ? T("perlin.debug.vsync") : std::string(),
                T(d.fancyGraphics ? "options.graphics.fancy" : "options.graphics.fast"),
                d.clouds ? T(d.fancyClouds ? "perlin.debug.clouds_fancy" : "perlin.debug.clouds_fast")
@@ -126,9 +129,10 @@ namespace perlin::ui {
                                              N(static_cast<long long>(Mb(d.memPeak)))}));
         }
         if (d.vramKnown)
-            right.push_back(T("perlin.debug.vram", {N(static_cast<long long>(Mb(d.vramDedicated + d.vramShared))),
-                                                    N(static_cast<long long>(Mb(d.vramDedicated))),
-                                                    N(static_cast<long long>(Mb(d.vramShared)))}));
+            right.push_back(
+                T("perlin.debug.vram", {N(static_cast<long long>(Mb(d.vramDedicated + d.vramShared))),
+                                        N(static_cast<long long>(Mb(d.vramDedicated))),
+                                        N(static_cast<long long>(Mb(d.vramShared)))}));
         right.push_back("");
         right.push_back(T("perlin.debug.cpu", {N(d.cpuThreads), d.cpuName.empty() ? unknown : d.cpuName}));
         right.push_back("");

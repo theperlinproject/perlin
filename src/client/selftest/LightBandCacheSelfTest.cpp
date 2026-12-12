@@ -26,7 +26,9 @@ namespace {
             selftest::G().lightRegistry.SetCustom("perlin_test:lamp", 14, 0);
             selftest::G().lightRegistry.Invalidate();
         }
-        ~Blocks() { selftest::G().lightRegistry.ClearCustom(); }
+        ~Blocks() {
+            selftest::G().lightRegistry.ClearCustom();
+        }
     };
 
     std::unique_ptr<Level> OpenLevel(int chunks) {
@@ -81,14 +83,16 @@ namespace perlin::selftest {
 
             level->SetBlock(8, 64, 8, blocks.lamp);
             const uint8_t soon = cache.At(*level, 9, 64, 8, now + 100ms);
-            t.Equal(ChunkLighting::Result::Block(soon), 0, "changes inside the debounce window keep the cached band");
+            t.Equal(ChunkLighting::Result::Block(soon), 0,
+                    "changes inside the debounce window keep the cached band");
 
             const uint8_t later = cache.At(*level, 9, 64, 8, now + 600ms);
             t.Check(ChunkLighting::Result::Block(later) >= 12, "after the debounce the band is relit");
 
             level->SetBlock(8, 64, 8, 0);
             const uint8_t afterRemoval = cache.At(*level, 9, 64, 8, now + 1200ms);
-            t.Equal(ChunkLighting::Result::Block(afterRemoval), 0, "removing the lamp darkens the band on the next refresh");
+            t.Equal(ChunkLighting::Result::Block(afterRemoval), 0,
+                    "removing the lamp darkens the band on the next refresh");
         }
         {
             auto level = OpenLevel(1);
@@ -97,7 +101,8 @@ namespace perlin::selftest {
             cache.At(*level, 8, 64, 8, now);
             level->SetBlock(8, 64, 8, blocks.lamp);
             const uint8_t stale = cache.At(*level, 9, 64, 8, now + 5s);
-            t.Check(ChunkLighting::Result::Block(stale) >= 12, "a changed band refreshes once it is past the debounce");
+            t.Check(ChunkLighting::Result::Block(stale) >= 12,
+                    "a changed band refreshes once it is past the debounce");
         }
         {
             auto level = OpenLevel(3);
@@ -120,7 +125,8 @@ namespace perlin::selftest {
             const uint8_t one = cache.At(*first, 9, 64, 8, start);
             t.Equal(ChunkLighting::Result::Block(one), 0, "first level is dark");
             const uint8_t two = cache.At(*second, 9, 64, 8, start + 16ms);
-            t.Check(ChunkLighting::Result::Block(two) >= 12, "switching level drops the previous level's bands");
+            t.Check(ChunkLighting::Result::Block(two) >= 12,
+                    "switching level drops the previous level's bands");
         }
         return t.Finish();
     }

@@ -74,12 +74,22 @@ namespace perlin::packs {
         void PollJavaServerPack(GameSession* live);
         void PollHotReload();
 
-        bool TakeLevelUnloadPending() { return std::exchange(levelUnloadPending, false); }
-        void RequestLevelUnload() { levelUnloadPending = true; }
-        void MarkTexturesStale() { hotTexStamp = "reload"; }
-        std::string& JavaPackPending() { return javaPackPending; }
+        bool TakeLevelUnloadPending() {
+            return std::exchange(levelUnloadPending, false);
+        }
+        void RequestLevelUnload() {
+            levelUnloadPending = true;
+        }
+        void MarkTexturesStale() {
+            hotTexStamp = "reload";
+        }
+        std::string& JavaPackPending() {
+            return javaPackPending;
+        }
 
-        LightRegistry& Lights() const { return lightRegistry; }
+        LightRegistry& Lights() const {
+            return lightRegistry;
+        }
 
     private:
         using Clock = std::chrono::steady_clock;

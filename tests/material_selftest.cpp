@@ -116,13 +116,15 @@ int main() {
     Expect(entity::MaterialLibrary::Builtin("creeper").resolved,
            "legacy entity alias resolves through upstream");
     using Info = entity::MaterialInfo;
-    for (const char* mob : {"spider", "enderman", "phantom", "ghast", "magma_cube", "drowned", "blaze_head"}) {
+    for (const char* mob :
+         {"spider", "enderman", "phantom", "ghast", "magma_cube", "drowned", "blaze_head"}) {
         const Info m = entity::MaterialLibrary::Builtin(mob);
         Expect(m.blend == Info::Blend::AlphaTest && m.emissive == 1 && m.noCull && m.depthWrite,
                "vanilla emissive_alpha mobs are lit cutouts with glowing eyes");
     }
     for (const char* mob : {"spider_invisible", "enderman_invisible", "phantom_invisible"})
-        Expect(entity::MaterialLibrary::Builtin(mob).emissive == 3, "invisible variants draw only emissive texels");
+        Expect(entity::MaterialLibrary::Builtin(mob).emissive == 3,
+               "invisible variants draw only emissive texels");
     Expect(entity::MaterialLibrary::Builtin("blaze_body").emissive == 1 &&
                entity::MaterialLibrary::Builtin("blaze_body").blend == Info::Blend::Opaque,
            "entity_emissive stays opaque");
@@ -141,7 +143,8 @@ int main() {
            "warden glow layer blends");
     Expect(entity::MaterialLibrary::Builtin("charged_creeper").blend == Info::Blend::Additive,
            "charged creeper is additive");
-    Expect(entity::MaterialLibrary::Builtin("cat").colorMask && entity::MaterialLibrary::Builtin("wolf").colorMask,
+    Expect(entity::MaterialLibrary::Builtin("cat").colorMask &&
+               entity::MaterialLibrary::Builtin("wolf").colorMask,
            "change_color mobs use the color mask");
     {
         material::Db vanilla;
@@ -153,7 +156,8 @@ int main() {
                    !spider->Blending(),
                "spider maps to Entity.AlphaTestEmissive");
         const material::Def* invisible = vanilla.Find("enderman_invisible");
-        Expect(invisible && invisible->sourcePass == "AlphaTestEmissiveOnly", "invisible maps to EmissiveOnly");
+        Expect(invisible && invisible->sourcePass == "AlphaTestEmissiveOnly",
+               "invisible maps to EmissiveOnly");
         vanilla.AddText(R"MAT({"materials":{"my_glow:spider":{"+states":["Blending"]}}})MAT", {});
         vanilla.Resolve();
         vanilla.InstallBuiltins();

@@ -57,7 +57,8 @@ namespace perlin::paths {
         char buf[PATH_MAX] = {};
         size_t size = sizeof(buf);
         if (sysctl(mib, 4, buf, &size, nullptr, 0) == 0 && size > 0 && size <= sizeof(buf)) {
-            startupExecutable = detail::ResolveExecutable(std::string_view(buf, strnlen(buf, sizeof(buf))), nullptr);
+            startupExecutable =
+                detail::ResolveExecutable(std::string_view(buf, strnlen(buf, sizeof(buf))), nullptr);
         }
 #endif
         if (startupExecutable.empty() && argv0)
@@ -70,7 +71,11 @@ namespace perlin::paths {
     std::string ExePath() {
 #if defined(PERLIN_UWP)
         uwp::EnsureApartment();
-        static const std::string path = (fs::path(winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()) / "Perlin.exe").generic_string();
+        static const std::string path =
+            (fs::path(
+                 winrt::Windows::ApplicationModel::Package::Current().InstalledLocation().Path().c_str()) /
+             "Perlin.exe")
+                .generic_string();
         return path;
 #elif defined(_WIN32)
         char buf[MAX_PATH] = {};
@@ -112,7 +117,9 @@ namespace perlin::paths {
     std::string DataDir() {
 #ifdef PERLIN_UWP
         uwp::EnsureApartment();
-        static const std::string local = fs::path(winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str()).generic_string();
+        static const std::string local =
+            fs::path(winrt::Windows::Storage::ApplicationData::Current().LocalFolder().Path().c_str())
+                .generic_string();
         return local;
 #else
         if (const char* override = std::getenv("PERLIN_DATA_DIR"); override && *override)

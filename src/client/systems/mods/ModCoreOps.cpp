@@ -30,7 +30,8 @@ namespace perlin::mods {
             if (!r.Ok())
                 return abi::Status::BadArguments;
             static const char* const names[] = {"debug", "info", "warn", "error"};
-            Log("mod:" + ctx.plugin + ":" + names[std::clamp(level, 0, 3)], "{}", std::string_view(text).substr(0, 2000));
+            Log("mod:" + ctx.plugin + ":" + names[std::clamp(level, 0, 3)], "{}",
+                std::string_view(text).substr(0, 2000));
             return abi::Status::Ok;
         });
 
@@ -40,7 +41,9 @@ namespace perlin::mods {
         });
 
         Register(abi::Op::ApiInfo, [](CallContext& ctx, abi::Reader&, abi::Writer& w) {
-            w.put<uint32_t>(abi::kApiVersion).put<uint32_t>(abi::kApiRevision).put<uint32_t>(abi::kApiOldestRevision);
+            w.put<uint32_t>(abi::kApiVersion)
+                .put<uint32_t>(abi::kApiRevision)
+                .put<uint32_t>(abi::kApiOldestRevision);
             w.put<uint32_t>(ctx.apiRevision);
             return abi::Status::Ok;
         });
@@ -192,7 +195,9 @@ namespace perlin::mods {
             const std::string name = r.str();
             std::lock_guard lock(mutex);
             auto* mod = static_cast<Plugin*>(ctx.user);
-            std::erase_if(mod->reg.commands, [&](const PluginCommand& c) { return c.name == name; });
+            std::erase_if(mod->reg.commands, [&](const PluginCommand& c) {
+                return c.name == name;
+            });
             commandVersion++;
             return abi::Status::Ok;
         });
@@ -261,8 +266,7 @@ namespace perlin::mods {
                 {
                     std::lock_guard lock(mutex);
                     for (const auto& mod : mods)
-                        if (mod->loaded && mod->name != e.from &&
-                            mod->subs.Has(abi::Event::ModMessage))
+                        if (mod->loaded && mod->name != e.from && mod->subs.Has(abi::Event::ModMessage))
                             names.push_back(mod->name);
                 }
                 for (const std::string& name : names)
@@ -307,4 +311,3 @@ namespace perlin::mods {
         RegisterSettingOps();
     }
 }
-

@@ -46,7 +46,8 @@ namespace {
         std::vector<uint32_t> out;
         const std::regex hex("0x[0-9A-Fa-f]+");
         const std::string body = inc.substr(open, close - open);
-        for (auto it = std::sregex_iterator(body.begin(), body.end(), hex); it != std::sregex_iterator(); ++it)
+        for (auto it = std::sregex_iterator(body.begin(), body.end(), hex); it != std::sregex_iterator();
+             ++it)
             out.push_back(static_cast<uint32_t>(std::stoul(it->str(), nullptr, 16)));
         return out;
     }
@@ -78,7 +79,8 @@ int main(int argc, char** argv) {
         const std::string shoulderNew = resources::ReadText(resources::path::kCapeGeometryShoulder);
         Check(!plainNew.empty() && !shoulderNew.empty(), "cape geometry embedded and readable");
         Check(Canonical(plainOld) == Canonical(plainNew), "plain cape geometry equals original data");
-        Check(Canonical(shoulderOld) == Canonical(shoulderNew), "shoulder cape geometry equals original data");
+        Check(Canonical(shoulderOld) == Canonical(shoulderNew),
+              "shoulder cape geometry equals original data");
         Check(Slurp(resourcesRoot / resources::path::kCapeGeometryPlain) == plainNew,
               "embedded plain cape equals source file");
 
@@ -89,15 +91,16 @@ int main(int argc, char** argv) {
         const attachable::Geometry* shoulder = library.Find(entity::kCapeGeometryShoulderId);
         Check(plain && shoulder, "both cape geometries registered");
         if (plain) {
-            Check(plain->textureWidth == 64 && plain->textureHeight == 32, "plain cape texture size preserved");
+            Check(plain->textureWidth == 64 && plain->textureHeight == 32,
+                  "plain cape texture size preserved");
             Check(!plain->bones.empty() && plain->bones.size() >= 5, "plain cape hierarchy preserved");
         }
 
         attachable::GeometryLibrary rejected;
         Check(!entity::LoadCapeGeometryText(rejected, "{", entity::kCapeGeometryPlainId, error),
               "malformed cape JSON rejected");
-        Check(!entity::LoadCapeGeometryText(rejected, "{\"minecraft:geometry\":[]}", entity::kCapeGeometryPlainId,
-                                            error),
+        Check(!entity::LoadCapeGeometryText(rejected, "{\"minecraft:geometry\":[]}",
+                                            entity::kCapeGeometryPlainId, error),
               "empty geometry list rejected");
         Check(!entity::LoadCapeGeometryText(rejected, shoulderNew, entity::kCapeGeometryPlainId, error),
               "geometry missing the expected identifier rejected");

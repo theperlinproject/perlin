@@ -41,14 +41,18 @@ namespace perlin::entity {
             std::string preScript;
             int levelEvent = 0;
         };
-        std::vector<ParticleRequest> TakeParticleRequests() { return std::exchange(particleRequests, {}); }
+        std::vector<ParticleRequest> TakeParticleRequests() {
+            return std::exchange(particleRequests, {});
+        }
         glm::dvec3 SeatPosition(const Entity& vehicle, bool playerRider = true) const;
 
         glm::dvec3 SeatPosition(const Entity& vehicle, bool playerRider, glm::dvec3 pos, float yaw) const;
         bool CollisionBoxOf(const std::string& type, float& width, float& height) const {
             return assets.CollisionBox(type, width, height);
         }
-        void SetItemRenderer(HandRenderer* items) { itemRenderer = items; }
+        void SetItemRenderer(HandRenderer* items) {
+            itemRenderer = items;
+        }
         void ResolveSeats(std::vector<Entity>& entities) const;
         mutable std::unordered_set<int64_t> ridden; // entities with a passenger this frame
         void Shutdown();
@@ -80,7 +84,7 @@ namespace perlin::entity {
             std::vector<Crack> cracks;
             std::function<double(double, double, double)> groundY;
             bool chunkBorders = false;
-            std::optional<std::array<double,4>> javaBorder;
+            std::optional<std::array<double, 4>> javaBorder;
             bool hitboxes = false;
             bool ownNametag = false;
             bool ownLeftHanded = false;
@@ -89,8 +93,8 @@ namespace perlin::entity {
             bool perlinBadges = true;
             bool nametags = true;
             bool nametagDepth = false;
-            std::function<std::optional<std::string>(const Entity&,bool,bool,bool)> javaNameTag;
-            uint64_t javaPointedEntity=0;
+            std::function<std::optional<std::string>(const Entity&, bool, bool, bool)> javaNameTag;
+            uint64_t javaPointedEntity = 0;
             SkinParts ownParts;
             glm::vec3 ownPose{0.0f};
             struct ModLine {
@@ -184,10 +188,18 @@ namespace perlin::entity {
         void RenderDoll(const Entity& doll, const FrameIn& in, float cx, float feetY, float pxPerBlock,
                         const int clip[4], std::optional<float> facing = std::nullopt, bool hudLayer = false);
 
-        size_t Drawn() const { return drawn; }
-        size_t Considered() const { return considered; }
-        size_t Unrenderable() const { return unrenderable; }
-        size_t Culled() const { return culled; }
+        size_t Drawn() const {
+            return drawn;
+        }
+        size_t Considered() const {
+            return considered;
+        }
+        size_t Unrenderable() const {
+            return unrenderable;
+        }
+        size_t Culled() const {
+            return culled;
+        }
 
     private:
         std::vector<ParticleRequest> particleRequests;
@@ -258,8 +270,8 @@ namespace perlin::entity {
         void RenderEntity(const Entity& e, const FrameIn& in);
         bool OutsideFrustum(const Entity& e, const View& v, const FrameIn& in);
         void QueueBlobShadow(const Entity& e, const View& v, bool modelHidden, const FrameIn& in);
-        void QueueNameTag(const Entity& e, const View& v, const FrameIn::ModStyle* style, const glm::dvec3& delta,
-                          const FrameIn& in);
+        void QueueNameTag(const Entity& e, const View& v, const FrameIn::ModStyle* style,
+                          const glm::dvec3& delta, const FrameIn& in);
         void SetPackLightAt(const glm::dvec3& at, const FrameIn& in);
         void DrawBlockEntity(const Entity& e, const View& v, const FrameIn& in);
         void DrawDroppedItem(const Entity& e, const View& v, const FrameIn& in);
@@ -267,8 +279,8 @@ namespace perlin::entity {
         void DrawStyledLayers(const Entity& e, const View& v, const std::vector<Layer>& layers, float scale,
                               const FrameIn::ModStyle* style, const FrameIn& in);
         static double LayerReuseSeconds(const Entity& e, double dist2);
-        void DrawModelEntity(const Entity& e, View& v, const FrameIn::ModStyle* style, const glm::dvec3& delta,
-                             const FrameIn& in);
+        void DrawModelEntity(const Entity& e, View& v, const FrameIn::ModStyle* style,
+                             const glm::dvec3& delta, const FrameIn& in);
         static void ReportProfile();
         void QueueHitboxes(const std::vector<Entity>& entities, const FrameIn& in);
         void QueueChunkBorders(const FrameIn& in);
@@ -282,7 +294,7 @@ namespace perlin::entity {
             glm::dvec3 at;
             bool sneaking = false;
             std::string badgeName;
-            bool javaEdition=false;
+            bool javaEdition = false;
         };
         std::vector<Tag> tags;
         void DrawNametags(const FrameIn& in);

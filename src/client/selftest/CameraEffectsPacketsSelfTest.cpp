@@ -7,7 +7,9 @@
 namespace {
     using namespace perlin;
 
-    bool Near(float a, float b) { return std::abs(a - b) < 0.001f; }
+    bool Near(float a, float b) {
+        return std::abs(a - b) < 0.001f;
+    }
     bool Near(glm::vec3 a, glm::vec3 b) {
         return Near(a.x, b.x) && Near(a.y, b.y) && Near(a.z, b.z);
     }
@@ -22,17 +24,22 @@ namespace {
 
         Rig(selftest::Checker& checks, int protocol) : checks(checks), protocol(protocol) {
             session.BeginReplayMode("camera-effects", 7, protocol);
-            session.SetSentTap([this](uint32_t, const std::vector<uint8_t>&) { ++replies; });
+            session.SetSentTap([this](uint32_t, const std::vector<uint8_t>&) {
+                ++replies;
+            });
         }
-        ~Rig() { session.SetSentTap({}); }
+        ~Rig() {
+            session.SetSentTap({});
+        }
 
-        template<class Packet> std::vector<uint8_t> Body(const Packet& packet) {
+        template <class Packet> std::vector<uint8_t> Body(const Packet& packet) {
             const net::context::ScopedSettings settings({protocol, -1});
             std::vector<uint8_t> result;
-            checks.Check(net::EncodeChecked(packet, result), "camera fixture encodes completely in its profile");
+            checks.Check(net::EncodeChecked(packet, result),
+                         "camera fixture encodes completely in its profile");
             return result;
         }
-        template<class Packet> void Inject(const Packet& packet) {
+        template <class Packet> void Inject(const Packet& packet) {
             session.InjectIncoming(Packet::kId, Body(packet));
         }
         void Tick() {
@@ -97,8 +104,8 @@ namespace {
         assist.angle = proto::Vec2F{20, 30};
         assist.distance = 12.0f;
         packet.presets.push_back(child);
-        for (const char* name : {"minecraft:first_person", "minecraft:third_person",
-                                 "minecraft:third_person_front"}) {
+        for (const char* name :
+             {"minecraft:first_person", "minecraft:third_person", "minecraft:third_person_front"}) {
             proto::CameraPresets perspective;
             perspective.name = name;
             packet.presets.push_back(std::move(perspective));
@@ -126,19 +133,21 @@ namespace perlin::selftest {
                         !child->positionComponents[2] && !child->rotationComponents[0] &&
                         child->rotationComponents[1] == 45.0f,
                     "incoming presets retain partial per-axis inheritance data");
-            t.Check(child && child->yawLimitMin == -90.0f && child->yawLimitMax == 90.0f &&
-                        child->playerEffects == true && child->aimAssist &&
-                        child->aimAssist->presetId == "test:assist" && child->aimAssist->distance == 12.0f,
-                    "incoming presets retain yaw/effect settings and aim-assist metadata without claiming targeting");
+            t.Check(
+                child && child->yawLimitMin == -90.0f && child->yawLimitMax == 90.0f &&
+                    child->playerEffects == true && child->aimAssist &&
+                    child->aimAssist->presetId == "test:assist" && child->aimAssist->distance == 12.0f,
+                "incoming presets retain yaw/effect settings and aim-assist metadata without claiming targeting");
             rig.Set(2);
             auto pose = camera.Pose();
-            t.Check(camera.PoseActive() && Near(pose.position, {99, 20, 30}) &&
-                        Near(pose.yaw, 135) && Near(pose.pitch, -10),
+            t.Check(camera.PoseActive() && Near(pose.position, {99, 20, 30}) && Near(pose.yaw, 135) &&
+                        Near(pose.pitch, -10),
                     "partial child position and rotation inherit missing axes into the actual camera pose");
             t.Check(camera.PlayerEffectsEnabled() && camera.AudioAtPlayer(),
                     "explicit child effects and inherited listener reach camera consumers");
             rig.Set(1);
-            t.Check(!camera.PlayerEffectsEnabled(), "an explicitly false inherited effect flag disables the consumer");
+            t.Check(!camera.PlayerEffectsEnabled(),
+                    "an explicitly false inherited effect flag disables the consumer");
             rig.Set(2, proto::Vec3F{1, 2, 3}, proto::Vec2F{4, 5});
             t.Check(Near(camera.Pose().position, {1, 2, 3}) && Near(camera.Pose().yaw, 95) &&
                         Near(camera.Pose().pitch, -4),
@@ -155,9 +164,10 @@ namespace perlin::selftest {
             t.Check(Near(camera.Pose().position, {99, 20, 30}) && Near(camera.Pose().yaw, 135),
                     "set default restores declared/inherited values rather than stale command overrides");
             rig.Set(2, proto::Vec3F{7, 8, 9}, proto::Vec2F{10, 11}, true);
-            t.Check(Near(camera.Pose().position, {99, 20, 30}) && Near(camera.Pose().yaw, 135) &&
-                        Near(camera.Pose().pitch, -10),
-                    "default=true wins over simultaneous position and rotation in the same incoming instruction");
+            t.Check(
+                Near(camera.Pose().position, {99, 20, 30}) && Near(camera.Pose().yaw, 135) &&
+                    Near(camera.Pose().pitch, -10),
+                "default=true wins over simultaneous position and rotation in the same incoming instruction");
             rig.Set(0);
             t.Check(Near(camera.Pose().position, {0, 0, 0}) && Near(camera.Pose().yaw, 90) &&
                         Near(camera.Pose().pitch, 0),
@@ -253,7 +263,8 @@ namespace perlin::selftest {
             definition.splineType = "LINEAR";
             definition.controlPoints = {{5, 6, 7}, {5, 6, 7}};
             rig.Inject(definitions);
-            t.Check(camera.FindSpline("test:path").has_value(), "incoming spline definitions reach the real registry");
+            t.Check(camera.FindSpline("test:path").has_value(),
+                    "incoming spline definitions reach the real registry");
             proto::CameraInstructionPacket spline;
             spline.spline.emplace().totalTime = 0;
             spline.spline->splineIdentifier = "test:path";
@@ -269,8 +280,9 @@ namespace perlin::selftest {
             spline.spline->splineType = "linear";
             rig.Inject(spline);
             rig.Tick();
-            t.Check(camera.PoseActive() && Near(camera.Pose().position, {8, 9, 10}),
-                    "loadFromJson=false uses inline points even when the identifier matches a registered path");
+            t.Check(
+                camera.PoseActive() && Near(camera.Pose().position, {8, 9, 10}),
+                "loadFromJson=false uses inline points even when the identifier matches a registered path");
             spline.spline->curve.clear();
             rig.Inject(spline);
             rig.Tick();
@@ -286,8 +298,9 @@ namespace perlin::selftest {
             spline.spline->curve = {{1, 2, 3}, {1, 2, 3}};
             rig.Inject(spline);
             rig.Tick();
-            t.Check(camera.PoseActive() && Near(camera.Pose().position, {8, 9, 10}),
-                    "a missing named definition leaves the previous path active instead of falling back to inline");
+            t.Check(
+                camera.PoseActive() && Near(camera.Pose().position, {8, 9, 10}),
+                "a missing named definition leaves the previous path active instead of falling back to inline");
             spline.spline->splineIdentifier = "TEST:PATH";
             rig.Inject(spline);
             rig.Tick();
@@ -346,8 +359,9 @@ namespace perlin::selftest {
             rig.Inject(fade);
             rig.Tick();
             const auto tint = camera.Tint();
-            t.Check(Near(tint.r, 0.25f) && Near(tint.g, 0.5f) && Near(tint.b, 0.75f) && tint.a == 1.0f,
-                    "timed fade fields reach the rendered color and opacity without a sleep in every profile");
+            t.Check(
+                Near(tint.r, 0.25f) && Near(tint.g, 0.5f) && Near(tint.b, 0.75f) && tint.a == 1.0f,
+                "timed fade fields reach the rendered color and opacity without a sleep in every profile");
             // Seed every state store again after the isolated fade test's Reset,
             // so the session-lifecycle assertion cannot pass on empty state.
             rig.Inject(presets);

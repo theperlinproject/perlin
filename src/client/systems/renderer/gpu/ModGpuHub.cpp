@@ -284,7 +284,9 @@ namespace perlin::gpu {
     }
     bool ModGpuHub::Profiling() const {
         std::lock_guard lock(mutex);
-        return std::ranges::any_of(plugins, [](const auto& v) { return v.second.profile.epoch != 0; });
+        return std::ranges::any_of(plugins, [](const auto& v) {
+            return v.second.profile.epoch != 0;
+        });
     }
     void ModGpuHub::RecordProfile(const std::string& plugin, const ModProfile& sample) {
         std::lock_guard lock(mutex);
@@ -670,8 +672,9 @@ namespace perlin::gpu {
 
     void ModGpuHub::DropPlugin(const std::string& plugin) {
         std::lock_guard lock(mutex);
-        if (!plugins.contains(plugin) &&
-            std::ranges::none_of(layers, [&](const auto& l) { return l.second.plugin == plugin; }))
+        if (!plugins.contains(plugin) && std::ranges::none_of(layers, [&](const auto& l) {
+                return l.second.plugin == plugin;
+            }))
             return;
         ForgetLocked(plugin);
         ModOp op;

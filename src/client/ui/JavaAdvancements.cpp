@@ -1,7 +1,7 @@
 #include "client/ui/JavaAdvancements.hpp"
 
 #include "client/ui/SceneKit.hpp"
-#include "network/Java1201Play.hpp"
+#include "network/java/1.20.1/Java1201Play.hpp"
 
 #include <algorithm>
 #include <cmath>

@@ -8,24 +8,24 @@
 #include "wasm3.h"
 
 static unsigned checks;
-static void require(int ok, const char* message)
-{
+static void require(int ok, const char* message) {
     ++checks;
-    if (!ok) { fprintf(stderr, "FAIL: %s\n", message); exit(1); }
+    if (!ok) {
+        fprintf(stderr, "FAIL: %s\n", message);
+        exit(1);
+    }
 }
-static void ok(M3Result result, const char* message)
-{
-    if (result) fprintf(stderr, "%s: %s\n", message, result);
+static void ok(M3Result result, const char* message) {
+    if (result)
+        fprintf(stderr, "%s: %s\n", message, result);
     require(!result, message);
 }
-static IM3Function function(IM3Runtime runtime, const char* name)
-{
+static IM3Function function(IM3Runtime runtime, const char* name) {
     IM3Function f = NULL;
     ok(m3_FindFunction(&f, runtime, name), name);
     return f;
 }
-static void call_i32(IM3Function f, uint32_t value, uint32_t expected)
-{
+static void call_i32(IM3Function f, uint32_t value, uint32_t expected) {
     uint32_t result = 0;
     const void* args[] = {&value};
     const void* rets[] = {&result};
@@ -33,24 +33,21 @@ static void call_i32(IM3Function f, uint32_t value, uint32_t expected)
     ok(m3_GetResults(f, 1, rets), "get i32 result");
     require(result == expected, "i32 result");
 }
-static void noarg_i32(IM3Function f, uint32_t expected)
-{
+static void noarg_i32(IM3Function f, uint32_t expected) {
     uint32_t result = 0;
     const void* rets[] = {&result};
     ok(m3_Call(f, 0, NULL), "call without args");
     ok(m3_GetResults(f, 1, rets), "get i32 result");
     require(result == expected, "noarg i32 result");
 }
-static void stack_trap(IM3Function f, uint32_t value)
-{
+static void stack_trap(IM3Function f, uint32_t value) {
     const void* args[] = {&value};
     M3Result result = m3_Call(f, 1, args);
     if (result && result != m3Err_trapStackOverflow)
         fprintf(stderr, "Unexpected trap: %s\n", result);
     require(result == m3Err_trapStackOverflow, "native stack budget traps");
 }
-static void run(const char* path, int memory64)
-{
+static void run(const char* path, int memory64) {
     FILE* file = fopen(path, "rb");
     require(file != NULL, "open fixture");
     require(fseek(file, 0, SEEK_END) == 0, "seek");
@@ -108,8 +105,7 @@ static void run(const char* path, int memory64)
     m3_FreeEnvironment(env);
     free(bytes);
 }
-static void* worker(void* arg)
-{
+static void* worker(void* arg) {
     // Simulate a worker whose real stack is smaller than the configured
     // 512 KiB budget. wasm3 must clip the budget to the actual thread stack.
 #ifdef PERLIN_TEST_STACK_PROBE
@@ -122,8 +118,7 @@ static void* worker(void* arg)
     run((const char*)arg, 0);
     return NULL;
 }
-int main(int argc, char** argv)
-{
+int main(int argc, char** argv) {
     require(argc == 3, "two fixtures required");
     run(argv[1], 0);
     run(argv[2], 1);

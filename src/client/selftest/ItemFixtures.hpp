@@ -7,15 +7,17 @@
 #include <utility>
 
 namespace perlin::selftest {
-    inline proto::ItemstatesEntry CooldownItem(std::string name, int16_t runtimeId,
-                                              std::string category, std::string type = "use") {
+    inline proto::ItemstatesEntry CooldownItem(std::string name, int16_t runtimeId, std::string category,
+                                               std::string type = "use") {
         proto::ItemstatesEntry item;
         item.name = std::move(name);
         item.runtimeId = runtimeId;
         item.componentBased = true;
         item.version = proto::ItemstatesEntryVersion::DataDriven;
         net::WriteStream stream(item.nbt.bytes);
-        const auto byte = [&](uint8_t value) { stream.u8(value); };
+        const auto byte = [&](uint8_t value) {
+            stream.u8(value);
+        };
         const auto text = [&](std::string value) {
             uint32_t length = static_cast<uint32_t>(value.size());
             stream.varint(length);

@@ -25,7 +25,9 @@ namespace perlin::auth::vault {
             }
             Local(const Local&) = delete;
             Local& operator=(const Local&) = delete;
-            explicit operator bool() const { return ref != nullptr; }
+            explicit operator bool() const {
+                return ref != nullptr;
+            }
         };
 
         bool Failed(JNIEnv* env) {
@@ -37,8 +39,12 @@ namespace perlin::auth::vault {
 
         class KeystoreVault final : public SecretVault {
         public:
-            const char* Name() const override { return "Android Keystore"; }
-            bool Available() override { return static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv()) != nullptr; }
+            const char* Name() const override {
+                return "Android Keystore";
+            }
+            bool Available() override {
+                return static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv()) != nullptr;
+            }
 
             Result Load(const std::string& id, std::string& secret) override {
                 std::string blob;
@@ -71,19 +77,21 @@ namespace perlin::auth::vault {
                 jclass ksClass = env->FindClass("java/security/KeyStore");
                 if (!ksClass || Failed(env))
                     return nullptr;
-                jmethodID getInstance =
-                    env->GetStaticMethodID(ksClass, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyStore;");
+                jmethodID getInstance = env->GetStaticMethodID(
+                    ksClass, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyStore;");
                 jstring type = env->NewStringUTF("AndroidKeyStore");
                 Local ks(env, env->CallStaticObjectMethod(ksClass, getInstance, type));
                 env->DeleteLocalRef(type);
                 if (!ks || Failed(env))
                     return nullptr;
-                jmethodID load = env->GetMethodID(ksClass, "load", "(Ljava/security/KeyStore$LoadStoreParameter;)V");
+                jmethodID load =
+                    env->GetMethodID(ksClass, "load", "(Ljava/security/KeyStore$LoadStoreParameter;)V");
                 env->CallVoidMethod(ks.ref, load, static_cast<jobject>(nullptr));
                 if (Failed(env))
                     return nullptr;
                 jstring alias = env->NewStringUTF(kAlias);
-                jmethodID getKey = env->GetMethodID(ksClass, "getKey", "(Ljava/lang/String;[C)Ljava/security/Key;");
+                jmethodID getKey =
+                    env->GetMethodID(ksClass, "getKey", "(Ljava/lang/String;[C)Ljava/security/Key;");
                 jobject key = env->CallObjectMethod(ks.ref, getKey, alias, static_cast<jobject>(nullptr));
                 if (Failed(env))
                     key = nullptr;
@@ -97,7 +105,8 @@ namespace perlin::auth::vault {
                     return nullptr;
                 }
                 jmethodID kgInstance = env->GetStaticMethodID(
-                    kgClass, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;");
+                    kgClass, "getInstance",
+                    "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;");
                 jstring aes = env->NewStringUTF("AES");
                 jstring provider = env->NewStringUTF("AndroidKeyStore");
                 Local generator(env, env->CallStaticObjectMethod(kgClass, kgInstance, aes, provider));
@@ -125,12 +134,14 @@ namespace perlin::auth::vault {
                 jobjectArray modes = env->NewObjectArray(1, stringClass, env->NewStringUTF("GCM"));
                 jobjectArray paddings = env->NewObjectArray(1, stringClass, env->NewStringUTF("NoPadding"));
                 const char* builderSig = "Landroid/security/keystore/KeyGenParameterSpec$Builder;";
-                jmethodID setModes = env->GetMethodID(builderClass, "setBlockModes",
-                                                      (std::string("([Ljava/lang/String;)") + builderSig).c_str());
-                jmethodID setPaddings = env->GetMethodID(builderClass, "setEncryptionPaddings",
-                                                         (std::string("([Ljava/lang/String;)") + builderSig).c_str());
-                jmethodID setSize = env->GetMethodID(builderClass, "setKeySize",
-                                                     (std::string("(I)") + builderSig).c_str());
+                jmethodID setModes =
+                    env->GetMethodID(builderClass, "setBlockModes",
+                                     (std::string("([Ljava/lang/String;)") + builderSig).c_str());
+                jmethodID setPaddings =
+                    env->GetMethodID(builderClass, "setEncryptionPaddings",
+                                     (std::string("([Ljava/lang/String;)") + builderSig).c_str());
+                jmethodID setSize =
+                    env->GetMethodID(builderClass, "setKeySize", (std::string("(I)") + builderSig).c_str());
                 jmethodID build = env->GetMethodID(builderClass, "build",
                                                    "()Landroid/security/keystore/KeyGenParameterSpec;");
                 if (Failed(env) || !generator || !builder)
@@ -147,7 +158,8 @@ namespace perlin::auth::vault {
                 Local spec(env, env->CallObjectMethod(builder.ref, build));
                 if (Failed(env) || !spec)
                     return nullptr;
-                jmethodID init = env->GetMethodID(kgClass, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V");
+                jmethodID init =
+                    env->GetMethodID(kgClass, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V");
                 env->CallVoidMethod(generator.ref, init, spec.ref);
                 if (Failed(env))
                     return nullptr;
@@ -166,8 +178,8 @@ namespace perlin::auth::vault {
                 if (!key)
                     return false;
                 jclass cipherClass = env->FindClass("javax/crypto/Cipher");
-                jmethodID getInstance =
-                    env->GetStaticMethodID(cipherClass, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;");
+                jmethodID getInstance = env->GetStaticMethodID(cipherClass, "getInstance",
+                                                               "(Ljava/lang/String;)Ljavax/crypto/Cipher;");
                 jstring transformation = env->NewStringUTF("AES/GCM/NoPadding");
                 Local cipher(env, env->CallStaticObjectMethod(cipherClass, getInstance, transformation));
                 env->DeleteLocalRef(transformation);
@@ -215,8 +227,8 @@ namespace perlin::auth::vault {
                 if (!key)
                     return false;
                 jclass cipherClass = env->FindClass("javax/crypto/Cipher");
-                jmethodID getInstance =
-                    env->GetStaticMethodID(cipherClass, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;");
+                jmethodID getInstance = env->GetStaticMethodID(cipherClass, "getInstance",
+                                                               "(Ljava/lang/String;)Ljavax/crypto/Cipher;");
                 jstring transformation = env->NewStringUTF("AES/GCM/NoPadding");
                 Local cipher(env, env->CallStaticObjectMethod(cipherClass, getInstance, transformation));
                 env->DeleteLocalRef(transformation);
@@ -231,8 +243,9 @@ namespace perlin::auth::vault {
                 env->DeleteLocalRef(iv);
                 if (Failed(env) || !spec)
                     return false;
-                jmethodID init = env->GetMethodID(cipherClass, "init",
-                                                  "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V");
+                jmethodID init =
+                    env->GetMethodID(cipherClass, "init",
+                                     "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V");
                 env->CallVoidMethod(cipher.ref, init, 2, key.ref, spec.ref);
                 jmethodID doFinal = env->GetMethodID(cipherClass, "doFinal", "([B)[B");
                 if (Failed(env))

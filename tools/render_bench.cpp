@@ -32,7 +32,9 @@ namespace {
     float Value(float x, float z) {
         const int ix = static_cast<int>(std::floor(x)), iz = static_cast<int>(std::floor(z));
         const float fx = x - ix, fz = z - iz;
-        const auto v = [&](int a, int b) { return (Hash(a, 0, b) & 0xFFFF) / 65535.0f; };
+        const auto v = [&](int a, int b) {
+            return (Hash(a, 0, b) & 0xFFFF) / 65535.0f;
+        };
         const float sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
         const float a = v(ix, iz) + (v(ix + 1, iz) - v(ix, iz)) * sx;
         const float b = v(ix, iz + 1) + (v(ix + 1, iz + 1) - v(ix, iz + 1)) * sx;
@@ -50,9 +52,9 @@ namespace {
     }
 
     void Face(Tessellator& t, int dir, float x, float y, float z, RenderLayer layer) {
-        static const float axes[6][2][3] = {
-            {{0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}}, {{1, 0, 0}, {0, 0, 1}},
-            {{0, 0, 1}, {1, 0, 0}}, {{0, 1, 0}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}}};
+        static const float axes[6][2][3] = {{{0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}},
+                                            {{1, 0, 0}, {0, 0, 1}}, {{0, 0, 1}, {1, 0, 0}},
+                                            {{0, 1, 0}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}}};
         static const float origin[6][3] = {{1, 0, 0}, {0, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 0, 1}, {0, 0, 0}};
         const float* a = axes[dir][0];
         const float* b = axes[dir][1];
@@ -85,22 +87,27 @@ namespace {
                         for (int f = 0; f < 6; f++) {
                             const int nx = lx + d[f][0], nz = lz + d[f][2], ny = y + d[f][1];
                             if (!Solid(x + d[f][0], ny, z + d[f][2], heights[nz + 1][nx + 1]))
-                                Face(t, f, static_cast<float>(x), static_cast<float>(y), static_cast<float>(z),
+                                Face(t, f, static_cast<float>(x), static_cast<float>(y),
+                                     static_cast<float>(z),
                                      (Hash(x, y, z) & 7) == 0 ? RenderLayer::CutoutCull : RenderLayer::Solid);
                         }
                     }
                     if (h - 1 >= sy * 16 && h - 1 < sy * 16 + 16 && (Hash(x, h, z) & 15) == 0) {
                         const float c[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
                         const float uv[4][2] = {{0, 0}, {0.01f, 0}, {0.01f, 0.01f}, {0, 0.01f}};
-                        const float fx = static_cast<float>(x), fy = static_cast<float>(h), fz = static_cast<float>(z);
-                        const float q0[4][3] = {{fx, fy, fz}, {fx + 1, fy, fz + 1}, {fx + 1, fy + 1, fz + 1}, {fx, fy + 1, fz}};
-                        const float q1[4][3] = {{fx + 1, fy, fz}, {fx, fy, fz + 1}, {fx, fy + 1, fz + 1}, {fx + 1, fy + 1, fz}};
+                        const float fx = static_cast<float>(x), fy = static_cast<float>(h),
+                                    fz = static_cast<float>(z);
+                        const float q0[4][3] = {
+                            {fx, fy, fz}, {fx + 1, fy, fz + 1}, {fx + 1, fy + 1, fz + 1}, {fx, fy + 1, fz}};
+                        const float q1[4][3] = {
+                            {fx + 1, fy, fz}, {fx, fy, fz + 1}, {fx, fy + 1, fz + 1}, {fx + 1, fy + 1, fz}};
                         t.SetLayer(RenderLayer::Cutout);
                         t.AddQuad(q0, c, uv, false, 0.0f, 15.0f);
                         t.AddQuad(q1, c, uv, false, 0.0f, 15.0f);
                     }
                     if (h < 62 && sy * 16 <= 61 && 61 < sy * 16 + 16)
-                        Face(t, 2, static_cast<float>(x), 61.0f, static_cast<float>(z), RenderLayer::Translucent);
+                        Face(t, 2, static_cast<float>(x), 61.0f, static_cast<float>(z),
+                             RenderLayer::Translucent);
                 }
         }
         t.End();
@@ -109,8 +116,8 @@ namespace {
     FrameParams MakeFrame(const glm::vec3& eye, const glm::vec3& target, uint32_t w, uint32_t h, float time) {
         FrameParams f{};
         const glm::mat4 view = glm::lookAt(eye, target, glm::vec3(0, 1, 0));
-        const glm::mat4 proj =
-            glm::perspectiveRH_ZO(glm::radians(70.0f), static_cast<float>(w) / static_cast<float>(h), 0.05f, 1024.0f);
+        const glm::mat4 proj = glm::perspectiveRH_ZO(
+            glm::radians(70.0f), static_cast<float>(w) / static_cast<float>(h), 0.05f, 1024.0f);
         const glm::mat4 vp = proj * view;
         std::memcpy(f.viewProjection, glm::value_ptr(vp), sizeof(f.viewProjection));
         std::memcpy(f.skyViewProjection, glm::value_ptr(vp), sizeof(f.skyViewProjection));
@@ -186,8 +193,10 @@ int main(int argc, char** argv) {
 
     std::vector<double> frameMs, updateMs, drawMs, endMs, uiMs;
     const int uiDraws = std::getenv("BENCH_UI") ? std::atoi(std::getenv("BENCH_UI")) : 0;
-    const UiVertex box[4] = {{0, 0, 0, 0xFFFFFFFFu, 0, 0}, {1, 0, 0, 0xFFFFFFFFu, 1, 0},
-                             {1, 1, 0, 0xFFFFFFFFu, 1, 1}, {0, 1, 0, 0xFFFFFFFFu, 0, 1}};
+    const UiVertex box[4] = {{0, 0, 0, 0xFFFFFFFFu, 0, 0},
+                             {1, 0, 0, 0xFFFFFFFFu, 1, 0},
+                             {1, 1, 0, 0xFFFFFFFFu, 1, 1},
+                             {0, 1, 0, 0xFFFFFFFFu, 0, 1}};
     const uint32_t boxIdx[6] = {0, 1, 2, 0, 2, 3};
     const uint32_t uiMesh = ctx.UiCreateMesh(box, 4, boxIdx, 6);
     std::vector<uint32_t> skins;
@@ -198,9 +207,11 @@ int main(int argc, char** argv) {
     const int warmup = 20;
     for (int i = 0; i < frames + warmup; i++) {
         const float a = static_cast<float>(i) * 0.02f;
-        const glm::vec3 eye(std::cos(a) * radius * 4.0f, 90.0f + std::sin(a * 3.0f) * 10.0f, std::sin(a) * radius * 4.0f);
+        const glm::vec3 eye(std::cos(a) * radius * 4.0f, 90.0f + std::sin(a * 3.0f) * 10.0f,
+                            std::sin(a) * radius * 4.0f);
         const glm::vec3 target = eye + glm::vec3(-std::sin(a), -0.25f, std::cos(a));
-        const FrameParams f = MakeFrame(eye, target, settings.width, settings.height, 1.0f + static_cast<float>(i) / 60.0f);
+        const FrameParams f =
+            MakeFrame(eye, target, settings.width, settings.height, 1.0f + static_cast<float>(i) / 60.0f);
 
         const auto u0 = std::chrono::steady_clock::now();
         for (int k = 0; k < remesh && !world.empty(); k++) {
@@ -218,7 +229,8 @@ int main(int argc, char** argv) {
             d.mesh = uiMesh;
             d.texture = skins[static_cast<size_t>(k / std::max(1, uiDraws / 8)) % skins.size()];
             d.depth = true;
-            const glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3((k % 64) - 32.0f, 70.0f, (k / 64) - 16.0f));
+            const glm::mat4 m =
+                glm::translate(glm::mat4(1.0f), glm::vec3((k % 64) - 32.0f, 70.0f, (k / 64) - 16.0f));
             std::memcpy(d.model, glm::value_ptr(m), 64);
             ctx.UiSubmit(UiLayer::World, d);
         }
@@ -249,7 +261,8 @@ int main(int argc, char** argv) {
         }
 #endif
     }
-    const Summary fs = Summarize(frameMs), us = Summarize(updateMs), ds = Summarize(drawMs), es = Summarize(endMs);
+    const Summary fs = Summarize(frameMs), us = Summarize(updateMs), ds = Summarize(drawMs),
+                  es = Summarize(endMs);
     std::printf("terrain cull+build ms: mean %.3f  p99 %.3f  worst %.3f\n", ds.mean, ds.p99, ds.worst);
     std::printf("record+submit ms: mean %.3f  p99 %.3f  worst %.3f\n", es.mean, es.p99, es.worst);
     if (uiDraws) {
@@ -261,11 +274,13 @@ int main(int argc, char** argv) {
 #ifdef BENCH_HAS_TERRAIN
     if (gpuIndices) {
         const auto& st = ctx.Terrain().GetStats();
-        std::printf("gpu records %u, buckets %u, occlusion %d\n", st.records, st.buckets, st.occlusion ? 1 : 0);
-        std::printf("opaque triangles/frame: cpu path %.2fM, gpu frustum %.2fM, gpu + facing %.2fM (%.0f%% fewer)\n",
-                    cpuIndices / 3.0 / (frames / 10.0) / 1e6, gpuIndices / 3.0 / (frames / 10.0) / 1e6,
-                    gpuFaceIndices / 3.0 / (frames / 10.0) / 1e6,
-                    100.0 * (1.0 - static_cast<double>(gpuFaceIndices) / static_cast<double>(gpuIndices)));
+        std::printf("gpu records %u, buckets %u, occlusion %d\n", st.records, st.buckets,
+                    st.occlusion ? 1 : 0);
+        std::printf(
+            "opaque triangles/frame: cpu path %.2fM, gpu frustum %.2fM, gpu + facing %.2fM (%.0f%% fewer)\n",
+            cpuIndices / 3.0 / (frames / 10.0) / 1e6, gpuIndices / 3.0 / (frames / 10.0) / 1e6,
+            gpuFaceIndices / 3.0 / (frames / 10.0) / 1e6,
+            100.0 * (1.0 - static_cast<double>(gpuFaceIndices) / static_cast<double>(gpuIndices)));
         std::printf("indirect commands/frame: %.0f\n", gpuCommands / (frames / 10.0));
     }
 #endif

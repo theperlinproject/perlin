@@ -4,7 +4,9 @@
 #include <string>
 #include <string_view>
 
-namespace perlin::download { struct Progress; }
+namespace perlin::download {
+    struct Progress;
+}
 
 namespace perlin::http {
     struct Response {
@@ -34,8 +36,8 @@ namespace perlin::http {
     namespace android {
         bool Available();
         bool Request(const std::string& url, const std::string& method,
-                     const std::map<std::string, std::string>& headers, const std::string& body, int timeoutSecs,
-                     Response& out);
+                     const std::map<std::string, std::string>& headers, const std::string& body,
+                     int timeoutSecs, Response& out);
         // Streams a GET into `path`. JNI callbacks update native atomics on
         // the same worker thread; no raw native memory is exposed to Java.
         bool DownloadFile(const std::string& url, const std::string& path, download::Progress& progress,
@@ -76,9 +78,8 @@ namespace perlin::http {
     bool NeedsWebRelay(std::string_view host);
     void SetWebSignalingRelay(std::string base);
     Response DiscoverWebLan();
-    Response RequestWebSignaling(const std::string& host, uint16_t port, bool tls,
-                                 const std::string& method, const std::string& path,
-                                 const std::string& body, const std::string& contentType,
-                                 int timeoutSecs);
+    Response RequestWebSignaling(const std::string& host, uint16_t port, bool tls, const std::string& method,
+                                 const std::string& path, const std::string& body,
+                                 const std::string& contentType, int timeoutSecs);
 #endif
 }

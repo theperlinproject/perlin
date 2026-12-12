@@ -17,8 +17,12 @@ namespace perlin::jshader {
             std::set<std::string> names;
             std::set<size_t> declarationTokens;
 
-            bool Declares(size_t token) const { return declarationTokens.contains(token); }
-            bool IsSampler(const Tok& t) const { return t.kind == Tok::Ident && names.contains(t.text); }
+            bool Declares(size_t token) const {
+                return declarationTokens.contains(token);
+            }
+            bool IsSampler(const Tok& t) const {
+                return t.kind == Tok::Ident && names.contains(t.text);
+            }
         };
 
         struct Scope {

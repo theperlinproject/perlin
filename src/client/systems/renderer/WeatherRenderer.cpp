@@ -31,7 +31,9 @@ namespace perlin {
                 state = (static_cast<uint64_t>(seed) ^ 0x5DEECE66Dull) & ((1ull << 48) - 1);
                 haveGaussian = false;
             }
-            float NextFloat() { return static_cast<float>(Next(24)) / static_cast<float>(1 << 24); }
+            float NextFloat() {
+                return static_cast<float>(Next(24)) / static_cast<float>(1 << 24);
+            }
             double NextDouble() {
                 return static_cast<double>((static_cast<int64_t>(Next(26)) << 27) + Next(27)) *
                        (1.0 / static_cast<double>(1ll << 53));
@@ -145,10 +147,13 @@ namespace perlin {
         const uint64_t generation = (static_cast<uint64_t>(ServerPacks::Instance().Generation()) << 32) ^
                                     TexturePack::Instance().Generation();
         const bool javaReady = assets::Client().stage.load() == assets::Stage::Done;
-        if (textureRenderer != in.renderer || generation != packGeneration || javaReady != clientAssetsReady) {
+        if (textureRenderer != in.renderer || generation != packGeneration ||
+            javaReady != clientAssetsReady) {
             if (textureRenderer == in.renderer) {
-                if (rainTexture) in.renderer->UiDestroyTexture(rainTexture);
-                if (snowTexture) in.renderer->UiDestroyTexture(snowTexture);
+                if (rainTexture)
+                    in.renderer->UiDestroyTexture(rainTexture);
+                if (snowTexture)
+                    in.renderer->UiDestroyTexture(snowTexture);
             }
             textureRenderer = in.renderer;
             packGeneration = generation;
@@ -156,8 +161,10 @@ namespace perlin {
             rainTexture = snowTexture = 0;
             texturesTried = false;
         }
-        if (!texturesTried) LoadTextures(*in.renderer);
-        if (!rainTexture && !snowTexture) return;
+        if (!texturesTried)
+            LoadTextures(*in.renderer);
+        if (!rainTexture && !snowTexture)
+            return;
         Level& level = *in.level;
         if (cachedLevel != &level || levelGeneration != level.IngestGeneration()) {
             Reset();
@@ -186,7 +193,8 @@ namespace perlin {
             {
                 // Never wait behind chunk decoding/commits just to draw rain.
                 std::unique_lock lock(level.mutex, std::try_to_lock);
-                if (!lock.owns_lock()) return;
+                if (!lock.owns_lock())
+                    return;
                 const auto found = level.chunks.find({x >> 4, z >> 4});
                 if (found == level.chunks.end()) {
                     c.kind = 0;
@@ -197,15 +205,19 @@ namespace perlin {
                 // The precipitation height is a whole-column heightmap. A roof
                 // more than 40 blocks above the player still blocks rain.
                 for (int y = Chunk::MIN_Y + Chunk::HEIGHT - 1; y >= Chunk::MIN_Y; --y) {
-                    if (!chunk.HasSection(y)) { y = (y & ~15); continue; }
+                    if (!chunk.HasSection(y)) {
+                        y = (y & ~15);
+                        continue;
+                    }
                     if (Blocks(level, chunk.Get(x & 15, y, z & 15)) ||
                         chunk.GetLiquid(x & 15, y, z & 15) != 0) {
                         top = y + 1;
                         break;
                     }
                 }
-                biome = chunk.GetBiome(x & 15, std::clamp(std::max(top, camY), Chunk::MIN_Y,
-                                       Chunk::MIN_Y + Chunk::HEIGHT - 1), z & 15);
+                biome = chunk.GetBiome(
+                    x & 15, std::clamp(std::max(top, camY), Chunk::MIN_Y, Chunk::MIN_Y + Chunk::HEIGHT - 1),
+                    z & 15);
             }
             c.top = top;
             c.kind = 1;
@@ -213,8 +225,10 @@ namespace perlin {
                 float temperature = 0.5f, downfall = 0.5f;
                 const std::string name = in.tints->NameForId(biome);
                 if (in.tints->Climate(name, temperature, downfall)) {
-                    if (downfall <= 0.0f) c.kind = 0;
-                    else if (temperature < 0.15f) c.kind = 2;
+                    if (downfall <= 0.0f)
+                        c.kind = 0;
+                    else if (temperature < 0.15f)
+                        c.kind = 2;
                 }
             }
             c.stamp = in.seconds;
@@ -231,9 +245,13 @@ namespace perlin {
         for (int ring = 0; ring <= radius && budget > 0; ++ring)
             for (int dz = -ring; dz <= ring && budget > 0; ++dz)
                 for (int dx = -ring; dx <= ring && budget > 0; ++dx) {
-                    if (std::max(std::abs(dx), std::abs(dz)) != ring || (!dx && !dz)) continue;
+                    if (std::max(std::abs(dx), std::abs(dz)) != ring || (!dx && !dz))
+                        continue;
                     auto& c = columns[Key(cx + dx, cz + dz)];
-                    if (in.seconds - c.stamp > 1.2) { --budget; refresh(cx + dx, cz + dz, c); }
+                    if (in.seconds - c.stamp > 1.2) {
+                        --budget;
+                        refresh(cx + dx, cz + dz, c);
+                    }
                 }
         const double ticks = in.ticks;
         const int64_t gameTime = static_cast<int64_t>(std::floor(ticks));
@@ -252,9 +270,11 @@ namespace perlin {
                     continue;
                 const int x = cx + dx, z = cz + dz;
                 const auto found = columns.find(Key(x, z));
-                if (found == columns.end()) continue;
+                if (found == columns.end())
+                    continue;
                 const Column& c = found->second;
-                if (!c.kind || (c.kind == 1 ? !rainTexture : !snowTexture)) continue;
+                if (!c.kind || (c.kind == 1 ? !rainTexture : !snowTexture))
+                    continue;
                 const int yTop = std::max(camY + radius, c.top), yBottom = std::max(camY - radius, c.top);
                 if (yTop - yBottom == 0)
                     continue;
@@ -279,7 +299,7 @@ namespace perlin {
                 } else {
                     uOffset = static_cast<float>(random.NextDouble() + time * 0.01 * random.NextGaussian());
                     vOffset = -(static_cast<float>(gameTime & 511) + partial) / 512.0f +
-                        static_cast<float>(random.NextDouble() + time * 0.001 * random.NextGaussian());
+                              static_cast<float>(random.NextDouble() + time * 0.001 * random.NextGaussian());
                 }
                 const float vTop = static_cast<float>(yBottom) * 0.25f + vOffset;
                 const float vBottom = static_cast<float>(yTop) * 0.25f + vOffset;

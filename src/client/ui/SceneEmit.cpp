@@ -75,7 +75,8 @@ namespace perlin::ui {
         else if (st.tileScale != 1.0f)
             n.tileScale = Num(st.tileScale);
         if (!st.clipDirection.empty() && st.clipRatio < 1.0f)
-            n.clipDirection = st.clipDirection + " " + Num(st.clipRatio) + (st.clipPixelPerfect ? " pixelperfect" : "");
+            n.clipDirection =
+                st.clipDirection + " " + Num(st.clipRatio) + (st.clipPixelPerfect ? " pixelperfect" : "");
         if (st.baseW > 0 && st.baseH > 0)
             n.baseSize = Num(st.baseW) + " " + Num(st.baseH);
         if (st.r != 1.0f || st.g != 1.0f || st.b != 1.0f)
@@ -112,7 +113,8 @@ namespace perlin::ui {
         n.w = w;
         n.h = h;
         n.z = std::to_string(z);
-        n.decorator = std::string(vertical ? "vertical" : "horizontal") + "-gradient(" + hex(c1) + " " + hex(c2) + ")";
+        n.decorator =
+            std::string(vertical ? "vertical" : "horizontal") + "-gradient(" + hex(c1) + " " + hex(c2) + ")";
         Builder().Add(std::move(n));
     }
 
@@ -133,7 +135,8 @@ namespace perlin::ui {
     }
 
     void SceneWriter::BeginBox(float ax, float ay, float w, float h, int z, const std::string& cls,
-                               const std::string& id, bool clip, float scroll, const BoxSound& sound, bool inheritedClip) {
+                               const std::string& id, bool clip, float scroll, const BoxSound& sound,
+                               bool inheritedClip) {
         count++;
         SceneNode n;
         n.kind = SceneNode::Box;
@@ -201,8 +204,8 @@ namespace perlin::ui {
         Image(ax, ay, w, h, z, "mc:white", st);
     }
 
-    void SceneWriter::Item(float ax, float ay, float w, float h, int z, const std::string& itemKey, float alpha,
-                           bool glint) {
+    void SceneWriter::Item(float ax, float ay, float w, float h, int z, const std::string& itemKey,
+                           float alpha, bool glint) {
         ax -= ox;
         ay -= oy;
         count++;
@@ -230,7 +233,9 @@ namespace perlin::ui {
         count++;
         const float size = FontEm(st.font) * st.scale;
         const float lineHeight =
-            (st.font != FontKind::Bitmap ? TenFont::Instance(st.font).LineHeight(st.scale) : 9.0f * st.scale) + st.linePadding;
+            (st.font != FontKind::Bitmap ? TenFont::Instance(st.font).LineHeight(st.scale)
+                                         : 9.0f * st.scale) +
+            st.linePadding;
         SceneNode n;
         n.kind = SceneNode::Text;
         n.cls = st.font == FontKind::Ten ? "t ten" : "t";
@@ -324,7 +329,8 @@ namespace perlin::ui {
             st.uw = static_cast<float>(uv->array[0].NumberOr(-1));
             st.vh = static_cast<float>(uv->array[1].NumberOr(-1));
         }
-        if (st.uw == 0 && st.vh == 0) st.uw = st.vh = -1;
+        if (st.uw == 0 && st.vh == 0)
+            st.uw = st.vh = -1;
         st.hasNine = ReadNineSlice(n.Get("nineslice_size"), st.nine);
         if (const auto* base = n.Get("base_size"); base && base->IsArray() && base->array.size() == 2) {
             st.baseW = static_cast<float>(base->array[0].NumberOr(0));
@@ -334,7 +340,10 @@ namespace perlin::ui {
             if (t->IsBool() && t->boolean)
                 st.tiled = 1;
             else if (t->IsString())
-                st.tiled = t->string == "x" ? 2 : t->string == "y" ? 3 : (t->string == "true" || t->string == "xy" || t->string == "yx" ? 1 : 0);
+                st.tiled = t->string == "x" ? 2
+                           : t->string == "y"
+                               ? 3
+                               : (t->string == "true" || t->string == "xy" || t->string == "yx" ? 1 : 0);
         }
         st.tileScale = static_cast<float>(n.Num("tiled_scale", 1.0));
         if (const auto* tile = n.Get("tiled_scale"); tile && tile->IsArray() && tile->array.size() == 2) {
@@ -345,9 +354,12 @@ namespace perlin::ui {
         st.clipDirection = n.Str("clip_direction", "none");
         float removed = 0.0f;
         const json::Value* clip = n.bag.Find("#clip-ratio");
-        if (!clip) clip = n.bag.Find("#clip_ratio");
-        if (!clip) clip = n.Get("clip_ratio");
-        if (clip && clip->IsNumber()) removed = static_cast<float>(clip->number);
+        if (!clip)
+            clip = n.bag.Find("#clip_ratio");
+        if (!clip)
+            clip = n.Get("clip_ratio");
+        if (clip && clip->IsNumber())
+            removed = static_cast<float>(clip->number);
         st.clipRatio = 1.0f - std::clamp(removed, 0.0f, 1.0f);
         st.clipPixelPerfect = n.Bool("clip_pixelperfect", true);
         float colorAlpha = 1.0f;
@@ -376,7 +388,8 @@ namespace perlin::ui {
             scale *= 4.0f;
         st.scale = scale;
         float a = 1.0f;
-        ReadColor(!n.enabled && n.Get("locked_color") ? n.Get("locked_color") : n.Get("color"), st.r, st.g, st.b, &a);
+        ReadColor(!n.enabled && n.Get("locked_color") ? n.Get("locked_color") : n.Get("color"), st.r, st.g,
+                  st.b, &a);
         st.a = a * n.alpha * static_cast<float>(!n.enabled ? n.Num("locked_alpha", 1) : 1);
         st.shadow = n.Bool("shadow", false);
         st.outline = n.Bool("perlin_text_outline", false);
@@ -385,8 +398,9 @@ namespace perlin::ui {
             // The omitted alignment follows the label's own anchor. Explicit
             // alignment always wins (including intentionally padded server text).
             const auto anchor = n.Str("anchor_to", "center");
-            st.align = anchor.find("left") != std::string::npos ? "left" :
-                       anchor.find("right") != std::string::npos ? "right" : "center";
+            st.align = anchor.find("left") != std::string::npos    ? "left"
+                       : anchor.find("right") != std::string::npos ? "right"
+                                                                   : "center";
         }
         st.linePadding = static_cast<float>(n.Num("line_padding", 0));
         st.font = TenFont::Resolve(ParseFontKind(n.Str("font_type")));
@@ -466,21 +480,26 @@ namespace perlin::ui {
     namespace {
         template <class Predicate>
         bool PendingFormControl(const LNode& n, bool pending, const Predicate& matches) {
-            if (!n.visible) return false;
+            if (!n.visible)
+                return false;
             pending = pending || n.layoutAnimationPending;
-            if (pending && matches(n)) return true;
+            if (pending && matches(n))
+                return true;
             for (const auto& child : n.kids)
-                if (PendingFormControl(*child, pending, matches)) return true;
+                if (PendingFormControl(*child, pending, matches))
+                    return true;
             return false;
         }
     }
 
     FormContentState CheckFormButtons(const LNode& root, const SceneDoc& scene, const AnimHost& anim) {
-        if (SceneHasId(scene, "fb:", true)) return FormContentState::Present;
+        if (SceneHasId(scene, "fb:", true))
+            return FormContentState::Present;
         if (anim.TransitionActive("screen.entrance_push") ||
             PendingFormControl(root, false, [](const LNode& n) {
                 return n.enabled && n.type == "button" && ButtonCommand(n).starts_with("fb:");
-            })) return FormContentState::Pending;
+            }))
+            return FormContentState::Pending;
         return FormContentState::Missing;
     }
 
@@ -509,11 +528,13 @@ namespace perlin::ui {
 
     FormContentState CheckFormText(const LNode& root, const SceneDoc& scene, const AnimHost& anim,
                                    const std::string& needle) {
-        if (needle.empty() || SceneHasText(scene, needle)) return FormContentState::Present;
+        if (needle.empty() || SceneHasText(scene, needle))
+            return FormContentState::Present;
         if (anim.TransitionActive("screen.entrance_push") ||
             PendingFormControl(root, false, [&](const LNode& n) {
                 return n.type == "label" && StripFormatCodes(n.text).find(needle) != std::string::npos;
-            })) return FormContentState::Pending;
+            }))
+            return FormContentState::Pending;
         return FormContentState::Missing;
     }
 
@@ -549,15 +570,16 @@ namespace perlin::ui {
         const bool hasLocked = !enabled && !lockedName.empty() && FindKid(n, lockedName) != nullptr;
         const bool hasHover = enabled && FindKid(n, hoverName) != nullptr && (!command.empty() || inSlot);
         const BoxSound sound = SoundOf(n);
-        out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, command.empty() && !inSlot ? "" : "bt", command,
-                     false, 0.0f, command.empty() && !inSlot ? BoxSound() : sound);
+        out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, command.empty() && !inSlot ? "" : "bt",
+                     command, false, 0.0f, command.empty() && !inSlot ? BoxSound() : sound);
         for (const auto& kid : n.kids) {
             if (!kid->visible)
                 continue;
             if (kid->id == lockedName && hasLocked) {
                 Visit(*kid, out);
             } else if (kid->id == defName) {
-                if (hasLocked) continue;
+                if (hasLocked)
+                    continue;
                 out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, hasHover ? "df" : "", "", false);
                 Visit(*kid, out);
                 out.EndBox();
@@ -607,7 +629,8 @@ namespace perlin::ui {
         std::string rest = n.Str(on ? "checked_control" : "unchecked_control");
         if (!n.enabled) {
             const auto locked = n.Str(on ? "checked_locked_control" : "unchecked_locked_control");
-            if (!locked.empty() && FindKid(n, locked)) rest = locked;
+            if (!locked.empty() && FindKid(n, locked))
+                rest = locked;
         }
         const std::string hover = n.Str(on ? "checked_hover_control" : "unchecked_hover_control");
         std::vector<std::string> states;
@@ -707,10 +730,16 @@ namespace perlin::ui {
         const bool hasHover = FindKid(n, hover) != nullptr && !command.empty();
         out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, command.empty() ? "" : "bt", command, false);
         for (const auto& kid : n.kids) {
-            if (!kid->visible) continue;
+            if (!kid->visible)
+                continue;
             const bool useLocked = !n.enabled && FindKid(n, locked);
-            if (kid->id == locked) { if (useLocked) Visit(*kid, out); continue; }
-            if (useLocked && (kid->id == rest || kid->id == hover || kid->id == pressed)) continue;
+            if (kid->id == locked) {
+                if (useLocked)
+                    Visit(*kid, out);
+                continue;
+            }
+            if (useLocked && (kid->id == rest || kid->id == hover || kid->id == pressed))
+                continue;
             const bool shownRest = focused ? kid->id == pressed : kid->id == rest;
             if (shownRest) {
                 out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, hasHover && !focused ? "df" : "", "",
@@ -735,17 +764,21 @@ namespace perlin::ui {
         float content = 0;
         bool named = false;
         for (const auto& kid : n.kids) {
-            if (!kid->visible) continue;
+            if (!kid->visible)
+                continue;
             if (kid->id == contentName) {
-                if (!named) content = 0;
+                if (!named)
+                    content = 0;
                 named = true;
-            } else if (named) continue;
+            } else if (named)
+                continue;
             content = std::max(content, kid->ay + kid->h - n.ay);
         }
         if (content - n.h >= contentHeight - viewportHeight) {
             contentHeight = content;
             viewportHeight = n.h;
-            const auto bar = MakeScrollbar(n.ax + std::max(0.0f, n.w - 6), n.ay, n.h, content, scroll, content - n.h);
+            const auto bar =
+                MakeScrollbar(n.ax + std::max(0.0f, n.w - 6), n.ay, n.h, content, scroll, content - n.h);
             fallbackThumb = {bar.thumbY, bar.thumbH, bar.top, bar.h, bar.maxScroll, bar.x, bar.w};
         }
         const float maxScroll = std::max(0.0f, content - n.h);
@@ -793,11 +826,18 @@ namespace perlin::ui {
             }
         }
         if (n.scrollTrackHeight > 0 && n.scrollMax > 0 && n.enabled) {
-            if (n.scrollMax >= thumb.range) thumb = {n.ay, n.h, n.scrollTrackTop, n.scrollTrackHeight, n.scrollMax,
-                                                     n.scrollTrackX, n.scrollTrackWidth};
+            if (n.scrollMax >= thumb.range)
+                thumb = {n.ay,
+                         n.h,
+                         n.scrollTrackTop,
+                         n.scrollTrackHeight,
+                         n.scrollMax,
+                         n.scrollTrackX,
+                         n.scrollTrackWidth};
             if (n.type == "scrollbar_box") {
                 out.BeginBox(n.ax, n.ay, n.w, n.h, SceneWriter::kAutoZ, "bt", "scrollbar", false);
-                for (const auto& kid : n.kids) Visit(*kid, out);
+                for (const auto& kid : n.kids)
+                    Visit(*kid, out);
                 out.EndBox();
                 return;
             }
@@ -846,7 +886,8 @@ namespace perlin::ui {
             const auto oldContent = std::move(contentName);
             viewportName = n.Str("scroll_view_port", n.Str("scrolling_view_port", "scrolling_view_port"));
             contentName = n.Str("scroll_content", n.Str("scrolling_content", "scrolling_content"));
-            for (const auto& kid : n.kids) Visit(*kid, out);
+            for (const auto& kid : n.kids)
+                Visit(*kid, out);
             viewportName = oldViewport;
             contentName = oldContent;
             return;
@@ -854,11 +895,11 @@ namespace perlin::ui {
             VisitScroll(n, out);
             return;
         }
-        const bool visualBackdrop = n.type == "image" ||
-                                    (n.type == "custom" && n.Str("renderer") == "gradient_renderer");
-        const bool hideBackdrop = visualBackdrop &&
-            ((emitLayout == EmitLayout::Hud && IsHudTextBackdrop(n.id, n.instanceKey)) ||
-             (emitLayout == EmitLayout::Chest && IsContainerScreenBackdrop(n.id)));
+        const bool visualBackdrop =
+            n.type == "image" || (n.type == "custom" && n.Str("renderer") == "gradient_renderer");
+        const bool hideBackdrop =
+            visualBackdrop && ((emitLayout == EmitLayout::Hud && IsHudTextBackdrop(n.id, n.instanceKey)) ||
+                               (emitLayout == EmitLayout::Chest && IsContainerScreenBackdrop(n.id)));
         if (hideBackdrop) {
             // Keep any children, labels and input mappings on the original layout.
         } else if (n.type == "image") {
@@ -928,7 +969,8 @@ namespace perlin::ui {
                                                                 : guiH - 60.0f - 180.0f;
             kit::Container(chat, "chat-lines", 0, chatTop, 328, 180, "30", std::move(sec["chat_lines"]));
             kit::Container(chat, "chat-scroll", 0, chatTop, 4, 180, "31", std::move(sec["chat_scroll"]));
-            kit::Container(chat, "chat-input", 2, guiH - 14.0f, guiW - 4.0f, 12, "32", std::move(sec["chat_input"]));
+            kit::Container(chat, "chat-input", 2, guiH - 14.0f, guiW - 4.0f, 12, "32",
+                           std::move(sec["chat_input"]));
         }
         std::vector<SceneNode> hud = std::move(writer.Nodes());
         auto& out = result.scene.nodes;

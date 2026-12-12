@@ -160,7 +160,9 @@ namespace perlin::particle {
         const Json* comps = effect->Find("components");
         if (!comps || !comps->IsObject())
             return;
-        const auto comp = [&](const char* name) { return comps->Find(std::string("minecraft:") + name); };
+        const auto comp = [&](const char* name) {
+            return comps->Find(std::string("minecraft:") + name);
+        };
         if (const Json* c = comp("emitter_rate_instant")) {
             d.rateKind = 0;
             d.instantCount = Ex(c->Find("num_particles"));
@@ -337,8 +339,9 @@ namespace perlin::particle {
                                         rgba);
                             }
                         }
-                        std::ranges::sort(d.gradient.stops,
-                                          [](const auto& a, const auto& b) { return a.first < b.first; });
+                        std::ranges::sort(d.gradient.stops, [](const auto& a, const auto& b) {
+                            return a.first < b.first;
+                        });
                         d.hasGradient = !d.gradient.stops.empty();
                     }
                 }
@@ -346,7 +349,9 @@ namespace perlin::particle {
         }
         // Conservative classification: no curves (which may evaluate scripts),
         // and no variables, queries, assignments or random calls in this phase.
-        const auto constant = [](const ExprPtr& x) { return !x || x->IsConstant(); };
+        const auto constant = [](const ExprPtr& x) {
+            return !x || x->IsConstant();
+        };
         const auto allConstant = [&](const auto& expressions) {
             return std::ranges::all_of(expressions, constant);
         };
@@ -655,8 +660,9 @@ namespace perlin::particle {
                 i++;
             }
         }
-        CompactParticleOwners(emitters, particles, ownerRemap,
-                              [](const Live& l) { return l.e.done && l.e.alive <= 0; });
+        CompactParticleOwners(emitters, particles, ownerRemap, [](const Live& l) {
+            return l.e.done && l.e.alive <= 0;
+        });
     }
 
     void DataParticles::Collect(const CameraView& cam, const DataWorld& world,

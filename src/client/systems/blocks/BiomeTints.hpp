@@ -35,8 +35,12 @@ namespace perlin {
             ready.store(false, std::memory_order_release);
             attempts = 0;
         }
-        bool Ready() const { return ready.load(std::memory_order_acquire); }
-        bool UsesVanillaGrassBlend() const { return vanillaGrassBlend; }
+        bool Ready() const {
+            return ready.load(std::memory_order_acquire);
+        }
+        bool UsesVanillaGrassBlend() const {
+            return vanillaGrassBlend;
+        }
 
         std::array<float, 3> MapAverage(const std::string& mapName) const;
 
@@ -47,11 +51,16 @@ namespace perlin {
         std::array<float, 3> DryFoliage(const std::string& biomeName) const;
         std::array<float, 3> FoliageFor(FoliageTintKind kind, const std::string& biomeName) const {
             switch (kind) {
-            case FoliageTintKind::Evergreen: return TintRgb(kJavaEvergreen);
-            case FoliageTintKind::Birch: return TintRgb(kJavaBirch);
-            case FoliageTintKind::Biome: return Foliage(biomeName);
-            case FoliageTintKind::Dry: return DryFoliage(biomeName);
-            default: return {1,1,1};
+            case FoliageTintKind::Evergreen:
+                return TintRgb(kJavaEvergreen);
+            case FoliageTintKind::Birch:
+                return TintRgb(kJavaBirch);
+            case FoliageTintKind::Biome:
+                return Foliage(biomeName);
+            case FoliageTintKind::Dry:
+                return DryFoliage(biomeName);
+            default:
+                return {1, 1, 1};
             }
         }
         std::array<float, 3> Water(const std::string& biomeName) const;
@@ -74,7 +83,9 @@ namespace perlin {
         const BiomeColorRule* WaterRule(const std::string& biomeName) const;
         std::array<float, 3> SampleMap(const std::vector<uint8_t>& rgb, float temperature,
                                        float downfall) const;
-        static float Clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+        static float Clamp01(float v) {
+            return v < 0 ? 0 : (v > 1 ? 1 : v);
+        }
 
         std::atomic<bool> ready{false};
         bool vanillaGrassBlend = false;

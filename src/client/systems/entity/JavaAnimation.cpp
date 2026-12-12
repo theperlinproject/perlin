@@ -265,8 +265,10 @@ namespace perlin::entity::java {
             bob(p.leftArm, -1);
         if (s.right == ArmPose::Bow || s.left == ArmPose::Bow) {
             const bool left = s.usingItem ? s.useLeft : s.right != ArmPose::Bow;
-            p.rightArm.rotation = {-pi / 2 + p.head.rotation.x, -0.1f + p.head.rotation.y - (left ? 0.4f : 0.0f), 0};
-            p.leftArm.rotation = {-pi / 2 + p.head.rotation.x, 0.1f + p.head.rotation.y + (left ? 0.0f : 0.4f), 0};
+            p.rightArm.rotation = {-pi / 2 + p.head.rotation.x,
+                                   -0.1f + p.head.rotation.y - (left ? 0.4f : 0.0f), 0};
+            p.leftArm.rotation = {-pi / 2 + p.head.rotation.x,
+                                  0.1f + p.head.rotation.y + (left ? 0.0f : 0.4f), 0};
             bob(p.rightArm, 1);
             bob(p.leftArm, -1);
         }
@@ -335,7 +337,9 @@ namespace perlin::entity::java {
                                                                            {"rightleg", &p.rightLeg},
                                                                            {"leftleg", &p.leftLeg}}};
         for (const auto& [name, part] : parts)
-            if (std::ranges::none_of(g->bones, [&](const auto& b) { return b.name == name; }))
+            if (std::ranges::none_of(g->bones, [&](const auto& b) {
+                    return b.name == name;
+                }))
                 return false;
         for (const char* name :
              {"root", "waist", "hat", "jacket", "leftsleeve", "rightsleeve", "leftpants", "rightpants"})
@@ -343,8 +347,9 @@ namespace perlin::entity::java {
         std::vector<glm::mat4> world(g->bones.size(), glm::mat4(1));
         for (size_t i = 0; i < g->bones.size(); ++i) {
             const auto& b = g->bones[i];
-            const auto found =
-                std::ranges::find_if(parts, [&](const auto& part) { return b.name == part.first; });
+            const auto found = std::ranges::find_if(parts, [&](const auto& part) {
+                return b.name == part.first;
+            });
             const glm::mat4 parent = b.parent >= 0 ? world[b.parent] : glm::mat4(1);
             auto& xf = pose[b.name];
             if (found != parts.end()) {

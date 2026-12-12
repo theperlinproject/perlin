@@ -49,7 +49,8 @@ namespace perlin::http {
                     const unsigned char* d = c->pbCertEncoded;
                     const size_t n = c->cbCertEncoded;
                     for (size_t i = 0; i < n; i += 3) {
-                        const unsigned v = (d[i] << 16) | (i + 1 < n ? d[i + 1] << 8 : 0) | (i + 2 < n ? d[i + 2] : 0);
+                        const unsigned v =
+                            (d[i] << 16) | (i + 1 < n ? d[i + 1] << 8 : 0) | (i + 2 < n ? d[i + 2] : 0);
                         b64 += kB64[(v >> 18) & 63];
                         b64 += kB64[(v >> 12) & 63];
                         b64 += i + 1 < n ? kB64[(v >> 6) & 63] : '=';
@@ -74,11 +75,11 @@ namespace perlin::http {
 #if !defined(__ANDROID__) && !defined(_WIN32) && !defined(__APPLE__) && !defined(__EMSCRIPTEN__)
     namespace {
         bool IsFile(const char* path) {
-            struct stat st {};
+            struct stat st{};
             return path && *path && stat(path, &st) == 0 && S_ISREG(st.st_mode);
         }
         bool IsDir(const char* path) {
-            struct stat st {};
+            struct stat st{};
             return path && *path && stat(path, &st) == 0 && S_ISDIR(st.st_mode);
         }
     }
@@ -207,8 +208,8 @@ namespace perlin::http {
             Response out;
             const auto fail = [&](const char* step) {
                 out = {};
-                out.error = std::string("winhttp ") + step + " failed (error " +
-                            std::to_string(GetLastError()) + ")";
+                out.error =
+                    std::string("winhttp ") + step + " failed (error " + std::to_string(GetLastError()) + ")";
                 return out;
             };
             std::string agent = "Perlin";
@@ -323,8 +324,7 @@ namespace perlin::http {
             if (!res) {
                 Response failed;
                 failed.error = Describe(res);
-                Log("http", "{} {}{} failed: {}", method, host, path.substr(0, path.find('?')),
-                    failed.error);
+                Log("http", "{} {}{} failed: {}", method, host, path.substr(0, path.find('?')), failed.error);
                 return failed;
             }
             Response out{res->status, res->body, {}, {}};

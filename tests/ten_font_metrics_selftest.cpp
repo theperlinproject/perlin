@@ -13,8 +13,12 @@ int main() {
         return 77;
     std::ifstream input(font.Path(), std::ios::binary);
     const std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(input), {}};
-    const auto u16 = [&](size_t at) { return uint16_t((uint16_t(bytes.at(at)) << 8) | bytes.at(at + 1)); };
-    const auto u32 = [&](size_t at) { return (uint32_t(u16(at)) << 16) | u16(at + 2); };
+    const auto u16 = [&](size_t at) {
+        return uint16_t((uint16_t(bytes.at(at)) << 8) | bytes.at(at + 1));
+    };
+    const auto u32 = [&](size_t at) {
+        return (uint32_t(u16(at)) << 16) | u16(at + 2);
+    };
     size_t head = 0, hhea = 0;
     for (size_t i = 0; i < u16(4); ++i) {
         const size_t record = 12 + i * 16;

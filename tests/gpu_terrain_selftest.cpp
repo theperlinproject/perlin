@@ -21,12 +21,14 @@ namespace {
             failures++;
     }
 
-    void Quad(Tessellator& t, int d, float x, float y, float z, RenderLayer layer, std::vector<glm::vec4>& faces) {
-        static const float axes[6][2][3] = {
-            {{0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}}, {{1, 0, 0}, {0, 0, 1}},
-            {{0, 0, 1}, {1, 0, 0}}, {{0, 1, 0}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}}};
+    void Quad(Tessellator& t, int d, float x, float y, float z, RenderLayer layer,
+              std::vector<glm::vec4>& faces) {
+        static const float axes[6][2][3] = {{{0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}},
+                                            {{1, 0, 0}, {0, 0, 1}}, {{0, 0, 1}, {1, 0, 0}},
+                                            {{0, 1, 0}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}}};
         static const float origin[6][3] = {{1, 0, 0}, {0, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 0, 1}, {0, 0, 0}};
-        static const float normal[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        static const float normal[6][3] = {{1, 0, 0},  {-1, 0, 0}, {0, 1, 0},
+                                           {0, -1, 0}, {0, 0, 1},  {0, 0, -1}};
         const float* a = axes[d][0];
         const float* b = axes[d][1];
         const float p[3] = {x + origin[d][0], y + origin[d][1], z + origin[d][2]};
@@ -87,7 +89,7 @@ int main(int argc, char** argv) {
                 const float x = static_cast<float>(cx * 16 + static_cast<int>(rng() % 16));
                 const float y = static_cast<float>(sy * 16 + static_cast<int>(rng() % 16));
                 const float z = static_cast<float>(cz * 16 + static_cast<int>(rng() % 16));
-                const RenderLayer layer = rng() % 4 == 0 ? RenderLayer::Cutout
+                const RenderLayer layer = rng() % 4 == 0   ? RenderLayer::Cutout
                                           : rng() % 3 == 0 ? RenderLayer::CutoutCull
                                                            : RenderLayer::Solid;
                 Quad(t, d, x, y, z, layer, planes);

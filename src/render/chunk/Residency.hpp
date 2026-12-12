@@ -7,14 +7,20 @@
 namespace perlin::render {
     struct ColumnPos {
         int x = 0, z = 0;
-        bool operator==(const ColumnPos& o) const { return x == o.x && z == o.z; }
+        bool operator==(const ColumnPos& o) const {
+            return x == o.x && z == o.z;
+        }
     };
 
     struct UnitKey {
         int level = 0;
         int x = 0, z = 0;
-        bool operator==(const UnitKey& o) const { return level == o.level && x == o.x && z == o.z; }
-        int Width() const { return 1 << level; }
+        bool operator==(const UnitKey& o) const {
+            return level == o.level && x == o.x && z == o.z;
+        }
+        int Width() const {
+            return 1 << level;
+        }
     };
     struct UnitKeyHash {
         size_t operator()(const UnitKey& k) const {
@@ -26,7 +32,9 @@ namespace perlin::render {
         }
     };
     struct ColumnPosHash {
-        size_t operator()(const ColumnPos& p) const { return UnitKeyHash()(UnitKey{0, p.x, p.z}); }
+        size_t operator()(const ColumnPos& p) const {
+            return UnitKeyHash()(UnitKey{0, p.x, p.z});
+        }
     };
 
     struct ResidencyConfig {
@@ -78,8 +86,12 @@ namespace perlin::render {
 
     class ChunkResidency {
     public:
-        void Configure(const ResidencyConfig& c) { cfg = c; }
-        const ResidencyConfig& Config() const { return cfg; }
+        void Configure(const ResidencyConfig& c) {
+            cfg = c;
+        }
+        const ResidencyConfig& Config() const {
+            return cfg;
+        }
 
         void SetData(ColumnPos pos, bool present);
 
@@ -100,7 +112,9 @@ namespace perlin::render {
         void CollectDraw(std::vector<DrawItem>& out) const;
 
         ResidencyStats Stats() const;
-        bool HasMesh(const UnitKey& unit) const { return units.contains(unit) && units.at(unit).hasMesh; }
+        bool HasMesh(const UnitKey& unit) const {
+            return units.contains(unit) && units.at(unit).hasMesh;
+        }
         bool IsRetained(const UnitKey& unit) const {
             const auto it = units.find(unit);
             return it != units.end() && it->second.hasMesh && !it->second.wanted;

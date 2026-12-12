@@ -13,7 +13,9 @@ namespace {
 
     class NoLogin final : public services::AccountService::Login {
     public:
-        bool HasSavedLogin() const override { return false; }
+        bool HasSavedLogin() const override {
+            return false;
+        }
         void Cancel() override {}
         bool SignIn(const services::AccountService::Prompt&, std::string& error) override {
             error = "unavailable";
@@ -27,7 +29,9 @@ namespace {
             error = "unavailable";
             return false;
         }
-        std::shared_ptr<xbox::Account> Native() const override { return nullptr; }
+        std::shared_ptr<xbox::Account> Native() const override {
+            return nullptr;
+        }
     };
 
     struct Rig {
@@ -36,10 +40,25 @@ namespace {
         TaskGroup tasks;
         bool microsoft = false;
         int hidden = 0, connected = 0;
-        servers::ServerBrowser browser{servers::ServerBrowser::Deps{
-            options, selftest::G().uiAssets, workers, tasks, [this] { return microsoft; },
-            [] { return std::string("/nonexistent/perlin_selftest_auth.json"); }, [](const std::string&) {},
-            [this] { hidden++; }, [this] { connected++; }, {}}};
+        servers::ServerBrowser browser{
+            servers::ServerBrowser::Deps{options,
+                                         selftest::G().uiAssets,
+                                         workers,
+                                         tasks,
+                                         [this] {
+                                             return microsoft;
+                                         },
+                                         [] {
+                                             return std::string("/nonexistent/perlin_selftest_auth.json");
+                                         },
+                                         [](const std::string&) {},
+                                         [this] {
+                                             hidden++;
+                                         },
+                                         [this] {
+                                             connected++;
+                                         },
+                                         {}}};
 
         std::unique_ptr<RenderContext> renderer;
         std::unique_ptr<LevelRenderer> levelRenderer;
@@ -52,12 +71,33 @@ namespace {
         ui::ChatLog chat;
         uint64_t ticks = 0;
         ShaderPackCache shaderPackCache;
-        packs::PackManager manager{packs::PackManager::Deps{
-            options, selftest::G().uiAssets, selftest::G().texturePack, selftest::G().serverPacks,
-            selftest::G().serverBlocks, selftest::G().jsonScreens, selftest::G().mcFont, selftest::G().shaderPack,
-            selftest::G().blockPalette, selftest::G().lightRegistry, renderer, levelRenderer, hud, entityRenderer,
-            handRenderer, hudState, audioEngine, sounds, chat, ticks, shaderPackCache, [] {},
-            [] { return std::vector<std::string>{}; }, [] {}, [] {}}};
+        packs::PackManager manager{packs::PackManager::Deps{options,
+                                                            selftest::G().uiAssets,
+                                                            selftest::G().texturePack,
+                                                            selftest::G().serverPacks,
+                                                            selftest::G().serverBlocks,
+                                                            selftest::G().jsonScreens,
+                                                            selftest::G().mcFont,
+                                                            selftest::G().shaderPack,
+                                                            selftest::G().blockPalette,
+                                                            selftest::G().lightRegistry,
+                                                            renderer,
+                                                            levelRenderer,
+                                                            hud,
+                                                            entityRenderer,
+                                                            handRenderer,
+                                                            hudState,
+                                                            audioEngine,
+                                                            sounds,
+                                                            chat,
+                                                            ticks,
+                                                            shaderPackCache,
+                                                            [] {},
+                                                            [] {
+                                                                return std::vector<std::string>{};
+                                                            },
+                                                            [] {},
+                                                            [] {}}};
 
         AppServices services;
         std::deque<std::function<void()>> queue;
@@ -80,15 +120,23 @@ namespace {
                 queue.push_back(std::move(job));
                 return true;
             };
-            services.accounts = std::make_unique<services::AccountService>(std::move(c), services::AccountService::Hooks{});
-            ports = std::make_unique<TitlePortsImpl>(TitlePortsImpl::Deps{
-                browser, services, manager, connectsInFlight, selftest::G().serverPacks, [this] { applied++; },
-                [this] { singleplayer++; },
-                [this](ui::Hud&, int w, int h) {
-                    assetSize = {w, h};
-                    return assetResult;
-                },
-                [this] { quit++; }});
+            services.accounts =
+                std::make_unique<services::AccountService>(std::move(c), services::AccountService::Hooks{});
+            ports = std::make_unique<TitlePortsImpl>(
+                TitlePortsImpl::Deps{browser, services, manager, connectsInFlight, selftest::G().serverPacks,
+                                     [this] {
+                                         applied++;
+                                     },
+                                     [this] {
+                                         singleplayer++;
+                                     },
+                                     [this](ui::Hud&, int w, int h) {
+                                         assetSize = {w, h};
+                                         return assetResult;
+                                     },
+                                     [this] {
+                                         quit++;
+                                     }});
         }
         ~Rig() {
             services.Stop();
@@ -116,17 +164,24 @@ namespace perlin::selftest {
             t.Equal(snapshot.entries.size(), static_cast<size_t>(2), "both offline accounts are listed");
             t.Check(!r.ports->AccountsEmpty(), "accounts no longer empty");
             t.Check(snapshot.hasActive && !snapshot.activeName.empty(), "one account is active");
-            const auto bob = std::find_if(snapshot.entries.begin(), snapshot.entries.end(),
-                                          [](const auto& e) { return e.name == "Bob"; });
-            t.Check(bob != snapshot.entries.end() && !bob->microsoft, "offline entry is not marked microsoft");
+            const auto bob =
+                std::find_if(snapshot.entries.begin(), snapshot.entries.end(), [](const auto& e) {
+                    return e.name == "Bob";
+                });
+            t.Check(bob != snapshot.entries.end() && !bob->microsoft,
+                    "offline entry is not marked microsoft");
             if (bob != snapshot.entries.end()) {
                 t.Check(r.ports->SetActiveAccount(bob->id), "switching to a known account succeeds");
                 const auto after = r.ports->Accounts();
                 t.Equal(after.activeName, std::string("Bob"), "snapshot follows the switch");
-                t.Check(std::count_if(after.entries.begin(), after.entries.end(), [](const auto& e) { return e.active; }) == 1,
+                t.Check(std::count_if(after.entries.begin(), after.entries.end(),
+                                      [](const auto& e) {
+                                          return e.active;
+                                      }) == 1,
                         "exactly one entry is flagged active");
                 r.ports->RemoveAccount(bob->id);
-                t.Equal(r.ports->Accounts().entries.size(), static_cast<size_t>(1), "removal drops the entry");
+                t.Equal(r.ports->Accounts().entries.size(), static_cast<size_t>(1),
+                        "removal drops the entry");
             }
             t.Check(!r.ports->SetActiveAccount("no-such-id"), "unknown account id is rejected");
         }
@@ -135,7 +190,10 @@ namespace perlin::selftest {
             r.ports->AddPreviewAccounts();
             const auto snapshot = r.ports->Accounts();
             t.Equal(snapshot.entries.size(), static_cast<size_t>(3), "preview adds three accounts");
-            t.Check(std::any_of(snapshot.entries.begin(), snapshot.entries.end(), [](const auto& e) { return e.microsoft; }),
+            t.Check(std::any_of(snapshot.entries.begin(), snapshot.entries.end(),
+                                [](const auto& e) {
+                                    return e.microsoft;
+                                }),
                     "preview includes a microsoft account");
         }
         {
@@ -167,13 +225,15 @@ namespace perlin::selftest {
             r.ports->PollServers(title);
             t.Check(title.joinMessage.empty(), "cleared join message forwarded");
             t.Check(!r.ports->TakeFeaturedPing(), "no featured ping pending");
-            t.Check(r.ports->PingResult("unknown:1").address.empty() || r.ports->PingResult("unknown:1").address == "unknown:1",
+            t.Check(r.ports->PingResult("unknown:1").address.empty() ||
+                        r.ports->PingResult("unknown:1").address == "unknown:1",
                     "unknown ping result is empty");
         }
         {
             Rig r;
             t.Check(!r.ports->BuildLabel().empty(), "build label is not empty");
-            t.Check(r.ports->ServerPackDirectories().empty(), "no server pack directories without server packs");
+            t.Check(r.ports->ServerPackDirectories().empty(),
+                    "no server pack directories without server packs");
             const auto update = r.ports->UpdateStatus();
             t.Check(!update.action || !update.text.empty(), "an actionable update always carries text");
             r.connectsInFlight = 1;

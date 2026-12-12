@@ -11,7 +11,7 @@ namespace perlin {
                                       {}, "application/json", {{"Authorization", "Bearer " + token}});
 
         if (response.status == 200)
-            javaChatSigner.Load(javaProfileId, response.body);
+            javaPlay.chatSigner.Load(javaPlay.profileId, response.body);
 
         OPENSSL_cleanse(response.body.data(), response.body.size());
     }
@@ -26,16 +26,16 @@ namespace perlin {
             if (!in.ok || text.empty() || in.Remaining())
                 return false;
 
-            std::lock_guard lock(javaChatMutex);
+            std::lock_guard lock(javaPlay.chatMutex);
             const bool command = text.starts_with('/');
-            if (javaSecureChat && !javaChatSigner.Active() && !command)
+            if (javaPlay.secureChat && !javaPlay.chatSigner.Active() && !command)
                 return false;
 
             java::v763::ChatMessage message;
             const auto now = std::chrono::system_clock::now().time_since_epoch();
             message.timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
             message.text = command ? text.substr(1) : text;
-            message.seen = javaChatHistory.Seen();
+            message.seen = javaPlay.chatHistory.Seen();
 
             if (RAND_bytes(reinterpret_cast<unsigned char*>(&message.salt), sizeof(message.salt)) != 1)
                 return false;
@@ -44,11 +44,11 @@ namespace perlin {
             out.U64(message.timestamp);
             out.U64(message.salt);
 
-            auto signer = javaChatSigner;
+            auto signer = javaPlay.chatSigner;
             java::Bytes signature;
             if (command) {
-                const auto [name, argument] = javaPlay.commands.SignedArgument(message.text);
-                if (javaChatSigner.Active() && !name.empty()) {
+                const auto [name, argument] = javaPlay.state1201.commands.SignedArgument(message.text);
+                if (javaPlay.chatSigner.Active() && !name.empty()) {
                     message.text = argument;
                     if (!signer.Sign(message, signature))
                         return false;
@@ -60,19 +60,19 @@ namespace perlin {
                     out.Var(0);
                 }
             } else {
-                if (javaChatSigner.Active() && !signer.Sign(message, signature))
+                if (javaPlay.chatSigner.Active() && !signer.Sign(message, signature))
                     return false;
 
                 out.U8(!signature.empty());
                 out.Raw(signature);
             }
 
-            javaChatHistory.WriteUpdate(out);
+            javaPlay.chatHistory.WriteUpdate(out);
             if (!JavaTransport()->Send(command ? 0x04 : 0x05, out.bytes))
                 return false;
 
-            javaChatSigner = std::move(signer);
-            javaChatHistory.CommitUpdate();
+            javaPlay.chatSigner = std::move(signer);
+            javaPlay.chatHistory.CommitUpdate();
             return true;
         }
 
@@ -83,7 +83,7 @@ namespace perlin {
                 return false;
 
             out.Raw(packet.bytes);
-            out.U8(javaSentSneak);
+            out.U8(javaPlay.sentSneak);
             return JavaTransport()->Send(0x10, out.bytes);
         }
 
@@ -96,7 +96,7 @@ namespace perlin {
             if (!in.ok || in.Remaining())
                 return false;
 
-            const auto sequence = action <= 2 ? ++javaSequence : 0;
+            const auto sequence = action <= 2 ? ++javaPlay.sequence : 0;
             java::v763::WriteAction(out, action, x, y, z, face, sequence);
             return JavaTransport()->Send(0x1d, out.bytes);
         }

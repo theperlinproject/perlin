@@ -11,8 +11,7 @@ namespace perlin::entity {
     }
     inline bool RenderHiddenEquipment(uint64_t flags, float scale, bool hasEquipment, bool spectator) {
         constexpr uint64_t invisible = 1ull << 5;
-        return (flags & invisible) != 0 && std::isfinite(scale) && scale > 0.0f &&
-               hasEquipment && !spectator;
+        return (flags & invisible) != 0 && std::isfinite(scale) && scale > 0.0f && hasEquipment && !spectator;
     }
     // The dedicated always-show byte uses 0xff as an unchanged sentinel.
     inline std::optional<bool> DecodeAlwaysShowName(int64_t value) {
@@ -34,8 +33,8 @@ namespace perlin::entity {
     inline bool AcceptNameTagUpdate(std::string_view text, bool playerSpawn) {
         return !playerSpawn || !text.empty();
     }
-    inline std::string_view NameTagText(bool isPlayer, bool nameTagKnown,
-                                        std::string_view nameTag, std::string_view username) {
+    inline std::string_view NameTagText(bool isPlayer, bool nameTagKnown, std::string_view nameTag,
+                                        std::string_view username) {
         return nameTagKnown || !nameTag.empty() || !isPlayer ? nameTag : username;
     }
 }

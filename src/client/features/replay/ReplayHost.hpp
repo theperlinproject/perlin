@@ -20,7 +20,9 @@ namespace perlin::replay {
         virtual void SetCursorCaptured(bool captured) = 0;
         virtual void OpenUrl(const std::string& url) = 0;
         virtual bool Running() const = 0;
-        virtual bool PickMediaFile() { return false; }
+        virtual bool PickMediaFile() {
+            return false;
+        }
 
         virtual void SetStatusHint(const std::string& text) = 0;
 

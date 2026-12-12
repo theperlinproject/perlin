@@ -54,15 +54,33 @@ namespace perlin::material {
         bool msaa = true;
         std::map<std::string, Def> variants;
 
-        bool Define(const std::string& d) const { return defines.contains(d); }
-        bool State(const std::string& s) const { return states.contains(s); }
-        bool Blending() const { return State("Blending"); }
-        bool DepthWrite() const { return !State("DisableDepthWrite"); }
-        bool DepthTest() const { return !State("DisableDepthTest"); }
-        bool ColorWrite() const { return !State("DisableColorWrite"); }
-        bool AlphaWrite() const { return !State("DisableAlphaWrite"); }
-        bool NoCull() const { return State("DisableCulling"); }
-        bool AlphaToCoverage() const { return State("EnableAlphaToCoverage"); }
+        bool Define(const std::string& d) const {
+            return defines.contains(d);
+        }
+        bool State(const std::string& s) const {
+            return states.contains(s);
+        }
+        bool Blending() const {
+            return State("Blending");
+        }
+        bool DepthWrite() const {
+            return !State("DisableDepthWrite");
+        }
+        bool DepthTest() const {
+            return !State("DisableDepthTest");
+        }
+        bool ColorWrite() const {
+            return !State("DisableColorWrite");
+        }
+        bool AlphaWrite() const {
+            return !State("DisableAlphaWrite");
+        }
+        bool NoCull() const {
+            return State("DisableCulling");
+        }
+        bool AlphaToCoverage() const {
+            return State("EnableAlphaToCoverage");
+        }
         CullMode Cull() const {
             return NoCull() ? CullMode::None : State("InvertCulling") ? CullMode::Front : CullMode::Back;
         }
@@ -79,9 +97,13 @@ namespace perlin::material {
         void InstallBuiltins();
         const Def* Find(const std::string& name) const;
         const Def* Variant(const std::string& name, const std::string& variant) const;
-        size_t Count() const { return resolved.size(); }
+        size_t Count() const {
+            return resolved.size();
+        }
         std::vector<std::string> Names() const;
-        Mode CurrentMode() const { return mode; }
+        Mode CurrentMode() const {
+            return mode;
+        }
 
     private:
         struct Raw {
@@ -112,8 +134,12 @@ namespace perlin::material {
         void Configure(bool fancy);
         void SetRoot(const std::string& root);
         const Db& Get();
-        uint32_t Generation() const { return generation; }
-        Mode ModeValue() const { return fancy ? Mode::Fancy : Mode::Sad; }
+        uint32_t Generation() const {
+            return generation;
+        }
+        Mode ModeValue() const {
+            return fancy ? Mode::Fancy : Mode::Sad;
+        }
 
     private:
         Db db;

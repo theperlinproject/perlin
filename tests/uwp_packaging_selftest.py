@@ -14,17 +14,17 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 ns = {'p': 'http://schemas.microsoft.com/appx/manifest/foundation/windows10',
       'uap': 'http://schemas.microsoft.com/appx/manifest/uap/windows10'}
-manifest = ET.parse(root / 'packaging/xbox/Package.appxmanifest').getroot()
+manifest = ET.parse(root / 'platforms/xbox/Package.appxmanifest').getroot()
 assert manifest.find('p:Identity', ns).attrib['ProcessorArchitecture'] == 'x64'
 assert manifest.find('p:Identity', ns).attrib['Publisher'] == 'CN=PerlinXboxDev'
 app = manifest.find('p:Applications/p:Application', ns)
 assert app.attrib['Executable'] == 'Perlin.exe' and app.attrib['EntryPoint'] == 'Perlin.App'
 for key in ('Square150x150Logo', 'Square44x44Logo'):
     path = app.find('uap:VisualElements', ns).attrib[key].replace('\\', '/')
-    assert (root / 'packaging/xbox' / path).is_file()
-assert (root / 'packaging/xbox/Assets/StoreLogo.png').is_file()
+    assert (root / 'platforms/xbox' / path).is_file()
+assert (root / 'platforms/xbox/Assets/StoreLogo.png').is_file()
 assert 'runFullTrust' not in ET.tostring(manifest, encoding='unicode')
-assert not (root / 'packaging/xbox/Probe.cpp').exists()
+assert not (root / 'platforms/xbox/Probe.cpp').exists()
 assert not (root / '.github/workflows/xbox-probe.yml').exists()
 assert not (root / '.github/workflows/uwp.yml').exists()
 workflow = (root / '.github/workflows/build.yml').read_text()
@@ -37,21 +37,21 @@ assert "if: github.event_name != 'pull_request'" in uwp_job
 assert 'Sign pull request package with development certificate' in uwp_job
 assert 'dist/Perlin-xbox-x64.zip' in uwp_job and 'archive: false' in uwp_job
 assert 'needs: [native, windows-arm64, freebsd, openbsd, netbsd, flatpak, web, android, ios, xbox]' in workflow
-assert 'perlin_uwp_stage' in (root / 'packaging/xbox/Build-Uwp.ps1').read_text()
-assert 'add_executable(Perlin WIN32 ${PERLIN_SOURCES}' in (root / 'CMakeLists.txt').read_text()
+assert 'perlin_uwp_stage' in (root / 'platforms/xbox/Build-Uwp.ps1').read_text()
+assert 'add_executable(Perlin WIN32 ${PERLIN_SOURCES}' in (root / 'cmake/PerlinApplication.cmake').read_text()
 assert not (root / 'tools/uwp/prepare_conduit.py').exists()
-script = (root / 'packaging/xbox/Build-Uwp.ps1').read_text()
+script = (root / 'platforms/xbox/Build-Uwp.ps1').read_text()
 assert 'prepare_conduit' not in script and '.perlin-uwp-prepared' not in script
 assert 'git apply' not in script and 'git patch' not in script
 assert '$ConduitDir' in script and '-DPERLIN_CONDUIT_DIR' in script
 # Both direct CMake and CI must default to the corrected fork; an older
 # cached dependency must not trigger another source rewrite.
-cmakelists = (root / 'CMakeLists.txt').read_text()
+dependencies = (root / 'cmake/PerlinDependencies.cmake').read_text()
 for token in ('theperlinproject/SDL3-uwp', 'uwp-3.4.20'):
-    assert token in cmakelists and token in script and token in uwp_job
-assert 'perlin_patch_uwp_pointer_input' not in cmakelists
-assert 'perlin_require_uwp_sdl_input("${SDL3_SOURCE_DIR}")' in cmakelists
-assert 'CPMAddPackage(NAME SDL3 SOURCE_DIR' in cmakelists
+    assert token in dependencies and token in script and token in uwp_job
+assert 'perlin_patch_uwp_pointer_input' not in dependencies
+assert 'perlin_require_uwp_sdl_input("${SDL3_SOURCE_DIR}")' in dependencies
+assert 'CPMAddPackage(NAME SDL3 SOURCE_DIR' in dependencies
 assert '$SdlDir' in script and 'sdl-uwp-source' in script
 assert 'fetch --depth=1 "https://github.com/$SdlRepo.git" $SdlRef' in script
 assert 'checkout --detach FETCH_HEAD' in script
@@ -62,7 +62,7 @@ assert script.index('tools/uwp/check_sdl.cmake') < script.index('install openssl
 assert 'uwp-x64-fork-v2-' in uwp_job
 assert not (root / 'cmake/PerlinUwpPointer.cmake').exists()
 assert not (root / 'tools/uwp/patch_sdl.cmake').exists()
-assert 'CPMAddPackage(NAME SDL3 GITHUB_REPOSITORY libsdl-org/SDL GIT_TAG release-3.4.18)' in cmakelists
+assert 'CPMAddPackage(NAME SDL3 GITHUB_REPOSITORY libsdl-org/SDL GIT_TAG release-3.4.18)' in dependencies
 print('UWP SDL fork defaults, fresh revision checkout, read-only preflight, isolated desktop SDL: passed')
 integration = (root / 'cmake/PerlinConduit.cmake').read_text()
 assert 'CONDUIT_HAS_UWP=1' in integration and '.perlin-uwp-prepared' not in integration
@@ -128,7 +128,9 @@ with tempfile.TemporaryDirectory(prefix='perlin-leveldb-contract-') as temp:
         (dep / 'CMakeLists.txt').write_text(dep_code)
         (dep / 'dummy.cpp').write_text('int dummy() { return 0; }\n')
         (dep / 'include/perlite').mkdir(parents=True)
-        (dep / 'include/perlite/perlite.h').write_text('#define PERLITE_NATIVE_GAMEPLAY_AND_HOST_PLUGINS 1\n')
+        (dep / 'include/perlite/perlite.h').write_text(
+            '#define PERLITE_NATIVE_GAMEPLAY_AND_HOST_PLUGINS 1\n'
+            '#define PERLITE_HAS_EMBEDDED_PAUSE 1\n')
         # PerlinPerlite.cmake also reads the embedded server's login protocol and
         # checks that Perlin has a codec for it, so give the fixture the current one.
         (dep / 'src/network/session').mkdir(parents=True)
@@ -218,6 +220,7 @@ assert 'PresentClearImage(*list, image)' in init and 'gpu.EndFrame();' in init
 frame = (root / 'src/client/application/PerlinFrame.cpp').read_text()
 assert frame.index('RoInitialize(RO_INIT_MULTITHREADED)') < frame.index('renderer->Initialize(*platform, options)')
 assert 'first game frame: HUD initialization' in frame
-assert 'first game swapchain Present returned' in rhi
-assert 'iphlpapi winhttp xaudio2)' in (root / 'CMakeLists.txt').read_text()
+presentation = (root / 'src/client/systems/renderer/gpu/passes/Frame.cpp').read_text()
+assert 'first game swapchain Present returned' in presentation
+assert 'iphlpapi winhttp xaudio2)' in (root / 'cmake/PerlinLink.cmake').read_text()
 print('UWP startup, native playback and first-present source contracts: passed')

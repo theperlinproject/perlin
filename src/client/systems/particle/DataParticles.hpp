@@ -42,15 +42,14 @@ namespace perlin::particle {
         void Configure(const std::vector<std::string>& packDirs);
         bool Has(const std::string& identifier) const;
 
-        bool Spawn(const std::string& identifier, const glm::dvec3& at, const std::string& molangVariables = {},
-                   const std::string& preScript = {});
+        bool Spawn(const std::string& identifier, const glm::dvec3& at,
+                   const std::string& molangVariables = {}, const std::string& preScript = {});
         void Update(float dt, const DataWorld& world);
         void Collect(const CameraView& camera, const DataWorld& world, std::vector<CustomQuad>& out) const;
         size_t Count() const;
         void Clear();
 
     private:
-
         std::unordered_map<std::string, std::shared_ptr<molang::Expr>> preScripts;
         using ExprPtr = std::shared_ptr<molang::Expr>;
 

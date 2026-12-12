@@ -14,7 +14,14 @@
 
 namespace perlin::worldview {
     FrameParamsBuilder::FrameParamsBuilder(Deps d)
-        : uiAssets(d.uiAssets), serverPacks(d.serverPacks), debugOverlay(d.debugOverlay), modHost(d.modHost), replayStudio(d.replayStudio), view(d.view), options(d.options), renderer(d.renderer), levelRenderer(d.levelRenderer), hud(d.hud), hudState(d.hudState), fogDefs(d.fogDefs), fgActive(d.fgActive), camera(d.camera), player(d.player), blockLight(d.blockLight), tickDebt(d.tickDebt), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel), thunderLevel(d.thunderLevel), previousThunderLevel(d.previousThunderLevel), loop(d.loop), hudPartial(d.hudPartial), shaderPackCache(d.shaderPackCache), replayCtl(d.replayCtl), session(d.session), sessionReady(d.sessionReady), menuOpen(std::move(d.menuOpen)) {}
+        : uiAssets(d.uiAssets), serverPacks(d.serverPacks), debugOverlay(d.debugOverlay), modHost(d.modHost),
+          replayStudio(d.replayStudio), view(d.view), options(d.options), renderer(d.renderer),
+          levelRenderer(d.levelRenderer), hud(d.hud), hudState(d.hudState), fogDefs(d.fogDefs),
+          fgActive(d.fgActive), camera(d.camera), player(d.player), blockLight(d.blockLight),
+          tickDebt(d.tickDebt), rainLevel(d.rainLevel), previousRainLevel(d.previousRainLevel),
+          thunderLevel(d.thunderLevel), previousThunderLevel(d.previousThunderLevel), loop(d.loop),
+          hudPartial(d.hudPartial), shaderPackCache(d.shaderPackCache), replayCtl(d.replayCtl),
+          session(d.session), sessionReady(d.sessionReady), menuOpen(std::move(d.menuOpen)) {}
 
     void FrameParamsBuilder::PrepareView(FrameContext& f) {
         auto& live = f.live;
@@ -51,24 +58,27 @@ namespace perlin::worldview {
         const bool playerEffects = !live || live->Camera().PlayerEffectsEnabled();
 
         glm::mat4 bobMatrix(1.0f), jumpMatrix(1.0f);
-        const bool firstPersonEffects = live && playerEffects && camera.mode == PerspectiveMode::FirstPerson &&
+        const bool firstPersonEffects = live && playerEffects &&
+                                        camera.mode == PerspectiveMode::FirstPerson &&
                                         !modHost.CameraDetachActive();
         if (firstPersonEffects) {
             if (modHost.ModHand().viewBobbing)
                 bobMatrix = BobViewMatrix(player.Bob(), player.PartialTick(), modHost.ModHand().bobStrength);
             const auto& bob = player.Bob();
-            const float pitch = jump_tilt::Angle(options.jumpTilt, bob.oPitch, bob.pitch, player.PartialTick());
+            const float pitch =
+                jump_tilt::Angle(options.jumpTilt, bob.oPitch, bob.pitch, player.PartialTick());
             jumpMatrix = glm::rotate(glm::mat4(1.0f), glm::radians(pitch), glm::vec3(1, 0, 0));
         }
         const glm::mat4 hurtMatrix =
             sessionReady && playerEffects ? damage.ViewMatrix(partial, options.damageTilt) : glm::mat4(1.0f);
-        camera.viewEffect = hurtMatrix * (modHost.ModHand().bobCamera ? bobMatrix : glm::mat4(1.0f)) * jumpMatrix;
+        camera.viewEffect =
+            hurtMatrix * (modHost.ModHand().bobCamera ? bobMatrix : glm::mat4(1.0f)) * jumpMatrix;
         if (sessionReady && session) {
             camera.viewEffect = session->Camera().ShakeMatrix() * camera.viewEffect;
             if (session->Camera().PoseActive()) {
                 const float roll = session->Camera().Pose().roll;
-                camera.viewEffect = glm::rotate(glm::mat4(1.0f), glm::radians(roll), glm::vec3(0, 0, 1)) *
-                                    camera.viewEffect;
+                camera.viewEffect =
+                    glm::rotate(glm::mat4(1.0f), glm::radians(roll), glm::vec3(0, 0, 1)) * camera.viewEffect;
             }
         }
         const auto& hand = modHost.ModHand();
@@ -91,9 +101,9 @@ namespace perlin::worldview {
             if (replayStudio.FovOverride() > 0)
                 camera.fov = replayStudio.FovOverride();
             if (replayStudio.Roll() != 0.0f)
-                camera.viewEffect =
-                    glm::rotate(glm::mat4(1.0f), glm::radians(replayStudio.Roll()), glm::vec3(0.0f, 0.0f, 1.0f)) *
-                    camera.viewEffect;
+                camera.viewEffect = glm::rotate(glm::mat4(1.0f), glm::radians(replayStudio.Roll()),
+                                                glm::vec3(0.0f, 0.0f, 1.0f)) *
+                                    camera.viewEffect;
         }
         modHost.ApplyModCamera(camera.fov, camera.viewEffect);
         viewProjection = camera.ViewProjection();
@@ -120,7 +130,8 @@ namespace perlin::worldview {
         auto& preview = loop->preview;
         auto& waterVisionTime = loop->waterVisionTime;
         FogInput fogInput;
-        fogInput.renderDistanceChunks = levelRenderer ? levelRenderer->EffectiveDistance() : options.renderDistance;
+        fogInput.renderDistanceChunks =
+            levelRenderer ? levelRenderer->EffectiveDistance() : options.renderDistance;
         fogInput.cloudRangeChunks = graphics.cloudRange;
         fogInput.forward = camera.Direction();
         fogInput.cameraY = eye.y;
@@ -128,7 +139,8 @@ namespace perlin::worldview {
             fogInput.voidDarknessOnsetRange = 1.0f;
         fogInput.rain = rain;
         fogInput.thunder = thunder;
-        fogInput.rainFogMultiplier = weather_visuals::RainFog(rain, loop->handSky, f.dimension == Dimension::Overworld);
+        fogInput.rainFogMultiplier =
+            weather_visuals::RainFog(rain, loop->handSky, f.dimension == Dimension::Overworld);
         fogInput.underwater = underwater;
         fogInput.inLava = eyeInLava;
         if (underwater) {
@@ -210,8 +222,12 @@ namespace perlin::worldview {
                 fog.environmentalEnd = scene.fogDistance;
                 fog.skyEnd = std::min(fog.skyEnd, scene.fogDistance);
             }
-            static const glm::vec3 colors[] = {{0,0,0}, {0.77f,0.84f,0.95f}, {0.96f,0.66f,0.39f},
-                {0.32f,0.52f,0.68f}, {0.30f,0.40f,0.32f}, {0.50f,0.35f,0.60f}};
+            static const glm::vec3 colors[] = {{0, 0, 0},
+                                               {0.77f, 0.84f, 0.95f},
+                                               {0.96f, 0.66f, 0.39f},
+                                               {0.32f, 0.52f, 0.68f},
+                                               {0.30f, 0.40f, 0.32f},
+                                               {0.50f, 0.35f, 0.60f}};
             if (scene.fogColor > 0 && scene.fogColor < 6)
                 fog.color = glm::vec4(colors[scene.fogColor], fog.color.w);
         }
@@ -250,10 +266,12 @@ namespace perlin::worldview {
                 }
             }
         }
-        if (live || previewLevel) modHost.CollectModLights(dyn);
+        if (live || previewLevel)
+            modHost.CollectModLights(dyn);
         if (!dyn.empty()) {
             // Explicit, permitted plugin lights work even with automatic held-item lights off.
-            if (!dynMode) dynMode = 2;
+            if (!dynMode)
+                dynMode = 2;
             dynlight::Select(dyn, glm::dvec3(camera.x, camera.y, camera.z), dynMode == 1 ? 4 : 8);
         }
     }
@@ -322,8 +340,7 @@ namespace perlin::worldview {
         auto& dyn = f.dyn;
         auto& params = f.params;
         {
-            const std::vector<ShaderSetting>& packSettingList =
-                shaderPackCache.Settings(options.shaderPack);
+            const std::vector<ShaderSetting>& packSettingList = shaderPackCache.Settings(options.shaderPack);
             for (const ShaderSetting& st : packSettingList) {
                 if (st.slot < 0 || st.slot >= 32)
                     continue;
@@ -367,7 +384,7 @@ namespace perlin::worldview {
             std::copy_n(glm::value_ptr(viewMatrix), 16, params.view);
             std::copy_n(glm::value_ptr(projectionMatrix), 16, params.projection);
             const glm::vec3 now(camera.x, camera.y, camera.z);
-        if (!haveLastCamera) {
+            if (!haveLastCamera) {
                 lastCamera = now;
                 haveLastCamera = true;
             }
@@ -452,9 +469,10 @@ namespace perlin::worldview {
             eye.y < (session && session->FlatWorld() ? frame::kFlatHorizonHeight : frame::kHorizonHeight);
         params.sky.customCount = 0;
         debugOverlay.state.customSky = !options.customSkies ? "off in options"
-                          : !levelRenderer || levelRenderer->CustomSky().Empty() ? "none loaded"
-                          : !params.sky.enabled && dimension != Dimension::End ? "loaded, vanilla sky disabled here"
-                                                                                : "loaded";
+                                       : !levelRenderer || levelRenderer->CustomSky().Empty() ? "none loaded"
+                                       : !params.sky.enabled && dimension != Dimension::End
+                                           ? "loaded, vanilla sky disabled here"
+                                           : "loaded";
         params.sky.endSky = dimension == Dimension::End;
         params.sky.sunTexture = params.sky.moonTexture = -1;
         if (options.customSkies && levelRenderer && (params.sky.enabled || params.sky.endSky) &&
@@ -480,9 +498,10 @@ namespace perlin::worldview {
                 out.brightness = d.brightness;
                 std::copy_n(glm::value_ptr(d.rotation), 16, out.rotation);
             }
-            debugOverlay.state.customSky = custom.origin + ": " + std::to_string(custom.layers.size()) + " overworld, " +
-                              std::to_string(custom.endLayers.size()) + " end layer(s), " +
-                              std::to_string(params.sky.customCount) + " drawn now";
+            debugOverlay.state.customSky = custom.origin + ": " + std::to_string(custom.layers.size()) +
+                                           " overworld, " + std::to_string(custom.endLayers.size()) +
+                                           " end layer(s), " + std::to_string(params.sky.customCount) +
+                                           " drawn now";
             if (!end) {
                 params.sky.sunTexture = custom.sun.texture;
                 params.sky.sunBlend = static_cast<uint8_t>(custom.sun.blend);

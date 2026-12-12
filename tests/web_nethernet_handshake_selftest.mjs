@@ -34,7 +34,7 @@ const context = vm.createContext({
         _perlin_nn_on_message: (generation, p, n, reliable) => received.push([generation, Array.from(heap.slice(p, p+n)), reliable]) },
     setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout: id => { timers[id-1] = null; }
 });
-vm.runInContext(fs.readFileSync(new URL('../web/library_nethernet.js', import.meta.url), 'utf8'), context);
+vm.runInContext(fs.readFileSync(new URL('../platforms/web/library_nethernet.js', import.meta.url), 'utf8'), context);
 const call = (name, ...args) => library['perlin_nn_js_' + name](...args);
 const settle = () => new Promise(resolve => setImmediate(resolve));
 heap.set(Buffer.from('v=0\r\n\0'), 16);

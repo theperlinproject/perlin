@@ -65,9 +65,8 @@ namespace perlin {
             bool targetable = world.Selection(cell.x, cell.y, cell.z, boxes);
             if (fluids != FluidAim::None) {
                 const physics::BlockShape shape = world.Query(cell.x, cell.y, cell.z);
-                const bool hit = shape.fluid != 0 && (fluids == FluidAim::Water
-                                                          ? shape.fluid == 1
-                                                          : shape.fluidDepth == 0);
+                const bool hit = shape.fluid != 0 &&
+                                 (fluids == FluidAim::Water ? shape.fluid == 1 : shape.fluidDepth == 0);
                 if (hit) {
                     boxes.push_back({0, 0, 0, 1, 1, 1});
                     targetable = true;
@@ -131,11 +130,13 @@ namespace perlin {
                 hi(feet.x + hw + pad, feet.y + wh.y + pad, feet.z + hw + pad);
             double t;
             int f;
-            const double cap = javaEdition ? std::max(reach, entityReach) : (entityReach >= 0.0 ? entityReach : reach);
+            const double cap =
+                javaEdition ? std::max(reach, entityReach) : (entityReach >= 0.0 ? entityReach : reach);
             const double limit = std::min(best.distance, cap);
             if (RayBox(eye, dir, lo, hi, limit, t, f) &&
-                (best.kind == AimHit::Kind::Entity ? t < best.distance
-                                                   : (javaEdition ? t < limit : targeting::EntityBeforeLimit(t, limit)))) {
+                (best.kind == AimHit::Kind::Entity
+                     ? t < best.distance
+                     : (javaEdition ? t < limit : targeting::EntityBeforeLimit(t, limit)))) {
                 best.kind = AimHit::Kind::Entity;
                 best.entity = e.runtimeId;
                 best.distance = t;
@@ -149,7 +150,8 @@ namespace perlin {
         }
         // In Java survival an entity between the three-block entity limit and
         // the block ray's endpoint obscures the block but is not selectable.
-        if (javaEdition && best.kind == AimHit::Kind::Entity && entityReach >= 0 && best.distance > entityReach)
+        if (javaEdition && best.kind == AimHit::Kind::Entity && entityReach >= 0 &&
+            best.distance > entityReach)
             return AimHit{};
         return best;
     }

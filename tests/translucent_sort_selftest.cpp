@@ -6,7 +6,13 @@
 #include <random>
 #include <numeric>
 
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x); std::abort(); } } while (0)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                                             \
+            std::abort();                                                                                    \
+        }                                                                                                    \
+    } while (0)
 using namespace perlin::gpu;
 
 int main() {
@@ -47,7 +53,8 @@ int main() {
         });
         bool moved = false;
         for (uint32_t i = 0; i < n; ++i) {
-            std::copy_n(original.begin() + reference[i].second * stride, stride, expected.begin() + i * stride);
+            std::copy_n(original.begin() + reference[i].second * stride, stride,
+                        expected.begin() + i * stride);
             moved |= reference[i].second != i;
         }
         const auto span = SortQuadKeys(keys);
@@ -56,7 +63,8 @@ int main() {
         PermuteQuadSpan(actual.data(), stride, keys, span, scratch);
         CHECK(actual == expected);
         if (span) {
-            CHECK(span.end <= n && reference[span.first].second != span.first && reference[span.end - 1].second != span.end - 1);
+            CHECK(span.end <= n && reference[span.first].second != span.first &&
+                  reference[span.end - 1].second != span.end - 1);
             std::copy_n(actual.begin() + span.first * stride, span.Count() * stride,
                         simulatedGpu.begin() + span.first * stride);
             oldWords += n * stride;
@@ -65,7 +73,10 @@ int main() {
         CHECK(simulatedGpu == expected);
     }
     QuadSpan merged;
-    merged.Include({4, 8}); merged.Include({}); merged.Include({20, 24}); merged.Include({2, 5});
+    merged.Include({4, 8});
+    merged.Include({});
+    merged.Include({20, 24});
+    merged.Include({2, 5});
     CHECK(merged.first == 2 && merged.end == 24);
     CHECK(newWords < oldWords);
     std::printf("20000 exact permutation and upload comparisons; %llu -> %llu words\n",

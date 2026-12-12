@@ -3,8 +3,16 @@
 #include <cstdlib>
 #include <cmath>
 using namespace perlin::weather_visuals;
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "failed line %d: %s\n", __LINE__, #x); std::abort(); } } while (false)
-static bool Near(float a, float b) { return std::abs(a - b) < 0.00001f; }
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "failed line %d: %s\n", __LINE__, #x);                                      \
+            std::abort();                                                                                    \
+        }                                                                                                    \
+    } while (false)
+static bool Near(float a, float b) {
+    return std::abs(a - b) < 0.00001f;
+}
 int main() {
     CHECK(Near(Opacity(false, 0, 10, 1), 1));
     CHECK(Near(Opacity(true, 0, 10, 1), 0.8f));
@@ -22,7 +30,11 @@ int main() {
     CHECK(Near(RainScroll(131072, 0.5f, 0, 0, 0), RainScroll(0, 0.5f, 0, 0, 0)));
     CHECK(Near(RainScroll(32, 0.5f, 3, -7, 0.25f),
                std::fmod(-(32.5f + static_cast<float>((3u * 3u * 3121u + 3u * 45238971u +
-                    uint32_t(-7) * uint32_t(-7) * 418711u + uint32_t(-7) * 13761u) & 255u)) / 32 * 3.25f, 32.0f)));
+                                                       uint32_t(-7) * uint32_t(-7) * 418711u +
+                                                       uint32_t(-7) * 13761u) &
+                                                      255u)) /
+                             32 * 3.25f,
+                         32.0f)));
     // An offline fallback must be sparse and have finite drops, not opaque
     // columns or stretched strips. Check across the repeating seam as well.
     for (bool snow : {false, true}) {

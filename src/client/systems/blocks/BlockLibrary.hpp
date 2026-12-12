@@ -55,12 +55,22 @@ namespace perlin {
     public:
         BlockLibrary();
         BlockLibrary(TexturePack& pack, ServerPacks& serverPacks);
-        uint64_t CacheIdentity() const { return cacheIdentity.load(std::memory_order_relaxed); }
-        static int TilePx() { return tilePxValue; }
-        static void SetLiveTilePx(int px) { tilePxValue = px; }
-        int OwnTilePx() const { return tilePx; }
+        uint64_t CacheIdentity() const {
+            return cacheIdentity.load(std::memory_order_relaxed);
+        }
+        static int TilePx() {
+            return tilePxValue;
+        }
+        static void SetLiveTilePx(int px) {
+            tilePxValue = px;
+        }
+        int OwnTilePx() const {
+            return tilePx;
+        }
         static constexpr int kAtlasTiles = 128;
-        static int MaxTiles() { return maxTilesValue; }
+        static int MaxTiles() {
+            return maxTilesValue;
+        }
         static void SetMaxTiles(int tiles) {
             maxTilesValue = std::clamp(tiles, 256, kAtlasTiles * kAtlasTiles);
         }
@@ -68,34 +78,68 @@ namespace perlin {
         void SetTexturePack(bool active);
         bool EnsureLoaded(const std::string& perlinPackDir, const std::string& vanillaRpRoot);
         void Reset();
-        bool Ready() const { return ready; }
-        void SetFancy(bool value) { fancy = value; }
-        bool Complete() const { return complete; }
+        bool Ready() const {
+            return ready;
+        }
+        void SetFancy(bool value) {
+            fancy = value;
+        }
+        bool Complete() const {
+            return complete;
+        }
 
         bool ApplyCustom(const std::string& vanillaRpRoot, double budgetMs = 0);
-        static int CustomBuildDone() { return customBuildDone.load(std::memory_order_relaxed); }
-        static int CustomBuildTotal() { return customBuildTotal.load(std::memory_order_relaxed); }
+        static int CustomBuildDone() {
+            return customBuildDone.load(std::memory_order_relaxed);
+        }
+        static int CustomBuildTotal() {
+            return customBuildTotal.load(std::memory_order_relaxed);
+        }
 
         enum TechnicalBits { kBarrier = 1, kLightBlock = 2, kStructureVoid = 4 };
         void SetTechnicalVisible(int mask) const;
-        int TechnicalVisible() const { return technicalMask.load(std::memory_order_relaxed); }
+        int TechnicalVisible() const {
+            return technicalMask.load(std::memory_order_relaxed);
+        }
         const BlockAppearance& Look(int32_t localId) const;
         const BlockAppearance* LookByName(const std::string& name) const;
         std::string RuntimeBlockName(int32_t runtimeId) const;
         bool TilePixels(int tile, std::vector<uint8_t>& rgba) const;
-        const BlockModels& Models() const { return models; }
-        int GlassMode() const { return glassMode.load(std::memory_order_relaxed); }
-        void SetGlassMode(int mode) { glassMode.store(mode, std::memory_order_relaxed); }
-        bool NeedsGlassRebuild(int) const { return false; }
-        int BetterGrass() const { return betterGrass.load(std::memory_order_relaxed); }
-        void SetBetterGrass(int mode) { betterGrass.store(mode, std::memory_order_relaxed); }
-        bool IsGlassBase(int tile) const { return glassTiles.find(tile) != glassTiles.end(); }
+        const BlockModels& Models() const {
+            return models;
+        }
+        int GlassMode() const {
+            return glassMode.load(std::memory_order_relaxed);
+        }
+        void SetGlassMode(int mode) {
+            glassMode.store(mode, std::memory_order_relaxed);
+        }
+        bool NeedsGlassRebuild(int) const {
+            return false;
+        }
+        int BetterGrass() const {
+            return betterGrass.load(std::memory_order_relaxed);
+        }
+        void SetBetterGrass(int mode) {
+            betterGrass.store(mode, std::memory_order_relaxed);
+        }
+        bool IsGlassBase(int tile) const {
+            return glassTiles.find(tile) != glassTiles.end();
+        }
         int GlassTile(int baseTile, int mode, int mask) const;
-        static float GlassInset() { return 1.0f / 16.0f + 0.5f / static_cast<float>(tilePxValue); }
-        BlockGeometry& Geometry() const { return geometry; }
+        static float GlassInset() {
+            return 1.0f / 16.0f + 0.5f / static_cast<float>(tilePxValue);
+        }
+        BlockGeometry& Geometry() const {
+            return geometry;
+        }
 
-        const std::vector<uint8_t>& AtlasPixels() const { return atlas; }
-        int TilesLoaded() const { return nextTile; }
+        const std::vector<uint8_t>& AtlasPixels() const {
+            return atlas;
+        }
+        int TilesLoaded() const {
+            return nextTile;
+        }
         static void TileUV(int tile, float& u0, float& v0, float& u1, float& v1);
 
         struct TileAlpha {
@@ -117,13 +161,15 @@ namespace perlin {
         TexturePack& texturePack;
         ServerPacks& serverPacks;
         inline static std::atomic<uint64_t> nextCacheIdentity{1};
-        mutable std::atomic<uint64_t> cacheIdentity{nextCacheIdentity.fetch_add(1, std::memory_order_relaxed)};
+        mutable std::atomic<uint64_t> cacheIdentity{
+            nextCacheIdentity.fetch_add(1, std::memory_order_relaxed)};
         void InvalidateCacheIdentity() const {
             cacheIdentity.store(nextCacheIdentity.fetch_add(1, std::memory_order_relaxed),
                                 std::memory_order_relaxed);
         }
         static inline std::atomic<int> customBuildDone{0};
         static inline std::atomic<int> customBuildTotal{0};
+
     public:
         int FetchTile(const std::string& pngRelPath, const std::string& vanillaRpRoot);
         int FetchOrSynth(const std::string& pngRelPath, const std::string& vanillaRpRoot,
@@ -161,7 +207,8 @@ namespace perlin {
             int ticksPerFrame = 1;
             bool blendFrames = true;
         };
-        int FetchTile(const std::string& pngRelPath, const std::string& vanillaRpRoot, const Flipbook* flipbook);
+        int FetchTile(const std::string& pngRelPath, const std::string& vanillaRpRoot,
+                      const Flipbook* flipbook);
         int StoreTile(const std::string& path, const Texture& source, const Flipbook* flipbook);
         struct AnimSrc {
             std::vector<uint8_t> pixels;

@@ -21,7 +21,9 @@ namespace perlin::gpu {
         static constexpr std::array<RenderLayer, 3> kLayers = {RenderLayer::Solid, RenderLayer::Cutout,
                                                                RenderLayer::CutoutCull};
         static int LayerSlot(RenderLayer layer);
-        static bool Handles(RenderLayer layer) { return LayerSlot(layer) >= 0; }
+        static bool Handles(RenderLayer layer) {
+            return LayerSlot(layer) >= 0;
+        }
 
         struct Record {
             float minX, minY, minZ;
@@ -63,35 +65,71 @@ namespace perlin::gpu {
 
         bool Init(Gpu& gpu, ChunkMeshStore& meshes);
         void Shutdown();
-        bool Ready() const { return ready; }
-        void RequestTrim() { trimRequested = true; cacheValid = false; occlusionProbe.Reset(); }
+        bool Ready() const {
+            return ready;
+        }
+        void RequestTrim() {
+            trimRequested = true;
+            cacheValid = false;
+            occlusionProbe.Reset();
+        }
 
         bool Prepare(const FrameInput& in);
         void SkipSelection();
-        void ResetOcclusionTiming() { occlusionTuner.Reset(); }
-        OcclusionSample TimingSample() const { return occlusionTuner.Sample(); }
-        bool OcclusionTrialBusy() const { return occlusionTuner.Busy(); }
-        void ObserveTiming(OcclusionTiming t) { occlusionTuner.Observe(t); }
+        void ResetOcclusionTiming() {
+            occlusionTuner.Reset();
+        }
+        OcclusionSample TimingSample() const {
+            return occlusionTuner.Sample();
+        }
+        bool OcclusionTrialBusy() const {
+            return occlusionTuner.Busy();
+        }
+        void ObserveTiming(OcclusionTiming t) {
+            occlusionTuner.Observe(t);
+        }
         void RecordEarly(conduit::command_list& list);
         bool TryRecordEarlyAsync();
         void CommitFrame();
-        bool ReusedEarly() const { return reusedEarly; }
+        bool ReusedEarly() const {
+            return reusedEarly;
+        }
         void RecordLate(conduit::command_list& list, conduit::texture_handle depth);
-        bool Occluding() const { return occluding; }
-        bool LocalIndices() const { return localIndices; }
-        bool NearFirst() const { return nearFirst; }
-        bool UsingWorkGraph() const { return static_cast<bool>(graphPipeline); }
+        bool Occluding() const {
+            return occluding;
+        }
+        bool LocalIndices() const {
+            return localIndices;
+        }
+        bool NearFirst() const {
+            return nearFirst;
+        }
+        bool UsingWorkGraph() const {
+            return static_cast<bool>(graphPipeline);
+        }
 
         void Draws(RenderLayer layer, bool late, std::vector<Draw>& out) const;
 
         void CullShadows(const float planes[6][4], uint32_t slice, uint32_t slices);
-        bool ShadowsPending() const { return shadowPending; }
+        bool ShadowsPending() const {
+            return shadowPending;
+        }
         void ShadowDraws(RenderLayer layer, std::vector<Draw>& out) const;
-        conduit::buffer_handle ShadowCommands() const { return commandsShadow; }
-        conduit::buffer_handle Commands(bool late) const { return late ? commandsLate : commandsEarly; }
-        conduit::buffer_handle Counts() const { return counts; }
-        const Stats& GetStats() const { return stats; }
-        const Record* RecordData() const { return mirror.data(); }
+        conduit::buffer_handle ShadowCommands() const {
+            return commandsShadow;
+        }
+        conduit::buffer_handle Commands(bool late) const {
+            return late ? commandsLate : commandsEarly;
+        }
+        conduit::buffer_handle Counts() const {
+            return counts;
+        }
+        const Stats& GetStats() const {
+            return stats;
+        }
+        const Record* RecordData() const {
+            return mirror.data();
+        }
         struct DebugView {
             const void* params = nullptr;
             std::vector<uint32_t> buckets;
@@ -113,7 +151,9 @@ namespace perlin::gpu {
             d.hizOffsets = hizOffsets;
             return d;
         }
-        uint32_t RecordCount() const { return highWater; }
+        uint32_t RecordCount() const {
+            return highWater;
+        }
 
         struct Reference {
             uint64_t indices = 0;
@@ -132,7 +172,9 @@ namespace perlin::gpu {
         struct Key {
             int64_t key;
             bool lod;
-            bool operator==(const Key& o) const { return key == o.key && lod == o.lod; }
+            bool operator==(const Key& o) const {
+                return key == o.key && lod == o.lod;
+            }
         };
         struct KeyHash {
             size_t operator()(const Key& k) const {
@@ -151,7 +193,8 @@ namespace perlin::gpu {
         conduit::bind_group_handle HizGroup(conduit::texture_handle depth);
         void RebuildGroups();
         void SyncChunks();
-        void BuildRecords(const ChunkMeshStore::Chunk& g, bool lod, uint32_t caveSlot, std::vector<Record>& out) const;
+        void BuildRecords(const ChunkMeshStore::Chunk& g, bool lod, uint32_t caveSlot,
+                          std::vector<Record>& out) const;
         uint32_t AllocBlock(uint32_t size);
         void FreeBlock(uint32_t start, uint32_t size);
         void Release(const Key& key);
@@ -174,8 +217,8 @@ namespace perlin::gpu {
         uint32_t chunkTableCapacity = 0, chunkRows = 0;
         bool chunkTableDirty = true;
 
-        conduit::buffer_handle recordBuffer, visibility, bucketBuffer, caveBuffer, commandsEarly, commandsLate, counts,
-            hiz, commandsShadow;
+        conduit::buffer_handle recordBuffer, visibility, bucketBuffer, caveBuffer, commandsEarly,
+            commandsLate, counts, hiz, commandsShadow;
         bool shadowPending = false;
         float shadowPlanes[6][4] = {};
         uint32_t shadowFirst = 0, shadowEnd = 0;

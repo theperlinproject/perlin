@@ -22,16 +22,20 @@ namespace perlin::gpu {
     // a rounding margin so cancellation at a frustum plane never drops a
     // visible object compared to the float shader. Invalid bounds stay visible.
     inline bool SphereOutside(const float (&planes)[6][4], const float (&sphere)[4]) {
-        if (!(sphere[3] >= 0) || !std::isfinite(sphere[3])) return false;
+        if (!(sphere[3] >= 0) || !std::isfinite(sphere[3]))
+            return false;
         for (unsigned axis = 0; axis < 3; ++axis)
-            if (!std::isfinite(sphere[axis])) return false;
+            if (!std::isfinite(sphere[axis]))
+                return false;
         for (const auto& p : planes) {
             const double x = double(p[0]) * sphere[0], y = double(p[1]) * sphere[1];
             const double z = double(p[2]) * sphere[2], w = p[3];
             const double error = 8.0 * std::numeric_limits<float>::epsilon() *
-                (std::abs(x) + std::abs(y) + std::abs(z) + std::abs(w) + sphere[3]);
-            if (std::isfinite(error) && std::abs(x) + std::abs(y) + std::abs(z) + std::abs(w) <=
-                std::numeric_limits<float>::max() && x + y + z + w < -double(sphere[3]) - error) return true;
+                                 (std::abs(x) + std::abs(y) + std::abs(z) + std::abs(w) + sphere[3]);
+            if (std::isfinite(error) &&
+                std::abs(x) + std::abs(y) + std::abs(z) + std::abs(w) <= std::numeric_limits<float>::max() &&
+                x + y + z + w < -double(sphere[3]) - error)
+                return true;
         }
         return false;
     }

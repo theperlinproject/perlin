@@ -11,9 +11,11 @@
 #define PERLIN_TITLE_COMMIT ""
 #endif
 namespace perlin::build {
-    inline std::string WindowTitle(std::string_view version, std::string_view channel, std::string_view commit = {}) {
+    inline std::string WindowTitle(std::string_view version, std::string_view channel,
+                                   std::string_view commit = {}) {
         std::string ref;
-        if (!commit.empty()) ref = std::string(commit.substr(0, 6)) + "/";
+        if (!commit.empty())
+            ref = std::string(commit.substr(0, 6)) + "/";
         ref += channel.empty() ? "dev" : channel;
         return "Perlin " + std::string(version) + " (" + ref + ")";
     }

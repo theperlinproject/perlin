@@ -197,7 +197,7 @@ class RecipeTests(unittest.TestCase):
             self.assertNotIn('/APPCONTAINER', cmd)
 
     def test_uwp_package_calls_pinned_builder(self):
-        script = (ROOT / 'packaging/xbox/Build-Uwp.ps1').read_text()
+        script = (ROOT / 'platforms/xbox/Build-Uwp.ps1').read_text()
         self.assertIn('build_ffmpeg.py" --target uwp --arch x64', script)
         self.assertNotIn('install_ffmpeg_windows.ps1', script)
         self.assertIn('call "$vcvars" x64 store $SdkVersion', script)

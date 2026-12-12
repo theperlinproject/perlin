@@ -33,7 +33,9 @@ namespace perlin {
 
         bool IsDown(Action action) const;
         bool IsDownUnfrozen(Action action) const;
-        void SetModFreeze(bool on) { modFreeze = on; }
+        void SetModFreeze(bool on) {
+            modFreeze = on;
+        }
         void SetControlActions(std::bitset<kActionCount> actions, uint64_t untilTick) {
             controlPressed |=
                 actions & ~(controlTick < controlUntil ? controlActions : std::bitset<kActionCount>{});
@@ -41,7 +43,9 @@ namespace perlin {
             controlUntil = untilTick;
             controlled = true;
         }
-        void SetControlTick(uint64_t tick) { controlTick = tick; }
+        void SetControlTick(uint64_t tick) {
+            controlTick = tick;
+        }
         static bool Freezable(Action action) {
             switch (action) {
             case Action::Forward:
@@ -63,15 +67,25 @@ namespace perlin {
         }
         float Axis(Action positive, Action negative) const;
         float AxisBeforeServerLocks(Action positive, Action negative) const;
-        MoveAxes AnalogMovement() const { return AnalogMovement(true); }
-        InputDevice Device() const { return input.ActiveDevice(); }
+        MoveAxes AnalogMovement() const {
+            return AnalogMovement(true);
+        }
+        InputDevice Device() const {
+            return input.ActiveDevice();
+        }
         InputInteraction Interaction() const {
             return Device() == InputDevice::Touch && input.TouchInteract() ? InputInteraction::Touch
-                                                                         : InputInteraction::Crosshair;
+                                                                           : InputInteraction::Crosshair;
         }
-        LookDelta Look() const { return (locks & 2u) ? LookDelta{} : look; }
-        float Scroll() const { return scroll; }
-        float HotbarScroll() const { return options.mouseWheelHotbar ? scroll : nonMouseScroll; }
+        LookDelta Look() const {
+            return (locks & 2u) ? LookDelta{} : look;
+        }
+        float Scroll() const {
+            return scroll;
+        }
+        float HotbarScroll() const {
+            return options.mouseWheelHotbar ? scroll : nonMouseScroll;
+        }
 
         struct Typed {
             bool character = false;
@@ -80,9 +94,13 @@ namespace perlin {
             bool shift = false;
             int mouse = -1;
         };
-        std::vector<Typed> TakeTyped() { return std::move(typed); }
+        std::vector<Typed> TakeTyped() {
+            return std::move(typed);
+        }
         // Keep transitions in order, even when both edges occur in one frame.
-        std::vector<InputEvent> TakeGuiButtons() { return std::exchange(guiButtons, {}); }
+        std::vector<InputEvent> TakeGuiButtons() {
+            return std::exchange(guiButtons, {});
+        }
 
         struct PluginInput {
             enum class Type { Move, Button, Wheel, Key, Text } type = Type::Move;
@@ -95,7 +113,9 @@ namespace perlin {
             grabMouse = mouse;
             grabKeyboard = keyboard;
         }
-        std::vector<PluginInput> TakePluginInput() { return std::move(pluginEvents); }
+        std::vector<PluginInput> TakePluginInput() {
+            return std::move(pluginEvents);
+        }
         bool TakeGrabFailsafe() {
             const bool v = failsafe;
             failsafe = false;
@@ -105,13 +125,27 @@ namespace perlin {
         void Hold(Action action, std::chrono::steady_clock::time_point until) {
             holds[static_cast<size_t>(action)] = until;
         }
-        const Input& Raw() const { return input; }
-        void Inject(Action action) { pressed.set(static_cast<size_t>(action)); }
-        void SetBlocked(bool b) { blocked = b; }
-        void SetServerLocks(uint32_t value) { locks = value; }
-        bool Blocked() const { return blocked; }
-        void BeginRebind(Action action) { rebinding = action; }
-        bool Rebinding() const { return rebinding.has_value(); }
+        const Input& Raw() const {
+            return input;
+        }
+        void Inject(Action action) {
+            pressed.set(static_cast<size_t>(action));
+        }
+        void SetBlocked(bool b) {
+            blocked = b;
+        }
+        void SetServerLocks(uint32_t value) {
+            locks = value;
+        }
+        bool Blocked() const {
+            return blocked;
+        }
+        void BeginRebind(Action action) {
+            rebinding = action;
+        }
+        bool Rebinding() const {
+            return rebinding.has_value();
+        }
 
     private:
         void Dispatch(const Binding& pressedBinding);

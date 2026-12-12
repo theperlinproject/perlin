@@ -251,15 +251,20 @@ namespace perlin {
                 }
                 for (int32_t i = 0; i < count && !r.fail; ++i) {
                     book::Page page;
-                    if (type == 8) page.text = r.Str();
+                    if (type == 8)
+                        page.text = r.Str();
                     else {
                         while (!r.fail) {
                             const auto tag = r.U8();
-                            if (!tag) break;
+                            if (!tag)
+                                break;
                             const auto name = r.Str();
-                            if (tag == 8 && name == "text") page.text = r.Str();
-                            else if (tag == 8 && name == "photoName") page.photo = r.Str();
-                            else SkipPayload(tag);
+                            if (tag == 8 && name == "text")
+                                page.text = r.Str();
+                            else if (tag == 8 && name == "photoName")
+                                page.photo = r.Str();
+                            else
+                                SkipPayload(tag);
                         }
                     }
                     info.bookPages.push_back(std::move(page));

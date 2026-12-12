@@ -12,9 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("protocol_audit", ROOT / "tools/protocol_audit.py")
 AUDIT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(AUDIT)
-GENERATOR_SPEC = importlib.util.spec_from_file_location("protogen", ROOT / "tools/protogen/protogen.py")
-PROTOGEN = importlib.util.module_from_spec(GENERATOR_SPEC)
-GENERATOR_SPEC.loader.exec_module(PROTOGEN)
+PROTOGEN = AUDIT.load_generator(ROOT)
 
 
 def switch_fixture():
@@ -122,10 +120,10 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(AUDIT.receive_status(evidence["RecordedPacket"]["handlers"]), "no_receive_handler_found")
 
     def test_current_schema_is_fully_enumerated_without_claiming_parity(self):
-        for relative in ("protocol/bedrock-1.26.70.json", "protocol/legacy/bedrock-1.26.60.json"):
+        for relative in ("tools/protogen/specs/bedrock-1.26.70.json", "tools/protogen/specs/legacy/bedrock-1.26.60.json"):
             with self.subTest(schema=relative):
                 path = ROOT / relative
-                data = AUDIT.make_inventory(ROOT, path, ROOT / "protocol/overrides.json")
+                data = AUDIT.make_inventory(ROOT, path, ROOT / "tools/protogen/specs/overrides.json")
                 spec = json.loads(path.read_text())
                 expected = next(f["type"][1]["mappings"] for f in spec["types"]["mcpe_packet"][1] if f["name"] == "name")
                 self.assertEqual({p["id"] for p in data["packets"]}, {int(i) for i in expected})
@@ -134,8 +132,8 @@ class AuditTests(unittest.TestCase):
                 self.assertEqual(data["summary"]["behavioral_equivalence_established"], 0)
 
     def test_live_handler_types_exist_in_current_schema(self):
-        spec = json.loads((ROOT / "protocol/bedrock-1.26.70.json").read_text())
-        overrides = json.loads((ROOT / "protocol/overrides.json").read_text())
+        spec = json.loads((ROOT / "tools/protogen/specs/bedrock-1.26.70.json").read_text())
+        overrides = json.loads((ROOT / "tools/protogen/specs/overrides.json").read_text())
         generated = PROTOGEN.generate(spec, overrides)
         known = {row[2] for row in generated.registry}
         candidates = set()
@@ -148,10 +146,10 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(unknown, {}, "Handler references an unavailable generated packet type")
 
     def test_debug_packet_registrations_match_all_supported_schemas(self):
-        overrides = json.loads((ROOT / "protocol/overrides.json").read_text())
+        overrides = json.loads((ROOT / "tools/protogen/specs/overrides.json").read_text())
         expected = {164: ("debug_renderer", "DebugRendererPacket"),
                     328: ("server_script_debug_drawer", "ServerScriptDebugDrawerPacket")}
-        paths = sorted((ROOT / "protocol").rglob("bedrock-*.json"))
+        paths = sorted((ROOT / "tools/protogen/specs").rglob("bedrock-*.json"))
         for path in paths:
             with self.subTest(schema=path.name):
                 spec = json.loads(path.read_text())
@@ -165,7 +163,7 @@ class AuditTests(unittest.TestCase):
             self.assertEqual(AUDIT.receive_status(evidence[name]["handlers"]), "explicit_no_op", name)
 
     def test_protocol_enum_matches_the_reference_build(self):
-        for relative in ("protocol/bedrock-1.26.70.json", "protocol/legacy/bedrock-1.26.60.json"):
+        for relative in ("tools/protogen/specs/bedrock-1.26.70.json", "tools/protogen/specs/legacy/bedrock-1.26.60.json"):
             with self.subTest(schema=relative):
                 types = json.loads((ROOT / relative).read_text())["types"]
                 self.assertEqual(types["InputData"][1]["mappings"]["65"], "internal_update")

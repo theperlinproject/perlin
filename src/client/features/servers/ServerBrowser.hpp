@@ -42,12 +42,18 @@ namespace perlin::servers {
 
         void RefreshTab(ui::ServerTab tab);
         void RefreshFeatured(bool force);
-        bool TakeFeaturedPing() { return featuredPing.exchange(false); }
+        bool TakeFeaturedPing() {
+            return featuredPing.exchange(false);
+        }
 
         void Poll(ui::TitleModel& title);
         void PollLeaseJoin();
-        bool TakeLeaseJoinFailed() { return leaseJoinFailed.exchange(false); }
-        bool LeaseJoining() const { return leaseJoining; }
+        bool TakeLeaseJoinFailed() {
+            return leaseJoinFailed.exchange(false);
+        }
+        bool LeaseJoining() const {
+            return leaseJoining;
+        }
 
         void JoinServer(const std::string& address);
         void JoinRealm(long long id);
@@ -57,13 +63,16 @@ namespace perlin::servers {
         void SetJoinMessage(const std::string& text);
         void ReleaseFriendLease();
 
-        const std::shared_ptr<friendworld::Lease>& FriendLease() const { return friendLease; }
+        const std::shared_ptr<friendworld::Lease>& FriendLease() const {
+            return friendLease;
+        }
         std::string RealmAddress() const;
 
     private:
         using Clock = std::chrono::steady_clock;
         using TimePoint = Clock::time_point;
 
+        bool CheckBedrockAccount();
         void BeginLeaseJoin(const std::string& text);
         void FailLeaseJoin(const std::string& text);
         void RebuildFriendSections(ui::TitleModel& title);

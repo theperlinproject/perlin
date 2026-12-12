@@ -61,7 +61,6 @@ namespace perlin::worldview {
         void PrepareView(FrameContext& f);
         void BuildFrameParams(FrameContext& f);
 
-
     private:
         FogState ComputeFrameFog(FrameContext& f);
         void CollectDynamicLights(FrameContext& f);

@@ -20,7 +20,9 @@ namespace perlin::net {
 
     struct Nbt {
         std::vector<uint8_t> bytes;
-        bool empty() const { return bytes.empty(); }
+        bool empty() const {
+            return bytes.empty();
+        }
     };
 
     namespace context {
@@ -42,7 +44,9 @@ namespace perlin::net {
             explicit ScopedSettings(Settings settings) : previous(BoundSettings()) {
                 BoundSettings() = settings;
             }
-            ~ScopedSettings() { BoundSettings() = previous; }
+            ~ScopedSettings() {
+                BoundSettings() = previous;
+            }
             ScopedSettings(const ScopedSettings&) = delete;
             ScopedSettings& operator=(const ScopedSettings&) = delete;
 
@@ -89,9 +93,15 @@ namespace perlin::net {
 
         bool ok = true;
 
-        size_t remaining() const { return static_cast<size_t>(end - cursor); }
-        bool more() const { return ok && cursor < end; }
-        const uint8_t* position() const { return cursor; }
+        size_t remaining() const {
+            return static_cast<size_t>(end - cursor);
+        }
+        bool more() const {
+            return ok && cursor < end;
+        }
+        const uint8_t* position() const {
+            return cursor;
+        }
 
         void boolean(bool& v) {
             uint8_t b = 0;
@@ -113,8 +123,12 @@ namespace perlin::net {
             v = static_cast<int8_t>(b);
         }
 
-        template <class T> void le(T& v) { Fixed<false>(v); }
-        template <class T> void be(T& v) { Fixed<true>(v); }
+        template <class T> void le(T& v) {
+            Fixed<false>(v);
+        }
+        template <class T> void be(T& v) {
+            Fixed<true>(v);
+        }
 
         template <class T> void varint(T& v) {
             static_assert(std::is_unsigned_v<T>);
@@ -146,7 +160,9 @@ namespace perlin::net {
                 v = static_cast<T>((raw >> 1) ^ (~(raw & 1) + 1));
         }
 
-        void uuid(Uuid& v) { Bytes(v.bytes.data(), v.bytes.size()); }
+        void uuid(Uuid& v) {
+            Bytes(v.bytes.data(), v.bytes.size());
+        }
 
         void varint128(std::array<uint64_t, 2>& v) {
             std::array<uint64_t, 2> out{};
@@ -187,7 +203,9 @@ namespace perlin::net {
             v.assign(cursor, cursor + n);
             cursor += n;
         }
-        void rest(std::vector<uint8_t>& v) { bytes(v, remaining()); }
+        void rest(std::vector<uint8_t>& v) {
+            bytes(v, remaining());
+        }
         void skip(size_t n) {
             if (Need(n))
                 cursor += n;
@@ -270,16 +288,32 @@ namespace perlin::net {
 
         bool ok = true;
 
-        size_t remaining() const { return 0; }
-        bool more() const { return false; }
+        size_t remaining() const {
+            return 0;
+        }
+        bool more() const {
+            return false;
+        }
 
-        void boolean(bool& v) { out.push_back(v ? 1 : 0); }
-        void boolean(uint8_t& v) { out.push_back(v ? 1 : 0); }
-        void u8(uint8_t& v) { out.push_back(v); }
-        void i8(int8_t& v) { out.push_back(static_cast<uint8_t>(v)); }
+        void boolean(bool& v) {
+            out.push_back(v ? 1 : 0);
+        }
+        void boolean(uint8_t& v) {
+            out.push_back(v ? 1 : 0);
+        }
+        void u8(uint8_t& v) {
+            out.push_back(v);
+        }
+        void i8(int8_t& v) {
+            out.push_back(static_cast<uint8_t>(v));
+        }
 
-        template <class T> void le(T& v) { Fixed<false>(v); }
-        template <class T> void be(T& v) { Fixed<true>(v); }
+        template <class T> void le(T& v) {
+            Fixed<false>(v);
+        }
+        template <class T> void be(T& v) {
+            Fixed<true>(v);
+        }
 
         template <class T> void varint(T& v) {
             static_assert(std::is_unsigned_v<T>);
@@ -297,7 +331,9 @@ namespace perlin::net {
             varint(raw);
         }
 
-        void uuid(Uuid& v) { out.insert(out.end(), v.bytes.begin(), v.bytes.end()); }
+        void uuid(Uuid& v) {
+            out.insert(out.end(), v.bytes.begin(), v.bytes.end());
+        }
 
         void varint128(std::array<uint64_t, 2>& v) {
             uint64_t lo = v[0], hi = v[1];
@@ -313,12 +349,22 @@ namespace perlin::net {
             }
         }
 
-        void chars(std::string& v, size_t) { out.insert(out.end(), v.begin(), v.end()); }
-        void bytes(std::vector<uint8_t>& v, size_t) { out.insert(out.end(), v.begin(), v.end()); }
-        void rest(std::vector<uint8_t>& v) { out.insert(out.end(), v.begin(), v.end()); }
+        void chars(std::string& v, size_t) {
+            out.insert(out.end(), v.begin(), v.end());
+        }
+        void bytes(std::vector<uint8_t>& v, size_t) {
+            out.insert(out.end(), v.begin(), v.end());
+        }
+        void rest(std::vector<uint8_t>& v) {
+            out.insert(out.end(), v.begin(), v.end());
+        }
 
-        template <class N> bool count(N) { return true; }
-        template <class N> bool length(N) { return true; }
+        template <class N> bool count(N) {
+            return true;
+        }
+        template <class N> bool length(N) {
+            return true;
+        }
 
         void nbt(Nbt& v, bool little) {
             if (v.bytes.empty()) {
@@ -332,7 +378,9 @@ namespace perlin::net {
             out.insert(out.end(), v.bytes.begin(), v.bytes.end());
         }
 
-        std::vector<uint8_t>& buffer() { return out; }
+        std::vector<uint8_t>& buffer() {
+            return out;
+        }
 
     private:
         template <bool Big, class T> void Fixed(T& v) {

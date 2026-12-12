@@ -19,8 +19,8 @@ namespace perlin::ui {
             return buf;
         }
 
-        void Button(SceneBuilder& d, const std::string& id, float x, float y, float w, const std::string& label,
-                    bool on = false, bool off = false) {
+        void Button(SceneBuilder& d, const std::string& id, float x, float y, float w,
+                    const std::string& label, bool on = false, bool off = false) {
             SceneNode& n = kit::Button(d, id, x, y, w, kit::Plain(label), off);
             if (on)
                 n.cls += " on";
@@ -30,8 +30,8 @@ namespace perlin::ui {
             kit::Rect(d, x, y, std::max(w, 0.0f), std::max(h, 0.0f), color, N(z));
         }
 
-        void Text(SceneBuilder& d, float x, float y, float w, const std::string& text, const std::string& cls = "",
-                  const std::string& align = "left") {
+        void Text(SceneBuilder& d, float x, float y, float w, const std::string& text,
+                  const std::string& cls = "", const std::string& align = "left") {
             std::string classes = "txt";
             if (!cls.empty())
                 classes += " " + cls;
@@ -80,7 +80,7 @@ namespace perlin::ui {
         Rect(d, l.x, l.y, l.w, 1, "#ffffff55", 4);
         Text(d, 6, l.y + 5, l.w / 2, m.title.empty() ? "Replay" : m.title, "yellow");
         Text(d, l.w / 2, l.y + 5, l.w / 2 - 6, m.status.empty() ? shown : m.status + "   " + shown, "",
-                  "right");
+             "right");
         Rect(d, l.trackX - 1, l.trackY - 1, l.trackW + 2, l.trackH + 2, "#000000", 5);
         Rect(d, l.trackX, l.trackY, l.trackW, l.trackH, "#3a3a3a", 5);
         const double dur = std::max(1.0, m.durationMs);
@@ -95,7 +95,7 @@ namespace perlin::ui {
         Rect(d, l.trackX, l.trackY, xAt(cur) - l.trackX, l.trackH, "#6b8f4e", 5);
         for (const auto& k : m.keys)
             Rect(d, xAt(k.timeMs) - 2, l.trackY + 3, 5, 5,
-                      k.track == 0 ? "#ffd84d" : (k.track == 1 ? "#4dc3ff" : "#ff7a4d"), 7);
+                 k.track == 0 ? "#ffd84d" : (k.track == 1 ? "#4dc3ff" : "#ff7a4d"), 7);
         for (const auto& mk : m.markers)
             Rect(d, xAt(mk.timeMs) - 1, l.trackY - 3, 3, l.trackH + 6, Hex(mk.color), 7);
         Rect(d, xAt(cur) - 1, l.trackY - 3, 3, l.trackH + 6, "#ffffff", 8);
@@ -170,18 +170,20 @@ namespace perlin::ui {
             doc.scene.nodes.push_back(std::move(marker));
         }
         Rect(d, l.x, l.y, l.w, l.h, m.studio ? "#202020f5" : "#000000d0", 1);
-        if (m.studio) Rect(d, l.x, l.y, l.w, 30, "#383838", 2);
+        if (m.studio)
+            Rect(d, l.x, l.y, l.w, 30, "#383838", 2);
         Rect(d, l.x, l.y, l.w, 1, "#ffffff66", 2);
         Rect(d, l.x, l.y + l.h - 1, l.w, 1, "#ffffff66", 2);
         Text(d, l.x + 6, l.y + 4, l.w - 12, m.title, m.studio ? "accent" : "yellow");
         if (!m.status.empty())
-            Text(d, l.x + 6, l.y + (m.studio ? 17 : 4), l.w - 12, m.status, m.studio ? "gray" : "green", m.studio ? "left" : "right");
+            Text(d, l.x + 6, l.y + (m.studio ? 17 : 4), l.w - 12, m.status, m.studio ? "gray" : "green",
+                 m.studio ? "left" : "right");
         if (!m.tabs.empty()) {
             const float tw = (l.w - 8) / static_cast<float>(m.tabs.size());
             for (size_t i = 0; i < m.tabs.size(); i++)
                 Button(d, std::string(kPanelTabPrefix) + N(static_cast<int>(i)),
-                            l.x + 4 + tw * static_cast<float>(i), l.y + (m.studio ? 32 : 16), tw - 2, m.tabs[i],
-                            static_cast<int>(i) == m.tab);
+                       l.x + 4 + tw * static_cast<float>(i), l.y + (m.studio ? 32 : 16), tw - 2, m.tabs[i],
+                       static_cast<int>(i) == m.tab);
         }
         const float labelW = l.w * 0.38f;
         const float wx = l.x + 6 + labelW;
@@ -229,7 +231,7 @@ namespace perlin::ui {
                                TextFieldRuns(r.value, m.caret), "6");
                 else
                     Text(d, wx + 4, y + 7, ww - 6, shown + (r.focused && m.caret ? "_" : ""),
-                              r.enabled ? "" : "gray");
+                         r.enabled ? "" : "gray");
                 break;
             }
             }
@@ -250,7 +252,7 @@ namespace perlin::ui {
                              static_cast<float>(m.buttons.size());
             for (size_t i = 0; i < m.buttons.size(); i++)
                 Button(d, m.buttons[i].id, l.x + 6 + (bw + gap) * static_cast<float>(i), by, bw,
-                            m.buttons[i].label, false, !m.buttons[i].enabled);
+                       m.buttons[i].label, false, !m.buttons[i].enabled);
         }
         if (m.exportLayer) {
             SceneNode marker;
@@ -261,7 +263,8 @@ namespace perlin::ui {
         if (m.studio) {
             for (auto& node : doc.scene.nodes) {
                 if (node.cls.find("btn") != std::string::npos) {
-                    if (node.id == "ex_export") node.cls += " on";
+                    if (node.id == "ex_export")
+                        node.cls += " on";
                 } else if (node.cls.find("txt") != std::string::npos) {
                     node.cls += " studio_text";
                 }

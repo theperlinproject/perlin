@@ -71,7 +71,9 @@ namespace perlin {
         scope.Handle<Op::TimerSet>([this](CallContext& ctx, const abi::TimerSpec& r) {
             return pluginAsync.SetTimer(ctx.plugin, r);
         });
-        scope.Handle<Op::TimerList>([this](CallContext& ctx) { return pluginAsync.ListTimers(ctx.plugin); });
+        scope.Handle<Op::TimerList>([this](CallContext& ctx) {
+            return pluginAsync.ListTimers(ctx.plugin);
+        });
         scope.Handle<Op::TimerAcknowledge>([this](CallContext& ctx, const abi::TimerAcknowledgeRequest& r) {
             return pluginAsync.AckTimer(ctx.plugin, r.id, r.count);
         });
@@ -81,7 +83,9 @@ namespace perlin {
         scope.Handle<Op::DataJobSubmit>([this](CallContext& ctx, const abi::DataJobSpec& r) {
             return pluginAsync.Submit(ctx.plugin, r);
         });
-        scope.Handle<Op::DataJobList>([this](CallContext& ctx) { return pluginAsync.List(ctx.plugin); });
+        scope.Handle<Op::DataJobList>([this](CallContext& ctx) {
+            return pluginAsync.List(ctx.plugin);
+        });
         scope.Handle<Op::DataJobGet>([this](CallContext& ctx, const abi::DataJobGetRequest& r) {
             return pluginAsync.Get(ctx.plugin, r.id);
         });
@@ -110,8 +114,12 @@ namespace perlin {
             return info;
         });
         // Keep the published mod ABI stable, but the removed capture feature is unavailable.
-        scope.Handle<Op::MomentsStatus>([](CallContext&) { return abi::MomentsInfo{}; });
-        scope.Handle<Op::MomentsSave>([](CallContext&) { return Status::Unavailable; });
+        scope.Handle<Op::MomentsStatus>([](CallContext&) {
+            return abi::MomentsInfo{};
+        });
+        scope.Handle<Op::MomentsSave>([](CallContext&) {
+            return Status::Unavailable;
+        });
 #endif
         scope.Handle<Op::ResourceLayerList>([this](CallContext&) {
             const auto [generation, layers] = deps.texturePack.AssetLayers();
@@ -139,10 +147,14 @@ namespace perlin {
         scope.Handle<Op::ClientExit>([this](CallContext&) {
             if (!deps.window.Available())
                 return Status::Unavailable;
-            scope.PostMain([this] { deps.window.Quit(); });
+            scope.PostMain([this] {
+                deps.window.Quit();
+            });
             return Status::Ok;
         });
-        scope.Handle<Op::ClientHeadless>([this](CallContext&) { return deps.headless && deps.headless(); });
+        scope.Handle<Op::ClientHeadless>([this](CallContext&) {
+            return deps.headless && deps.headless();
+        });
         scope.Handle<Op::ReplaySubmit>(
             [this](CallContext& ctx, const abi::ReplayActionData& req) -> std::expected<uint64_t, Status> {
                 if (!deps.studio)
@@ -288,7 +300,9 @@ namespace perlin {
         }
         if (extension.mixers.erase(plugin))
             RefreshModMixerLocked();
-        std::erase_if(extension.replacements, [&](const auto& v) { return v.second == plugin; });
+        std::erase_if(extension.replacements, [&](const auto& v) {
+            return v.second == plugin;
+        });
         extension.effects.erase(plugin);
         for (auto& [_, chunk] : extension.chunks)
             if (chunk.owner == plugin)
@@ -345,7 +359,9 @@ namespace perlin {
             return;
         std::lock_guard lock(extension.mutex);
         const auto now = Clock::now();
-        std::erase_if(extension.effects, [&](const auto& e) { return e.second.first <= now; });
+        std::erase_if(extension.effects, [&](const auto& e) {
+            return e.second.first <= now;
+        });
         if (extension.effects.empty())
             return;
         // Deterministic priority when multiple mods supply an effect; lexicographically first owner wins.
@@ -370,7 +386,9 @@ namespace perlin {
         using abi::Op;
         using abi::Status;
         using mods::CallContext;
-        deps.manager.SetCleanup(scope.Id(), [this](const std::string& plugin) { DropModExtensions(plugin); });
+        deps.manager.SetCleanup(scope.Id(), [this](const std::string& plugin) {
+            DropModExtensions(plugin);
+        });
         // Parse the bounded asset envelope manually before allocating data, including aggregate length limits.
         scope.Register(Op::RuntimeAssetsReplace, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             if (r.Remaining() > runtime_assets::MaxBytes + 65536)
@@ -412,7 +430,9 @@ namespace perlin {
                     return std::unexpected(Status::Unavailable);
                 std::lock_guard lock(extension.mutex);
                 auto& ids = extension.voices[ctx.plugin];
-                std::erase_if(ids, [&](auto id) { return !deps.audioEngine.Active(id); });
+                std::erase_if(ids, [&](auto id) {
+                    return !deps.audioEngine.Active(id);
+                });
                 if (ids.size() >= 16)
                     return std::unexpected(Status::Failed);
                 auto pcm = std::make_shared<audio::Pcm>();
@@ -490,8 +510,9 @@ namespace perlin {
         });
         scope.Handle<Op::AudioMixerSet>([this](CallContext& ctx, const abi::AudioMixerSetRequest& q) {
             if (!q.gains.empty() &&
-                (q.gains.size() != audio::kCategoryCount ||
-                 std::ranges::any_of(q.gains, [](float f) { return !std::isfinite(f) || f < 0 || f > 1; })))
+                (q.gains.size() != audio::kCategoryCount || std::ranges::any_of(q.gains, [](float f) {
+                     return !std::isfinite(f) || f < 0 || f > 1;
+                 })))
                 return Status::BadArguments;
             std::lock_guard lock(extension.mutex);
             if (q.gains.empty())
@@ -546,7 +567,9 @@ namespace perlin {
                 (!q.liquids.empty() && q.liquids.size() != 4096) ||
                 (!q.biomes.empty() && q.biomes.size() != 4096))
                 return Status::BadArguments;
-            auto invalid = [&](uint16_t index) { return index >= q.palette.size(); };
+            auto invalid = [&](uint16_t index) {
+                return index >= q.palette.size();
+            };
             if (std::ranges::any_of(q.indices, invalid) || std::ranges::any_of(q.liquids, invalid))
                 return Status::BadArguments;
             std::lock_guard lock(extension.mutex);
@@ -567,8 +590,9 @@ namespace perlin {
                 return Status::Denied;
             if (it == extension.chunks.end()) {
                 if (extension.chunks.size() >= 256 ||
-                    std::ranges::count_if(extension.chunks,
-                                          [&](const auto& c) { return c.second.owner == ctx.plugin; }) >= 64)
+                    std::ranges::count_if(extension.chunks, [&](const auto& c) {
+                        return c.second.owner == ctx.plugin;
+                    }) >= 64)
                     return Status::Failed;
                 if (!modLevel->EnsureChunk(q.chunkX, q.chunkZ))
                     return Status::Denied;
@@ -668,8 +692,9 @@ namespace perlin {
             return it != extension.effects.end() && it->second.first > Clock::now() ? it->second.second
                                                                                     : abi::PostEffectData{};
         });
-        scope.Handle<Op::PostEffectAvailable>(
-            [this](CallContext&) { return deps.renderer && deps.renderer->SupportsModPostEffect(); });
+        scope.Handle<Op::PostEffectAvailable>([this](CallContext&) {
+            return deps.renderer && deps.renderer->SupportsModPostEffect();
+        });
     }
     void ModHost::SyncModLightingWorld(Level* level, int dimension) {
         std::lock_guard lock(modLighting.mutex);

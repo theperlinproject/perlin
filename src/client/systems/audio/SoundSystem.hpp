@@ -44,14 +44,24 @@ namespace perlin::audio {
             configured = false;
             Configure(r, packRoots, localAssets);
         }
-        void SetJavaMode(bool value) { javaMode = value; }
-        bool HasSounds() const { return !definitions.empty() || !javaDefinitions.empty(); }
-        size_t DefinitionCount() const { return definitions.size(); }
+        void SetJavaMode(bool value) {
+            javaMode = value;
+        }
+        bool HasSounds() const {
+            return !definitions.empty() || !javaDefinitions.empty();
+        }
+        size_t DefinitionCount() const {
+            return definitions.size();
+        }
 
         using SubtitleHook = std::function<void(const std::string& sound, const glm::dvec3& position,
                                                 float volume, bool global)>;
-        void SetSubtitleHook(SubtitleHook hook) { subtitles = std::move(hook); }
-        void SetBlockNamer(std::function<std::string(int32_t)> namer) { blockNamer = std::move(namer); }
+        void SetSubtitleHook(SubtitleHook hook) {
+            subtitles = std::move(hook);
+        }
+        void SetBlockNamer(std::function<std::string(int32_t)> namer) {
+            blockNamer = std::move(namer);
+        }
 
         void SetBlockResourceKey(std::function<std::string(const std::string&)> lookup) {
             blockResourceKey = std::move(lookup);
@@ -65,7 +75,9 @@ namespace perlin::audio {
                             const glm::dvec3& position, float volumeScale = 1.0f);
         bool PlayEntityEvent(const std::string& entityType, const std::string& event,
                              const glm::dvec3& position, bool baby = false);
-        void Stop(const std::string& name) { engine.StopName(name); }
+        void Stop(const std::string& name) {
+            engine.StopName(name);
+        }
 
         std::string BlockSoundType(const std::string& blockName) const;
         bool FindEntityEvent(const std::string& entityType, const std::string& event, EventSound& out) const;
@@ -81,7 +93,8 @@ namespace perlin::audio {
             float volume;
         };
         uint64_t Play(const std::string& definition, float volume, float pitch, const glm::dvec3& position,
-                      bool positional, const EventSound* event = nullptr, const PlaybackOptions& playback = {});
+                      bool positional, const EventSound* event = nullptr,
+                      const PlaybackOptions& playback = {});
         PcmPtr Load(const std::string& file, bool javaFile = false);
         float Roll(float lo, float hi);
 

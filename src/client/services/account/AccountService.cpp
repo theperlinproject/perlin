@@ -7,7 +7,9 @@ namespace perlin::services {
         store.Load(config.dataDir, config.onlineLogin, config.playerName, config.forgetLogin);
     }
 
-    AccountService::~AccountService() { Stop(); }
+    AccountService::~AccountService() {
+        Stop();
+    }
 
     void AccountService::Log(const std::string& message) const {
         if (hooks.log)
@@ -27,7 +29,9 @@ namespace perlin::services {
         if (cancellingConnect)
             cancellingConnect->Cancel();
         std::unique_lock lock(mutex);
-        if (!idle.wait_for(lock, std::chrono::seconds(10), [&] { return inFlight == 0; }))
+        if (!idle.wait_for(lock, std::chrono::seconds(10), [&] {
+                return inFlight == 0;
+            }))
             Log("account tasks did not finish before shutdown");
     }
 
@@ -72,7 +76,8 @@ namespace perlin::services {
         const auto* a = editionAccount ? editionAccount : store.Active();
         connect.authPath = a && a->microsoft ? store.AuthPath(*a) : config.dataDir + "/auth.json";
         connect.login = OpenLogin(connect.authPath);
-        if (a && a->microsoft && a->name.empty()) connect.nameAccountId = a->id;
+        if (a && a->microsoft && a->name.empty())
+            connect.nameAccountId = a->id;
         {
             std::lock_guard lock(mutex);
             connecting = connect.login;
@@ -80,7 +85,8 @@ namespace perlin::services {
         return connect;
     }
 
-    AccountService::ConnectOutcome AccountService::SignInForConnect(const ConnectLogin& connect, const Prompt& prompt) {
+    AccountService::ConnectOutcome AccountService::SignInForConnect(const ConnectLogin& connect,
+                                                                    const Prompt& prompt) {
         ConnectOutcome outcome;
         if (!connect.login)
             return outcome;
@@ -244,7 +250,8 @@ namespace perlin::services {
             Spawn([this, id = e.id, path = store.AuthPath(e)] {
                 std::shared_ptr<Login> probe = config.openLogin(path);
                 std::string error, tag;
-                if (!probe->HasSavedLogin() || !probe->SignInSaved(error) || !probe->FetchGamertag(tag, error)) {
+                if (!probe->HasSavedLogin() || !probe->SignInSaved(error) ||
+                    !probe->FetchGamertag(tag, error)) {
                     if (!error.empty())
                         Log("couldn't learn an account's gamertag: " + error);
                     return;

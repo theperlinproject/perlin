@@ -1,5 +1,5 @@
 #include "client/systems/text/FormatCodes.hpp"
-#include "network/JavaLegacyText.hpp"
+#include "network/java/JavaLegacyText.hpp"
 #include "client/ui/Scene.hpp"
 
 #include <cstdio>

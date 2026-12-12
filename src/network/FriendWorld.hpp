@@ -44,7 +44,9 @@ namespace perlin {
             Lease() = default;
             Lease(const Lease&) = delete;
             Lease& operator=(const Lease&) = delete;
-            ~Lease() { Release(); }
+            ~Lease() {
+                Release();
+            }
             void Release() {
                 if (signaling)
                     signaling->Close();

@@ -79,7 +79,8 @@ namespace perlin::ui {
                 for (fs::directory_iterator it(apps, fs::directory_options::skip_permission_denied, ec), end;
                      !ec && it != end; it.increment(ec)) {
                     const auto name = it->path().filename().string();
-                    if (name.starts_with("Microsoft.MinecraftUWP_") || name.starts_with("Microsoft.MinecraftWindowsBeta_"))
+                    if (name.starts_with("Microsoft.MinecraftUWP_") ||
+                        name.starts_with("Microsoft.MinecraftWindowsBeta_"))
                         Collect(it->path(), 3, found);
                 }
             }
@@ -90,8 +91,9 @@ namespace perlin::ui {
                 Collect(h / ".local/share/mcpelauncher/versions", 3, found);
                 Collect(h / ".var/app/io.mrarm.mcpelauncher/data/mcpelauncher/versions", 3, found);
             }
-            std::ranges::sort(found,
-                              [](const fs::path& a, const fs::path& b) { return a.string() > b.string(); });
+            std::ranges::sort(found, [](const fs::path& a, const fs::path& b) {
+                return a.string() > b.string();
+            });
             out.insert(out.end(), found.begin(), found.end());
             out.push_back(themefonts::CachePath(data, kind));
             return out;
@@ -105,19 +107,26 @@ namespace perlin::ui {
         }
     }
 
-    namespace { std::atomic<uint32_t> fontRevision{0}; }
+    namespace {
+        std::atomic<uint32_t> fontRevision{0};
+    }
 
-    bool IsTenFontType(const std::string& fontType) { return ParseFontKind(fontType) == FontKind::Ten; }
+    bool IsTenFontType(const std::string& fontType) {
+        return ParseFontKind(fontType) == FontKind::Ten;
+    }
 
     TenFont& TenFont::Instance(FontKind kind) {
         static TenFont ten(FontKind::Ten), seven(FontKind::Seven), five(FontKind::Five);
-        if (kind == FontKind::Seven) return seven;
-        if (kind == FontKind::Five) return five;
+        if (kind == FontKind::Seven)
+            return seven;
+        if (kind == FontKind::Five)
+            return five;
         return ten;
     }
 
     FontKind TenFont::Resolve(FontKind kind) {
-        if (kind == FontKind::Bitmap) return kind;
+        if (kind == FontKind::Bitmap)
+            return kind;
         auto& font = Instance(kind);
         font.EnsureLoaded();
         return font.Available() ? kind : FontKind::Bitmap;
@@ -135,7 +144,9 @@ namespace perlin::ui {
         }
     }
 
-    uint32_t TenFont::Revision() { return fontRevision.load(std::memory_order_acquire); }
+    uint32_t TenFont::Revision() {
+        return fontRevision.load(std::memory_order_acquire);
+    }
 
     bool TenFont::Load() {
         std::lock_guard lock(mutex);
@@ -150,19 +161,23 @@ namespace perlin::ui {
     }
 
     bool TenFont::LoadLocked() {
-        if (ready || attempted.load(std::memory_order_acquire)) return ready;
+        if (ready || attempted.load(std::memory_order_acquire))
+            return ready;
         for (const fs::path& p : Candidates(kind)) {
             std::error_code ec;
             const auto bytes = fs::file_size(p, ec);
-            if (ec || bytes < 64 || bytes > themefonts::kMaxFontBytes) continue;
+            if (ec || bytes < 64 || bytes > themefonts::kMaxFontBytes)
+                continue;
             std::ifstream in(p, std::ios::binary);
             if (!in)
                 continue;
             auto loaded = std::make_shared<Impl>();
             file::ReadRest(in, loaded->data);
-            if (loaded->data.size() < 64) continue;
+            if (loaded->data.size() < 64)
+                continue;
             if (p == themefonts::CachePath(paths::DataDir(), kind) &&
-                !themefonts::ValidTrueType(std::string_view(reinterpret_cast<const char*>(loaded->data.data()), loaded->data.size())))
+                !themefonts::ValidTrueType(std::string_view(
+                    reinterpret_cast<const char*>(loaded->data.data()), loaded->data.size())))
                 continue;
             const int offset = stbtt_GetFontOffsetForIndex(loaded->data.data(), 0);
             if (offset < 0 || !stbtt_InitFont(&loaded->info, loaded->data.data(), offset))

@@ -8,12 +8,18 @@ namespace perlin {
     class ShaderPackCache {
     public:
         const std::vector<ShaderSetting>& Settings(const std::string& key) {
-            return Refresh(settings, key, [] { return ShaderPack::Instance().Settings(); });
+            return Refresh(settings, key, [] {
+                return ShaderPack::Instance().Settings();
+            });
         }
         const std::vector<ShaderPreset>& Presets(const std::string& key) {
-            return Refresh(presets, key, [] { return ShaderPack::Instance().Presets(); });
+            return Refresh(presets, key, [] {
+                return ShaderPack::Instance().Presets();
+            });
         }
-        void Invalidate() { settings.key = presets.key = kStale; }
+        void Invalidate() {
+            settings.key = presets.key = kStale;
+        }
 
     private:
         static constexpr const char* kStale = "\x01";

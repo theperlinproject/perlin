@@ -48,8 +48,9 @@ namespace perlin::util::ws {
         if (out.host.empty() || out.host.size() > 253)
             return false;
         if (!portText.empty()) {
-            if (portText.size() > 5 ||
-                !std::ranges::all_of(portText, [](char c) { return c >= '0' && c <= '9'; }))
+            if (portText.size() > 5 || !std::ranges::all_of(portText, [](char c) {
+                    return c >= '0' && c <= '9';
+                }))
                 return false;
             out.port = std::atoi(portText.c_str());
         } else if (out.scheme == "ws") {
@@ -69,7 +70,9 @@ namespace perlin::util::ws {
             msg.push_back(0);
         for (int i = 7; i >= 0; i--)
             msg.push_back(static_cast<uint8_t>(bits >> (i * 8)));
-        const auto rol = [](uint32_t v, int n) { return (v << n) | (v >> (32 - n)); };
+        const auto rol = [](uint32_t v, int n) {
+            return (v << n) | (v >> (32 - n));
+        };
         for (size_t chunk = 0; chunk < msg.size(); chunk += 64) {
             uint32_t w[80];
             for (int i = 0; i < 16; i++)

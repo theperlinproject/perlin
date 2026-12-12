@@ -20,7 +20,8 @@ namespace {
 
     struct Recorder {
         std::vector<std::string> events;
-        void Add(const std::string& kind, const std::string& block, const std::string& ev, const glm::dvec3& at) {
+        void Add(const std::string& kind, const std::string& block, const std::string& ev,
+                 const glm::dvec3& at) {
             char buf[160];
             std::snprintf(buf, sizeof buf, "%s|%s|%s|%.6f,%.6f,%.6f", kind.c_str(), block.c_str(), ev.c_str(),
                           at.x, at.y, at.z);
@@ -63,63 +64,66 @@ namespace {
 
             void Update(Sounds& sounds, Level& level, const perlin::physics::State& st, bool sneaking,
                         bool spectator, float dt) {
-            if (!haveLast) {
-                last = st;
-                haveLast = true;
-            }
-            const auto blockUnder = [&]() -> std::string {
-                for (double dy : {0.2, 0.6, 1.1}) {
-                    bool loaded = false;
-                    const int bx = static_cast<int>(std::floor(st.x));
-                    const int by = static_cast<int>(std::floor(st.y - dy));
-                    const int bz = static_cast<int>(std::floor(st.z));
-                    level.GetBlock(bx, by, bz, loaded);
-                    if (!loaded)
-                        continue;
-                    const std::string name = level.Name(bx, by, bz);
-                    if (name != "minecraft:air" && !sounds.BlockSoundType(name).empty())
-                        return name;
+                if (!haveLast) {
+                    last = st;
+                    haveLast = true;
                 }
-                return {};
-            };
-            const glm::dvec3 feet(st.x, st.y, st.z);
-            if (!spectator) {
-                swimClock += dt;
-                if (st.inWater && !last.inWater && std::fabs(st.vy) > 0.1)
-                    sounds.PlayEntityEvent("minecraft:player", "splash", feet);
-                else if (st.inWater && swimClock > 0.45 && std::hypot(st.x - last.x, st.z - last.z) > 0.03) {
-                    swimClock = 0;
-                    sounds.PlayEntityEvent("minecraft:player", "swim", feet);
-                }
-                if (st.onGround && !last.onGround && !st.inWater) {
-                    const std::string under = blockUnder();
-                    if (!under.empty())
-                        sounds.PlayBlockEvent(under, last.y - st.y > 3.0 ? "fall" : "land", feet);
-                } else if (!st.onGround && last.onGround && st.y > last.y && !st.inWater) {
-                    const std::string under = blockUnder();
-                    if (!under.empty())
-                        sounds.PlayBlockEvent(under, "jump", feet);
-                }
-                if (st.onGround && !st.inWater && !st.onClimbable && !sneaking) {
-                    walked += std::hypot(st.x - last.x, st.z - last.z) * 0.6;
-                    if (walked > nextStep) {
-                        nextStep = std::floor(walked) + 1.0;
+                const auto blockUnder = [&]() -> std::string {
+                    for (double dy : {0.2, 0.6, 1.1}) {
+                        bool loaded = false;
+                        const int bx = static_cast<int>(std::floor(st.x));
+                        const int by = static_cast<int>(std::floor(st.y - dy));
+                        const int bz = static_cast<int>(std::floor(st.z));
+                        level.GetBlock(bx, by, bz, loaded);
+                        if (!loaded)
+                            continue;
+                        const std::string name = level.Name(bx, by, bz);
+                        if (name != "minecraft:air" && !sounds.BlockSoundType(name).empty())
+                            return name;
+                    }
+                    return {};
+                };
+                const glm::dvec3 feet(st.x, st.y, st.z);
+                if (!spectator) {
+                    swimClock += dt;
+                    if (st.inWater && !last.inWater && std::fabs(st.vy) > 0.1)
+                        sounds.PlayEntityEvent("minecraft:player", "splash", feet);
+                    else if (st.inWater && swimClock > 0.45 &&
+                             std::hypot(st.x - last.x, st.z - last.z) > 0.03) {
+                        swimClock = 0;
+                        sounds.PlayEntityEvent("minecraft:player", "swim", feet);
+                    }
+                    if (st.onGround && !last.onGround && !st.inWater) {
                         const std::string under = blockUnder();
                         if (!under.empty())
-                            sounds.PlayBlockEvent(under, "step", feet);
+                            sounds.PlayBlockEvent(under, last.y - st.y > 3.0 ? "fall" : "land", feet);
+                    } else if (!st.onGround && last.onGround && st.y > last.y && !st.inWater) {
+                        const std::string under = blockUnder();
+                        if (!under.empty())
+                            sounds.PlayBlockEvent(under, "jump", feet);
+                    }
+                    if (st.onGround && !st.inWater && !st.onClimbable && !sneaking) {
+                        walked += std::hypot(st.x - last.x, st.z - last.z) * 0.6;
+                        if (walked > nextStep) {
+                            nextStep = std::floor(walked) + 1.0;
+                            const std::string under = blockUnder();
+                            if (!under.empty())
+                                sounds.PlayBlockEvent(under, "step", feet);
+                        }
                     }
                 }
-            }
-            last = st;
+                last = st;
             }
         };
 
         struct Music {
             std::mt19937 rng;
             double nextMusic = 0;
-            int Rand() { return static_cast<int>(rng() & 0x7fffffff); }
-            void Update(double now, bool live, float musicVolume, bool creative, std::vector<std::string>& log,
-                        bool playResult) {
+            int Rand() {
+                return static_cast<int>(rng() & 0x7fffffff);
+            }
+            void Update(double now, bool live, float musicVolume, bool creative,
+                        std::vector<std::string>& log, bool playResult) {
                 if (live && musicVolume > 0.0f) {
                     if (nextMusic == 0)
                         nextMusic = now + 10.0 + (Rand() % 2000) / 100.0;
@@ -140,8 +144,8 @@ namespace {
 
 int main() {
     std::mt19937 rng(1234);
-    const char* names[] = {"minecraft:stone", "minecraft:grass", "minecraft:air", "minecraft:glass",
-                           "minecraft:wool", "minecraft:mute"};
+    const char* names[] = {"minecraft:stone", "minecraft:grass", "minecraft:air",
+                           "minecraft:glass", "minecraft:wool",  "minecraft:mute"};
     long eventsSeen = 0;
     for (int trial = 0; trial < 40; trial++) {
         Recorder orec, nrec;
@@ -163,7 +167,9 @@ int main() {
             name = it->second.second;
             return true;
         };
-        port.hasBlockSound = [&](const std::string& n) { return osounds.BlockSoundType(n) != ""; };
+        port.hasBlockSound = [&](const std::string& n) {
+            return osounds.BlockSoundType(n) != "";
+        };
         port.playerEvent = [&](const std::string& ev, const glm::dvec3& at) {
             nrec.Add("entity", "minecraft:player", ev, at);
         };
@@ -205,7 +211,9 @@ int main() {
     for (unsigned seed = 1; seed <= 20; seed++) {
         orig::Music om{std::mt19937(seed)};
         std::mt19937 nr(seed);
-        MusicScheduler sched([&] { return static_cast<int>(nr() & 0x7fffffff); });
+        MusicScheduler sched([&] {
+            return static_cast<int>(nr() & 0x7fffffff);
+        });
         std::mt19937 drive(99 + seed);
         std::vector<std::string> olog, nlog;
         double now = 0;

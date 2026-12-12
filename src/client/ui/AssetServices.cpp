@@ -10,10 +10,12 @@
 namespace perlin::ui {
     void BindAssetServices(UiServices& services) {
         services.textWidth = [](const std::string& text, float s, FontKind font) {
-            return font != FontKind::Bitmap ? TenFont::Instance(font).Width(text, s) : McFont::Instance().Width(text, s);
+            return font != FontKind::Bitmap ? TenFont::Instance(font).Width(text, s)
+                                            : McFont::Instance().Width(text, s);
         };
         services.lineHeight = [](float s, FontKind font) {
-            return font != FontKind::Bitmap ? TenFont::Instance(font).LineHeight(s) : static_cast<float>(McFont::kLineHeight) * s;
+            return font != FontKind::Bitmap ? TenFont::Instance(font).LineHeight(s)
+                                            : static_cast<float>(McFont::kLineHeight) * s;
         };
         services.textureSize = [](const std::string& tex, int& w, int& h) {
             return UiAssets::Instance().ImageSize(tex, w, h);
@@ -23,10 +25,13 @@ namespace perlin::ui {
         };
         services.textureBaseSize = [](const std::string& tex, int& w, int& h) {
             const auto sidecar = UiAssets::Instance().Sidecar(tex);
-            w = sidecar.baseW; h = sidecar.baseH;
+            w = sidecar.baseW;
+            h = sidecar.baseH;
             return w > 0 && h > 0;
         };
-        services.localize = [](const std::string& key) { return UiAssets::Instance().Localize(key); };
+        services.localize = [](const std::string& key) {
+            return UiAssets::Instance().Localize(key);
+        };
     }
 
     std::string WarmKey(const std::vector<std::string>& packDirs) {

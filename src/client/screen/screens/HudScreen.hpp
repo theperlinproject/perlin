@@ -1,13 +1,13 @@
 #pragma once
 #include "client/screen/ScreenHost.hpp"
-#include "client/screen/screens/FormScreen.hpp"
-#include "client/screen/screens/InventoryScreen.hpp"
-#include "client/screen/screens/PauseScreen.hpp"
+#include "client/screen/screens/forms/FormScreen.hpp"
+#include "client/screen/screens/inventory/InventoryScreen.hpp"
+#include "client/screen/screens/pause/PauseScreen.hpp"
 #include "client/systems/camera/Camera.hpp"
 #include "client/systems/entity/EntityRenderer.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/screen/ScreenManager.hpp"
-#include "client/screen/screens/CreativeScreen.hpp"
+#include "client/screen/screens/inventory/CreativeScreen.hpp"
 #include "client/systems/replay/ReplayController.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
@@ -64,7 +64,6 @@ namespace perlin::screen {
         void Present(FrameContext& f, int fbW, int fbH);
         void FillFrameHud(FrameContext& f);
 
-
     private:
         void FillHudChat(ui::HudState& s);
         void FillHudSidebar(ui::HudState& s, GameSession* live, bool preview);
@@ -116,7 +115,7 @@ namespace perlin::screen {
         GuiDataState::Notice pickNotice;
         int pickNoticeTicks = 0;
         void DrawPaperDoll(FrameContext& f, int fbW, int fbH);
-        void DrawJavaMap(GameSession& live,int fbW,int fbH);
+        void DrawJavaMap(GameSession& live, int fbW, int fbH);
         bool PaperDollActive(GameSession& live);
         struct {
             std::chrono::steady_clock::time_point last;

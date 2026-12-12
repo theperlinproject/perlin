@@ -1,4 +1,4 @@
-#include "client/screen/screens/InventoryBookPolicy.hpp"
+#include "client/screen/screens/inventory/InventoryBookPolicy.hpp"
 using perlin::ui::SupportsCraftingBook;
 static_assert(SupportsCraftingBook(false, 0, -1));
 static_assert(!SupportsCraftingBook(true, 0, -1));

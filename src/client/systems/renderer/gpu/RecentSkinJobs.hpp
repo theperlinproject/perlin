@@ -15,23 +15,30 @@ namespace perlin::gpu {
         uint64_t frame = 0;
         std::array<uint32_t, 4> jobs{missing, missing, missing, missing};
         void Reset(uint64_t now) {
-            if (frame != now) { frame = now; jobs.fill(missing); }
+            if (frame != now) {
+                frame = now;
+                jobs.fill(missing);
+            }
         }
         void Touch(uint32_t job) {
             for (size_t i = 0; i < jobs.size(); ++i) {
                 if (jobs[i] == job) {
-                    for (; i > 0; --i) jobs[i] = jobs[i - 1];
+                    for (; i > 0; --i)
+                        jobs[i] = jobs[i - 1];
                     jobs[0] = job;
                     return;
                 }
             }
-            for (size_t i = jobs.size() - 1; i > 0; --i) jobs[i] = jobs[i - 1];
+            for (size_t i = jobs.size() - 1; i > 0; --i)
+                jobs[i] = jobs[i - 1];
             jobs[0] = job;
         }
-        template<class Equal>
-        uint32_t Find(size_t count, Equal equal) {
+        template <class Equal> uint32_t Find(size_t count, Equal equal) {
             for (uint32_t job : jobs)
-                if (job < count && equal(job)) { Touch(job); return job; }
+                if (job < count && equal(job)) {
+                    Touch(job);
+                    return job;
+                }
             return missing;
         }
     };
@@ -65,31 +72,43 @@ namespace perlin::gpu {
             bytes.swap(other.bytes);
             std::swap(lastSize, other.lastSize);
         }
+
     private:
         std::vector<uint8_t> bytes;
         size_t lastSize = 0;
     };
 
-    template<class Slice, size_t Capacity = 8> class RecentBonePalettes {
+    template <class Slice, size_t Capacity = 8> class RecentBonePalettes {
         static_assert(Capacity > 0);
+
     public:
-        struct Entry { Slice slice{}; size_t offset = 0, bytes = 0; };
-        void Reset() noexcept { entries = {}; }
+        struct Entry {
+            Slice slice{};
+            size_t offset = 0, bytes = 0;
+        };
+        void Reset() noexcept {
+            entries = {};
+        }
         Entry Find(const SkinPoseBytes& poses, const void* bones, size_t bytes) noexcept {
             for (size_t i = 0; i < entries.size(); ++i) {
                 const Entry entry = entries[i];
-                if (entry.bytes != bytes || !entry.slice.data || !poses.Matches(entry.offset, bones, bytes)) continue;
-                for (; i > 0; --i) entries[i] = entries[i - 1];
+                if (entry.bytes != bytes || !entry.slice.data || !poses.Matches(entry.offset, bones, bytes))
+                    continue;
+                for (; i > 0; --i)
+                    entries[i] = entries[i - 1];
                 entries[0] = entry;
                 return entry;
             }
             return {};
         }
         void Remember(Slice slice, size_t offset, size_t bytes) noexcept {
-            if (!slice.data || !bytes) return;
-            for (size_t i = entries.size() - 1; i > 0; --i) entries[i] = entries[i - 1];
+            if (!slice.data || !bytes)
+                return;
+            for (size_t i = entries.size() - 1; i > 0; --i)
+                entries[i] = entries[i - 1];
             entries[0] = {slice, offset, bytes};
         }
+
     private:
         std::array<Entry, Capacity> entries{};
     };
@@ -97,16 +116,22 @@ namespace perlin::gpu {
     // Previous submitted results are reusable only at their original output
     // offsets. No cross-frame upload-ring pointers are retained. Every new
     // output allocation is disjoint, so misses cannot overwrite a hit.
-    template<class Params> class SkinResultHistory {
+    template <class Params> class SkinResultHistory {
     public:
-        struct Entry { uint32_t skin; Params params; size_t offset, bytes; };
+        struct Entry {
+            uint32_t skin;
+            Params params;
+            size_t offset, bytes;
+        };
         bool Matches(uint32_t skin, const Params& params, const void* bones, size_t count) noexcept {
             // Output offsets are allocated monotonically in the usual frame.
             // Fall back to binary search for misses, holes or out-of-order queries.
             size_t index = hint;
             if (index >= entries.size() || entries[index].params.outBase != params.outBase) {
                 const auto it = std::lower_bound(entries.begin(), entries.end(), params.outBase,
-                    [](const Entry& e, uint32_t base) { return e.params.outBase < base; });
+                                                 [](const Entry& e, uint32_t base) {
+                                                     return e.params.outBase < base;
+                                                 });
                 index = static_cast<size_t>(it - entries.begin());
             }
             hint = index;
@@ -115,7 +140,8 @@ namespace perlin::gpu {
             ++hint;
             const auto& entry = entries[index];
             return entry.skin == skin && entry.bytes == count &&
-                   std::memcmp(&entry.params, &params, sizeof(Params)) == 0 && poses.Matches(entry.offset, bones, count);
+                   std::memcmp(&entry.params, &params, sizeof(Params)) == 0 &&
+                   poses.Matches(entry.offset, bones, count);
         }
         void Clear() noexcept {
             entries.clear();
@@ -123,7 +149,9 @@ namespace perlin::gpu {
             hint = 0;
         }
         void Forget(uint32_t skin) {
-            std::erase_if(entries, [skin](const Entry& e) { return e.skin == skin; });
+            std::erase_if(entries, [skin](const Entry& e) {
+                return e.skin == skin;
+            });
             hint = 0;
         }
         void BeginCommit() noexcept {
@@ -133,7 +161,10 @@ namespace perlin::gpu {
         void Remember(uint32_t skin, const Params& params, size_t offset, size_t count) {
             entries.push_back({skin, params, offset, count});
         }
-        void EndCommit(SkinPoseBytes& next) noexcept { poses.Swap(next); }
+        void EndCommit(SkinPoseBytes& next) noexcept {
+            poses.Swap(next);
+        }
+
     private:
         std::vector<Entry> entries;
         SkinPoseBytes poses;
@@ -142,13 +173,14 @@ namespace perlin::gpu {
 
     // A long sustained period of low usage is required to resize down, avoiding
     // churn on normal fluctuations. Never shrink while an allocation is needed.
-    inline bool BufferShrinkDue(uint64_t capacity, uint64_t used, uint64_t wanted,
-                                    uint64_t minimum, uint32_t& lowFrames) {
+    inline bool BufferShrinkDue(uint64_t capacity, uint64_t used, uint64_t wanted, uint64_t minimum,
+                                uint32_t& lowFrames) {
         if (wanted > capacity || capacity <= minimum || used > capacity / 4) {
             lowFrames = 0;
             return false;
         }
-        if (++lowFrames < 240) return false;
+        if (++lowFrames < 240)
+            return false;
         lowFrames = 0;
         return true;
     }

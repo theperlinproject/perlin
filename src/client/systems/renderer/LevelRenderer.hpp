@@ -42,10 +42,16 @@ namespace perlin {
                 assetJob.wait();
         }
         void ReloadResources(bool packsOpened = false);
-        void RemeshAll() { InvalidateMeshes(); }
-        sky::Set& CustomSky() { return customSky; }
+        void RemeshAll() {
+            InvalidateMeshes();
+        }
+        sky::Set& CustomSky() {
+            return customSky;
+        }
 
-        void SetFastBuild(bool fast) { fastBuild = fast; }
+        void SetFastBuild(bool fast) {
+            fastBuild = fast;
+        }
         bool ServerBlocksSettled();
         bool AssetsBusy() const;
         struct LoadStatus {
@@ -77,25 +83,47 @@ namespace perlin {
         void Render(const Frustum& frustum, float camX, float camZ);
         void TickAnimation(uint64_t step);
 
-        void OnLibrarySwap(std::function<void(const BlockLibrary*)> fn) { onLibrarySwap = std::move(fn); }
+        void OnLibrarySwap(std::function<void(const BlockLibrary*)> fn) {
+            onLibrarySwap = std::move(fn);
+        }
 
-        const BlockLibrary& Blocks() const { return *blocks; }
-        const BiomeTints& Tints() const { return *biomeTints; }
-        size_t PendingMeshes() const { return queue.size() - std::min(queueHead, queue.size()); }
-        size_t MeshesInFlight() const { return inFlight.size(); }
-        size_t MaxMeshesInFlight() const { return maxInFlight; }
-        size_t MeshedChunks() const { return meshKey.size(); }
-        size_t UploadedChunks() const { return shown.size(); }
+        const BlockLibrary& Blocks() const {
+            return *blocks;
+        }
+        const BiomeTints& Tints() const {
+            return *biomeTints;
+        }
+        size_t PendingMeshes() const {
+            return queue.size() - std::min(queueHead, queue.size());
+        }
+        size_t MeshesInFlight() const {
+            return inFlight.size();
+        }
+        size_t MaxMeshesInFlight() const {
+            return maxInFlight;
+        }
+        size_t MeshedChunks() const {
+            return meshKey.size();
+        }
+        size_t UploadedChunks() const {
+            return shown.size();
+        }
         bool HasUploadedChunk(const Level& level, const ChunkPos& pos) const {
             return lastLevel == &level && lastClear == level.clearCounter.load() && shown.contains(pos);
         }
-        size_t PendingChunkColumns() const { return wantKey.size() + inFlight.size(); }
+        size_t PendingChunkColumns() const {
+            return wantKey.size() + inFlight.size();
+        }
         void BenchmarkMeshing(Level& level, int rounds);
         void PrintLoadProfile() const;
-        bool TexturesLoaded() const { return atlasUploaded; }
+        bool TexturesLoaded() const {
+            return atlasUploaded;
+        }
         void CollectSpecials(float camX, float camZ, float range, std::vector<SpecialBlock>& out) const;
 
-        void SetServerRadius(int chunks) { serverRadius = chunks; }
+        void SetServerRadius(int chunks) {
+            serverRadius = chunks;
+        }
         int EffectiveDistance() const {
             return EffectiveViewDistance(options.renderDistance, serverRadius);
         }
@@ -238,7 +266,6 @@ namespace perlin {
             size_t rebuilds = 0, submitted = 0, uploaded = 0;
             double rebuildMs = 0, uploadMs = 0;
         } loadProfile;
-
 
         const Level* lastLevel = nullptr;
         uint64_t lastClear = 0;

@@ -126,11 +126,17 @@ int main() {
     }
     gpu::AnimatedMipCache cache(4096, 2);
     const gpu::TileMips first{{1, 2, 3, 4}, {5}}, second{{4, 3, 2, 1}, {5}};
-    assert(cache.Get(1, [&] { return first; }) == first);
-    assert(cache.Get(2, [&] { return second; }) == second);
+    assert(cache.Get(1, [&] {
+        return first;
+    }) == first);
+    assert(cache.Get(2, [&] {
+        return second;
+    }) == second);
     assert(cache.Find(1) && *cache.Find(1) == first);
     assert((*cache.Find(1))[1] == (*cache.Find(2))[1]);
-    assert(cache.Get(3, [&] { return first; }) == first);
+    assert(cache.Get(3, [&] {
+        return first;
+    }) == first);
     assert(!cache.Find(1)); // eviction must force a full upload, not reuse stale bytes
     cache.clear();
     assert(!cache.Find(2));

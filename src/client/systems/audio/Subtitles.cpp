@@ -234,7 +234,9 @@ namespace perlin::audio {
     std::vector<Subtitles::Line> Subtitles::Visible(const glm::dvec3& listener, float yawDegrees,
                                                     double now) {
         entries.erase(std::remove_if(entries.begin(), entries.end(),
-                                     [&](const Entry& e) { return now - e.time > kLifetime; }),
+                                     [&](const Entry& e) {
+                                         return now - e.time > kLifetime;
+                                     }),
                       entries.end());
         const double yaw = static_cast<double>(yawDegrees) * 3.14159265358979323846 / 180.0;
         const glm::dvec2 forward(-std::sin(yaw), std::cos(yaw));

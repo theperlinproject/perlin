@@ -17,14 +17,23 @@ namespace perlin::http {
     }
 }
 namespace perlin {
-    ServerPacks& ServerPacks::Instance() { static ServerPacks instance; return instance; }
+    ServerPacks& ServerPacks::Instance() {
+        static ServerPacks instance;
+        return instance;
+    }
     void ServerPacks::Replace(const std::vector<PackRef>&) {}
 }
 
 using namespace perlin;
 using namespace std::chrono_literals;
 static int failures = 0;
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); ++failures; } } while (0)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x);                                        \
+            ++failures;                                                                                      \
+        }                                                                                                    \
+    } while (0)
 
 int main() {
     const auto dir = std::filesystem::temp_directory_path() /
@@ -37,7 +46,8 @@ int main() {
     offer.version = "1.0.0";
     offer.size = 6;
     const std::string id = PackDownloader::UuidString(offer.uuid);
-    const auto info = proto::ResourcePackDataInfoPacket{.packId = id, .maxChunkSize = 2, .chunkCount = 3, .size = 6};
+    const auto info =
+        proto::ResourcePackDataInfoPacket{.packId = id, .maxChunkSize = 2, .chunkCount = 3, .size = 6};
     CHECK(packs.Plan({offer}).size() == 1);
     auto result = packs.OnDataInfo(info);
     CHECK(result.step == PackDownloader::Step::RequestChunk);
@@ -78,15 +88,17 @@ int main() {
     constexpr uint32_t largeChunk = 256 * 1024;
     offer.size = largeChunk * 2;
     CHECK(packs.Plan({offer}).size() == 1);
-    result = packs.OnDataInfo({.packId = id, .maxChunkSize = largeChunk,
-                               .chunkCount = 2, .size = offer.size});
-    CHECK(result.step == PackDownloader::Step::RequestChunk && (result.chunks == std::vector<uint32_t>{0, 1}));
+    result =
+        packs.OnDataInfo({.packId = id, .maxChunkSize = largeChunk, .chunkCount = 2, .size = offer.size});
+    CHECK(result.step == PackDownloader::Step::RequestChunk &&
+          (result.chunks == std::vector<uint32_t>{0, 1}));
     const std::vector<uint8_t> payload(largeChunk, 42);
     result = packs.OnChunk({.packId = id, .chunkIndex = 0, .payload = payload});
     CHECK(result.step == PackDownloader::Step::Ignore && result.chunks.empty());
     result = packs.OnChunk({.packId = id, .chunkIndex = 1, .payload = payload});
     CHECK(result.step == PackDownloader::Step::PackDone && packs.AllReceived());
     std::filesystem::remove_all(dir);
-    if (!failures) std::puts("pack_download_retry_selftest: ok");
+    if (!failures)
+        std::puts("pack_download_retry_selftest: ok");
     return failures != 0;
 }

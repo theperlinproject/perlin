@@ -11,7 +11,8 @@ namespace perlin::gpu {
 
     class GpuChunkCull {
     public:
-        static constexpr std::array<RenderLayer, 3> kLayers = {RenderLayer::Solid, RenderLayer::Cutout, RenderLayer::CutoutCull};
+        static constexpr std::array<RenderLayer, 3> kLayers = {RenderLayer::Solid, RenderLayer::Cutout,
+                                                               RenderLayer::CutoutCull};
 
         struct Bucket {
             uint32_t page, firstCommand, commands;
@@ -19,15 +20,24 @@ namespace perlin::gpu {
 
         bool Init(Gpu& gpu);
         void Shutdown();
-        bool Ready() const { return ready; }
-        void RequestTrim() { trimRequested = true; builtGeneration = ~0ull; cacheValid = false; }
+        bool Ready() const {
+            return ready;
+        }
+        void RequestTrim() {
+            trimRequested = true;
+            builtGeneration = ~0ull;
+            cacheValid = false;
+        }
 
-        bool Prepare(const ChunkMeshStore& meshes, const Frustum& frustum, float camX, float camZ, int cullRadius, bool caveCulling);
+        bool Prepare(const ChunkMeshStore& meshes, const Frustum& frustum, float camX, float camZ,
+                     int cullRadius, bool caveCulling);
         void Record(conduit::command_list& list);
         bool TryRecordAsync();
         void CommitFrame();
         const std::vector<Bucket>& Buckets(RenderLayer layer) const;
-        conduit::buffer_handle Commands() const { return commands; }
+        conduit::buffer_handle Commands() const {
+            return commands;
+        }
         static bool Handles(RenderLayer layer);
 
     private:

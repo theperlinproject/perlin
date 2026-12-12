@@ -225,28 +225,32 @@ int main() {
         return 21;
     const auto recordDepth = [&](conduit::texture_handle texture, uint32_t builds) {
         auto* cmd = g.Dev().acquire_command_list(conduit::queue_type::graphics);
-        if (!cmd) return false;
+        if (!cmd)
+            return false;
         conduit::fence_op ready{};
         g.FlushAtFrameStart(*cmd, &ready);
         terrain.RecordEarly(*cmd);
         terrain.RecordLate(*cmd, texture);
-        const bool valid = terrain.GetStats().hizDispatches == 3 &&
-                           terrain.GetStats().hizGroupBuilds == builds;
+        const bool valid =
+            terrain.GetStats().hizDispatches == 3 && terrain.GetStats().hizGroupBuilds == builds;
         g.FlushRings();
         g.SubmitFrameGraphics(*cmd, ready);
         terrain.CommitFrame();
         g.EndFrame();
         return valid;
     };
-    if (!recordDepth(depth, 1)) return 23;
+    if (!recordDepth(depth, 1))
+        return 23;
     g.BeginFrame();
-    if (!terrain.Prepare(in) || !recordDepth(depth, 0)) return 30;
+    if (!terrain.Prepare(in) || !recordDepth(depth, 0))
+        return 30;
     g.Dev().wait_idle();
     g.ForgetTexture(depth);
     g.Dev().destroy(depth);
     g.BeginFrame();
     const auto replacement = g.Dev().create_texture(td);
-    if (!replacement || !terrain.Prepare(in) || !recordDepth(replacement, 1)) return 31;
+    if (!replacement || !terrain.Prepare(in) || !recordDepth(replacement, 1))
+        return 31;
     g.Dev().wait_idle();
     g.ForgetTexture(replacement);
     g.Dev().destroy(replacement);
@@ -292,7 +296,8 @@ int main() {
             return 26;
         const bool nearStream = draw.countOffset >= uint64_t{3} * d.bucketCount * 4;
         const uint64_t count = (uint64_t{nearStream ? 3u * d.bucketCount : 0u} + bucket) * 4;
-        const uint64_t command = (uint64_t{d.buckets[bucket * 2]} + (nearStream ? d.commandCapacity : 0u)) * 20;
+        const uint64_t command =
+            (uint64_t{d.buckets[bucket * 2]} + (nearStream ? d.commandCapacity : 0u)) * 20;
         if ((nearStream && sawFar) || draw.countOffset != count || draw.commandOffset != command ||
             !actual.emplace(nearStream, draw.page).second)
             return 27;

@@ -417,22 +417,61 @@ namespace perlin::javapack {
             {"absorption_heart_half", "textures/gui/icons.png", {169, 0, 9, 9}, "hud/heart/absorbing_half"},
             {"hardcore/heart", "textures/gui/icons.png", {52, 45, 9, 9}, "hud/heart/hardcore_full"},
             {"hardcore/heart_half", "textures/gui/icons.png", {61, 45, 9, 9}, "hud/heart/hardcore_half"},
-            {"hardcore/heart_flash", "textures/gui/icons.png", {70, 45, 9, 9}, "hud/heart/hardcore_full_blinking"},
-            {"hardcore/heart_flash_half", "textures/gui/icons.png", {79, 45, 9, 9}, "hud/heart/hardcore_half_blinking"},
-            {"hardcore/poison_heart", "textures/gui/icons.png", {88, 45, 9, 9}, "hud/heart/poisoned_hardcore_full"},
-            {"hardcore/poison_heart_half", "textures/gui/icons.png", {97, 45, 9, 9}, "hud/heart/poisoned_hardcore_half"},
-            {"hardcore/poison_heart_flash", "textures/gui/icons.png", {106, 45, 9, 9}, "hud/heart/poisoned_hardcore_full_blinking"},
-            {"hardcore/poison_heart_flash_half", "textures/gui/icons.png", {115, 45, 9, 9}, "hud/heart/poisoned_hardcore_half_blinking"},
-            {"hardcore/wither_heart", "textures/gui/icons.png", {124, 45, 9, 9}, "hud/heart/withered_hardcore_full"},
-            {"hardcore/wither_heart_half", "textures/gui/icons.png", {133, 45, 9, 9}, "hud/heart/withered_hardcore_half"},
-            {"hardcore/wither_heart_flash", "textures/gui/icons.png", {142, 45, 9, 9}, "hud/heart/withered_hardcore_full_blinking"},
-            {"hardcore/wither_heart_flash_half", "textures/gui/icons.png", {151, 45, 9, 9}, "hud/heart/withered_hardcore_half_blinking"},
-            {"hardcore/absorption_heart", "textures/gui/icons.png", {160, 45, 9, 9}, "hud/heart/absorbing_hardcore_full"},
-            {"hardcore/absorption_heart_half", "textures/gui/icons.png", {169, 45, 9, 9}, "hud/heart/absorbing_hardcore_half"},
+            {"hardcore/heart_flash",
+             "textures/gui/icons.png",
+             {70, 45, 9, 9},
+             "hud/heart/hardcore_full_blinking"},
+            {"hardcore/heart_flash_half",
+             "textures/gui/icons.png",
+             {79, 45, 9, 9},
+             "hud/heart/hardcore_half_blinking"},
+            {"hardcore/poison_heart",
+             "textures/gui/icons.png",
+             {88, 45, 9, 9},
+             "hud/heart/poisoned_hardcore_full"},
+            {"hardcore/poison_heart_half",
+             "textures/gui/icons.png",
+             {97, 45, 9, 9},
+             "hud/heart/poisoned_hardcore_half"},
+            {"hardcore/poison_heart_flash",
+             "textures/gui/icons.png",
+             {106, 45, 9, 9},
+             "hud/heart/poisoned_hardcore_full_blinking"},
+            {"hardcore/poison_heart_flash_half",
+             "textures/gui/icons.png",
+             {115, 45, 9, 9},
+             "hud/heart/poisoned_hardcore_half_blinking"},
+            {"hardcore/wither_heart",
+             "textures/gui/icons.png",
+             {124, 45, 9, 9},
+             "hud/heart/withered_hardcore_full"},
+            {"hardcore/wither_heart_half",
+             "textures/gui/icons.png",
+             {133, 45, 9, 9},
+             "hud/heart/withered_hardcore_half"},
+            {"hardcore/wither_heart_flash",
+             "textures/gui/icons.png",
+             {142, 45, 9, 9},
+             "hud/heart/withered_hardcore_full_blinking"},
+            {"hardcore/wither_heart_flash_half",
+             "textures/gui/icons.png",
+             {151, 45, 9, 9},
+             "hud/heart/withered_hardcore_half_blinking"},
+            {"hardcore/absorption_heart",
+             "textures/gui/icons.png",
+             {160, 45, 9, 9},
+             "hud/heart/absorbing_hardcore_full"},
+            {"hardcore/absorption_heart_half",
+             "textures/gui/icons.png",
+             {169, 45, 9, 9},
+             "hud/heart/absorbing_hardcore_half"},
             {"hardcore/freeze_heart", nullptr, {0, 0, 0, 0}, "hud/heart/frozen_hardcore_full"},
             {"hardcore/freeze_heart_half", nullptr, {0, 0, 0, 0}, "hud/heart/frozen_hardcore_half"},
             {"hardcore/freeze_heart_flash", nullptr, {0, 0, 0, 0}, "hud/heart/frozen_hardcore_full_blinking"},
-            {"hardcore/freeze_heart_flash_half", nullptr, {0, 0, 0, 0}, "hud/heart/frozen_hardcore_half_blinking"},
+            {"hardcore/freeze_heart_flash_half",
+             nullptr,
+             {0, 0, 0, 0},
+             "hud/heart/frozen_hardcore_half_blinking"},
             {"freeze_heart", nullptr, {0, 0, 0, 0}, "hud/heart/frozen_full"},
             {"freeze_heart_half", nullptr, {0, 0, 0, 0}, "hud/heart/frozen_half"},
             {"freeze_heart_flash", nullptr, {0, 0, 0, 0}, "hud/heart/frozen_full_blinking"},
@@ -514,22 +553,24 @@ namespace perlin::javapack {
                 else if (n == "chest")
                     AddSheet(out, "textures/gui/container/generic_54.png", 0, 0, 176, 222);
                 else if (n == "furnace" || n == "blast_furnace" || n == "smoker") {
-                    AddSheet(out, (std::string("textures/gui/container/") + n + ".png").c_str(), 0, 0, 176, 166);
+                    AddSheet(out, (std::string("textures/gui/container/") + n + ".png").c_str(), 0, 0, 176,
+                             166);
 
                     AddSheet(out, "textures/gui/container/furnace.png", 0, 0, 176, 166);
                 } else if (n == "creative_items" || n == "creative_search" || n == "creative_survival") {
                     const std::string tab = n == "creative_items"    ? "tab_items"
                                             : n == "creative_search" ? "tab_item_search"
                                                                      : "tab_inventory";
-                    AddSheet(out, ("textures/gui/container/creative_inventory/" + tab + ".png").c_str(), 0, 0, 195,
-                             136);
+                    AddSheet(out, ("textures/gui/container/creative_inventory/" + tab + ".png").c_str(), 0, 0,
+                             195, 136);
                 } else if (n == "book") {
                     AddSheet(out, "textures/gui/book.png", 0, 0, 192, 192);
-                } else if (n == "book_prev" || n == "book_next" || n == "book_prev_hi" || n == "book_next_hi") {
+                } else if (n == "book_prev" || n == "book_next" || n == "book_prev_hi" ||
+                           n == "book_next_hi") {
                     const bool forward = n.starts_with("book_next");
                     const bool hover = n.ends_with("_hi");
-                    Add(out, std::string("textures/gui/sprites/widget/page_") + (forward ? "forward" : "backward") +
-                                 (hover ? "_highlighted.png" : ".png"));
+                    Add(out, std::string("textures/gui/sprites/widget/page_") +
+                                 (forward ? "forward" : "backward") + (hover ? "_highlighted.png" : ".png"));
                     AddSheet(out, "textures/gui/book.png", hover ? 23 : 0, forward ? 192 : 205, 23, 13);
                 } else if (n == "recipe_book")
                     AddSheet(out, "textures/gui/recipe_book.png", 1, 1, 147, 166);
@@ -583,7 +624,8 @@ namespace perlin::javapack {
             // Bedrock groups these textures in subdirectories; Java uses flat names.
             if (block) {
                 for (const char* prefix : {"deepslate/", "candles/", "huge_fungus/", "copper/", "amethyst/"})
-                    if (name.starts_with(prefix)) names.push_back(name.substr(std::string_view(prefix).size()));
+                    if (name.starts_with(prefix))
+                        names.push_back(name.substr(std::string_view(prefix).size()));
             }
             if (block) {
                 if (const auto it = legacy.find(name); it != legacy.end())
@@ -622,7 +664,7 @@ namespace perlin::javapack {
             if (n3.starts_with("panorama_"))
                 Add(out, "textures/gui/title/background/" + n3 + ".png");
             else if (!Hud(n3, out) && n3.ends_with("_effect"))
-                Add(out, "textures/mob_effect/" + n3.substr(0,n3.size()-7) + ".png");
+                Add(out, "textures/mob_effect/" + n3.substr(0, n3.size() - 7) + ".png");
         } else if (path == "font/default8" || path == "textures/font/default8") {
             Add(out, "textures/font/ascii.png");
         } else if (const std::string n4 = after("textures/models/armor/"); !n4.empty()) {
@@ -633,7 +675,7 @@ namespace perlin::javapack {
                     material = "leather";
                 Add(out, "textures/models/armor/" + material + "_layer_" + n4.back() + ".png");
                 Add(out, std::string("textures/entity/equipment/") +
-                    (n4.back() == '1' ? "humanoid/" : "humanoid_leggings/") + material + ".png");
+                             (n4.back() == '1' ? "humanoid/" : "humanoid_leggings/") + material + ".png");
             }
         } else if (path == "textures/entity/shield") {
             Add(out, "textures/entity/shield_base_nopattern.png");
@@ -729,15 +771,16 @@ namespace perlin::javapack {
         } else if (n == "creative_misc") {
             w = 24;
             h = 15;
-            pieces = {{"textures/gui/container/creative_inventory/tab_items.png", 232, 0, 12, 15, 0, 0, 12, 15},
-                      {"textures/gui/container/creative_inventory/tab_items.png", 244, 0, 12, 15, 12, 0, 12, 15}};
+            pieces = {
+                {"textures/gui/container/creative_inventory/tab_items.png", 232, 0, 12, 15, 0, 0, 12, 15},
+                {"textures/gui/container/creative_inventory/tab_items.png", 244, 0, 12, 15, 12, 0, 12, 15}};
         } else if (n == "creative_tabs") {
             w = 26 * 7;
             h = 32 * 4;
             for (int row = 0; row < 4; row++)
                 for (int col = 0; col < 7; col++)
-                    pieces.push_back({"textures/gui/container/creative_inventory/tabs.png", 28 * col, 32 * row, 27,
-                                      32, 26 * col, 32 * row, 26, 32});
+                    pieces.push_back({"textures/gui/container/creative_inventory/tabs.png", 28 * col,
+                                      32 * row, 27, 32, 26 * col, 32 * row, 26, 32});
         } else if (n == "hud_effect") {
             w = 48;
             h = 24;
@@ -748,8 +791,8 @@ namespace perlin::javapack {
             h = 16;
             const char* names[] = {"helmet", "chestplate", "leggings", "boots", "shield"};
             for (int i = 0; i < 5; i++)
-                pieces.push_back({std::string("textures/items/empty_armor_slot_") + names[i] + ".png", 0, 0, 0, 0,
-                                  16 * i, 0, 16, 16});
+                pieces.push_back({std::string("textures/items/empty_armor_slot_") + names[i] + ".png", 0, 0,
+                                  0, 0, 16 * i, 0, 16, 16});
         } else if (n == "menu_logo") {
             Texture sheet;
             if (!load("textures/gui/title/minecraft.png", sheet) || sheet.width <= 0)

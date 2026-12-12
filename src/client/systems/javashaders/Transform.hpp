@@ -85,7 +85,9 @@ namespace perlin::jshader {
         std::vector<UniformDecl> uniforms;
         int uniformRegs = 0;
         std::vector<std::string> notes;
-        bool ok() const { return vertex.ok && fragment.ok; }
+        bool ok() const {
+            return vertex.ok && fragment.ok;
+        }
     };
 
     ProgramResult TransformProgram(const ExpandedSource& vertexSource, const ExpandedSource& fragmentSource,
@@ -98,7 +100,9 @@ namespace perlin::jshader {
         bool fixedGroups = false;
         uint32_t workGroups[3] = {1, 1, 1};
         float workGroupsRender[2] = {1.0f, 1.0f};
-        bool ok() const { return stage.ok; }
+        bool ok() const {
+            return stage.ok;
+        }
     };
     ComputeResult TransformCompute(const ExpandedSource& source, const TransformOptions& options);
 

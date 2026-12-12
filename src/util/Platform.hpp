@@ -54,8 +54,8 @@ namespace perlin::platform {
     // with a lot of physical RAM. Actual loaded memory also depends on packs.
     inline constexpr int kAndroidArm32MaxRenderDistance = 16;
     constexpr int RenderDistanceLimit(int normalLimit) {
-        return kAndroidArm32 && normalLimit > kAndroidArm32MaxRenderDistance
-            ? kAndroidArm32MaxRenderDistance : normalLimit;
+        return kAndroidArm32 && normalLimit > kAndroidArm32MaxRenderDistance ? kAndroidArm32MaxRenderDistance
+                                                                             : normalLimit;
     }
 
     constexpr const char* Name(Os os) {

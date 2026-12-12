@@ -28,26 +28,39 @@ namespace perlin {
         bool LoadVanillaDefinitions(const std::string& mojangBlocksJsonPath);
         bool LoadServerStates(const std::string& path);
         bool LoadServerStatesText(const std::string& text, const std::string& source);
-        bool NamesLoaded() const { return namesLoaded; }
+        bool NamesLoaded() const {
+            return namesLoaded;
+        }
         std::vector<std::pair<int32_t, std::string>> OneStatePerName() const;
         int32_t FindHash(const std::string& fullName, const std::string& key,
                          const std::string& valueText) const;
-        int32_t FindHashMatching(const std::string& name,const std::vector<std::pair<std::string,std::string>>& properties) const;
-        size_t StateCount() const { return nameByHash.size(); }
+        int32_t FindHashMatching(const std::string& name,
+                                 const std::vector<std::pair<std::string, std::string>>& properties) const;
+        size_t StateCount() const {
+            return nameByHash.size();
+        }
 
         uint16_t Intern(int32_t networkId);
         void SetSequential(bool on);
-        bool Sequential() const { return sequential.load(std::memory_order_acquire); }
+        bool Sequential() const {
+            return sequential.load(std::memory_order_acquire);
+        }
         void SetSequentialAir(int32_t runtimeId) {
             sequentialAir.store(runtimeId, std::memory_order_release);
         }
-        int32_t SequentialAir() const { return sequentialAir.load(std::memory_order_acquire); }
+        int32_t SequentialAir() const {
+            return sequentialAir.load(std::memory_order_acquire);
+        }
         void AppendSequence(int32_t hash);
         void TruncateSequence();
         bool LoadVersionDeltas(const std::string& text);
         void UseProtocol(int protocol);
-        int SequenceProtocol() const { return sequenceProtocol; }
-        bool SequenceLoaded() const { return !baseSequence.empty(); }
+        int SequenceProtocol() const {
+            return sequenceProtocol;
+        }
+        bool SequenceLoaded() const {
+            return !baseSequence.empty();
+        }
         size_t SequenceCount() const {
             std::lock_guard lock(mutex);
             return sequence.size();
@@ -81,7 +94,9 @@ namespace perlin {
         uint16_t LadderFacing(int face);
         std::string StateString(uint16_t local, const std::string& key, const std::string& fallback) const;
         bool HasState(uint16_t local, const std::string& key) const;
-        size_t Count() const { return count.load(std::memory_order_acquire); }
+        size_t Count() const {
+            return count.load(std::memory_order_acquire);
+        }
 
         std::vector<std::string> AllNames() const;
         std::string ResourcePackKey(const std::string& fullName) const;

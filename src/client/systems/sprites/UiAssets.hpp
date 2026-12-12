@@ -49,7 +49,9 @@ namespace perlin::ui {
             static std::atomic<uint32_t> generation{0};
             return generation;
         }
-        const std::string& VanillaRoot() const { return root; }
+        const std::string& VanillaRoot() const {
+            return root;
+        }
 
         bool Image(const std::string& rel, Texture& out);
         bool PackImage(const std::string& rel, Texture& out);
@@ -72,7 +74,9 @@ namespace perlin::ui {
         void ClearItemCache();
         void ClearLevelCache();
         std::string LoadFont(const std::string& dataDir);
-        uint32_t Generation() const { return generation; }
+        uint32_t Generation() const {
+            return generation;
+        }
 
         std::string Localize(const std::string& key);
         std::string ItemName(const std::string& identifier);
@@ -87,7 +91,8 @@ namespace perlin::ui {
         void LoadLang();
         bool FlatSprite(const std::string& shortName, int aux, ItemSprite& out, int64_t dyeColor = -1,
                         const std::string& iconKey = {});
-        bool BakeModelIcon(const std::string& name, int32_t hash, int size, Texture& out, bool inventory = false);
+        bool BakeModelIcon(const std::string& name, int32_t hash, int size, Texture& out,
+                           bool inventory = false);
         // A Java special item model (shield, chest, banner, head, conduit, shulker box, ...) drawn with
         // its "gui" display transform, as a kOverflowIconPx image with the slot in the middle.
         bool BakeSpecialIcon(const std::string& name, Texture& out);

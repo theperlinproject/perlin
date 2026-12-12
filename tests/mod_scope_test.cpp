@@ -63,8 +63,12 @@ static void ScopesAreIndependent() {
     });
     auto a = std::make_unique<OpScope>(m);
     OpScope b(m);
-    a->Register(abi::Op::Clock, [](CallContext&, abi::Reader&, abi::Writer&) { return abi::Status::Ok; });
-    b.Register(abi::Op::ApiInfo, [](CallContext&, abi::Reader&, abi::Writer&) { return abi::Status::Ok; });
+    a->Register(abi::Op::Clock, [](CallContext&, abi::Reader&, abi::Writer&) {
+        return abi::Status::Ok;
+    });
+    b.Register(abi::Op::ApiInfo, [](CallContext&, abi::Reader&, abi::Writer&) {
+        return abi::Status::Ok;
+    });
     a.reset();
     CHECK(!m.HasOp(abi::Op::Clock));
     CHECK(m.HasOp(abi::Op::ApiInfo));
@@ -97,15 +101,21 @@ static void QueuedTasksDropWithScope() {
     int ran = 0, kept = 0;
     {
         OpScope scope(m);
-        scope.PostMain([&ran] { ran++; });
-        m.PostMain([&kept] { kept++; });
+        scope.PostMain([&ran] {
+            ran++;
+        });
+        m.PostMain([&kept] {
+            kept++;
+        });
     }
     m.Pump();
     CHECK(ran == 0);
     CHECK(kept == 1);
 
     OpScope live(m);
-    live.PostMain([&ran] { ran++; });
+    live.PostMain([&ran] {
+        ran++;
+    });
     m.Pump();
     CHECK(ran == 1);
 }
@@ -118,7 +128,11 @@ static void PostAfterCloseIsRejected() {
         OpScope scope(m);
         id = scope.Id();
     }
-    m.PostMain([&ran] { ran++; }, id);
+    m.PostMain(
+        [&ran] {
+            ran++;
+        },
+        id);
     m.Pump();
     CHECK(ran == 0);
 }
@@ -128,9 +142,15 @@ static void ClosedBetweenDrainAndRun() {
     int ran = 0;
     auto scope = std::make_unique<OpScope>(m);
     OpScope* raw = scope.get();
-    m.PostMain([&scope] { scope.reset(); });
-    raw->PostMain([&ran] { ran++; });
-    m.PostMain([&ran] { ran += 10; });
+    m.PostMain([&scope] {
+        scope.reset();
+    });
+    raw->PostMain([&ran] {
+        ran++;
+    });
+    m.PostMain([&ran] {
+        ran += 10;
+    });
     m.Pump();
     CHECK(ran == 10);
 }

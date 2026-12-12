@@ -10,8 +10,12 @@ namespace perlin::gpu {
     constexpr uint32_t LocalRunCount(uint32_t count) noexcept {
         return count / kLocalIndexCount + (count % kLocalIndexCount != 0);
     }
-    constexpr uint32_t LocalVertexBase(uint32_t first) noexcept { return first / 6 * 4; }
-    constexpr uint32_t LocalRunLength(uint32_t count) noexcept { return std::min(count, kLocalIndexCount); }
+    constexpr uint32_t LocalVertexBase(uint32_t first) noexcept {
+        return first / 6 * 4;
+    }
+    constexpr uint32_t LocalRunLength(uint32_t count) noexcept {
+        return std::min(count, kLocalIndexCount);
+    }
     // Upper bound for any partition of total indices into at most runs nonempty ranges.
     constexpr uint32_t LocalRunBound(uint32_t total, uint32_t runs) noexcept {
         return total && runs ? runs + (total - 1) / kLocalIndexCount : 0;

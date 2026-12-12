@@ -20,15 +20,23 @@ namespace perlin::physics::bds::detail {
     }
 
     inline float SseAdd(float first, float second) {
-        return SseBinary(first, second, [](float a, float b) { return a + b; });
+        return SseBinary(first, second, [](float a, float b) {
+            return a + b;
+        });
     }
     inline float SseSubtract(float first, float second) {
-        return SseBinary(first, second, [](float a, float b) { return a - b; });
+        return SseBinary(first, second, [](float a, float b) {
+            return a - b;
+        });
     }
     inline float SseMultiply(float first, float second) {
-        return SseBinary(first, second, [](float a, float b) { return a * b; });
+        return SseBinary(first, second, [](float a, float b) {
+            return a * b;
+        });
     }
     inline float SseDivide(float first, float second) {
-        return SseBinary(first, second, [](float a, float b) { return a / b; });
+        return SseBinary(first, second, [](float a, float b) {
+            return a / b;
+        });
     }
 }

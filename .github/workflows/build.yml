@@ -68,9 +68,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-${{ matrix.name }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-${{ matrix.name }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-${{ matrix.name }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-${{ matrix.name }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-${{ matrix.name }}-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -349,7 +349,7 @@ jobs:
           }
           $version = "1.0.${{ github.run_number }}"
           & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "/DOutputDir=$env:GITHUB_WORKSPACE\pkg" `
-            "/DOutputName=Perlin-${{ matrix.name }}-setup" /DArch=x64 "/DAppUrl=https://github.com/${{ github.repository }}" packaging\windows\perlin.iss
+            "/DOutputName=Perlin-${{ matrix.name }}-setup" /DArch=x64 "/DAppUrl=https://github.com/${{ github.repository }}" platforms\windows\perlin.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force portable | Out-Null
           Copy-Item -Recurse dist\* portable\
@@ -363,8 +363,8 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:USERPROFILE\.dotnet\tools\wix.exe" build -arch x64 -d "Version=1.0.${{ github.run_number }}" -d "AppUrl=https://github.com/${{ github.repository }}" `
-            -bindpath "dist=$env:GITHUB_WORKSPACE\dist" -bindpath "$env:GITHUB_WORKSPACE\packaging\windows" `
-            -o "pkg\Perlin-${{ matrix.name }}.msi" packaging\windows\perlin.wxs
+            -bindpath "dist=$env:GITHUB_WORKSPACE\dist" -bindpath "$env:GITHUB_WORKSPACE\platforms\windows" `
+            -o "pkg\Perlin-${{ matrix.name }}.msi" platforms\windows\perlin.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item "pkg\Perlin-${{ matrix.name }}.msi"
       - name: Upload Windows MSI
@@ -513,9 +513,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-windows-arm64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-windows-arm64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-windows-arm64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-windows-arm64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-windows-arm64-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -641,7 +641,7 @@ jobs:
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
           & $iscc /Q "/DAppVersion=1.0.${{ github.run_number }}" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "/DOutputDir=$env:GITHUB_WORKSPACE\pkg" `
-            /DOutputName=Perlin-windows-arm64-setup /DArch=arm64 "/DAppUrl=https://github.com/${{ github.repository }}" packaging\windows\perlin.iss
+            /DOutputName=Perlin-windows-arm64-setup /DArch=arm64 "/DAppUrl=https://github.com/${{ github.repository }}" platforms\windows\perlin.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force portable | Out-Null
           Copy-Item -Recurse dist\* portable\
@@ -653,8 +653,8 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$env:USERPROFILE\.dotnet\tools\wix.exe" build -arch arm64 -d "Version=1.0.${{ github.run_number }}" -d "AppUrl=https://github.com/${{ github.repository }}" `
-            -bindpath "dist=$env:GITHUB_WORKSPACE\dist" -bindpath "$env:GITHUB_WORKSPACE\packaging\windows" `
-            -o pkg\Perlin-windows-arm64.msi packaging\windows\perlin.wxs
+            -bindpath "dist=$env:GITHUB_WORKSPACE\dist" -bindpath "$env:GITHUB_WORKSPACE\platforms\windows" `
+            -o pkg\Perlin-windows-arm64.msi platforms\windows\perlin.wxs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with:
@@ -683,9 +683,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-freebsd-14.3-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-freebsd-14.3-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-freebsd-14.3-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-freebsd-14.3-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-freebsd-14.3-x64-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -769,9 +769,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-openbsd-7.9-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-openbsd-7.9-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-openbsd-7.9-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-openbsd-7.9-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-openbsd-7.9-x64-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -851,9 +851,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-netbsd-10.2-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-netbsd-10.2-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-netbsd-10.2-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-netbsd-10.2-x64-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-netbsd-10.2-x64-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -988,7 +988,7 @@ jobs:
         run: |
           for i in 1 2; do
             flatpak-builder --user --disable-rofiles-fuse --force-clean --ccache --repo=repo \
-              --state-dir .flatpak-builder --default-branch=master build-flatpak packaging/flatpak/io.perlin.client.yml && break
+              --state-dir .flatpak-builder --default-branch=master build-flatpak platforms/linux/flatpak/io.perlin.client.yml && break
             [ "$i" = 2 ] && exit 1
             echo "::warning::flatpak-builder failed; trying once more"; sleep 30
           done
@@ -1014,9 +1014,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-web-${{ env.EMSDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-web-${{ env.EMSDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-web-${{ env.EMSDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-web-${{ env.EMSDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-web-${{ env.EMSDK_VERSION }}-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -1074,7 +1074,7 @@ jobs:
       - name: Validate general feature tools and static mod catalog
         run: |
           python3 tests/general_features_selftest.py
-          python3 tools/validate_mod_catalog.py catalog/mods-v1.json
+          python3 tools/mods/validate_mod_catalog.py tools/mods/mods-v1.json
       - name: Configure
         run: |
           python3 tools/ci/retry_configure.py -- emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DPERLIN_REQUIRE_FFMPEG=ON \
@@ -1109,8 +1109,8 @@ jobs:
           node tests/web_java_shader_translator_selftest.mjs build-web/perlin_tint_selftest.js
           ! grep -q 'id="launcher"' build-web/index.html
           grep -q 'perlin-loader.js' build-web/index.html
-          cmp web/static/perlin-loader.js build-web/perlin-loader.js
-          cmp web/static/perlin.css build-web/perlin.css
+          cmp platforms/web/static/perlin-loader.js build-web/perlin-loader.js
+          cmp platforms/web/static/perlin.css build-web/perlin.css
           grep -aFq 'engine presentation bridge v3' build-web/index.wasm
           python3 tests/webgpu_skin_selftest.py --pack build-web/shaders/perlin_shaders.pack
           python3 tests/upscale_bicubic_selftest.py
@@ -1175,9 +1175,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-android-${{ matrix.arch }}-${{ env.NDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-android-${{ matrix.arch }}-${{ env.NDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-android-${{ matrix.arch }}-${{ env.NDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-android-${{ matrix.arch }}-${{ env.NDK_VERSION }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-android-${{ matrix.arch }}-${{ env.NDK_VERSION }}-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -1197,8 +1197,8 @@ jobs:
           java-version: "17"
           cache: gradle
           cache-dependency-path: |
-            android/**/*.gradle*
-            android/gradle/wrapper/gradle-wrapper.properties
+            platforms/android/**/*.gradle*
+            platforms/android/gradle/wrapper/gradle-wrapper.properties
       - name: Verify Android signing configuration
         run: python3 tests/android_signing_selftest.py
       - name: Prepare persistent Android signing key
@@ -1214,7 +1214,7 @@ jobs:
         run: |
           python3 tests/gradle_wrapper_selftest.py
           python3 tools/ci/ensure_gradle_wrapper.py
-          (cd android && bash gradlew --version)
+          (cd platforms/android && bash gradlew --version)
       - name: Identify the pinned compiler for ccache
         run: echo "CCACHE_COMPILERCHECK=string:ndk-$NDK_VERSION-${{ matrix.abi }}" >> "$GITHUB_ENV"
       - uses: hendrikmuhs/ccache-action@v1.2
@@ -1242,14 +1242,14 @@ jobs:
         id: sdl-cache
         uses: actions/cache@v4
         with:
-          path: android/sdl
+          path: platforms/android/sdl
           key: sdl-${{ env.SDL_REF }}
       - name: Fetch SDL
         if: steps.sdl-cache.outputs.cache-hit != 'true'
         run: |
           for i in 1 2 3; do
-            git clone --depth 1 -b "$SDL_REF" https://github.com/libsdl-org/SDL android/sdl && exit 0
-            rm -rf android/sdl; sleep $((30 * i))
+            git clone --depth 1 -b "$SDL_REF" https://github.com/libsdl-org/SDL platforms/android/sdl && exit 0
+            rm -rf platforms/android/sdl; sleep $((30 * i))
           done
           exit 1
       - name: Cache OpenSSL for Android
@@ -1278,8 +1278,8 @@ jobs:
       - name: Generate asset manifest
         run: |
           if [ -d bedrock-samples-index/.git ]; then git -C bedrock-samples-index fetch --depth 1 origin HEAD && git -C bedrock-samples-index reset --soft FETCH_HEAD || echo "::warning::using the cached bedrock-samples index"; else for i in 1 2 3; do git clone --depth 1 --filter=blob:none --no-checkout https://github.com/Mojang/bedrock-samples bedrock-samples-index && break; sleep $((30 * i)); done; fi
-          mkdir -p android/app/src/main/assets
-          python3 tools/web/gen_manifest.py --repo bedrock-samples-index --out android/app/src/main/assets/assets-manifest.json
+          mkdir -p platforms/android/app/src/main/assets
+          python3 tools/web/gen_manifest.py --repo bedrock-samples-index --out platforms/android/app/src/main/assets/assets-manifest.json
 
       - name: Check Android ABI configuration
         run: |
@@ -1292,7 +1292,7 @@ jobs:
           "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/${{ matrix.compiler }}" \
             -std=c++23 -Isrc -fsyntax-only '-DPERLIN_EXPECT_ANDROID_ABI="${{ matrix.abi }}"' tests/android_abi_compile.cpp
       - name: Build APK
-        working-directory: android
+        working-directory: platforms/android
         env:
           PERLIN_KEYSTORE: ${{ env.PERLIN_ANDROID_PUBLISH == 'true' && format('{0}/perlin-release.jks', runner.temp) || '' }}
           PERLIN_KEYSTORE_PASSWORD: ${{ env.PERLIN_ANDROID_PUBLISH == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
@@ -1301,7 +1301,7 @@ jobs:
         run: |
           chmod +x gradlew
           args=(
-            -PsdlDir="$GITHUB_WORKSPACE/android/sdl"
+            -PsdlDir="$GITHUB_WORKSPACE/platforms/android/sdl"
             -PopensslBase="$GITHUB_WORKSPACE/ossl-android"
             -Pccache=true
             -PndkVersion="$NDK_VERSION"
@@ -1318,7 +1318,7 @@ jobs:
           # Retry Gradle dependency resolution and CMake dependency fetching,
           # not native compiler failures. The latter must keep healthy CPM
           # downloads and their diagnostic output intact.
-          python ../tools/ci/retry_configure.py -- ./gradlew --no-daemon \
+          python ../../tools/ci/retry_configure.py -- ./gradlew --no-daemon \
             ':app:configureCMakeRelease[${{ matrix.abi }}]' "${args[@]}"
           if [ "${{ matrix.abi }}" = armeabi-v7a ]; then
             # Use the exact checkout selected by the successful native configure.
@@ -1327,7 +1327,7 @@ jobs:
             if [ "${#caches[@]}" -ne 1 ]; then echo "::error::Expected one ARM32 CMake cache"; exit 1; fi
             wasm3_src=$(sed -n 's/^CPM_PACKAGE_wasm3_SOURCE_DIR:INTERNAL=//p' "${caches[0]}")
             test -f "$wasm3_src/source/m3_compile.c"
-            python ../tests/wasm3_arm32_dispatch_selftest.py "$wasm3_src"
+            python ../../tests/wasm3_arm32_dispatch_selftest.py "$wasm3_src"
           fi
           ./gradlew --no-daemon assembleRelease "${args[@]}"
       - name: Check completed FFmpeg SDK
@@ -1350,7 +1350,7 @@ jobs:
           ANDROID_SIGNING_CERT_SHA256: ${{ env.PERLIN_ANDROID_PUBLISH == 'true' && vars.ANDROID_SIGNING_CERT_SHA256 || '' }}
         run: |
           shopt -s nullglob
-          apks=(android/app/build/outputs/apk/release/*.apk)
+          apks=(platforms/android/app/build/outputs/apk/release/*.apk)
           if [ "${#apks[@]}" -ne 1 ]; then echo "::error::Expected exactly one APK"; exit 1; fi
           python3 tools/package/check_android_apk.py "${apks[0]}" "${{ matrix.abi }}"
           args=(verify "${apks[0]}" --build-tools "$ANDROID_HOME/build-tools/35.0.0" --version-code "$GITHUB_RUN_NUMBER")
@@ -1362,7 +1362,7 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/*.apk "dist/${{ matrix.asset }}"
+          cp platforms/android/app/build/outputs/apk/release/*.apk "dist/${{ matrix.asset }}"
       - uses: actions/upload-artifact@v7
         with:
           path: dist/${{ matrix.asset }}
@@ -1381,9 +1381,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-ios-arm64-xcode16.4-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-ios-arm64-xcode16.4-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-ios-arm64-xcode16.4-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'packaging/xbox/triplets/**') }}-
+            ffmpeg-ios-arm64-xcode16.4-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'tools/ci/install_ffmpeg_windows.ps1', 'platforms/xbox/triplets/**') }}-
             ffmpeg-ios-arm64-xcode16.4-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -1525,9 +1525,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ffmpeg-cache
-          key: ffmpeg-uwp-x64-${{ steps.uwp-toolchain.outputs.sdk }}-${{ steps.uwp-toolchain.outputs.vc }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'packaging/xbox/Build-Uwp.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ffmpeg-uwp-x64-${{ steps.uwp-toolchain.outputs.sdk }}-${{ steps.uwp-toolchain.outputs.vc }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'platforms/xbox/Build-Uwp.ps1') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ffmpeg-uwp-x64-${{ steps.uwp-toolchain.outputs.sdk }}-${{ steps.uwp-toolchain.outputs.vc }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'packaging/xbox/Build-Uwp.ps1') }}-
+            ffmpeg-uwp-x64-${{ steps.uwp-toolchain.outputs.sdk }}-${{ steps.uwp-toolchain.outputs.vc }}-${{ hashFiles('tools/ci/build_ffmpeg.py', 'cmake/PerlinFFmpeg.cmake', 'platforms/xbox/Build-Uwp.ps1') }}-
             ffmpeg-uwp-x64-${{ steps.uwp-toolchain.outputs.sdk }}-${{ steps.uwp-toolchain.outputs.vc }}-
       - name: Reset FFmpeg rebuild marker
         shell: bash
@@ -1540,14 +1540,14 @@ jobs:
         uses: ./.github/actions/build-cache
         with:
           path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-uwp-x64-fork-v2-${{ env.PERLIN_UWP_SDL_REPOSITORY }}-${{ env.PERLIN_UWP_SDL_REF }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/xbox/**') }}
+          key: deps-${{ env.DEPS_CACHE_VERSION }}-uwp-x64-fork-v2-${{ env.PERLIN_UWP_SDL_REPOSITORY }}-${{ env.PERLIN_UWP_SDL_REF }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'platforms/xbox/**') }}
           restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-uwp-x64-fork-v2-
       - name: Cache Xbox vcpkg binaries
         uses: actions/cache@v4
         with:
           path: .vcpkg-binary-uwp
-          key: vcpkg-uwp-x64-v1-${{ hashFiles('packaging/xbox/triplets/**') }}-${{ github.run_id }}
-          restore-keys: vcpkg-uwp-x64-v1-${{ hashFiles('packaging/xbox/triplets/**') }}-
+          key: vcpkg-uwp-x64-v1-${{ hashFiles('platforms/xbox/triplets/**') }}-${{ github.run_id }}
+          restore-keys: vcpkg-uwp-x64-v1-${{ hashFiles('platforms/xbox/triplets/**') }}-
       - name: Set up MSVC compiler cache
         uses: mozilla-actions/sccache-action@v0.0.11
         with:
@@ -1571,7 +1571,7 @@ jobs:
           $n = [long]$env:GITHUB_RUN_NUMBER
           $attempt = [long]$env:GITHUB_RUN_ATTEMPT
           $version = "1.$([math]::Floor($n / 65536)).$($n % 65536).$attempt"
-          .\packaging\xbox\Build-Uwp.ps1 -SdkVersion $env:PERLIN_SELECTED_UWP_SDK -PackageVersion $version -ConduitRef $env:CONDUIT_REF -Unsigned
+          .\platforms\xbox\Build-Uwp.ps1 -SdkVersion $env:PERLIN_SELECTED_UWP_SDK -PackageVersion $version -ConduitRef $env:CONDUIT_REF -Unsigned
           "PERLIN_UWP_SDK=$env:PERLIN_SELECTED_UWP_SDK" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Check completed FFmpeg SDK
         id: ffmpeg-ready
@@ -1594,11 +1594,11 @@ jobs:
         env:
           PERLIN_UWP_PFX_BASE64: ${{ secrets.PERLIN_UWP_PFX_BASE64 }}
           PERLIN_UWP_PFX_PASSWORD: ${{ secrets.PERLIN_UWP_PFX_PASSWORD }}
-        run: .\packaging\xbox\Sign-Uwp.ps1 -SdkVersion $env:PERLIN_UWP_SDK
+        run: .\platforms\xbox\Sign-Uwp.ps1 -SdkVersion $env:PERLIN_UWP_SDK
       - name: Sign pull request package with development certificate
         if: github.event_name == 'pull_request'
         shell: powershell
-        run: .\packaging\xbox\Sign-Uwp.ps1 -SdkVersion $env:PERLIN_UWP_SDK
+        run: .\platforms\xbox\Sign-Uwp.ps1 -SdkVersion $env:PERLIN_UWP_SDK
       - name: Bundle Xbox sideload files
         shell: powershell
         run: |
@@ -1748,7 +1748,7 @@ jobs:
                   "bundleIdentifier": "io.perlin.client",
                   "developerName": repo.split("/")[0],
                   "localizedDescription": "Nightly build of Perlin.",
-                  "iconURL": f"https://raw.githubusercontent.com/{repo}/main/packaging/icon/perlin.png",
+                  "iconURL": f"https://raw.githubusercontent.com/{repo}/main/platforms/icon/perlin.png",
                   "versions": [{
                       "version": version,
                       "date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),

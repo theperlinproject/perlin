@@ -10,7 +10,9 @@ namespace perlin {
     public:
         explicit Zoom(const ZoomSettings& settings) : cfg(settings), level(settings.level) {}
 
-        void SetConfig(const ZoomSettings& settings) { cfg = settings; }
+        void SetConfig(const ZoomSettings& settings) {
+            cfg = settings;
+        }
 
         LookDelta Update(float dt, bool held, float scroll, LookDelta raw) {
             if (held && !wasHeld && cfg.resetOnPress)
@@ -52,7 +54,9 @@ namespace perlin {
             const float half = baseDegrees * 0.5f * 0.017453292519943295f;
             return 2.0f * std::atan(std::tan(half) * factor) * 57.29577951308232f;
         }
-        bool Active() const { return active; }
+        bool Active() const {
+            return active;
+        }
 
     private:
         float Ease(float t) const {

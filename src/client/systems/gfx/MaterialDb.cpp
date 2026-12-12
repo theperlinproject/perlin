@@ -101,21 +101,24 @@ namespace perlin::material {
                 const bool test = d.Define("ALPHA_TEST");
                 const char* pass = nullptr;
                 if (d.Define("GLINT"))
-                    pass = test && d.Define("USE_COLOR_MASK") ? "AlphaTestColorMaskGlint" : test ? "AlphaTestGlint" : "Glint";
+                    pass = test && d.Define("USE_COLOR_MASK") ? "AlphaTestColorMaskGlint"
+                           : test                             ? "AlphaTestGlint"
+                                                              : "Glint";
                 else if (d.Define("USE_ONLY_EMISSIVE"))
                     pass = "AlphaTestEmissiveOnly";
                 else if (d.Define("USE_EMISSIVE"))
                     pass = test ? "AlphaTestEmissive" : "Emissive";
                 else if (d.Define("USE_COLOR_MASK"))
-                    pass = !test                              ? "ColorMask"
+                    pass = !test                             ? "ColorMask"
                            : d.Define("MULTIPLICATIVE_TINT") ? "AlphaTestColorMaskMultiplicativeTint"
-                                                               : "AlphaTestColorMask";
+                                                             : "AlphaTestColorMask";
                 else if (d.Define("MULTI_COLOR_TINT"))
                     pass = test ? "AlphaTestMultiColor" : "MultiColor";
                 else if (test)
                     pass = "AlphaTest";
                 if (pass)
-                    if (const auto b = builtins.find(str::Lower(std::string("Entity.") + pass)); b != builtins.end()) {
+                    if (const auto b = builtins.find(str::Lower(std::string("Entity.") + pass));
+                        b != builtins.end()) {
                         d.sourceFamily = b->second.sourceFamily;
                         d.sourcePass = b->second.sourcePass;
                         d.vertexShader = b->second.vertexShader;
@@ -530,7 +533,7 @@ namespace perlin::material {
                                  : name == "cracks_overlay"       ? "Cracks"
                                  : name.starts_with("name_")      ? "NameTag"
                                                                   : "Weather";
-            const char* pass = name == "ui_crosshair"                                       ? "Transparent"
+            const char* pass = name == "ui_crosshair"                                    ? "Transparent"
                                : name == "particles_alpha" || name == "particles_opaque" ? "AlphaTest"
                                                                                          : "Transparent";
             Def& d = alias(b.name, family, pass);
@@ -599,55 +602,81 @@ namespace perlin::material {
             {"map", "entity_alphatest", "", "", "", "", "", "", ""},
             {"on_screen_effect", "entity_alphatest", "COLOR_BASED", "", "Blending", "", "", "", ""},
             {"item_in_hand_entity_alphatest", "entity_alphatest", "", "", "", "", "", "", ""},
-            {"item_in_hand_entity_alphatest_color", "item_in_hand_entity_alphatest", "", "", "", "", "", "", ""},
-            {"item_in_hand_entity_alphatest_one_sided_color", "entity_alphatest_one_sided", "", "", "", "", "", "", ""},
+            {"item_in_hand_entity_alphatest_color", "item_in_hand_entity_alphatest", "", "", "", "", "", "",
+             ""},
+            {"item_in_hand_entity_alphatest_one_sided_color", "entity_alphatest_one_sided", "", "", "", "",
+             "", "", ""},
             {"entity_alphablend", "entity", "", "", "Blending", "", "", "", ""},
             {"entity_alphablend_nocolor", "entity_alphablend", "", "", "", "", "", "", ""},
             {"guardian_ghost", "entity_alphablend_nocolor", "USE_COLOR_MASK", "", "", "", "", "", ""},
-            {"player_spectator", "entity_alphablend_nocolor", "USE_COLOR_MASK,USE_UV_ANIM", "", "", "", "", "", ""},
+            {"player_spectator", "entity_alphablend_nocolor", "USE_COLOR_MASK,USE_UV_ANIM", "", "", "", "",
+             "", ""},
             {"entity_emissive", "entity", "USE_EMISSIVE", "", "", "", "", "", ""},
             {"glow_squid", "entity_emissive", "", "", "", "", "", "", ""},
             {"entity_emissive_alpha", "entity_nocull", "ALPHA_TEST,USE_EMISSIVE", "", "", "", "", "", ""},
             {"entity_emissive_alpha_one_sided", "entity", "ALPHA_TEST,USE_EMISSIVE", "", "", "", "", "", ""},
-            {"entity_emissive_layer_alpha_blend", "entity_nocull", "USE_COLOR_MASK,ALPHA_TEST", "", "Blending", "", "Equal", "SourceAlpha", "OneMinusSrcAlpha"},
-            {"entity_emissive_layer_alpha_test", "entity_nocull", "USE_COLOR_MASK,ALPHA_TEST", "", "", "", "Equal", "", ""},
-            {"entity_custom", "entity", "ALPHA_TEST,Blending,USE_OVERLAY,USE_MASK", "", "Blending", "", "", "", ""},
+            {"entity_emissive_layer_alpha_blend", "entity_nocull", "USE_COLOR_MASK,ALPHA_TEST", "",
+             "Blending", "", "Equal", "SourceAlpha", "OneMinusSrcAlpha"},
+            {"entity_emissive_layer_alpha_test", "entity_nocull", "USE_COLOR_MASK,ALPHA_TEST", "", "", "",
+             "Equal", "", ""},
+            {"entity_custom", "entity", "ALPHA_TEST,Blending,USE_OVERLAY,USE_MASK", "", "Blending", "", "",
+             "", ""},
             {"item_in_hand", "entity", "COLOR_BASED,NO_TEXTURE,ITEM_IN_HAND", "", "", "", "", "", ""},
-            {"item_in_hand_multicolor_tint", "item_in_hand", "COLOR_BASED,NO_TEXTURE,ITEM_IN_HAND,MULTI_COLOR_TINT", "USE_OVERLAY", "", "", "", "", ""},
+            {"item_in_hand_multicolor_tint", "item_in_hand",
+             "COLOR_BASED,NO_TEXTURE,ITEM_IN_HAND,MULTI_COLOR_TINT", "USE_OVERLAY", "", "", "", "", ""},
             {"map_decoration", "entity_static", "ALPHA_TEST,TINTED", "", "", "", "", "", ""},
             {"map_marker", "entity_static", "ALPHA_TEST", "", "", "", "", "", ""},
-            {"charged_creeper", "entity_static", "USE_UV_ANIM,ALPHA_TEST", "", "Blending,DisableCulling", "", "", "One", "One"},
+            {"charged_creeper", "entity_static", "USE_UV_ANIM,ALPHA_TEST", "", "Blending,DisableCulling", "",
+             "", "One", "One"},
             {"item_in_hand_glint", "item_in_hand", "GLINT", "", "", "", "", "", ""},
             {"entity_glint", "entity", "GLINT", "", "", "", "", "", ""},
             {"entity_alphatest_glint", "entity_alphatest", "GLINT", "", "", "", "", "", ""},
             {"entity_alphatest_glint_item", "entity_alphatest", "GLINT", "", "", "", "", "", ""},
             {"entity_change_color_glint", "entity_glint", "USE_COLOR_MASK", "", "", "", "", "", ""},
-            {"entity_alphatest_change_color", "entity_change_color", "ALPHA_TEST,USE_COLOR_MASK", "", "DisableAlphaWrite", "", "", "", ""},
-            {"entity_alphatest_change_color_glint", "entity_change_color", "ALPHA_TEST,USE_COLOR_MASK,GLINT", "", "", "", "", "", ""},
-            {"entity_alphatest_multicolor_tint", "entity", "ALPHA_TEST,MULTI_COLOR_TINT", "", "DisableAlphaWrite", "", "", "", ""},
-            {"beacon_beam", "entity_nocull", "COLOR_BASED,USE_COLOR_BLEND,USE_UV_ANIM", "", "", "", "", "", ""},
-            {"beacon_beam_transparent", "entity", "", "", "Blending,DisableCulling,DisableDepthWrite,DisableAlphaWrite", "", "", "SourceAlpha", "OneMinusSrcAlpha"},
+            {"entity_alphatest_change_color", "entity_change_color", "ALPHA_TEST,USE_COLOR_MASK", "",
+             "DisableAlphaWrite", "", "", "", ""},
+            {"entity_alphatest_change_color_glint", "entity_change_color", "ALPHA_TEST,USE_COLOR_MASK,GLINT",
+             "", "", "", "", "", ""},
+            {"entity_alphatest_multicolor_tint", "entity", "ALPHA_TEST,MULTI_COLOR_TINT", "",
+             "DisableAlphaWrite", "", "", "", ""},
+            {"beacon_beam", "entity_nocull", "COLOR_BASED,USE_COLOR_BLEND,USE_UV_ANIM", "", "", "", "", "",
+             ""},
+            {"beacon_beam_transparent", "entity", "", "",
+             "Blending,DisableCulling,DisableDepthWrite,DisableAlphaWrite", "", "", "SourceAlpha",
+             "OneMinusSrcAlpha"},
             {"conduit_wind", "entity_alphatest", "USE_UV_ANIM", "", "", "", "", "", ""},
             {"entity_multitexture", "entity", "USE_MULTITEXTURE", "", "", "", "", "", ""},
-            {"entity_multitexture_color_mask", "entity_multitexture", "COLOR_SECOND_TEXTURE", "", "", "", "", "", ""},
-            {"entity_multitexture_alpha_test", "entity_multitexture", "ALPHA_TEST", "", "DisableCulling", "", "", "", ""},
-            {"entity_multitexture_multiplicative_blend", "entity", "ALPHA_TEST,USE_COLOR_MASK,MULTIPLICATIVE_TINT,MULTIPLICATIVE_TINT_COLOR,USE_OVERLAY", "", "DisableCulling", "", "", "", ""},
-            {"entity_multitexture_alpha_test_color_mask", "entity_multitexture_color_mask", "ALPHA_TEST", "", "DisableCulling", "", "", "", ""},
+            {"entity_multitexture_color_mask", "entity_multitexture", "COLOR_SECOND_TEXTURE", "", "", "", "",
+             "", ""},
+            {"entity_multitexture_alpha_test", "entity_multitexture", "ALPHA_TEST", "", "DisableCulling", "",
+             "", "", ""},
+            {"entity_multitexture_multiplicative_blend", "entity",
+             "ALPHA_TEST,USE_COLOR_MASK,MULTIPLICATIVE_TINT,MULTIPLICATIVE_TINT_COLOR,USE_OVERLAY", "",
+             "DisableCulling", "", "", "", ""},
+            {"entity_multitexture_alpha_test_color_mask", "entity_multitexture_color_mask", "ALPHA_TEST", "",
+             "DisableCulling", "", "", "", ""},
             {"entity_lead_base", "entity", "", "", "DisableCulling", "", "", "", ""},
             {"entity_multitexture_masked", "entity_alphatest", "MASKED_MULTITEXTURE", "", "", "", "", "", ""},
-            {"moving_block", "entity_static", "LOW_PRECISION,TEXEL_AA,ATLAS_TEXTURE,AS_ENTITY_RENDERER", "", "", "", "", "", ""},
+            {"moving_block", "entity_static", "LOW_PRECISION,TEXEL_AA,ATLAS_TEXTURE,AS_ENTITY_RENDERER", "",
+             "", "", "", "", ""},
             {"moving_block_seasons", "moving_block", "SEASONS", "", "", "", "", "", ""},
-            {"moving_block_alpha_seasons", "moving_block_seasons", "ALPHA_TEST", "", "DisableCulling,EnableAlphaToCoverage", "", "", "", ""},
-            {"moving_block_alpha_single_side", "moving_block", "ALPHA_TEST", "", "EnableAlphaToCoverage", "", "", "", ""},
-            {"moving_block_alpha", "moving_block_alpha_single_side", "", "", "DisableCulling", "", "", "", ""},
+            {"moving_block_alpha_seasons", "moving_block_seasons", "ALPHA_TEST", "",
+             "DisableCulling,EnableAlphaToCoverage", "", "", "", ""},
+            {"moving_block_alpha_single_side", "moving_block", "ALPHA_TEST", "", "EnableAlphaToCoverage", "",
+             "", "", ""},
+            {"moving_block_alpha", "moving_block_alpha_single_side", "", "", "DisableCulling", "", "", "",
+             ""},
             {"moving_block_double_side", "moving_block", "", "", "DisableCulling", "", "", "", ""},
             {"moving_block_blend", "moving_block", "BLEND", "", "Blending", "", "", "", ""},
             {"entity_beam", "entity_nocull", "USE_UV_ANIM,ALPHA_TEST,COLOR_BASED", "", "", "", "", "", ""},
-            {"entity_beam_additive", "entity_alphablend", "COLOR_BASED,NO_TEXTURE", "USE_OVERLAY", "Blending,DisableDepthWrite", "", "", "SourceAlpha", "One"},
-            {"entity_dissolve_layer0", "entity", "TINTED_ALPHA_TEST", "", "DisableColorWrite", "", "", "", ""},
+            {"entity_beam_additive", "entity_alphablend", "COLOR_BASED,NO_TEXTURE", "USE_OVERLAY",
+             "Blending,DisableDepthWrite", "", "", "SourceAlpha", "One"},
+            {"entity_dissolve_layer0", "entity", "TINTED_ALPHA_TEST", "", "DisableColorWrite", "", "", "",
+             ""},
             {"entity_dissolve_layer1", "entity", "ALPHA_TEST", "USE_OVERLAY", "", "", "Equal", "", ""},
             {"banner", "entity_static", "ENABLE_FOG,ENABLE_LIGHT", "", "Blending", "", "LessEqual", "", ""},
-            {"banner_pole", "banner", "ENABLE_FOG,ENABLE_LIGHT,DISABLE_TINTING", "", "", "Blending", "", "", ""},
+            {"banner_pole", "banner", "ENABLE_FOG,ENABLE_LIGHT,DISABLE_TINTING", "", "", "Blending", "", "",
+             ""},
             {"agent", "entity", "", "", "", "", "", "", ""},
             {"armadillo", "entity_alphatest", "", "", "", "", "", "", ""},
             {"armor", "entity_alphatest", "", "", "", "", "", "", ""},
@@ -795,15 +824,18 @@ namespace perlin::material {
             {"zombie_villager_v2", "entity_alphatest", "", "", "", "", "LessEqual", "", ""},
             {"zombie_villager_v2_masked", "entity_multitexture_masked", "", "", "", "", "LessEqual", "", ""},
             {"player_animated", "entity_alphatest", "USE_UV_ANIM", "", "", "", "", "", ""},
-            {"experience_orb", "entity", "USE_UV_ANIM,ALPHA_TEST,Blending,USE_OVERLAY,USE_MASK", "", "", "", "", "", ""},
+            {"experience_orb", "entity", "USE_UV_ANIM,ALPHA_TEST,Blending,USE_OVERLAY,USE_MASK", "", "", "",
+             "", "", ""},
             {"sniffer", "entity_alphatest", "", "", "", "", "", "", ""},
             {"camel", "entity_alphatest", "", "", "", "", "", "", ""},
             {"pattern", "entity_static", "ENABLE_FOG,ENABLE_LIGHT", "", "", "", "LessEqual", "", ""},
             {"pattern_glint", "pattern", "GLINT", "", "", "", "", "", ""},
             {"breeze", "entity_alphatest", "", "", "", "", "", "", ""},
             {"breeze_eyes", "entity_emissive_layer_alpha_test", "", "", "", "", "", "", ""},
-            {"breeze_wind", "entity_static", "USE_UV_ANIM,ALPHA_TEST", "", "Blending,DisableCulling,DisableDepthWrite", "", "", "", ""},
-            {"breeze_wind_charge", "entity_static", "USE_UV_ANIM,ALPHA_TEST", "", "Blending,DisableCulling,DisableDepthWrite", "", "", "SourceAlpha", "One"},
+            {"breeze_wind", "entity_static", "USE_UV_ANIM,ALPHA_TEST", "",
+             "Blending,DisableCulling,DisableDepthWrite", "", "", "", ""},
+            {"breeze_wind_charge", "entity_static", "USE_UV_ANIM,ALPHA_TEST", "",
+             "Blending,DisableCulling,DisableDepthWrite", "", "", "SourceAlpha", "One"},
             {"bogged", "entity_alphatest", "", "", "", "", "", "", ""},
             {"bogged_clothes", "entity_alphatest", "", "", "", "", "", "", ""},
             {"saddle", "entity_alphatest", "", "", "", "", "", "", ""},

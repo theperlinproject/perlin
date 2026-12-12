@@ -48,7 +48,8 @@ namespace perlin {
 
         bool ReadJson(const std::string& url, const fs::path& scratch, json::Value& out) {
             std::string text, error;
-            return Download(url, scratch) && file::Read(scratch, text) && json::Value::Parse(text, out, error);
+            return Download(url, scratch) && file::Read(scratch, text) &&
+                   json::Value::Parse(text, out, error);
         }
 #endif
 
@@ -129,7 +130,8 @@ namespace perlin {
             return fs::exists(MojangFonts::UnihexPath(dataDir), ec) &&
                    fs::file_size(MojangFonts::UnihexPath(dataDir), ec) > 1024 &&
                    fs::exists(fs::path(dataDir) / "font" / "ascii.png", ec) &&
-                   fs::exists(fs::path(dataDir) / "font" / "accented.png", ec) && clientassets::Ready(dataDir);
+                   fs::exists(fs::path(dataDir) / "font" / "accented.png", ec) &&
+                   clientassets::Ready(dataDir);
         }
     }
 
@@ -174,7 +176,9 @@ namespace perlin {
         struct Finish {
             assets::Job& job;
             bool ok = false;
-            ~Finish() { job.stage = ok ? assets::Stage::Done : assets::Stage::Failed; }
+            ~Finish() {
+                job.stage = ok ? assets::Stage::Done : assets::Stage::Failed;
+            }
         } finish{job};
         const fs::path root = fs::path(dataDir) / "fonts";
         const fs::path hexOut = UnihexPath(dataDir);
@@ -233,17 +237,20 @@ namespace perlin {
             fs::remove(jar, ec);
         }
         json::Value assets;
-        const bool haveIndex = (!ok || needsPack) && !indexUrl.empty() &&
-                               ReadJson(indexUrl, root / "assets.tmp", assets);
+        const bool haveIndex =
+            (!ok || needsPack) && !indexUrl.empty() && ReadJson(indexUrl, root / "assets.tmp", assets);
         if (needsPack) {
             bool installed = false;
             if (haveIndex) {
                 if (const auto asset = programmerart::Find(assets)) {
                     const auto response = http::GetUrl(asset->Url(), {}, 120);
-                    installed = response.status == 200 && programmerart::Install(dataDir, *asset, response.body);
+                    installed =
+                        response.status == 200 && programmerart::Install(dataDir, *asset, response.body);
                 }
             }
-            Log("packs", "{}", installed ? "Programmer Art ready" : "Programmer Art download unavailable; retry next startup");
+            Log("packs", "{}",
+                installed ? "Programmer Art ready"
+                          : "Programmer Art download unavailable; retry next startup");
         }
         if (!ok && haveIndex) {
             if (const json::Value* objects = assets.Find("objects"); objects && objects->IsObject())

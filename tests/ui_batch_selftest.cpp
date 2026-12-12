@@ -14,8 +14,8 @@
 using namespace perlin;
 
 static bool PackNormalWinding() {
-    const UiVertex triangle[] = {{0, 0, 0, 0xFFFFFFFFu, 0, 0}, {1, 0, 0, 0xFFFFFFFFu, 1, 0},
-                                 {0, 1, 0, 0xFFFFFFFFu, 0, 1}};
+    const UiVertex triangle[] = {
+        {0, 0, 0, 0xFFFFFFFFu, 0, 0}, {1, 0, 0, 0xFFFFFFFFu, 1, 0}, {0, 1, 0, 0xFFFFFFFFu, 0, 1}};
     const uint32_t indices[] = {0, 1, 2};
     const glm::mat4 identity(1.0f);
     const auto normalZ = [&](const float* faceToward) {
@@ -57,8 +57,10 @@ int main(int argc, char** argv) {
         std::printf("no device: %s\n", error.c_str());
         return 77;
     }
-    const UiVertex quad[4] = {{0, 0, 0, 0xFFFFFFFFu, 0, 0}, {1, 0, 0, 0xFFFFFFFFu, 1, 0},
-                              {1, 1, 0, 0xFFFFFFFFu, 1, 1}, {0, 1, 0, 0xFFFFFFFFu, 0, 1}};
+    const UiVertex quad[4] = {{0, 0, 0, 0xFFFFFFFFu, 0, 0},
+                              {1, 0, 0, 0xFFFFFFFFu, 1, 0},
+                              {1, 1, 0, 0xFFFFFFFFu, 1, 1},
+                              {0, 1, 0, 0xFFFFFFFFu, 0, 1}};
     const uint32_t idx[6] = {0, 1, 2, 0, 2, 3};
     const uint32_t mesh = ctx.UiCreateMesh(quad, 4, idx, 6);
     std::vector<uint8_t> px(16 * 16 * 4, 255);
@@ -83,7 +85,8 @@ int main(int argc, char** argv) {
             d.mesh = mesh;
             d.texture = tex;
             d.depth = true;
-            const glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3((i % 20) - 10.0f, 0.0f, i < 100 ? 5.0f : -60.0f));
+            const glm::mat4 m =
+                glm::translate(glm::mat4(1.0f), glm::vec3((i % 20) - 10.0f, 0.0f, i < 100 ? 5.0f : -60.0f));
             std::memcpy(d.model, glm::value_ptr(m), 64);
             ctx.UiSubmit(UiLayer::World, d);
         }
@@ -91,7 +94,8 @@ int main(int argc, char** argv) {
             UiDraw d;
             d.mesh = mesh;
             d.texture = tex;
-            const glm::mat4 m = glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(i * 3.0f, 10.0f, 0.0f)), glm::vec3(8.0f));
+            const glm::mat4 m = glm::scale(glm::translate(glm::mat4(1.0f), glm::vec3(i * 3.0f, 10.0f, 0.0f)),
+                                           glm::vec3(8.0f));
             std::memcpy(d.model, glm::value_ptr(m), 64);
             ctx.UiSubmit(UiLayer::Gui, d);
         }
@@ -105,6 +109,7 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(lastIndirect));
     const bool batching = std::getenv("PERLIN_NO_GPU_UI") == nullptr;
     const bool ok = batching ? lastIndirect >= 3 : lastDraws >= 300;
-    std::printf("%s %s\n", ok ? "ok  " : "FAIL", batching ? "ui draws batch into multi draws" : "fallback draws one by one");
+    std::printf("%s %s\n", ok ? "ok  " : "FAIL",
+                batching ? "ui draws batch into multi draws" : "fallback draws one by one");
     return ok ? 0 : 1;
 }

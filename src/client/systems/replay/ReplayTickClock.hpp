@@ -10,8 +10,9 @@ namespace perlin::replay {
             now = std::max(0.0, ms);
             next = (std::floor(now / tickMs) + 1.0) * tickMs;
         }
-        template<class Advance, class Tick> void AdvanceTo(double ms, Advance&& advance, Tick&& tick) {
-            if (ms <= now) return;
+        template <class Advance, class Tick> void AdvanceTo(double ms, Advance&& advance, Tick&& tick) {
+            if (ms <= now)
+                return;
             while (next <= ms) {
                 advance(next - now);
                 now = next;
@@ -23,7 +24,10 @@ namespace perlin::replay {
                 now = ms;
             }
         }
-        double Partial() const { return std::clamp(1.0 - (next - now) / tickMs, 0.0, 1.0); }
+        double Partial() const {
+            return std::clamp(1.0 - (next - now) / tickMs, 0.0, 1.0);
+        }
+
     private:
         double now = 0.0, next = tickMs;
     };

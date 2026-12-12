@@ -101,9 +101,15 @@ namespace perlin::replay {
         void AddMarker(const std::string& name);
         bool Stop(const std::string& outPath, const std::vector<uint8_t>& thumbnailPng, std::string& error);
         void Abort();
-        bool Active() const { std::lock_guard lock(mutex); return active; }
+        bool Active() const {
+            std::lock_guard lock(mutex);
+            return active;
+        }
         uint32_t ElapsedMs() const;
-        uint64_t BytesWritten() const { std::lock_guard lock(mutex); return bytesTotal; }
+        uint64_t BytesWritten() const {
+            std::lock_guard lock(mutex);
+            return bytesTotal;
+        }
 
     private:
         void FlushLocked();
@@ -127,10 +133,14 @@ namespace perlin::replay {
         bool Open(const std::string& path, std::string& error);
         static bool ReadMetadata(const std::string& path, Metadata& out, std::vector<uint8_t>* thumbnail,
                                  std::string& error);
-        const Metadata& Meta() const { return meta; }
+        const Metadata& Meta() const {
+            return meta;
+        }
         bool LoadChunk(size_t index, std::vector<Record>& out, std::string& error);
         std::string ReadFile(const std::string& name);
-        const std::string& Path() const { return path; }
+        const std::string& Path() const {
+            return path;
+        }
 
     private:
         std::string path;

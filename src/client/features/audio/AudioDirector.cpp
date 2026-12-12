@@ -25,19 +25,21 @@ namespace perlin::audio {
         deps.sounds.SetBlockNamer([this](int32_t runtimeId) {
             return deps.palette.Name(deps.palette.InternRuntime(runtimeId));
         });
-        deps.sounds.SetBlockResourceKey(
-            [this](const std::string& name) { return deps.palette.ResourcePackKey(name); });
-        deps.sounds.SetSubtitleHook([this](const std::string& sound, const glm::dvec3& position, float volume,
-                                           bool global) {
-            if (deps.options.sound.subtitles)
-                subtitles.Add(sound, position, volume, global, ClockSeconds());
+        deps.sounds.SetBlockResourceKey([this](const std::string& name) {
+            return deps.palette.ResourcePackKey(name);
         });
+        deps.sounds.SetSubtitleHook(
+            [this](const std::string& sound, const glm::dvec3& position, float volume, bool global) {
+                if (deps.options.sound.subtitles)
+                    subtitles.Add(sound, position, volume, global, ClockSeconds());
+            });
     }
 
     void AudioDirector::UpdateListener(GameSession* live) {
         Volumes volumes;
         const SoundSettings& v = deps.options.sound;
-        volumes.v = {v.master, v.music, v.record, v.weather, v.block, v.hostile, v.neutral, v.player, v.ambient, v.voice};
+        volumes.v = {v.master,  v.music,   v.record, v.weather, v.block,
+                     v.hostile, v.neutral, v.player, v.ambient, v.voice};
         deps.engine.SetVolumes(volumes);
         const bool atCamera = live && live->Camera().PoseActive() && !live->Camera().AudioAtPlayer();
         const CameraPose p = atCamera ? live->Camera().Pose() : CameraPose{};
@@ -54,7 +56,8 @@ namespace perlin::audio {
         }
     }
 
-    bool AudioDirector::EchoesLocalPlace(const GameSession::SoundRequest& r, const std::string& lowered) const {
+    bool AudioDirector::EchoesLocalPlace(const GameSession::SoundRequest& r,
+                                         const std::string& lowered) const {
         if (lowered != "place" && lowered != "itemuseon")
             return false;
         if (Clock::now() - lastLocalPlace.at >= std::chrono::milliseconds(900))
@@ -78,7 +81,7 @@ namespace perlin::audio {
                         break;
                 }
                 const PlaybackOptions playback{r.loopCount, r.serverInitiated || r.bypassListenerRangeCheck,
-                                                r.handle.has_value(), r.playbackPositionSeconds};
+                                               r.handle.has_value(), r.playbackPositionSeconds};
                 uint64_t id = deps.sounds.PlayNamed(r.name, at, r.volume, r.pitch, !r.global, playback);
                 if (id == 0 && live.IsJava() && (r.name == "game.player.hurt" || r.name == "game.player.die"))
                     id = deps.sounds.PlayNamed("damage.hit", at, r.volume, r.pitch, !r.global, playback);
@@ -93,8 +96,9 @@ namespace perlin::audio {
             }
             case GameSession::SoundRequest::Kind::Level: {
                 std::string lowered = r.name;
-                std::ranges::transform(lowered, lowered.begin(),
-                                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                std::ranges::transform(lowered, lowered.begin(), [](unsigned char c) {
+                    return static_cast<char>(std::tolower(c));
+                });
                 if (EchoesLocalPlace(r, lowered))
                     break;
                 deps.sounds.PlayLevelSound(r.name, at, r.extra, r.entityType, r.baby, r.global);
@@ -159,15 +163,17 @@ namespace perlin::audio {
             name = deps.palette.Name(id);
             return true;
         };
-        port.hasBlockSound = [this](const std::string& name) { return !deps.sounds.BlockSoundType(name).empty(); };
+        port.hasBlockSound = [this](const std::string& name) {
+            return !deps.sounds.BlockSoundType(name).empty();
+        };
         port.playerEvent = [this](const std::string& event, const glm::dvec3& at) {
             deps.sounds.PlayEntityEvent("minecraft:player", event, at);
         };
         port.blockEvent = [this](const std::string& name, const std::string& event, const glm::dvec3& at) {
             deps.sounds.PlayBlockEvent(name, event, at);
         };
-        movement.Update(deps.player.State(), deps.player.Sneaking(), deps.hudState.mode == ui::GameMode::Spectator, dt,
-                        port);
+        movement.Update(deps.player.State(), deps.player.Sneaking(),
+                        deps.hudState.mode == ui::GameMode::Spectator, dt, port);
     }
 
     void AudioDirector::UpdateSubtitles() {
@@ -191,9 +197,15 @@ namespace perlin::audio {
             javaVoices.clear();
             soundSession = live;
         }
-        std::erase_if(serverSounds, [this](const auto& entry) { return !deps.engine.Active(entry.second); });
-        std::erase_if(javaVoices, [this](const auto& entry) { return !deps.engine.Active(entry.first); });
-        std::erase_if(serverVoices, [this](uint64_t voice) { return !deps.engine.Active(voice); });
+        std::erase_if(serverSounds, [this](const auto& entry) {
+            return !deps.engine.Active(entry.second);
+        });
+        std::erase_if(javaVoices, [this](const auto& entry) {
+            return !deps.engine.Active(entry.first);
+        });
+        std::erase_if(serverVoices, [this](uint64_t voice) {
+            return !deps.engine.Active(voice);
+        });
         const std::string root = deps.vanillaRoot();
         deps.sounds.SetJavaMode(live && live->IsJava());
         deps.sounds.Configure(root, deps.packDirectories(),

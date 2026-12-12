@@ -1,4 +1,4 @@
-#include "client/screen/screens/CreativeCatalogView.hpp"
+#include "client/screen/screens/inventory/CreativeCatalogView.hpp"
 #include "client/selftest/Check.hpp"
 
 #include <set>
@@ -8,7 +8,9 @@
 namespace {
     struct Icon {
         bool empty = false;
-        bool Empty() const { return empty; }
+        bool Empty() const {
+            return empty;
+        }
     };
     struct Group {
         int category;
@@ -37,21 +39,35 @@ int main() {
     for (int category : {-1, 0, 5, 6, 7, 255})
         t.Equal(creative::TabForCategory(category), -1, "non-tab categories do not alias a visible tab");
 
-    Catalog catalog{
-        {{1, "zeta", {}}, {2, "nature", {}}, {1, "", {}}, {1, "alpha", {}},
-         {1, "single", {}}, {1, "iconless", {true}}, {1, "empty", {}}},
-        {{3, 800}, {0, 900}, {2, 111}, {1, 400}, {0, 3}, {3, 77},
-         {2, 222}, {4, 18}, {5, 16}, {5, 4}, {-1, 999}, {99, 998}}};
+    Catalog catalog{{{1, "zeta", {}},
+                     {2, "nature", {}},
+                     {1, "", {}},
+                     {1, "alpha", {}},
+                     {1, "single", {}},
+                     {1, "iconless", {true}},
+                     {1, "empty", {}}},
+                    {{3, 800},
+                     {0, 900},
+                     {2, 111},
+                     {1, 400},
+                     {0, 3},
+                     {3, 77},
+                     {2, 222},
+                     {4, 18},
+                     {5, 16},
+                     {5, 4},
+                     {-1, 999},
+                     {99, 998}}};
     std::set<size_t> expanded;
     const std::vector<creative::Cell> collapsed{
         {0, K::CollapsedGroup}, {2, K::Item}, {6, K::Item}, {3, K::CollapsedGroup},
-        {7, K::Item}, {8, K::Item}, {9, K::Item}};
+        {7, K::Item},           {8, K::Item}, {9, K::Item}};
     t.Equal(creative::Category(catalog, 1, expanded), collapsed,
             "server group order precedes entry interleaving and group names are not alphabetized");
     expanded.insert(0);
     const std::vector<creative::Cell> firstOpen{
-        {0, K::ExpandedGroup}, {1, K::GroupItem}, {4, K::GroupItem}, {2, K::Item}, {6, K::Item},
-        {3, K::CollapsedGroup}, {7, K::Item}, {8, K::Item}, {9, K::Item}};
+        {0, K::ExpandedGroup},  {1, K::GroupItem}, {4, K::GroupItem}, {2, K::Item}, {6, K::Item},
+        {3, K::CollapsedGroup}, {7, K::Item},      {8, K::Item},      {9, K::Item}};
     t.Equal(creative::Category(catalog, 1, expanded), firstOpen,
             "expansion inserts members in packet order without grid-row padding");
     expanded.insert(3);
@@ -68,7 +84,9 @@ int main() {
     expanded.erase(0);
     t.Equal(creative::Category(catalog, 1, expanded).front(), creative::Cell{0, K::CollapsedGroup},
             "collapsing one group does not alter the other group's expansion");
-    const auto search = creative::Search(catalog, [](const Item& item) { return item.id >= 800; });
+    const auto search = creative::Search(catalog, [](const Item& item) {
+        return item.id >= 800;
+    });
     t.Equal(search, std::vector<creative::Cell>{{0, K::Item}, {1, K::Item}, {10, K::Item}, {11, K::Item}},
             "search projection retains received item order and leaves visibility to its predicate");
     t.Check(creative::Category(Catalog{}, 1, expanded).empty(), "an empty packet has no stale rows");

@@ -97,8 +97,9 @@ namespace perlin::heldbuild {
         return static_cast<int64_t>(static_cast<int>(delay)) * 1000000;
     }
 
-    std::optional<Target> HeldBuild::Next(const Hit& hit, glm::vec3 eye, glm::vec3 velocity, glm::vec3 moved, bool sneaking, int64_t nowNs,
-                                          uint64_t simulationTick, const std::function<bool(glm::ivec3)>& canBuildOver) {
+    std::optional<Target> HeldBuild::Next(const Hit& hit, glm::vec3 eye, glm::vec3 velocity, glm::vec3 moved,
+                                          bool sneaking, int64_t nowNs, uint64_t simulationTick,
+                                          const std::function<bool(glm::ivec3)>& canBuildOver) {
         pendingLine = replacedSupport = false;
         if (lastAttemptTick == simulationTick)
             return std::nullopt;
@@ -112,7 +113,8 @@ namespace perlin::heldbuild {
         } else if (hit.block && !hit.assist) {
             click = hit.target;
             const float xy = velocity.x * velocity.x + velocity.y * velocity.y;
-            if (lastSnappable && !hasDirection && hasLastBuilt && velocity.z * velocity.z + xy > 0.0099999998f) {
+            if (lastSnappable && !hasDirection && hasLastBuilt &&
+                velocity.z * velocity.z + xy > 0.0099999998f) {
 
                 const int face = FacingFromVec(velocity);
                 click = {sneaking ? hit.target.support : lastBuilt, face};
@@ -124,7 +126,8 @@ namespace perlin::heldbuild {
         const bool replaces = canBuildOver(click.support);
         if (replaces)
             click.face = 1;
-        const glm::ivec3 cell = replaces ? click.support : click.support + kFaceNormal[std::clamp(click.face, 0, 5)];
+        const glm::ivec3 cell =
+            replaces ? click.support : click.support + kFaceNormal[std::clamp(click.face, 0, 5)];
         const int64_t deadline = lastBuildNs + DelayNs(moved, sneaking);
         if (deadline >= nowNs)
             return std::nullopt;
@@ -147,7 +150,8 @@ namespace perlin::heldbuild {
         return click;
     }
 
-    void HeldBuild::Built(const Target& clicked, glm::ivec3 cell, bool snappable, bool interactive, int64_t nowNs, bool fromRepeat) {
+    void HeldBuild::Built(const Target& clicked, glm::ivec3 cell, bool snappable, bool interactive,
+                          int64_t nowNs, bool fromRepeat) {
         if (fromRepeat && pendingLine)
             nextBuild += direction;
         lastInteractive = interactive;

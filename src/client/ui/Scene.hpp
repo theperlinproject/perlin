@@ -7,8 +7,27 @@
 
 namespace perlin::ui {
     enum class Theme {
-        None, Title, List, Options, Keybinds, Menu, Pause, Inventory, Creative, Chest, Death, Disconnect, Loading,
-        Download, Credits, Bed, Form, Hud, Replay, Plugin, Server
+        None,
+        Title,
+        List,
+        Options,
+        Keybinds,
+        Menu,
+        Pause,
+        Inventory,
+        Creative,
+        Chest,
+        Death,
+        Disconnect,
+        Loading,
+        Download,
+        Credits,
+        Bed,
+        Form,
+        Hud,
+        Replay,
+        Plugin,
+        Server
     };
 
     struct SceneRun {
@@ -28,7 +47,18 @@ namespace perlin::ui {
     };
 
     struct SceneNode {
-        enum Kind { Box = 0, Image = 1, Item = 2, Text = 3, Rect = 4, Gradient = 5, Link = 6, Label = 7, Button = 8, Slider = 9 };
+        enum Kind {
+            Box = 0,
+            Image = 1,
+            Item = 2,
+            Text = 3,
+            Rect = 4,
+            Gradient = 5,
+            Link = 6,
+            Label = 7,
+            Button = 8,
+            Slider = 9
+        };
 
         int kind = Box;
         std::string id;
@@ -102,14 +132,18 @@ namespace perlin::ui {
         int Depth() const {
             return static_cast<int>(stack.size()) - 1;
         }
-        std::vector<SceneNode>& Current() { return *stack.back(); }
+        std::vector<SceneNode>& Current() {
+            return *stack.back();
+        }
 
     private:
         std::vector<std::vector<SceneNode>*> stack;
     };
 
     std::string SceneNumber(float v);
-    inline std::string SceneFlag(bool v) { return v ? "1" : ""; }
+    inline std::string SceneFlag(bool v) {
+        return v ? "1" : "";
+    }
     std::vector<SceneRun> ParseFormatLines(const std::string& text, const std::string& baseColor);
     std::vector<SceneRun> ParseFormatRuns(const std::string& text, const std::string& baseColor,
                                           float alpha = 1.0f, bool breaks = false);

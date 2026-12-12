@@ -33,5 +33,5 @@ The latest nightly's list is always at
 `https://github.com/<owner>/<repo>/releases/download/nightly/downloads.json`.
 
 Building them locally: `tools/package/make-appimage.sh`, `make-deb.sh` and `make-dmg.sh` take the
-folder `cmake --install build --prefix dist` writes; `packaging/windows/perlin.iss` is an Inno
-Setup 6 script (`iscc /DSourceDir=<dist> packaging\windows\perlin.iss`).
+folder `cmake --install build --prefix dist` writes; `platforms/windows/perlin.iss` is an Inno
+Setup 6 script (`iscc /DSourceDir=<dist> platforms\windows\perlin.iss`).

@@ -121,7 +121,7 @@ Without any external binary or metadata, the following inventories every packet 
 
 ```sh
 python tools/protocol_audit.py --output packet-inventory.json --markdown packet-inventory.md
-python tools/protocol_audit.py --spec protocol/legacy/bedrock-1.26.51.json --output packet-inventory-2193.json
+python tools/protocol_audit.py --spec tools/protogen/specs/legacy/bedrock-1.26.51.json --output packet-inventory-2193.json
 ```
 
 The optional `--binary-inventory` and `--official-dir` inputs add independent catalog comparisons. `--reference-handler-manifest` adds the matched client dispatch targets after checking the executable SHA-256, packet IDs, names, and implementation addresses against the selected executable catalog. The binary/PDB scripts and retained evidence are described in `evidence/README.md`.

@@ -1,15 +1,15 @@
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "network/JavaChunks.hpp"
-#include "network/Java1122SessionWire.hpp"
-#include "network/Java1122Registry.hpp"
+#include "network/java/JavaChunks.hpp"
+#include "network/java/1.12.2/Java1122SessionWire.hpp"
+#include "network/java/1.12.2/Java1122Registry.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
-#include "network/JavaChat.hpp"
-#include "network/JavaLegacyText.hpp"
-#include "network/JavaEntityMetadata.hpp"
-#include "network/JavaLegacyBlocks.hpp"
-#include "network/JavaTarget.hpp"
-#include "network/JavaWorldEvents.hpp"
-#include "network/JavaWire.hpp"
+#include "network/java/JavaChat.hpp"
+#include "network/java/JavaLegacyText.hpp"
+#include "network/java/JavaEntityMetadata.hpp"
+#include "network/java/JavaLegacyBlocks.hpp"
+#include "network/java/JavaTarget.hpp"
+#include "network/java/JavaWorldEvents.hpp"
+#include "network/java/JavaWire.hpp"
 #include "util/JsonValue.hpp"
 #include "util/Log.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -59,14 +59,14 @@ namespace perlin {
             if (in.ok) {
                 if (where == 2) {
                     std::lock_guard lock(statusMutex);
-                    titleText.SetAction(text.text, TitleText::Clock::now());
+                    serverUi.titleText.SetAction(text.text, TitleText::Clock::now());
                 } else
-                    PushJavaChat(std::move(text));
+                    PushRichChat(std::move(text));
             }
             return in.ok;
         }
         case 0x03: {
-            serverTick = in.U64();
+            motionState.serverTick = in.U64();
             auto ticks = static_cast<int64_t>(in.U64());
             if (in.ok) {
                 NoteTime(ticks == INT64_MIN ? 0 : std::abs(ticks));
@@ -78,10 +78,10 @@ namespace perlin {
             int x, y, z;
             in.Position(x, y, z);
             if (in.ok) {
-                worldSpawn[0] = x;
-                worldSpawn[1] = y;
-                worldSpawn[2] = z;
-                haveWorldSpawn = true;
+                worldState.spawn[0] = x;
+                worldState.spawn[1] = y;
+                worldState.spawn[2] = z;
+                worldState.haveWorldSpawn = true;
             }
             return in.ok;
         }
@@ -97,15 +97,15 @@ namespace perlin {
                 saturation = 0;
             {
                 std::lock_guard lock(statusMutex);
-                vitals.health = health;
-                vitals.hunger = float(hunger);
-                vitals.saturation = saturation;
-                vitals.known = true;
+                playerState.vitals.health = health;
+                playerState.vitals.hunger = float(hunger);
+                playerState.vitals.saturation = saturation;
+                playerState.vitals.known = true;
             }
             if (health <= 0) {
-                std::lock_guard lock(deathMutex);
-                deathCause = "";
-                deathPending = true;
+                std::lock_guard lock(playerState.deathMutex);
+                playerState.deathCause = "";
+                playerState.deathPending = true;
             }
             return true;
         }
@@ -116,26 +116,27 @@ namespace perlin {
             const auto type = in.String(16 * 4);
             if (!in.ok || in.Remaining())
                 return false;
-            return RespawnJavaWorld(mode, dim, difficulty, type == "flat", javaWireDimension != dim);
+            return RespawnJavaWorld(mode, dim, difficulty, type == "flat", javaPlay.wireDimension != dim);
         }
         case 0x08: { // NetHandlerPlayClient.handlePlayerPosLook (relative to the current client pose).
-            java::PositionLook previous{javaPosition, pose.yaw, pose.pitch, 0};
+            java::PositionLook previous{javaPlay.position, motionState.pose.yaw, motionState.pose.pitch, 0};
             java::session::Correction correction;
-            if (!javaJoined || !javaSession->ReadCorrection(in, previous, correction))
+            if (!javaPlay.joined || !javaSession->ReadCorrection(in, previous, correction))
                 return false;
             const auto& next = correction.pose;
             const auto [x, y, z] = next.position;
             // Protocol 763 applies rotation directly, including accumulated full turns.
-            const float yaw = javaModern ? next.yaw : std::fmod(next.yaw, 360.0f);
-            const float pitch = javaModern ? next.pitch : std::fmod(next.pitch, 360.0f);
-            const bool initial = !pose.known;
-            javaPosition = next.position;
-            pose = {float(x), float(y), float(z), yaw, pitch, yaw, pose.onGround, true};
+            const float yaw = javaPlay.modern ? next.yaw : std::fmod(next.yaw, 360.0f);
+            const float pitch = javaPlay.modern ? next.pitch : std::fmod(next.pitch, 360.0f);
+            const bool initial = !motionState.pose.known;
+            javaPlay.position = next.position;
+            motionState.pose = {float(x), float(y), float(z), yaw, pitch, yaw, motionState.pose.onGround,
+                                true};
             if (initial) {
-                startPos[0] = float(x);
-                startPos[1] = float(y);
-                startPos[2] = float(z);
-                haveStartPos = true;
+                loadProgress.startPos[0] = float(x);
+                loadProgress.startPos[1] = float(y);
+                loadProgress.startPos[2] = float(z);
+                loadProgress.haveStartPos = true;
             }
             ServerMotion motion;
             motion.poseChanged = true;
@@ -154,12 +155,12 @@ namespace perlin {
             correction.pose.pitch = pitch;
             if (!javaSession->SendCorrection(correction))
                 return false;
-            gotSpawn = true;
-            initializedSent = true;
+            loadProgress.gotSpawn = true;
+            loadProgress.initializedSent = true;
             state = State::InGame;
             if (initial)
                 Log("java", "initial position acknowledged in dimension {} ({} columns received)",
-                    javaWireDimension, chunksReceived.load());
+                    javaPlay.wireDimension, loadProgress.chunksReceived.load());
             return true;
         }
         case 0x09: {
@@ -178,14 +179,16 @@ namespace perlin {
             java::Slot item;
             if (!java::ReadSlot(in, item))
                 return false;
-            auto name = IsJava1122() ? java::v1122::ItemName(item.id, item.damage) : java::ItemName(item.id, item.damage);
+            auto name = IsJava1122() ? java::v1122::ItemName(item.id, item.damage)
+                                     : java::ItemName(item.id, item.damage);
             if (slot == 0)
                 entities.SetHeld(eid, name, item.damage);
             else if (IsJava1122() && slot == 1) {
                 entities.SetOffHand(eid, name, item.damage);
             } else if (slot >= (IsJava1122() ? 2 : 1) && slot <= (IsJava1122() ? 5 : 4)) {
                 auto details = java::DescribeSlot(item);
-                entities.SetArmor(eid, (IsJava1122() ? 5 : 4) - slot, name, details.color, !details.enchants.empty());
+                entities.SetArmor(eid, (IsJava1122() ? 5 : 4) - slot, name, details.color,
+                                  !details.enchants.empty());
             }
             return true;
         }

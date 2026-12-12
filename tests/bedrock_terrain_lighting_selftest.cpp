@@ -25,8 +25,12 @@ namespace {
         const auto& vertices = mesh.Vertices();
         for (size_t quad = 0; quad + 3 < vertices.size(); quad += 4) {
             const auto first = vertices.begin() + quad;
-            if (std::all_of(first, first + 4, [=](const Vertex& v) { return v.y == y; }))
-                return std::all_of(first, first + 4, [=](const Vertex& v) { return v.rgba == expected; });
+            if (std::all_of(first, first + 4, [=](const Vertex& v) {
+                    return v.y == y;
+                }))
+                return std::all_of(first, first + 4, [=](const Vertex& v) {
+                    return v.rgba == expected;
+                });
         }
         return false;
     }

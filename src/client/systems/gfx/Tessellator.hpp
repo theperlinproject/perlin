@@ -71,11 +71,21 @@ namespace perlin {
 
     class Tessellator {
     public:
-        static void SetCaptureQuadInfo(bool on) { capture.store(on, std::memory_order_relaxed); }
-        static bool CaptureQuadInfo() { return capture.load(std::memory_order_relaxed); }
-        static void SetMergeFaces(bool on) { mergeFaces.store(on, std::memory_order_relaxed); }
-        static bool MergeFaces() { return mergeFaces.load(std::memory_order_relaxed); }
-        size_t MergedAway() const { return mergedAway; }
+        static void SetCaptureQuadInfo(bool on) {
+            capture.store(on, std::memory_order_relaxed);
+        }
+        static bool CaptureQuadInfo() {
+            return capture.load(std::memory_order_relaxed);
+        }
+        static void SetMergeFaces(bool on) {
+            mergeFaces.store(on, std::memory_order_relaxed);
+        }
+        static bool MergeFaces() {
+            return mergeFaces.load(std::memory_order_relaxed);
+        }
+        size_t MergedAway() const {
+            return mergedAway;
+        }
         void PinLastQuad() {
             if (!merging || vertices.size() < 4)
                 return;
@@ -90,27 +100,42 @@ namespace perlin {
             curY = y;
             curZ = z;
         }
-        const std::vector<QuadInfo>& Quads() const { return quads; }
+        const std::vector<QuadInfo>& Quads() const {
+            return quads;
+        }
 
         void Begin();
         void End(bool retainBuffers = false);
         size_t RetainedBytes() const noexcept;
         void Reserve(size_t quads);
 
-        void SetLayer(RenderLayer value) { layer = value; }
+        void SetLayer(RenderLayer value) {
+            layer = value;
+        }
         void EnterSection(int sy);
         void AppendSection(const Tessellator& from, int sy);
-        void AddVisibility(int sy, uint16_t conn) { visibility.push_back({sy, conn}); }
-        const std::vector<SectionVis>& Visibility() const { return visibility; }
-        void AddSpecial(int x, int y, int z, uint16_t id) { specials.push_back({x, y, z, id}); }
-        std::vector<SpecialBlock>& Specials() { return specials; }
+        void AddVisibility(int sy, uint16_t conn) {
+            visibility.push_back({sy, conn});
+        }
+        const std::vector<SectionVis>& Visibility() const {
+            return visibility;
+        }
+        void AddSpecial(int x, int y, int z, uint16_t id) {
+            specials.push_back({x, y, z, id});
+        }
+        std::vector<SpecialBlock>& Specials() {
+            return specials;
+        }
 
         void AddQuad(const float v[4][3], const float c[4][3], const float uv[4][2], bool flip,
-                     const float light[4][2], const float* ao = nullptr, float shade = 1.0f, float alpha = 1.0f);
+                     const float light[4][2], const float* ao = nullptr, float shade = 1.0f,
+                     float alpha = 1.0f);
         void AddQuad(const float v[4][3], const float c[4][3], const float uv[4][2], bool flip, float block,
                      float sky);
 
-        const std::vector<Vertex>& Vertices() const { return vertices; }
+        const std::vector<Vertex>& Vertices() const {
+            return vertices;
+        }
 
         std::vector<uint8_t> packVertices;
         float boundsLo = 0.0f, boundsHi = 0.0f;
@@ -118,7 +143,9 @@ namespace perlin {
         struct HalfLayout {
             bool known = false, uv = false, position = false;
         };
-        HalfLayout PreparedHalfLayout() const noexcept { return halfLayout; }
+        HalfLayout PreparedHalfLayout() const noexcept {
+            return halfLayout;
+        }
         void ComputeBounds() {
             // Completed meshes are immutable until Begin(). Validate the exact
             // compact layouts while the worker is already walking these vertices.
@@ -149,7 +176,9 @@ namespace perlin {
         const std::vector<uint32_t>& Indices(RenderLayer value) const {
             return indices[static_cast<size_t>(value)];
         }
-        const std::vector<MeshSection>& Sections() const { return sections; }
+        const std::vector<MeshSection>& Sections() const {
+            return sections;
+        }
         bool Empty() const {
             for (const auto& list : indices)
                 if (!list.empty())

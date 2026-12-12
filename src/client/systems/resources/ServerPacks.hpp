@@ -23,13 +23,21 @@ namespace perlin {
         }
 
         void AddDirectory(const std::string& directory);
-        uint32_t Generation() const { return generation; }
+        uint32_t Generation() const {
+            return generation;
+        }
 
-        bool Mounting() const { return batches.load() > 0; }
+        bool Mounting() const {
+            return batches.load() > 0;
+        }
         class Batch {
         public:
-            Batch() { Instance().batches++; }
-            ~Batch() { Instance().batches--; }
+            Batch() {
+                Instance().batches++;
+            }
+            ~Batch() {
+                Instance().batches--;
+            }
             Batch(const Batch&) = delete;
             Batch& operator=(const Batch&) = delete;
         };

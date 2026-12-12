@@ -23,7 +23,9 @@ namespace perlin::ui {
         PanoramaBackdrop& operator=(const PanoramaBackdrop&) = delete;
 
         bool Draw(int fbW, int fbH, bool wantBlurred = false);
-        bool Ready() const { return ready; }
+        bool Ready() const {
+            return ready;
+        }
 
     private:
         using Clock = std::chrono::steady_clock;

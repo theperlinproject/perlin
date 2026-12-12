@@ -48,7 +48,9 @@ namespace {
             return t[k].kind == Tok::Ident && !IsOpaqueType(t[k].text) &&
                    (IsType(t[k].text) || structs.contains(t[k].text));
         };
-        const auto rename = [&](const std::string& n) { return "iris_local_" + n; };
+        const auto rename = [&](const std::string& n) {
+            return "iris_local_" + n;
+        };
 
         for (size_t i = 1; i < t.size(); i++)
             if (t[i].kind == Tok::Ident && names.contains(t[i].text) && t[i - 1].text == ".")
@@ -196,11 +198,15 @@ namespace {
         bool stray = false;
         std::mt19937 rng;
 
-        int roll(int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); }
+        int roll(int n) {
+            return static_cast<int>(rng() % static_cast<unsigned>(n));
+        }
         template <size_t N> const char* pick(const char* const (&a)[N]) {
             return a[static_cast<size_t>(roll(static_cast<int>(N)))];
         }
-        const std::string& Name() { return names[static_cast<size_t>(roll(4))]; }
+        const std::string& Name() {
+            return names[static_cast<size_t>(roll(4))];
+        }
 
         std::string Expr() {
             switch (roll(6)) {

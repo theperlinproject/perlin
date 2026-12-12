@@ -35,7 +35,9 @@ namespace {
     }
     void PresetsAndPersistence() {
         double clock = 0;
-        CameraEffects fx([&] { return clock; });
+        CameraEffects fx([&] {
+            return clock;
+        });
         auto parent = Free("example:base");
         parent.positionComponents[1] = 64;
         parent.positionComponents[2] = 3;
@@ -58,13 +60,15 @@ namespace {
         Check(At(fx.Pose().position, {2, 64, 3}) && Near(fx.Pose().yaw, 180),
               "a free camera does not follow player movement or rotation");
         Check(!fx.PlayerEffectsEnabled(), "free camera excludes player visual effects by default");
-        Check(At(fx.PlayerPose().position, player.position), "player audio position stays distinct from free view");
+        Check(At(fx.PlayerPose().position, player.position),
+              "player audio position stays distinct from free view");
         set.position = glm::vec3(100, 90, 80);
         set.rotation = glm::vec2(15, 45);
         fx.Set(set);
         fx.Tick(player, {});
         fx.Clear();
-        Check(!fx.PoseActive() && fx.PresetKind() == CameraEffects::Kind::None, "clear restores normal camera");
+        Check(!fx.PoseActive() && fx.PresetKind() == CameraEffects::Kind::None,
+              "clear restores normal camera");
         set.position.reset();
         set.rotation.reset();
         fx.Set(set);
@@ -95,7 +99,8 @@ namespace {
         fx.Tick(player, {});
         Check(At(fx.Pose().position, {0, 0, 0}), "cyclic inheritance cannot activate a partial preset");
         fx.Reset();
-        Check(!fx.PoseActive() && !fx.PresetAt(0) && fx.PlayerEffectsEnabled(), "session reset clears preset state");
+        Check(!fx.PoseActive() && !fx.PresetAt(0) && fx.PlayerEffectsEnabled(),
+              "session reset clears preset state");
         fx.SetPresets({Free()});
         fx.Set(CameraSet{.presetIndex = 0});
         fx.Tick(player, {});
@@ -103,7 +108,9 @@ namespace {
     }
     void EasingAndFov() {
         double clock = 0;
-        CameraEffects fx([&] { return clock; });
+        CameraEffects fx([&] {
+            return clock;
+        });
         fx.SetPresets({Free()});
         CameraPose player{{0, 64, 0}, 90, 0};
         CameraPose thirdPerson{{-5, 64, 0}, 0, 0};
@@ -120,7 +127,8 @@ namespace {
         set.position = glm::vec3(20, 64, 0);
         fx.Set(set);
         fx.Tick(player, {});
-        Check(At(fx.Pose().position, {0, 64, 0}), "interrupting an ease keeps the current displayed position");
+        Check(At(fx.Pose().position, {0, 64, 0}),
+              "interrupting an ease keeps the current displayed position");
         clock = 2;
         fx.Tick(player, {});
         Check(At(fx.Pose().position, {10, 64, 0}), "replacement ease starts from the interrupted pose");
@@ -143,7 +151,8 @@ namespace {
         clock = 3;
         Check(Near(fx.Fov(70), 83.75f), "fov_clear eases toward the configured view");
         clock = 3.5;
-        Check(Near(fx.Fov(70), 70) && Near(fx.Fov(100), 100), "completed FOV clear follows subsequent settings");
+        Check(Near(fx.Fov(70), 70) && Near(fx.Fov(100), 100),
+              "completed FOV clear follows subsequent settings");
         fx.SetFov(120, 0, 0, false);
         Check(Near(fx.Fov(70), 110), "native FOV target clamps at 110 degrees");
         fx.SetFov(1, 0, 0, false);
@@ -184,7 +193,9 @@ namespace {
     }
     void FadeAndReset() {
         double clock = 0;
-        CameraEffects fx([&] { return clock; });
+        CameraEffects fx([&] {
+            return clock;
+        });
         fx.Fade(2, 1, 2, {0.25f, 0.5f, 0.75f});
         Check(fx.Fading() && Near(fx.Tint().a, 0), "fade starts transparent");
         clock = 1;
@@ -210,7 +221,8 @@ namespace {
         Check(Near(fx.Tint().a, 0.5f), "old fade is halfway through fading out");
         fx.Fade(1, 0, 1, {1, 0, 0});
         clock = 8;
-        Check(Near(fx.Tint().a, 0.75f), "native keyframe merge uses a full new fade-in interval during fade-out");
+        Check(Near(fx.Tint().a, 0.75f),
+              "native keyframe merge uses a full new fade-in interval during fade-out");
         clock = 8.5;
         Check(Near(fx.Tint().a, 1), "merged fade reaches full opacity at its new keyframe");
         clock = 9.5;
@@ -221,19 +233,25 @@ namespace {
         fx.Target(43, {});
         fx.Reset();
         Check(!fx.Fading() && !fx.Shaking() && fx.AttachedUid() == 0 && fx.TargetUid() == 0 &&
-                  Near(fx.Tint().a, 0), "session reset removes every transient camera effect");
+                  Near(fx.Tint().a, 0),
+              "session reset removes every transient camera effect");
         fx.Fade(0.00005f, 0.5f, 0, {0, 0, 0});
         Check(Near(fx.Tint().a, 1), "native fade evaluator uses its keyframe time epsilon");
     }
     void FocusAndOrbit() {
         double clock = 0;
-        CameraEffects fx([&] { return clock; });
+        CameraEffects fx([&] {
+            return clock;
+        });
         auto preset = Free();
         preset.rotationSpeed = 90;
         fx.SetPresets({preset});
         fx.Set(SetAt({0, 0, 0}));
         TrackedEntity entity{{10, 0, 0}, {10, 1, 0}, 180, -20};
-        EntityLookup lookup = [&](int64_t uid, TrackedEntity& result) { result = entity; return uid == 42; };
+        EntityLookup lookup = [&](int64_t uid, TrackedEntity& result) {
+            result = entity;
+            return uid == 42;
+        };
         fx.Tick({}, lookup);
         fx.Target(42, {});
         clock = 0.1;
@@ -270,8 +288,10 @@ namespace {
         fx.Set(set);
         CameraPose player{{0, 1.62f, 0}, 90, 0};
         fx.Tick(player, lookup, {}, glm::vec3(0, 0.9f, 0));
-        Check(At(fx.Pose().position, {0, 0.9f, -10}), "orbit uses the entity center and default ten-block radius");
-        Check(fx.ApplyLook(90, 0), "camera-relative orbit consumes camera look independently of actor facing");
+        Check(At(fx.Pose().position, {0, 0.9f, -10}),
+              "orbit uses the entity center and default ten-block radius");
+        Check(fx.ApplyLook(90, 0),
+              "camera-relative orbit consumes camera look independently of actor facing");
         player.position.x = 20;
         fx.Tick(player, lookup, {}, glm::vec3(20, 0.9f, 0));
         Check(At(fx.Pose().position, {30, 0.9f, 0}) && Near(fx.Pose().yaw, 180),
@@ -310,7 +330,9 @@ namespace {
     }
     void SplinesAndMatrices() {
         double clock = 0;
-        CameraEffects fx([&] { return clock; });
+        CameraEffects fx([&] {
+            return clock;
+        });
         CameraSpline spline;
         spline.name = "example:path";
         spline.type = "linear";
@@ -318,13 +340,14 @@ namespace {
         spline.curve = {{0, 0, 0}, {20, 10, 0}};
         spline.rotation = {{{0, 350, 0}, 0, 0}, {{20, 10, 60}, 2, 0}};
         fx.SetSplines({spline});
-        Check(fx.FindSpline(spline.name).has_value() && !fx.FindSpline("missing"), "named spline lookup is atomic");
+        Check(fx.FindSpline(spline.name).has_value() && !fx.FindSpline("missing"),
+              "named spline lookup is atomic");
         fx.StartSpline(spline);
         fx.Tick({}, {});
         clock = 1;
         fx.Tick({}, {});
-        Check(At(fx.Pose().position, {10, 5, 0}) && Near(fx.Pose().pitch, -10) &&
-                  Near(fx.Pose().yaw, 270) && Near(fx.Pose().roll, 30),
+        Check(At(fx.Pose().position, {10, 5, 0}) && Near(fx.Pose().pitch, -10) && Near(fx.Pose().yaw, 270) &&
+                  Near(fx.Pose().roll, 30),
               "native spline rotation linearly mixes all three components, including a long yaw turn");
         clock = 2;
         fx.Tick({}, {});
@@ -335,8 +358,8 @@ namespace {
         fx.StartSpline(spline);
         clock = 4;
         fx.Tick({}, {});
-        Check(At(fx.Pose().position, {5, 2.5f, 0}) && Near(fx.Pose().pitch, -5) &&
-                  Near(fx.Pose().yaw, 355) && Near(fx.Pose().roll, 15),
+        Check(At(fx.Pose().position, {5, 2.5f, 0}) && Near(fx.Pose().pitch, -5) && Near(fx.Pose().yaw, 355) &&
+                  Near(fx.Pose().roll, 15),
               "progress and rotation segments use the preceding keyframe's easing function");
         fx.Clear();
         Check(!fx.PoseActive(), "clear cancels an animation");
@@ -366,14 +389,19 @@ namespace {
               "moving far from the origin does not perturb camera rotation");
         const glm::vec3 vertex(3.0f, 68.0f, 2.0f);
         const glm::vec3 farVertex = vertex + glm::vec3(96960, 0, -96960);
-        const glm::vec4 nearClip = nearCamera.RelativeViewProjection() * glm::vec4(vertex - nearCamera.EyePosition(), 1);
-        const glm::vec4 farClip = farCamera.RelativeViewProjection() * glm::vec4(farVertex - farCamera.EyePosition(), 1);
-        Check(nearClip == farClip, "terrain projects identically at the origin and distant SkyWars coordinates");
+        const glm::vec4 nearClip =
+            nearCamera.RelativeViewProjection() * glm::vec4(vertex - nearCamera.EyePosition(), 1);
+        const glm::vec4 farClip =
+            farCamera.RelativeViewProjection() * glm::vec4(farVertex - farCamera.EyePosition(), 1);
+        Check(nearClip == farClip,
+              "terrain projects identically at the origin and distant SkyWars coordinates");
     }
 
     void CommandBounds() {
         double clock = 0;
-        CameraEffects fx([&] { return clock; });
+        CameraEffects fx([&] {
+            return clock;
+        });
         CameraPreset boom;
         boom.name = "minecraft:fixed_boom";
         boom.rotation = glm::vec2(0);
@@ -384,21 +412,25 @@ namespace {
         set.entityOffset = glm::vec3(-128, 128, 128);
         fx.Set(set);
         fx.Tick({}, {}, {}, glm::vec3(0));
-        Check(At(fx.Pose().position, {-128, 0, 54}), "received view and entity offsets are bounded to64 per component");
+        Check(At(fx.Pose().position, {-128, 0, 54}),
+              "received view and entity offsets are bounded to64 per component");
         set = CameraSet{.presetIndex = 0};
         set.removeIgnoreStartingValues = true;
         fx.Set(set);
         fx.Tick({}, {}, {}, glm::vec3(0));
-        Check(At(fx.Pose().position, {-128, 0, 54}), "removeIgnoreStartingValues alone does not reset offsets");
+        Check(At(fx.Pose().position, {-128, 0, 54}),
+              "removeIgnoreStartingValues alone does not reset offsets");
         set.useDefault = true;
         set.removeIgnoreStartingValues = false;
         fx.Set(set);
         fx.Tick({}, {}, {}, glm::vec3(0));
-        Check(At(fx.Pose().position, {-128, 0, 54}), "default without the starting-values flag preserves offset overrides");
+        Check(At(fx.Pose().position, {-128, 0, 54}),
+              "default without the starting-values flag preserves offset overrides");
         set.removeIgnoreStartingValues = true;
         fx.Set(set);
         fx.Tick({}, {}, {}, glm::vec3(0));
-        Check(At(fx.Pose().position, {0, 0, -10}), "default with the starting-values flag restores original offsets");
+        Check(At(fx.Pose().position, {0, 0, -10}),
+              "default with the starting-values flag restores original offsets");
         set = CameraSet{.presetIndex = 0};
         set.rotation = glm::vec2(123, 0);
         fx.Set(set);
@@ -410,7 +442,8 @@ namespace {
         set.offset = glm::vec2(20, 30);
         fx.Set(set);
         fx.Tick({}, {});
-        Check(At(fx.Pose().position, {1, 2, 3}), "boom offset instructions do not translate a stationary free camera");
+        Check(At(fx.Pose().position, {1, 2, 3}),
+              "boom offset instructions do not translate a stationary free camera");
     }
 }
 

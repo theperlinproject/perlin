@@ -1,7 +1,7 @@
 #pragma once
-#include "network/JavaChat.hpp"
-#include "network/Java1122SessionWire.hpp"
-#include "network/JavaMovement.hpp"
+#include "network/java/JavaChat.hpp"
+#include "network/java/1.12.2/Java1122SessionWire.hpp"
+#include "network/java/JavaMovement.hpp"
 #include <glm/vec3.hpp>
 #include <atomic>
 #include <cstdint>
@@ -26,23 +26,40 @@ namespace perlin::java_session_detail {
     inline std::string MobType(int id, bool modern = false) {
         if (modern) {
             switch (id) {
-            case 4: return "minecraft:elder_guardian";
-            case 5: return "minecraft:wither_skeleton";
-            case 6: return "minecraft:stray";
-            case 23: return "minecraft:husk";
-            case 27: return "minecraft:zombie_villager";
-            case 28: return "minecraft:skeleton_horse";
-            case 29: return "minecraft:zombie_horse";
-            case 31: return "minecraft:donkey";
-            case 32: return "minecraft:mule";
-            case 34: return "minecraft:evocation_illager";
-            case 35: return "minecraft:vex";
-            case 36: return "minecraft:vindicator";
-            case 69: return "minecraft:shulker";
-            case 102: return "minecraft:polar_bear";
-            case 103: return "minecraft:llama";
-            case 105: return "minecraft:parrot";
-            default: break;
+            case 4:
+                return "minecraft:elder_guardian";
+            case 5:
+                return "minecraft:wither_skeleton";
+            case 6:
+                return "minecraft:stray";
+            case 23:
+                return "minecraft:husk";
+            case 27:
+                return "minecraft:zombie_villager";
+            case 28:
+                return "minecraft:skeleton_horse";
+            case 29:
+                return "minecraft:zombie_horse";
+            case 31:
+                return "minecraft:donkey";
+            case 32:
+                return "minecraft:mule";
+            case 34:
+                return "minecraft:evocation_illager";
+            case 35:
+                return "minecraft:vex";
+            case 36:
+                return "minecraft:vindicator";
+            case 69:
+                return "minecraft:shulker";
+            case 102:
+                return "minecraft:polar_bear";
+            case 103:
+                return "minecraft:llama";
+            case 105:
+                return "minecraft:parrot";
+            default:
+                break;
             }
         }
         switch (id) {
@@ -119,12 +136,18 @@ namespace perlin::java_session_detail {
     inline std::string ObjectType(int id, bool modern = false) {
         if (modern) {
             switch (id) {
-            case 67: return "minecraft:shulker_bullet";
-            case 68: return "minecraft:llama_spit";
-            case 79: return "minecraft:evocation_fang";
-            case 91: return "minecraft:arrow";
-            case 93: return "minecraft:dragon_fireball";
-            default: break;
+            case 67:
+                return "minecraft:shulker_bullet";
+            case 68:
+                return "minecraft:llama_spit";
+            case 79:
+                return "minecraft:evocation_fang";
+            case 91:
+                return "minecraft:arrow";
+            case 93:
+                return "minecraft:dragon_fireball";
+            default:
+                break;
             }
         }
         switch (id) {

@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 import copy
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/mods'))
 from validate_mod_catalog import validate
 from renderer_benchmark import rank, backend_matches
 

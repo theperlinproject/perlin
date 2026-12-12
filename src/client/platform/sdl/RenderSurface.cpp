@@ -95,7 +95,8 @@ void AppPlatform_SDL::ResizeRenderSurface() {
     if (!parent || IsIconic(parent) || !GetClientRect(parent, &rect) || rect.right <= 0 || rect.bottom <= 0)
         return;
     if (!GetClientRect(hwnd, &child) || child.right != rect.right || child.bottom != rect.bottom)
-        SetWindowPos(hwnd, nullptr, 0, 0, rect.right, rect.bottom, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+        SetWindowPos(hwnd, nullptr, 0, 0, rect.right, rect.bottom,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
 }
 #elif defined(SDL_PLATFORM_APPLE)
 void AppPlatform_SDL::RenewRenderSurface() {

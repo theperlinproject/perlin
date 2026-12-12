@@ -30,7 +30,9 @@ namespace {
     float Value(float x, float z) {
         const int ix = static_cast<int>(std::floor(x)), iz = static_cast<int>(std::floor(z));
         const float fx = x - static_cast<float>(ix), fz = z - static_cast<float>(iz);
-        const auto v = [&](int a, int b) { return static_cast<float>(Hash(a, 0, b) & 0xFFFF) / 65535.0f; };
+        const auto v = [&](int a, int b) {
+            return static_cast<float>(Hash(a, 0, b) & 0xFFFF) / 65535.0f;
+        };
         const float sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
         const float a = v(ix, iz) + (v(ix + 1, iz) - v(ix, iz)) * sx;
         const float b = v(ix, iz + 1) + (v(ix + 1, iz + 1) - v(ix, iz + 1)) * sx;
@@ -113,8 +115,9 @@ namespace {
                     const uint8_t a = want.At(x, y, z), b = got.At(x, y, z);
                     if (a != b) {
                         if (bad < 4 && failures < 12)
-                            std::printf("  %s: chunk (%d,%d) cell (%d,%d,%d): window sky %d block %d, store sky %d block %d\n",
-                                        when, pos.x, pos.z, x, y, z, a >> 4, a & 15, b >> 4, b & 15);
+                            std::printf(
+                                "  %s: chunk (%d,%d) cell (%d,%d,%d): window sky %d block %d, store sky %d block %d\n",
+                                when, pos.x, pos.z, x, y, z, a >> 4, a & 15, b >> 4, b & 15);
                         bad++;
                     }
                 }
@@ -144,7 +147,9 @@ int main(int argc, char** argv) {
     registry.SetCustom("minecraft:water", 0, 2);
     registry.SetCustom("minecraft:glass", 0, 0);
     registry.SetCustom("minecraft:stone_slab", 0, 0);
-    registry.SetDerivedOpacity([](uint16_t id) { return id == 0 ? 0 : 15; });
+    registry.SetDerivedOpacity([](uint16_t id) {
+        return id == 0 ? 0 : 15;
+    });
     // The slab covers its whole bottom face and the lower half of each side.
     registry.SetOcclusion([](uint16_t id, FaceOcclusion& out) {
         if (id != kSlab)
@@ -165,15 +170,19 @@ int main(int argc, char** argv) {
         auto sample = [&] {
             ChunkLighting::Result lit;
             std::lock_guard lock(level.mutex);
-            LightStore::For(level, registry).Extract(level, {0,0}, 64,64,lit);
-            return ChunkLighting::Result::Block(lit.At(9,64,8));
+            LightStore::For(level, registry).Extract(level, {0, 0}, 64, 64, lit);
+            return ChunkLighting::Result::Block(lit.At(9, 64, 8));
         };
-        if (sample() != 0) ++failures;
+        if (sample() != 0)
+            ++failures;
         const auto epoch = registry.PluginEpoch();
-        if (!registry.ReplacePluginRules("lighting_test", {{"stone",15,0}})) ++failures;
-        if (registry.PluginEpoch() == epoch || registry.Resolve(kStone).emission != 15 || sample() != 14) ++failures;
+        if (!registry.ReplacePluginRules("lighting_test", {{"stone", 15, 0}}))
+            ++failures;
+        if (registry.PluginEpoch() == epoch || registry.Resolve(kStone).emission != 15 || sample() != 14)
+            ++failures;
         registry.DropPluginLighting("lighting_test");
-        if (registry.Resolve(kStone).emission != 0 || sample() != 0) ++failures;
+        if (registry.Resolve(kStone).emission != 0 || sample() != 0)
+            ++failures;
     }
     std::mt19937 rng(seed);
     const int radius = 3;
@@ -206,7 +215,10 @@ int main(int argc, char** argv) {
             const int y = Height(x, z) + static_cast<int>(rng() % 12) - 6;
             level.SetBlock(x, y, z, palette[rng() % std::size(palette)]);
             if (e % 3 == 0)
-                Compare(level, {(x + static_cast<int>(rng() % 33) - 16) >> 4, (z + static_cast<int>(rng() % 33) - 16) >> 4}, "edit");
+                Compare(level,
+                        {(x + static_cast<int>(rng() % 33) - 16) >> 4,
+                         (z + static_cast<int>(rng() % 33) - 16) >> 4},
+                        "edit");
         }
         for (const ChunkPos& p : present)
             Compare(level, p, "after edits");
@@ -250,13 +262,17 @@ int main(int argc, char** argv) {
                 LightStore::For(fresh, LightRegistry::Instance()).Extract(fresh, p, -20, 120, r);
             }
             const auto t3 = std::chrono::steady_clock::now();
-            const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+            const auto ms = [](auto a, auto b) {
+                return std::chrono::duration<double, std::milli>(b - a).count();
+            };
             const LightStore::Stats& st = LightStore::For(fresh, LightRegistry::Instance()).Counters();
-            std::printf("round %d: %zu chunks: window %.2f ms/chunk, store first time %.2f ms/chunk, store again %.3f ms/chunk, %zu KiB kept; "
-                        "%llu relights, %llu increase and %llu decrease steps\n",
-                        round, order.size(), ms(t0, t1) / order.size(), ms(t1, t2) / order.size(), ms(t2, t3) / order.size(),
-                        LightStore::For(fresh, LightRegistry::Instance()).Bytes() / 1024, static_cast<unsigned long long>(st.relit),
-                        static_cast<unsigned long long>(st.increaseSteps), static_cast<unsigned long long>(st.decreaseSteps));
+            std::printf(
+                "round %d: %zu chunks: window %.2f ms/chunk, store first time %.2f ms/chunk, store again %.3f ms/chunk, %zu KiB kept; "
+                "%llu relights, %llu increase and %llu decrease steps\n",
+                round, order.size(), ms(t0, t1) / order.size(), ms(t1, t2) / order.size(),
+                ms(t2, t3) / order.size(), LightStore::For(fresh, LightRegistry::Instance()).Bytes() / 1024,
+                static_cast<unsigned long long>(st.relit), static_cast<unsigned long long>(st.increaseSteps),
+                static_cast<unsigned long long>(st.decreaseSteps));
         }
     }
     {

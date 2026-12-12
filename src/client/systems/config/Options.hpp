@@ -149,10 +149,12 @@ namespace perlin {
         std::vector<std::string> approvedMods;
         bool hotReload = true;
         bool betterGrass = false;
-    bool cullInnerLeaves = false;
+        bool cullInnerLeaves = false;
         std::string upscaler = "off";
         bool upscalerUserSelected = false;
-        int EffectiveFpsCap() const { return maxFps; }
+        int EffectiveFpsCap() const {
+            return maxFps;
+        }
         std::string upscaleQuality = "quality";
         int upscaleSharpness = 50;
         int renderResolution = 100;
@@ -191,10 +193,18 @@ namespace perlin {
         int mobileTune = 0;
         std::map<std::string, TouchPlace> touchLayout;
 
-        const Binding& GetKey(Action action) const { return keys[static_cast<size_t>(action)]; }
-        const Binding& GetPadKey(Action action) const { return padKeys[static_cast<size_t>(action)]; }
-        void SetPadKey(Action action, Binding binding) { padKeys[static_cast<size_t>(action)] = binding; }
-        void SetKey(Action action, Binding binding) { keys[static_cast<size_t>(action)] = binding; }
+        const Binding& GetKey(Action action) const {
+            return keys[static_cast<size_t>(action)];
+        }
+        const Binding& GetPadKey(Action action) const {
+            return padKeys[static_cast<size_t>(action)];
+        }
+        void SetPadKey(Action action, Binding binding) {
+            padKeys[static_cast<size_t>(action)] = binding;
+        }
+        void SetKey(Action action, Binding binding) {
+            keys[static_cast<size_t>(action)] = binding;
+        }
 
         static Options Load();
         void ApplyLowMemoryAndroidDefaults();

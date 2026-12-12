@@ -368,14 +368,22 @@ namespace perlin {
         case 0:
             out.fill(0);
             return true;
-        case 1: return ExpandPackedIndices<1>(st, out);
-        case 2: return ExpandPackedIndices<2>(st, out);
-        case 3: return ExpandPackedIndices<3>(st, out);
-        case 4: return ExpandPackedIndices<4>(st, out);
-        case 5: return ExpandPackedIndices<5>(st, out);
-        case 6: return ExpandPackedIndices<6>(st, out);
-        case 8: return ExpandPackedIndices<8>(st, out);
-        case 16: return ExpandPackedIndices<16>(st, out);
+        case 1:
+            return ExpandPackedIndices<1>(st, out);
+        case 2:
+            return ExpandPackedIndices<2>(st, out);
+        case 3:
+            return ExpandPackedIndices<3>(st, out);
+        case 4:
+            return ExpandPackedIndices<4>(st, out);
+        case 5:
+            return ExpandPackedIndices<5>(st, out);
+        case 6:
+            return ExpandPackedIndices<6>(st, out);
+        case 8:
+            return ExpandPackedIndices<8>(st, out);
+        case 16:
+            return ExpandPackedIndices<16>(st, out);
         default:
             return false;
         }
@@ -486,7 +494,9 @@ namespace perlin {
 
             if (y > std::numeric_limits<int>::max() || y < loY || y >= static_cast<int64_t>(hiY))
                 continue;
-            if (std::ranges::any_of(parsed, [y](const auto& entry) { return entry.first == y; }))
+            if (std::ranges::any_of(parsed, [y](const auto& entry) {
+                    return entry.first == y;
+                }))
                 continue;
             parsed.emplace_back(static_cast<int>(y), std::move(sc));
         }

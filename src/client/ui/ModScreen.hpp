@@ -26,9 +26,9 @@ namespace perlin::ui {
     };
     ModScreenLayout ComputeModScreenLayout(int rows, const ModDetail& detail, int guiW, int guiH);
     ui::SceneDoc BuildModScreen(const std::vector<ModEntry>& rows, int selected, const ModDetail& detail,
-                                  const std::string& title, const std::string& search, bool caret,
-                                  const std::string& showing, const std::string& hint,
-                                  const std::string& open, const std::string& done, float scroll,
-                                  float detailScroll, int guiW, int guiH);
+                                const std::string& title, const std::string& search, bool caret,
+                                const std::string& showing, const std::string& hint, const std::string& open,
+                                const std::string& done, float scroll, float detailScroll, int guiW,
+                                int guiH);
 
 }

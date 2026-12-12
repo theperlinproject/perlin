@@ -145,7 +145,8 @@ void CheckJava17Reference(const char* file) {
         std::istringstream row(line);
         PlayerState s;
         int id, crouch, riding, held;
-        row >> id >> s.headYaw >> s.pitch >> s.walk >> s.speed >> s.age >> s.attack >> crouch >> riding >> held;
+        row >> id >> s.headYaw >> s.pitch >> s.walk >> s.speed >> s.age >> s.attack >> crouch >> riding >>
+            held;
         s.crouching = crouch != 0;
         s.riding = riding != 0;
         s.right = held == 0 ? ArmPose::Empty : held == 1 ? ArmPose::Item : ArmPose::Bow;
@@ -164,8 +165,8 @@ void CheckJava17Reference(const char* file) {
                 largestError = std::max(largestError, error);
                 if (error > .0001f) {
                     if (mismatches < 12)
-                        std::cerr << "Java 1.7 reference " << id << " bone " << bone << " axis " << axis << ": "
-                                  << actual << " expected " << expected << "\n";
+                        std::cerr << "Java 1.7 reference " << id << " bone " << bone << " axis " << axis
+                                  << ": " << actual << " expected " << expected << "\n";
                     ++mismatches;
                     match = false;
                 }
@@ -175,7 +176,8 @@ void CheckJava17Reference(const char* file) {
     }
     CHECK(cases == 400);
     CHECK(mismatches == 0);
-    std::cout << "Java 1.7.10 JAR reference: " << cases << "/400 poses, maximum error " << largestError << "\n";
+    std::cout << "Java 1.7.10 JAR reference: " << cases << "/400 poses, maximum error " << largestError
+              << "\n";
 }
 static glm::mat4 JavaRotation(glm::vec3 r) {
     return glm::rotate(glm::mat4(1), -r.z, glm::vec3(0, 0, 1)) *
@@ -263,38 +265,85 @@ int main(int argc, char** argv) {
     {
 
         float off;
-        const auto still = [](double) { return std::pair{0.0, 0.0}; };
-        const float body = RunClock(60, 2, still, [](double t) { return float(std::min(t, 1.0) * 90); }, off);
+        const auto still = [](double) {
+            return std::pair{0.0, 0.0};
+        };
+        const float body = RunClock(
+            60, 2, still,
+            [](double t) {
+                return float(std::min(t, 1.0) * 90);
+            },
+            off);
         CHECK(Near(body, 40, .01f));
         CHECK(off <= 54.51f);
         CHECK(off > 50.0f);
-        RunClock(60, 2, still, [](double t) { return float(std::min(t, 1.0) * 40); }, off);
+        RunClock(
+            60, 2, still,
+            [](double t) {
+                return float(std::min(t, 1.0) * 40);
+            },
+            off);
         CHECK(Near(off, 40, .01f));
 
         const float back = RunClock(
-            60, 3, [](double t) { return std::pair{0.0, -t * 4.3}; }, [](double) { return 0.0f; }, off);
+            60, 3,
+            [](double t) {
+                return std::pair{0.0, -t * 4.3};
+            },
+            [](double) {
+                return 0.0f;
+            },
+            off);
         CHECK(std::abs(perlin::math::WrapDegrees(back)) < .01f);
 
         const float strafe = RunClock(
-            60, 3, [](double t) { return std::pair{t * 4.3, 0.0}; }, [](double) { return 0.0f; }, off);
+            60, 3,
+            [](double t) {
+                return std::pair{t * 4.3, 0.0};
+            },
+            [](double) {
+                return 0.0f;
+            },
+            off);
         CHECK(Near(strafe, -50, .01f));
         CHECK(off <= 50.01f);
 
         const float diag = RunClock(
-            60, 3, [](double t) { return std::pair{t * 3.0, t * 3.0}; }, [](double) { return 0.0f; }, off);
+            60, 3,
+            [](double t) {
+                return std::pair{t * 3.0, t * 3.0};
+            },
+            [](double) {
+                return 0.0f;
+            },
+            off);
         CHECK(Near(diag, -45, .05f));
 
         const float swing = RunClock(
-            60, 3, [](double t) { return std::pair{t * 4.3, 0.0}; }, [](double) { return 0.0f; }, off, true);
+            60, 3,
+            [](double t) {
+                return std::pair{t * 4.3, 0.0};
+            },
+            [](double) {
+                return 0.0f;
+            },
+            off, true);
         CHECK(std::abs(perlin::math::WrapDegrees(swing)) < .01f);
 
-        RunClock(144, 3, still, [](double t) { return float(170 + t * 20); }, off);
+        RunClock(
+            144, 3, still,
+            [](double t) {
+                return float(170 + t * 20);
+            },
+            off);
         CHECK(off <= 51.01f);
 
         const auto walk = [](double t) {
             return std::pair{std::sin(t) * 3.0, std::min(t, 2.0) * 2.0 - std::max(t - 3.0, 0.0) * 3.0};
         };
-        const auto look = [](double t) { return float(t * 37.0); };
+        const auto look = [](double t) {
+            return float(t * 37.0);
+        };
         const float ref = RunClock(20, 6, walk, look, off);
         for (int fps : {10, 15, 30, 60, 144, 240})
             CHECK(Near(perlin::math::WrapDegrees(RunClock(fps, 6, walk, look, off) - ref), 0, 1.0f));

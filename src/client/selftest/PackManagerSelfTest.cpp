@@ -29,12 +29,39 @@ namespace {
         ShaderPackCache shaderPackCache;
         int stopHeld = 0, reloaded = 0, levelScreensReset = 0;
         std::vector<std::string> modPacks;
-        packs::PackManager manager{packs::PackManager::Deps{
-            options, selftest::G().uiAssets, selftest::G().texturePack, selftest::G().serverPacks,
-            selftest::G().serverBlocks, selftest::G().jsonScreens, selftest::G().mcFont, selftest::G().shaderPack,
-            selftest::G().blockPalette, selftest::G().lightRegistry, renderer, levelRenderer, hud, entityRenderer,
-            handRenderer, hudState, audioEngine, sounds, chat, ticks, shaderPackCache, [this] { stopHeld++; },
-            [this] { return modPacks; }, [this] { reloaded++; }, [this] { levelScreensReset++; }}};
+        packs::PackManager manager{packs::PackManager::Deps{options,
+                                                            selftest::G().uiAssets,
+                                                            selftest::G().texturePack,
+                                                            selftest::G().serverPacks,
+                                                            selftest::G().serverBlocks,
+                                                            selftest::G().jsonScreens,
+                                                            selftest::G().mcFont,
+                                                            selftest::G().shaderPack,
+                                                            selftest::G().blockPalette,
+                                                            selftest::G().lightRegistry,
+                                                            renderer,
+                                                            levelRenderer,
+                                                            hud,
+                                                            entityRenderer,
+                                                            handRenderer,
+                                                            hudState,
+                                                            audioEngine,
+                                                            sounds,
+                                                            chat,
+                                                            ticks,
+                                                            shaderPackCache,
+                                                            [this] {
+                                                                stopHeld++;
+                                                            },
+                                                            [this] {
+                                                                return modPacks;
+                                                            },
+                                                            [this] {
+                                                                reloaded++;
+                                                            },
+                                                            [this] {
+                                                                levelScreensReset++;
+                                                            }}};
     };
 
     void Pause(int ms) {
@@ -74,7 +101,8 @@ namespace perlin::selftest {
 
             r.manager.CommitTexturePacks({"a", "b"});
             t.Equal(r.reloaded, 1, "committing a changed stack reloads resources once");
-            t.Check(r.options.texturePacks == std::vector<std::string>({"a", "b"}), "options record the new stack");
+            t.Check(r.options.texturePacks == std::vector<std::string>({"a", "b"}),
+                    "options record the new stack");
 
             r.manager.CommitTexturePacks({});
             t.Equal(r.reloaded, 2, "clearing the stack reloads again");
@@ -103,7 +131,8 @@ namespace perlin::selftest {
             Write(shaders + "/javapack/shaders/final.fsh", "void main(){}");
             r.options.shaderPack = "javapack";
             r.manager.ApplyShaderPack();
-            t.Check(r.manager.JavaPackPending() == shaders + "/javapack", "a java shader pack is deferred until blocks load");
+            t.Check(r.manager.JavaPackPending() == shaders + "/javapack",
+                    "a java shader pack is deferred until blocks load");
 
             r.options.shaderPack.clear();
             r.manager.ApplyShaderPack();
@@ -127,10 +156,12 @@ namespace perlin::selftest {
             r.manager.UnloadServerPacks(false);
             t.Check(!r.manager.TakeLevelUnloadPending(), "no server packs means no deferred unload");
             selftest::G().serverPacks.SetRoot(paths::DataDir() + "/serverpacks");
-            selftest::G().serverPacks.Replace({{MakeZip(paths::DataDir() + "/zips/server.zip"), "serverpack", "key"}});
+            selftest::G().serverPacks.Replace(
+                {{MakeZip(paths::DataDir() + "/zips/server.zip"), "serverpack", "key"}});
             t.Check(selftest::G().serverPacks.HasServerPacks(), "a server pack is mounted");
             r.manager.UnloadServerPacks(false);
-            t.Check(r.manager.TakeLevelUnloadPending(), "server packs defer the unload to the level boundary");
+            t.Check(r.manager.TakeLevelUnloadPending(),
+                    "server packs defer the unload to the level boundary");
 
             r.hudState.health = 5;
             r.manager.UnloadServerPacks(true);

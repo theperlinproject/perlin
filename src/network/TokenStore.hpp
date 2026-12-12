@@ -16,7 +16,9 @@ namespace perlin::auth {
     public:
         virtual ~Clock() = default;
         virtual int64_t NowNanos() const = 0;
-        int64_t NowSec() const { return NowNanos() / 1000000000LL; }
+        int64_t NowSec() const {
+            return NowNanos() / 1000000000LL;
+        }
     };
 
     std::shared_ptr<const Clock> SystemClock();
@@ -118,12 +120,24 @@ namespace perlin::auth {
         TokenStore(const TokenStore&) = delete;
         TokenStore& operator=(const TokenStore&) = delete;
 
-        const std::string& Path() const { return path; }
-        const Clock& GetClock() const { return *clock; }
-        int64_t LocalNow() const { return clock->NowSec(); }
-        int64_t ServerNow() const { return clock->NowSec() + skew.load(); }
-        int64_t ServerNanos() const { return clock->NowNanos() + skew.load() * 1000000000LL; }
-        void SetSkew(int64_t seconds) { skew.store(seconds); }
+        const std::string& Path() const {
+            return path;
+        }
+        const Clock& GetClock() const {
+            return *clock;
+        }
+        int64_t LocalNow() const {
+            return clock->NowSec();
+        }
+        int64_t ServerNow() const {
+            return clock->NowSec() + skew.load();
+        }
+        int64_t ServerNanos() const {
+            return clock->NowNanos() + skew.load() * 1000000000LL;
+        }
+        void SetSkew(int64_t seconds) {
+            skew.store(seconds);
+        }
 
         Snapshot Current() const;
         Snapshot Refresh();
@@ -141,12 +155,22 @@ namespace perlin::auth {
         void PublishTransient(const Mutator& mutate);
         void Clear();
         void Shutdown();
-        bool IsShutdown() const { return shutdown.load(); }
+        bool IsShutdown() const {
+            return shutdown.load();
+        }
 
-        bool Retired() const { return retired.load(); }
-        bool Locked() const { return locked.load(); }
-        int LockedWrites() const { return writes.load(); }
-        int LockTimeouts() const { return lockTimeouts.load(); }
+        bool Retired() const {
+            return retired.load();
+        }
+        bool Locked() const {
+            return locked.load();
+        }
+        int LockedWrites() const {
+            return writes.load();
+        }
+        int LockTimeouts() const {
+            return lockTimeouts.load();
+        }
         std::string VaultName() const;
 
     private:

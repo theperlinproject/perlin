@@ -12,17 +12,22 @@ namespace perlin {
         uint64_t uploadBytes;
     };
     constexpr RenderWorkerBudget ChooseRenderWorkers(unsigned logical, bool mobile, bool browser = false,
-                                                       bool addressSpaceLimited = false) {
+                                                     bool addressSpaceLimited = false) {
         const unsigned cores = std::max(1u, logical);
         const unsigned available = cores > 2 ? cores - 2 : 1u;
         const unsigned decode = browser || cores <= 4 ? 0u : std::min(4u, available / 4);
         const unsigned generation = std::clamp(available / 3, 1u, mobile ? 3u : 8u);
         const unsigned mesh = std::clamp(available - decode - std::min(generation, available - decode - 1),
-                                        1u, mobile ? 4u : 16u);
-        RenderWorkerBudget budget{browser ? 1u : mesh, decode, browser ? 1u : generation,
-                std::clamp(available / 2, 1u, mobile || browser ? 2u : 6u),
-                std::clamp(available / 3, 1u, 4u),
-                (cores <= 4 || mobile || browser ? 4ull : cores <= 8 ? 8ull : 16ull) << 20};
+                                         1u, mobile ? 4u : 16u);
+        RenderWorkerBudget budget{browser ? 1u : mesh,
+                                  decode,
+                                  browser ? 1u : generation,
+                                  std::clamp(available / 2, 1u, mobile || browser ? 2u : 6u),
+                                  std::clamp(available / 3, 1u, 4u),
+                                  (cores <= 4 || mobile || browser ? 4ull
+                                   : cores <= 8                    ? 8ull
+                                                                   : 16ull)
+                                      << 20};
         if (browser) {
             budget.mesh = cores >= 12 ? 3u : cores >= 6 ? 2u : 1u;
             budget.generation = cores >= 8 ? 2u : 1u;
@@ -40,21 +45,24 @@ namespace perlin {
         return budget;
     }
     inline unsigned WorkerOverride(const char* value, unsigned fallback, unsigned minimum, unsigned maximum) {
-        if (!value || !*value) return fallback;
+        if (!value || !*value)
+            return fallback;
         char* end = nullptr;
         const long n = std::strtol(value, &end, 10);
-        return end != value && *end == '\0' && n >= static_cast<long>(minimum) && n <= static_cast<long>(maximum)
-                   ? static_cast<unsigned>(n) : fallback;
+        return end != value && *end == '\0' && n >= static_cast<long>(minimum) &&
+                       n <= static_cast<long>(maximum)
+                   ? static_cast<unsigned>(n)
+                   : fallback;
     }
     // Large parallel loops amortize the shared atomic cursor while retaining
     // at least sixteen dynamically scheduled ranges per participating worker.
     constexpr std::size_t ParallelWorkGrain(std::size_t count, std::size_t participants) {
-        return std::clamp(count / std::max<std::size_t>(1, participants) / 16,
-                          std::size_t{1}, std::size_t{16});
+        return std::clamp(count / std::max<std::size_t>(1, participants) / 16, std::size_t{1},
+                          std::size_t{16});
     }
     // Sorting only the useful prefix retains the best ready jobs without
     // spending comparison work ordering the whole view-distance footprint.
-    template<class Container, class Compare>
+    template <class Container, class Compare>
     void SelectMeshQueue(Container& queue, std::size_t limit, Compare cmp) {
         if (queue.size() > limit) {
             std::nth_element(queue.begin(), queue.begin() + limit, queue.end(), cmp);
@@ -69,7 +77,8 @@ namespace perlin {
     }
     // Limit initial terrain arena allocations on systems with shared, scarce RAM.
     constexpr uint64_t TerrainPageBytes(uint64_t hostBytes, unsigned cores, bool mobile) {
-        if (hostBytes && hostBytes <= (2ull << 30)) return 16ull << 20;
+        if (hostBytes && hostBytes <= (2ull << 30))
+            return 16ull << 20;
         if ((hostBytes && hostBytes <= (4ull << 30)) || mobile || (cores && cores <= 4))
             return 32ull << 20;
         return 256ull << 20;

@@ -4,7 +4,7 @@ import random
 
 root = Path(__file__).resolve().parents[1]
 shader = (root / 'src/shaders/slang/programs/terrain_cull.slang').read_text()
-renderer = (root / 'src/client/systems/renderer/gpu/GpuTerrain.cpp').read_text()
+renderer = (root / 'src/client/systems/renderer/gpu/terrain/Culling.cpp').read_text()
 assert 'kOptReuseCoarse = 32u' in shader and 'kOptReuseCoarse = 32u' in renderer
 assert 'occluding && !graphPipeline && !PERLIN_ENV("PERLIN_NO_CULL_COARSE_REUSE")' in renderer
 assert shader.index('if (was == kEarlyRejected)') < shader.index('SectionRecord r = records[i];', shader.index('if (was == kEarlyRejected)'))

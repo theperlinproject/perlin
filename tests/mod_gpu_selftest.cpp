@@ -16,12 +16,12 @@ namespace conduit {
 namespace {
     int failed = 0;
 
-#define CHECK(cond)                                                                                                    \
-    do {                                                                                                               \
-        if (!(cond)) {                                                                                                 \
-            std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);                                       \
-            failed++;                                                                                                  \
-        }                                                                                                              \
+#define CHECK(cond)                                                                                          \
+    do {                                                                                                     \
+        if (!(cond)) {                                                                                       \
+            std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);                             \
+            failed++;                                                                                        \
+        }                                                                                                    \
     } while (0)
 
     void Put(std::vector<uint8_t>& out, const void* p, size_t n) {
@@ -177,16 +177,20 @@ int main() {
         float x, y, u, v;
         uint32_t color;
     };
-    const V verts[4] = {{0, 0, 0, 0, 0xFFFFFFFFu}, {1, 0, 1, 0, 0xFFFFFFFFu}, {1, 1, 1, 1, 0xFFFFFFFFu},
+    const V verts[4] = {{0, 0, 0, 0, 0xFFFFFFFFu},
+                        {1, 0, 1, 0, 0xFFFFFFFFu},
+                        {1, 1, 1, 1, 0xFFFFFFFFu},
                         {0, 1, 0, 1, 0xFFFFFFFFu}};
     const uint32_t idx[6] = {0, 1, 2, 0, 2, 3};
     uint32_t vb = 0, ib = 0, storage = 0, indirect = 0;
     ModBufferDesc bd;
     bd.usage = 1u << 0;
-    bd.data.assign(reinterpret_cast<const uint8_t*>(verts), reinterpret_cast<const uint8_t*>(verts) + sizeof(verts));
+    bd.data.assign(reinterpret_cast<const uint8_t*>(verts),
+                   reinterpret_cast<const uint8_t*>(verts) + sizeof(verts));
     CHECK(hub.CreateBuffer(plugin, bd, vb) == HubStatus::Ok);
     bd.usage = 1u << 1;
-    bd.data.assign(reinterpret_cast<const uint8_t*>(idx), reinterpret_cast<const uint8_t*>(idx) + sizeof(idx));
+    bd.data.assign(reinterpret_cast<const uint8_t*>(idx),
+                   reinterpret_cast<const uint8_t*>(idx) + sizeof(idx));
     CHECK(hub.CreateBuffer(plugin, bd, ib) == HubStatus::Ok);
     bd.usage = (1u << 2) | (1u << 4);
     bd.size = 256;
@@ -352,7 +356,8 @@ int main() {
     CHECK(hub.ReadBuffer(plugin, storage, 128, 20, 77) == HubStatus::Ok);
 
     {
-        uint32_t msaa = 0, resolve = 0, depthTex = 0, indirectBuf = 0, storageTex = 0, msaaPipe = 0, texComputePipe = 0;
+        uint32_t msaa = 0, resolve = 0, depthTex = 0, indirectBuf = 0, storageTex = 0, msaaPipe = 0,
+                 texComputePipe = 0;
         ModTextureDesc m;
         m.width = m.height = 64;
         m.samples = 4;
@@ -374,7 +379,8 @@ int main() {
         const uint32_t args[5] = {6, 1, 0, 0, 0};
         ModBufferDesc ab;
         ab.usage = 1u << 3;
-        ab.data.assign(reinterpret_cast<const uint8_t*>(args), reinterpret_cast<const uint8_t*>(args) + sizeof(args));
+        ab.data.assign(reinterpret_cast<const uint8_t*>(args),
+                       reinterpret_cast<const uint8_t*>(args) + sizeof(args));
         CHECK(hub.CreateBuffer(plugin, ab, indirectBuf) == HubStatus::Ok);
         ModPipelineDesc pm;
         pm.pack = summary.id;
@@ -435,8 +441,12 @@ int main() {
     std::vector<ModReadback> reads;
     hub.TakeReadbacks(reads);
     CHECK(reads.size() == 1 && reads[0].tag == 77 && reads[0].ok && reads[0].data.size() == 20);
-    if (reads.size() == 1 && reads[0].data.size() == 20)
-        { CHECK(std::memcmp(reads[0].data.data(), verts, 20) == 0); for (int i = 0; i < 20; i++) std::fprintf(stderr, "%02x ", reads[0].data[i]); std::fprintf(stderr, "\n"); }
+    if (reads.size() == 1 && reads[0].data.size() == 20) {
+        CHECK(std::memcmp(reads[0].data.data(), verts, 20) == 0);
+        for (int i = 0; i < 20; i++)
+            std::fprintf(stderr, "%02x ", reads[0].data[i]);
+        std::fprintf(stderr, "\n");
+    }
 
     // The retained offscreen layer now has 35 draws, not the original two.
     // Measure the clean frame on this backend (indirect draw accounting differs).
@@ -471,7 +481,8 @@ int main() {
         CHECK(hub.Submit(plugin, "broken", ModStage::Overlay, 5, false,
                          std::vector<uint8_t>(bytes.begin(), bytes.end())) == HubStatus::Ok);
         std::vector<uint8_t> truncated(bytes.begin(), bytes.end() - 4);
-        CHECK(hub.Submit(plugin, "truncated", ModStage::Overlay, 5, false, truncated) == HubStatus::BadArguments);
+        CHECK(hub.Submit(plugin, "truncated", ModStage::Overlay, 5, false, truncated) ==
+              HubStatus::BadArguments);
     }
     const uint64_t drawsBefore = gpu.Dev().stats().draws;
     RunFrame(gpu, mod);

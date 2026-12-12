@@ -38,8 +38,12 @@ namespace perlin {
     public:
         bool Load(const std::string& path);
         bool LoadFromMemory(const std::string& bytes);
-        bool Loaded() const { return loaded; }
-        const std::vector<std::string>& Textures() const { return textures; }
+        bool Loaded() const {
+            return loaded;
+        }
+        const std::vector<std::string>& Textures() const {
+            return textures;
+        }
         const ModelEntry* Find(int32_t hash) const {
             auto it = byHash.find(hash);
             return it == byHash.end() ? nullptr : &entries[it->second];
@@ -48,12 +52,16 @@ namespace perlin {
             const auto it = byItem.find(name);
             return it == byItem.end() ? nullptr : &entries[it->second];
         }
-        size_t ItemModelCount() const { return byItem.size(); }
+        size_t ItemModelCount() const {
+            return byItem.size();
+        }
         const std::vector<ModelQuad>& Variant(uint32_t id) const {
             static const std::vector<ModelQuad> none;
             return id < variants.size() ? variants[id] : none;
         }
-        size_t BlockCount() const { return byHash.size(); }
+        size_t BlockCount() const {
+            return byHash.size();
+        }
 
         std::vector<int> tiles;
 

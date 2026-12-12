@@ -36,7 +36,8 @@ namespace {
             extra += " tex=" + t->string;
         if (const json::Value* maps = n.Get("button_mappings"); maps && maps->IsArray())
             for (const json::Value& m : maps->array)
-                if (const json::Value* to = m.IsObject() ? m.Find("to_button_id") : nullptr; to && to->IsString())
+                if (const json::Value* to = m.IsObject() ? m.Find("to_button_id") : nullptr;
+                    to && to->IsString())
                     extra += " btn=" + to->string;
         if (n.index >= 0)
             extra += " idx=" + std::to_string(n.index);
@@ -63,7 +64,8 @@ namespace {
 
     class Globals : public UiData {
     public:
-        json::Value vars = json::Value::MakeObject(), collections = json::Value::MakeObject(), factories = json::Value::MakeObject();
+        json::Value vars = json::Value::MakeObject(), collections = json::Value::MakeObject(),
+                    factories = json::Value::MakeObject();
         bool Global(const std::string& name, json::Value& out) const override {
             const json::Value* v = vars.Find(name);
             if (!v)
@@ -191,7 +193,8 @@ int main(int argc, char** argv) {
 
     UiServices services;
     services.textWidth = [](const std::string& t, float s, FontKind font) {
-        return font != FontKind::Bitmap ? TenFont::Instance(font).Width(t, s) : McFont::Instance().Width(t, s);
+        return font != FontKind::Bitmap ? TenFont::Instance(font).Width(t, s)
+                                        : McFont::Instance().Width(t, s);
     };
     services.lineHeight = [](float s, FontKind font) {
         return font != FontKind::Bitmap ? TenFont::Instance(font).LineHeight(s) : McFont::kLineHeight * s;
@@ -206,7 +209,9 @@ int main(int argc, char** argv) {
         }
         return false;
     };
-    services.localize = [](const std::string& k) { return k; };
+    services.localize = [](const std::string& k) {
+        return k;
+    };
 
     auto eval = EvaluateTree(*tree, data, services, W, H);
     phase("evaluate");

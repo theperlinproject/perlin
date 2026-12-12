@@ -20,6 +20,7 @@ namespace perlin::friendworld {
 
 #else
 
+#include "network/FriendWorldDirectory.hpp"
 #include "network/Http.hpp"
 #include "util/Json.hpp"
 #include "util/Strings.hpp"
@@ -42,12 +43,11 @@ namespace perlin::friendworld {
 #include <thread>
 
 namespace perlin::friendworld {
+    using namespace directory;
 
     namespace {
         constexpr const char* kScid = "4fc10100-5f7a-4470-899b-280835760c07";
         constexpr int kTransportNetherNet = 2;
-        constexpr int kConnectionWebSocket = 3;
-        constexpr int kConnectionJsonRpc = 7;
 
         std::mt19937_64& Rng() {
             static std::random_device device;
@@ -74,33 +74,12 @@ namespace perlin::friendworld {
             }
             return out;
         }
-        std::string QuoteBigIds(const std::string& body) {
-            static const char* const kKeys[] = {"\"NetherNetId\"", "\"RakNetGUID\""};
-            std::string out = body;
-            for (const char* key : kKeys) {
-                size_t at = 0;
-                while ((at = out.find(key, at)) != std::string::npos) {
-                    size_t i = at + std::strlen(key);
-                    while (i < out.size() && (out[i] == ' ' || out[i] == ':'))
-                        i++;
-                    size_t j = i;
-                    while (j < out.size() && std::isdigit(static_cast<unsigned char>(out[j])))
-                        j++;
-                    if (j > i) {
-                        out.insert(j, "\"");
-                        out.insert(i, "\"");
-                        j += 2;
-                    }
-                    at = j;
-                }
-            }
-            return out;
-        }
-
         class Link {
         public:
             Link() : shared(std::make_shared<Shared>()) {}
-            ~Link() { Close(); }
+            ~Link() {
+                Close();
+            }
             Link(const Link&) = delete;
             Link& operator=(const Link&) = delete;
 
@@ -149,7 +128,9 @@ namespace perlin::friendworld {
                 shared->open = false;
             }
 
-            bool IsOpen() const { return shared->open; }
+            bool IsOpen() const {
+                return shared->open;
+            }
 
             std::function<void(const std::string&)> onText;
             std::function<void()> onClosed;
@@ -229,7 +210,9 @@ namespace perlin::friendworld {
             static bool Wait(const std::shared_ptr<Waiter>& w, int ms, std::string& error,
                              bool timeoutIsError) {
                 std::unique_lock lock(w->m);
-                if (!w->cv.wait_for(lock, std::chrono::milliseconds(ms), [&] { return w->done; }))
+                if (!w->cv.wait_for(lock, std::chrono::milliseconds(ms), [&] {
+                        return w->done;
+                    }))
                     return !timeoutIsError;
                 error = w->error;
                 return w->error.empty();
@@ -257,11 +240,15 @@ namespace perlin::friendworld {
 
         class WebSocketSignaling : public Signaling {
         public:
-            ~WebSocketSignaling() override { Close(); }
+            ~WebSocketSignaling() override {
+                Close();
+            }
 
             bool Open(const std::string& baseUri, const std::string& authorization, std::string& error) {
                 networkId = std::to_string(Rng()() | 1);
-                link.onText = [this](const std::string& text) { OnText(text); };
+                link.onText = [this](const std::string& text) {
+                    OnText(text);
+                };
                 link.onClosed = [this] {
                     waiters.FailAll("the signalling connection closed");
                     cv.notify_all();
@@ -275,8 +262,9 @@ namespace perlin::friendworld {
                 pinger = std::thread([this] {
                     std::unique_lock lock(pingMutex);
                     while (!closing) {
-                        if (pingCv.wait_for(lock, std::chrono::seconds(15),
-                                            [this] { return closing.load(); }))
+                        if (pingCv.wait_for(lock, std::chrono::seconds(15), [this] {
+                                return closing.load();
+                            }))
                             break;
                         lock.unlock();
                         link.Send("{\"Type\":0}");
@@ -292,7 +280,8 @@ namespace perlin::friendworld {
                 std::shared_ptr<Waiter> waiter;
                 if (waitDelivery)
                     waiter = waiters.Add(id);
-                const std::string message = "{\"Type\":1,\"To\":" + json::Quote(to) + ",\"Message\":" + json::Quote(text) +
+                const std::string message = "{\"Type\":1,\"To\":" + json::Quote(to) +
+                                            ",\"Message\":" + json::Quote(text) +
                                             ",\"MessageId\":" + json::Quote(id) + "}";
                 if (!link.Send(message)) {
                     waiters.Remove(id);
@@ -313,8 +302,9 @@ namespace perlin::friendworld {
 
             bool Credentials(std::vector<IceServerInfo>& servers, std::string& error) override {
                 std::unique_lock lock(credMutex);
-                if (!cv.wait_for(lock, std::chrono::seconds(15),
-                                 [this] { return haveCredentials || !link.IsOpen(); })) {
+                if (!cv.wait_for(lock, std::chrono::seconds(15), [this] {
+                        return haveCredentials || !link.IsOpen();
+                    })) {
                     error = "the signalling service sent no relay servers";
                     return false;
                 }
@@ -326,7 +316,9 @@ namespace perlin::friendworld {
                 return true;
             }
 
-            bool Alive() const override { return link.IsOpen(); }
+            bool Alive() const override {
+                return link.IsOpen();
+            }
 
             void Close() override {
                 {
@@ -416,12 +408,18 @@ namespace perlin::friendworld {
 
         class JsonRpcSignaling : public Signaling {
         public:
-            ~JsonRpcSignaling() override { Close(); }
+            ~JsonRpcSignaling() override {
+                Close();
+            }
 
             bool Open(const std::string& baseUri, const std::string& authorization, std::string& error) {
                 networkId = std::to_string(Rng()() | 1);
-                link.onText = [this](const std::string& text) { OnText(text); };
-                link.onClosed = [this] { waiters.FailAll("the signalling connection closed"); };
+                link.onText = [this](const std::string& text) {
+                    OnText(text);
+                };
+                link.onClosed = [this] {
+                    waiters.FailAll("the signalling connection closed");
+                };
                 std::string base = baseUri;
                 while (!base.empty() && base.back() == '/')
                     base.pop_back();
@@ -431,8 +429,9 @@ namespace perlin::friendworld {
                 pinger = std::thread([this] {
                     std::unique_lock lock(pingMutex);
                     while (!closing) {
-                        if (pingCv.wait_for(lock, std::chrono::seconds(15),
-                                            [this] { return closing.load(); }))
+                        if (pingCv.wait_for(lock, std::chrono::seconds(15), [this] {
+                                return closing.load();
+                            }))
                             break;
                         lock.unlock();
                         std::string unused;
@@ -489,7 +488,9 @@ namespace perlin::friendworld {
                 return true;
             }
 
-            bool Alive() const override { return link.IsOpen(); }
+            bool Alive() const override {
+                return link.IsOpen();
+            }
 
             void Close() override {
                 {
@@ -521,12 +522,14 @@ namespace perlin::friendworld {
                     calls[id] = pending;
                 }
                 const std::string request = "{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(id) +
-                                            ",\"method\":" + json::Quote(method) + ",\"params\":" + params + "}";
+                                            ",\"method\":" + json::Quote(method) + ",\"params\":" + params +
+                                            "}";
                 bool ok = link.Send(request);
                 if (ok) {
                     std::unique_lock lock(pending->m);
-                    ok = pending->cv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
-                                              [&] { return pending->done; });
+                    ok = pending->cv.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&] {
+                        return pending->done;
+                    });
                     reply = ok ? pending->text : std::string("timed out");
                 } else {
                     reply = "the signalling connection is closed";
@@ -634,7 +637,8 @@ namespace perlin::friendworld {
                     const int callId = ++nextId;
                     link.Send("{\"jsonrpc\":\"2.0\",\"id\":" + std::to_string(callId) +
                               ",\"method\":\"Signaling_SendClientMessage_v1_0\",\"params\":{\"toPlayerId\":" +
-                              json::Quote(from) + ",\"messageId\":" + json::Quote(NewUuid()) + ",\"message\":" + json::Quote(ack) + "}}");
+                              json::Quote(from) + ",\"messageId\":" + json::Quote(NewUuid()) +
+                              ",\"message\":" + json::Quote(ack) + "}}");
                 } else if (inner->root()["Code"].isNumber() && !id.empty()) {
                     waiters.Complete(id, inner->root()["Message"].str("the message could not be delivered"));
                 }
@@ -656,10 +660,14 @@ namespace perlin::friendworld {
 
         class Rta {
         public:
-            ~Rta() { Close(); }
+            ~Rta() {
+                Close();
+            }
 
             bool Open(const std::string& authorization, std::string& error) {
-                link.onText = [this](const std::string& text) { OnText(text); };
+                link.onText = [this](const std::string& text) {
+                    OnText(text);
+                };
                 if (!link.Open(
                         "wss://rta.xboxlive.com/connect",
                         {{"Authorization", authorization}, {"Sec-WebSocket-Protocol", "rta.xboxlive.com.V2"}},
@@ -667,7 +675,9 @@ namespace perlin::friendworld {
                     return false;
                 link.Send("[1,1,\"https://sessiondirectory.xboxlive.com/connections/\"]");
                 std::unique_lock lock(m);
-                if (!cv.wait_for(lock, std::chrono::seconds(15), [this] { return answered; })) {
+                if (!cv.wait_for(lock, std::chrono::seconds(15), [this] {
+                        return answered;
+                    })) {
                     error = "Xbox Live's real-time service did not answer";
                     return false;
                 }
@@ -679,7 +689,9 @@ namespace perlin::friendworld {
                 return true;
             }
 
-            void Close() { link.Close(); }
+            void Close() {
+                link.Close();
+            }
 
             std::string connectionId;
             std::atomic<uint64_t> changes{0};
@@ -708,69 +720,6 @@ namespace perlin::friendworld {
             bool answered = false;
             int status = -1;
         };
-
-        http::Response Mpsd(const char* method, const std::string& path, const std::string& body,
-                            const std::string& authorization,
-                            const std::map<std::string, std::string>& extra = {}) {
-            std::map<std::string, std::string> headers{{"Authorization", authorization},
-                                                       {"x-xbl-contract-version", "107"},
-                                                       {"Accept", "application/json"}};
-            for (const auto& [k, v] : extra)
-                headers[k] = v;
-            return http::Request("sessiondirectory.xboxlive.com", 443, true, method, path, body,
-                                 "application/json", headers, 20);
-        }
-
-        std::string Failure(const http::Response& r, const char* what) {
-            if (r.status == 0)
-                return std::string("could not reach ") + what;
-            std::string text = std::string(what) + " answered HTTP " + std::to_string(r.status);
-            if (auto doc = json::Document::Parse(r.body)) {
-                for (const char* key : {"description", "errorMsg", "message"})
-                    if (doc->root()[key].isString() && !doc->root()[key].str().empty()) {
-                        text += ": " + doc->root()[key].str();
-                        break;
-                    }
-            }
-            return text;
-        }
-
-        struct Connection {
-            int type = 0;
-            std::string hostNetworkId;
-        };
-
-        bool PickConnection(const json::View custom, Connection& out) {
-            bool found = false;
-            for (const json::View c : custom["SupportedConnections"].items()) {
-                const int type = c["ConnectionType"].integer();
-                Connection candidate;
-                candidate.type = type;
-                if (type == kConnectionJsonRpc)
-                    candidate.hostNetworkId = str::Lower(c["PmsgId"].str());
-                else if (type == kConnectionWebSocket)
-                    candidate.hostNetworkId = c["RakNetGUID"].text();
-                else
-                    continue;
-                if (candidate.hostNetworkId.empty() ||
-                    candidate.hostNetworkId == "00000000-0000-0000-0000-000000000000")
-                    continue;
-                if (!found || candidate.type == kConnectionJsonRpc) {
-                    out = candidate;
-                    found = true;
-                }
-            }
-            return found;
-        }
-
-        std::string SessionPath(std::string location) {
-            const size_t scheme = location.find("://");
-            if (scheme != std::string::npos) {
-                const size_t slash = location.find('/', scheme + 3);
-                location = slash == std::string::npos ? "/" : location.substr(slash);
-            }
-            return location;
-        }
 
         struct SessionState {
             std::string authorization;
@@ -916,9 +865,11 @@ namespace perlin::friendworld {
 
         say("Joining " + (hostName.empty() ? std::string("the world") : hostName) + "'s session...");
         const std::string joinBody =
-            "{\"members\":{\"me\":{\"constants\":{\"system\":{\"initialize\":true,\"xuid\":" + json::Quote(myXuid) +
-            "}},\"properties\":{\"system\":{\"active\":true,\"connection\":" + json::Quote(state->rta.connectionId) +
-            ",\"subscription\":{\"id\":" + json::Quote(str::Upper(NewUuid())) + ",\"changeTypes\":[\"everything\"]}}}}}}";
+            "{\"members\":{\"me\":{\"constants\":{\"system\":{\"initialize\":true,\"xuid\":" +
+            json::Quote(myXuid) + "}},\"properties\":{\"system\":{\"active\":true,\"connection\":" +
+            json::Quote(state->rta.connectionId) +
+            ",\"subscription\":{\"id\":" + json::Quote(str::Upper(NewUuid())) +
+            ",\"changeTypes\":[\"everything\"]}}}}}}";
         http::Response joined;
         std::string ifMatch = "*";
         for (int attempt = 0; attempt < 3; attempt++) {
@@ -996,7 +947,9 @@ namespace perlin::friendworld {
         lease->worldName = worldName;
         lease->version = version;
         lease->protocol = protocol;
-        lease->leave = [state] { state->Leave(); };
+        lease->leave = [state] {
+            state->Leave();
+        };
         out = std::move(lease);
         return true;
     }

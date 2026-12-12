@@ -77,14 +77,16 @@ int main() {
         Check(!ForegroundActive(), "session releases on focus loss");
 #ifdef _WIN32
         Check(GetPriorityClass(GetCurrentProcess()) == originalProcess, "original process class restored");
-        Check(GetThreadPriority(GetCurrentThread()) == originalInput, "original input thread priority restored");
+        Check(GetThreadPriority(GetCurrentThread()) == originalInput,
+              "original input thread priority restored");
 #endif
         SetForeground(true);
         Check(ForegroundActive() == enabled, "session reactivates");
         const auto before = std::chrono::steady_clock::now();
         const auto deadline = before + std::chrono::milliseconds(2);
         if (TryWaitUntil(deadline))
-            Check(std::chrono::steady_clock::now() >= deadline - std::chrono::microseconds(100), "OS timer reaches deadline");
+            Check(std::chrono::steady_clock::now() >= deadline - std::chrono::microseconds(100),
+                  "OS timer reaches deadline");
         const double cpuBefore = CurrentThreadCpuMilliseconds();
         const auto finish = std::chrono::steady_clock::now() + std::chrono::milliseconds(10);
         while (std::chrono::steady_clock::now() < finish) {}

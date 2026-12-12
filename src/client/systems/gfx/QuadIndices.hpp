@@ -20,7 +20,8 @@ namespace perlin {
 
     // Grow only on fallback paths, and initialize only the new suffix.
     inline void GrowQuadIndices(std::vector<uint32_t>& indices, uint32_t indexCount) {
-        if (indices.size() >= indexCount) return;
+        if (indices.size() >= indexCount)
+            return;
         const uint32_t old = static_cast<uint32_t>(indices.size() / 6);
         constexpr uint32_t maxQuads = UINT32_MAX / 6;
         const uint32_t want = std::max(indexCount / 6, std::min(maxQuads, old * 2));

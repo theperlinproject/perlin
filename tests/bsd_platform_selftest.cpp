@@ -15,10 +15,12 @@ using perlin::paths::detail::ResolveExecutable;
 static unsigned checks;
 static void require(bool ok, const char* message) {
     ++checks;
-    if (!ok) throw std::runtime_error(message);
+    if (!ok)
+        throw std::runtime_error(message);
 }
 int main(int argc, char** argv) {
-    if (argc < 1) return 1;
+    if (argc < 1)
+        return 1;
     try {
         const std::expected<int, int> cxx23{42};
         require(cxx23 && *cxx23 == 42, "C++23 expected support");
@@ -36,7 +38,11 @@ int main(int argc, char** argv) {
         require(tmp != nullptr, "temporary directory");
         struct Cleanup {
             fs::path cwd, path;
-            ~Cleanup() { std::error_code ec; fs::current_path(cwd, ec); fs::remove_all(path, ec); }
+            ~Cleanup() {
+                std::error_code ec;
+                fs::current_path(cwd, ec);
+                fs::remove_all(path, ec);
+            }
         } cleanup{fs::current_path(), tmp};
         fs::current_path(tmp);
         fs::create_directory("bin space");
@@ -59,7 +65,8 @@ int main(int argc, char** argv) {
         require(ResolveExecutable("", ".").empty(), "empty argv0");
         require(ResolveExecutable(std::string_view("link\0bad", 8), ".").empty(), "embedded NUL");
         require(perlin::paths::ExePath() == exe, "cwd independent executable path");
-        require(perlin::paths::ExeDir() == fs::path(exe).parent_path().generic_string(), "executable directory");
+        require(perlin::paths::ExeDir() == fs::path(exe).parent_path().generic_string(),
+                "executable directory");
         require(perlin::sysinfo::CpuThreads() > 0, "CPU count");
         require(perlin::sysinfo::TotalMemory() > 0, "physical memory");
         require(perlin::sysinfo::ProcessMemory() > 0, "RSS");

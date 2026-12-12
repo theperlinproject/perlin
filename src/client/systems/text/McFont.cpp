@@ -461,8 +461,12 @@ namespace perlin::ui {
     }
 
 #else
-    bool McFont::AddTtf(const std::string&) { return false; }
-    bool McFont::RasterTtf(uint32_t, int, int, Glyph&) const { return false; }
+    bool McFont::AddTtf(const std::string&) {
+        return false;
+    }
+    bool McFont::RasterTtf(uint32_t, int, int, Glyph&) const {
+        return false;
+    }
 #endif
 
     void McFont::AddGlyphPage(uint32_t page, const std::vector<uint8_t>& rgba, int width, int height) {
@@ -685,9 +689,15 @@ namespace perlin::ui {
         return same[state % static_cast<uint32_t>(count)];
     }
 
-    namespace { std::atomic<bool> gJavaMetrics{false}; }
-    void McFont::SetJavaMetrics(bool on) { gJavaMetrics.store(on, std::memory_order_relaxed); }
-    bool McFont::JavaMetrics() { return gJavaMetrics.load(std::memory_order_relaxed); }
+    namespace {
+        std::atomic<bool> gJavaMetrics{false};
+    }
+    void McFont::SetJavaMetrics(bool on) {
+        gJavaMetrics.store(on, std::memory_order_relaxed);
+    }
+    bool McFont::JavaMetrics() {
+        return gJavaMetrics.load(std::memory_order_relaxed);
+    }
     float McFont::Advance(uint32_t cp) const {
         if (JavaMetrics() && cp != '\n' && cp != '\r')
             return static_cast<float>(cp == '\t' ? 4 : font189::CharWidth(cp));

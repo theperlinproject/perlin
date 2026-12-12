@@ -16,7 +16,7 @@ namespace perlin::gpu {
         constexpr const char* kEnv[GpuFeatures::kFeatureCount] = {
             "GPU_CULL", "OCCLUSION", "FACE_CULL", "GPU_SHADOW_CULL", "GPU_ENTITY_CULL", "GPU_UI"};
         constexpr const char* kNames[GpuFeatures::kFeatureCount] = {"gpu_cull",    "occlusion",   "face_cull",
-                                                                     "shadow_cull", "entity_cull", "gpu_ui"};
+                                                                    "shadow_cull", "entity_cull", "gpu_ui"};
 
         bool EnvSet(const std::string& name) {
             const char* v = std::getenv(name.c_str());
@@ -52,7 +52,8 @@ namespace perlin::gpu {
         if (p.type == conduit::adapter_type::cpu)
             return true;
         const std::string n = Lower(p.name);
-        for (const char* s : {"llvmpipe", "lavapipe", "softpipe", "swiftshader", "microsoft basic render", "warp"})
+        for (const char* s :
+             {"llvmpipe", "lavapipe", "softpipe", "swiftshader", "microsoft basic render", "warp"})
             if (n.find(s) != std::string::npos)
                 return true;
         return false;
@@ -131,7 +132,8 @@ namespace perlin::gpu {
             Log("render", "occlusion culling eligible; adaptive workload threshold on shared-memory GPU");
     }
 
-    void GpuFeatures::GpuBegin(conduit::device& dev, conduit::command_list& list, uint32_t slot, uint32_t slots, OcclusionSample sample, TerrainTimingSample terrainSample,
+    void GpuFeatures::GpuBegin(conduit::device& dev, conduit::command_list& list, uint32_t slot,
+                               uint32_t slots, OcclusionSample sample, TerrainTimingSample terrainSample,
                                TunerSample tunerSample) {
         frameTimed = false;
         frameSample = sample;
@@ -157,7 +159,9 @@ namespace perlin::gpu {
                 bd.name = "gpu pass times";
                 b = dev.create_buffer(bd);
             }
-            if (std::any_of(readback.begin(), readback.end(), [](auto b) { return !b; })) {
+            if (std::any_of(readback.begin(), readback.end(), [](auto b) {
+                    return !b;
+                })) {
                 Release(dev);
                 return;
             }
@@ -174,16 +178,21 @@ namespace perlin::gpu {
                 if (t[last] > t[0]) {
                     lastGpuMs = static_cast<double>(t[last] - t[0]) * period * 1e-6;
                     peakSampleMs = std::max(peakSampleMs, lastGpuMs);
-                    if (p.sample) occlusionTiming = {p.sample, lastGpuMs};
-                    if (p.terrainSample) terrainTiming = {p.terrainSample, p.cpuMs, lastGpuMs};
-                    if (p.tunerSample) tunerTiming = {p.tunerSample, lastGpuMs};
+                    if (p.sample)
+                        occlusionTiming = {p.sample, lastGpuMs};
+                    if (p.terrainSample)
+                        terrainTiming = {p.terrainSample, p.cpuMs, lastGpuMs};
+                    if (p.tunerSample)
+                        tunerTiming = {p.tunerSample, lastGpuMs};
                     if (p.used > 2) {
                         AddPass("setup", static_cast<double>(t[1] - t[0]) * period * 1e-6);
                         for (uint32_t i = 1; i < last; i++)
                             if (t[i + 1] >= t[i])
-                                AddPass(p.labels[i - 1], static_cast<double>(t[i + 1] - t[i]) * period * 1e-6);
+                                AddPass(p.labels[i - 1],
+                                        static_cast<double>(t[i + 1] - t[i]) * period * 1e-6);
                         if (++passFrames >= 240) {
-                            std::string line = "gpu ms:"; // graphics timeline; independent queue work is not additive
+                            std::string line =
+                                "gpu ms:"; // graphics timeline; independent queue work is not additive
                             char buf[64];
                             for (const auto& [label, total] : passTotals) {
                                 std::snprintf(buf, sizeof(buf), " %s=%.3f", label, total / passFrames);
@@ -198,7 +207,8 @@ namespace perlin::gpu {
             }
         }
         p.valid = false;
-        if (!everyFrame) return;
+        if (!everyFrame)
+            return;
         list.write_timestamp(queries, curSlot * kQueriesPerSlot);
         used = 1;
         frameLabels.clear();

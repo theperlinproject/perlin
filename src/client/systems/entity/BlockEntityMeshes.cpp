@@ -207,7 +207,9 @@ namespace perlin::entity {
         void EmitBed(MeshBatch& batch, const BlockEntityDraw& d, const Placement& at, const glm::vec3& light,
                      bool packLit) {
             const glm::vec3& base = at.base;
-            const auto rotate = [&](float lx, float lz, float& ox, float& oz) { at.Rotate(lx, lz, ox, oz); };
+            const auto rotate = [&](float lx, float lz, float& ox, float& oz) {
+                at.Rotate(lx, lz, ox, oz);
+            };
             struct BFace {
                 int dir;
                 float u0, v0, u1, v1;
@@ -333,8 +335,8 @@ namespace perlin::entity {
             emitPiece(kHead, 3, -1.0f);
         }
 
-        void EmitSkull(std::map<std::string, OverlayMeshBatch>& skulls, const BlockEntityDraw& d, const Placement& at,
-                       const glm::vec3& light, bool packLit, double worldTicks) {
+        void EmitSkull(std::map<std::string, OverlayMeshBatch>& skulls, const BlockEntityDraw& d,
+                       const Placement& at, const glm::vec3& light, bool packLit, double worldTicks) {
             const glm::vec3& base = at.base;
             const SkullModelDef& def = SkullModelFor(d.skull);
             const bool banner = def.flagPart >= 0;
@@ -346,8 +348,8 @@ namespace perlin::entity {
             place = glm::scale(place, glm::vec3(-1.0f / 16.0f, -1.0f / 16.0f, 1.0f / 16.0f));
             float flagXRot = 0.0f;
             if (banner) {
-                const double t = worldTicks + static_cast<double>(d.origin.x * 7.0 + d.origin.y * 9.0 +
-                                                                     d.origin.z * 13.0);
+                const double t =
+                    worldTicks + static_cast<double>(d.origin.x * 7.0 + d.origin.y * 9.0 + d.origin.z * 13.0);
                 const float phase = static_cast<float>(t - std::floor(t / 100.0) * 100.0) / 100.0f;
                 flagXRot = (-0.0125f + 0.01f * std::cos(6.2831853f * phase)) * 3.14159265f;
             }
@@ -378,16 +380,14 @@ namespace perlin::entity {
                     for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u})
                         batch.indices.push_back(i0 + k);
                 };
-                face(P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0), u + dd, v + dd, w, h,
-                     0.8f);
+                face(P(x0, y0, z0), P(x1, y0, z0), P(x1, y1, z0), P(x0, y1, z0), u + dd, v + dd, w, h, 0.8f);
                 face(P(x0, y0, z1), P(x0, y0, z0), P(x0, y1, z0), P(x0, y1, z1), u, v + dd, dd, h, 0.6f);
-                face(P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), u + dd + w, v + dd, dd,
-                     h, 0.6f);
-                face(P(x1, y0, z1), P(x0, y0, z1), P(x0, y1, z1), P(x1, y1, z1), u + 2 * dd + w, v + dd,
-                     w, h, 0.8f);
+                face(P(x1, y0, z0), P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), u + dd + w, v + dd, dd, h,
+                     0.6f);
+                face(P(x1, y0, z1), P(x0, y0, z1), P(x0, y1, z1), P(x1, y1, z1), u + 2 * dd + w, v + dd, w, h,
+                     0.8f);
                 face(P(x0, y0, z1), P(x1, y0, z1), P(x1, y0, z0), P(x0, y0, z0), u + dd, v, w, dd, 1.0f);
-                face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w, v, w, dd,
-                     0.5f);
+                face(P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1), u + dd + w, v, w, dd, 0.5f);
             };
             const auto dyeTint = [](int dye) {
                 const uint32_t rgb = DyeColorRgb(dye);
@@ -412,10 +412,12 @@ namespace perlin::entity {
             }
         }
 
-        void EmitSignText(MeshBatch& text, const BlockEntityDraw& d, const Placement& at, const glm::vec3& light,
-                          ui::McFont& font) {
+        void EmitSignText(MeshBatch& text, const BlockEntityDraw& d, const Placement& at,
+                          const glm::vec3& light, ui::McFont& font) {
             const glm::vec3& base = at.base;
-            const auto rotate = [&](float lx, float lz, float& ox, float& oz) { at.Rotate(lx, lz, ox, oz); };
+            const auto rotate = [&](float lx, float lz, float& ox, float& oz) {
+                at.Rotate(lx, lz, ox, oz);
+            };
             float centerY, frontZ, backZ;
             float scale, maxWidth, lineHeight;
             if (d.hanging) {
@@ -547,9 +549,12 @@ namespace perlin::entity {
         return kBedBlocks[color];
     }
 
-    std::string BedTextureName(int color) { return std::string("bed_") + kDyeNames[color] + ".png"; }
+    std::string BedTextureName(int color) {
+        return std::string("bed_") + kDyeNames[color] + ".png";
+    }
 
-    BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws, const BlockEntityScene& scene) {
+    BlockEntityBatches BuildBlockEntityBatches(const std::vector<BlockEntityDraw>& draws,
+                                               const BlockEntityScene& scene) {
         BlockEntityBatches out;
         glm::ivec2 curLevels(-1, -1);
         const auto sync = [&](MeshBatch& batch) {

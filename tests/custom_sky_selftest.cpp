@@ -10,8 +10,14 @@
 using namespace perlin;
 
 static int checks = 0, failures = 0;
-#define CHECK(condition) do { ++checks; if (!(condition)) { \
-    std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition); ++failures; } } while (0)
+#define CHECK(condition)                                                                                     \
+    do {                                                                                                     \
+        ++checks;                                                                                            \
+        if (!(condition)) {                                                                                  \
+            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition);                                \
+            ++failures;                                                                                      \
+        }                                                                                                    \
+    } while (0)
 
 static bool Near(float a, float b, float e = 1e-3f) {
     return std::fabs(a - b) < e;
@@ -34,8 +40,8 @@ int main() {
     CHECK(l.blend == sky::Blend::Add && Near(l.speed, 0.5f));
 
     sky::Layer always;
-    CHECK(sky::ParseLayer("source=./clouds.png\nblend=alpha\nrotate=false\nweather=clear rain\n", "mcpatcher/sky/world0",
-                          2, always, error));
+    CHECK(sky::ParseLayer("source=./clouds.png\nblend=alpha\nrotate=false\nweather=clear rain\n",
+                          "mcpatcher/sky/world0", 2, always, error));
     CHECK(always.source == "mcpatcher/sky/world0/clouds.png");
     CHECK(!always.timed && Near(sky::FadeBrightness(always, 777), 1.0f));
     CHECK(always.clear && always.rain && !always.thunder);
@@ -44,16 +50,16 @@ int main() {
     CHECK(!sky::ParseLayer("startFadeIn=18:00\n", "optifine/sky/world0", 3, bad, error));
 
     sky::Layer ranges;
-    CHECK(sky::ParseLayer("heights=(-64)-0 100-120\ndays=0 2-3\ndaysLoop=4\nsource=~/sky/x.png\n", "optifine/sky/world0", 4,
-                          ranges, error));
+    CHECK(sky::ParseLayer("heights=(-64)-0 100-120\ndays=0 2-3\ndaysLoop=4\nsource=~/sky/x.png\n",
+                          "optifine/sky/world0", 4, ranges, error));
     CHECK(ranges.heights.size() == 2 && ranges.heights[0] == std::make_pair(-64, 0));
     CHECK(ranges.days.size() == 2 && ranges.daysLoop == 4);
     CHECK(ranges.source == "optifine/sky/x.png");
 
     const glm::mat4 cloudProjection = glm::perspectiveRH_ZO(glm::radians(70.0f), 1.0f, 0.05f, 512.0f);
     const auto cloudFrustum = [&](float up) {
-        return Frustum::FromViewProjection(cloudProjection *
-            glm::lookAtRH(glm::vec3(0), glm::vec3(0, up, 0), glm::vec3(0, 0, 1)));
+        return Frustum::FromViewProjection(
+            cloudProjection * glm::lookAtRH(glm::vec3(0), glm::vec3(0, up, 0), glm::vec3(0, 0, 1)));
     };
     CHECK(!CloudMeshVisible(cloudFrustum(1.0f), 0.0f, -12.0f, 0.0f, 8));
     CHECK(CloudMeshVisible(cloudFrustum(-1.0f), 0.0f, -12.0f, 0.0f, 8));

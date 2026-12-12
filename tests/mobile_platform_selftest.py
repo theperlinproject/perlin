@@ -4,7 +4,7 @@ import plistlib
 import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
-android = root / "android/app/src/main"
+android = root / "platforms/android/app/src/main"
 manifest = ET.parse(android / "AndroidManifest.xml")
 name = "{http://schemas.android.com/apk/res/android}name"
 required = "{http://schemas.android.com/apk/res/android}required"
@@ -22,14 +22,15 @@ assert "installer.abandonSession(id)" in activity
 assert "OpenableColumns.DISPLAY_NAME" in activity
 assert "visible.bottom - location[1]" in activity
 
-ios = plistlib.loads((root / "packaging/ios/Info.plist.in").read_bytes())
+ios = plistlib.loads((root / "platforms/ios/Info.plist.in").read_bytes())
 assert ios["NSMicrophoneUsageDescription"].strip()
 assert ios["UIDeviceFamily"] == [1, 2]
 assert "metal" in ios["UIRequiredDeviceCapabilities"]
 platform = root / "src/client/platform"
 picker = (platform / "ios/DocumentPicker.mm").read_text()
 assert "SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER" in picker and "dataWithContentsOfURL" not in picker
-sdl = (platform / "sdl/AppPlatform_SDL.cpp").read_text()
+sdl = "\n".join((platform / "sdl" / name).read_text()
+                for name in ("AppPlatform_SDL.cpp", "SdlDialogs.cpp", "SdlInput.cpp", "SdlWindow.cpp"))
 assert sdl.count("StageMobileImport(") == 2
 assert '"documentExtension"' in sdl and "String documentExtension(String uri)" in activity
 pump = sdl.split("void AppPlatform_SDL::PumpFrame()", 1)[1].split("void AppPlatform_SDL::Run()", 1)[0]
@@ -45,7 +46,7 @@ for page in ("Worlds", "CreateWorld", "EditWorld", "SuperflatWorld"):
     assert "Page::" + page in screens
 assert "title.createFocus == title.createTab" in screens and "title.worldSearchFocus" in screens
 assert "pause.optionsUi.typingRow >= 0" in screens and "inventory.wantsKeyboard" in screens
-inventory = (root / "src/client/screen/screens/InventoryScreenUpdate.cpp").read_text()
+inventory = (root / "src/client/screen/screens/inventory/InventoryScreenUpdate.cpp").read_text()
 assert "wantsKeyboard = searching || anvilTyping" in inventory
 gpu = (root / "src/client/systems/renderer/gpu/RenderContext_rhi.cpp").read_text()
 fallback = gpu.split("else if (order.empty())", 1)[1].split("#elif defined(__EMSCRIPTEN__)", 1)[0]

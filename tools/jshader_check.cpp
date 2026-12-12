@@ -110,8 +110,8 @@ namespace {
         return out;
     }
 
-    bool HlslInterfaceMatches(const std::string& vs, const std::string& fs, const std::set<std::string>& layout,
-                              std::string& why) {
+    bool HlslInterfaceMatches(const std::string& vs, const std::string& fs,
+                              const std::set<std::string>& layout, std::string& why) {
         for (const auto& [sem, type] : HlslStruct(vs, "SPIRV_Cross_Input"))
             if (sem.rfind("SV_", 0) != 0 && !layout.contains(sem)) {
                 why = "vertex input " + sem + " (" + type + ") is not in the input layout";
@@ -412,8 +412,8 @@ int main(int argc, char** argv) {
 
                     {
                         bool pass = false;
-                        for (const char* pre : {"composite", "deferred", "prepare", "final", "begin", "shadowcomp",
-                                                "setup"})
+                        for (const char* pre :
+                             {"composite", "deferred", "prepare", "final", "begin", "shadowcomp", "setup"})
                             pass = pass || name.rfind(pre, 0) == 0;
                         if (pass && !std::getenv("JSHADER_ALLATTR"))
                             opts.availableAttribs = (1u << perlin::jshader::kAttribPosition) |
@@ -427,8 +427,9 @@ int main(int argc, char** argv) {
                     const ProgramResult result = TransformProgram(src->vertex, src->fragment, opts);
                     if (std::getenv("JSHADER_HASHES"))
                         std::printf("HASH %s %zx\n", tag.c_str(),
-                                    std::hash<std::string>{}(result.vertex.glsl + "\x02" + result.fragment.glsl +
-                                                             "\x02" + result.vertex.error + result.fragment.error));
+                                    std::hash<std::string>{}(result.vertex.glsl + "\x02" +
+                                                             result.fragment.glsl + "\x02" +
+                                                             result.vertex.error + result.fragment.error));
                     if (const char* dump = std::getenv("JSHADER_DUMP"); dump && name == dump)
                         std::printf("%s\n----\n%s\n", result.vertex.glsl.c_str(),
                                     result.fragment.glsl.c_str());
@@ -466,13 +467,13 @@ int main(int argc, char** argv) {
                         }
                         if (kind == RhiShaderKind::Hlsl) {
 
-                            const bool fullscreen = opts.availableAttribs ==
-                                                    ((1u << perlin::jshader::kAttribPosition) |
-                                                     (1u << perlin::jshader::kAttribTexCoord0));
+                            const bool fullscreen =
+                                opts.availableAttribs == ((1u << perlin::jshader::kAttribPosition) |
+                                                          (1u << perlin::jshader::kAttribTexCoord0));
                             std::set<std::string> layout = {"TEXCOORD0", "TEXCOORD10"};
                             if (!fullscreen)
-                                for (const char* t : {"TEXCOORD1", "TEXCOORD2", "TEXCOORD4", "TEXCOORD12", "TEXCOORD13",
-                                                      "TEXCOORD14", "TEXCOORD15"})
+                                for (const char* t : {"TEXCOORD1", "TEXCOORD2", "TEXCOORD4", "TEXCOORD12",
+                                                      "TEXCOORD13", "TEXCOORD14", "TEXCOORD15"})
                                     layout.insert(t);
                             std::string why;
                             if (!HlslInterfaceMatches(rp.vertexSource, rp.fragmentSource, layout, why)) {
@@ -482,7 +483,8 @@ int main(int argc, char** argv) {
                             }
 
                             const auto family = [](const std::string& t, bool) -> std::string {
-                                for (const char* f : {"colortex", "gaux", "depthtex", "shadowtex", "shadowcolor"})
+                                for (const char* f :
+                                     {"colortex", "gaux", "depthtex", "shadowtex", "shadowcolor"})
                                     if (t.rfind(f, 0) == 0)
                                         return f;
                                 if (t == "gcolor" || t == "gdepth" || t == "gnormal" || t == "composite")
@@ -492,7 +494,8 @@ int main(int argc, char** argv) {
                             for (const std::string* src : {&rp.vertexSource, &rp.fragmentSource}) {
                                 const std::string merged = MergeHlslSamplers(*src, family);
                                 size_t count = 0;
-                                for (size_t at = 0; (at = merged.find("\nSampler", at)) != std::string::npos; at++)
+                                for (size_t at = 0; (at = merged.find("\nSampler", at)) != std::string::npos;
+                                     at++)
                                     count++;
                                 std::string mlog;
                                 if (count > 16 || !ValidateHlsl(merged, src == &rp.fragmentSource, mlog)) {

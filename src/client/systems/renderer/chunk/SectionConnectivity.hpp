@@ -21,9 +21,9 @@ namespace perlin::sectionvis {
                 size_t count = 0;
                 for (int i = 0; i < kCells; i++) {
                     const int x = i & 15, z = (i >> 4) & 15, y = i >> 8;
-                    faces[i] = static_cast<uint8_t>((y == 0 ? 1 : 0) | (y == 15 ? 2 : 0) |
-                                                    (z == 0 ? 4 : 0) | (z == 15 ? 8 : 0) |
-                                                    (x == 0 ? 16 : 0) | (x == 15 ? 32 : 0));
+                    faces[i] =
+                        static_cast<uint8_t>((y == 0 ? 1 : 0) | (y == 15 ? 2 : 0) | (z == 0 ? 4 : 0) |
+                                             (z == 15 ? 8 : 0) | (x == 0 ? 16 : 0) | (x == 15 ? 32 : 0));
                     if (faces[i])
                         boundary[count++] = static_cast<uint16_t>(i);
                 }
@@ -44,8 +44,8 @@ namespace perlin::sectionvis {
                     if (mask & (1 << a))
                         for (int b = a + 1; b < 6; b++)
                             if (mask & (1 << b))
-                                connections[mask] |= static_cast<uint16_t>(
-                                    1u << (a * (11 - a) / 2 + (b - a - 1)));
+                                connections[mask] |=
+                                    static_cast<uint16_t>(1u << (a * (11 - a) / 2 + (b - a - 1)));
             return connections;
         }();
 

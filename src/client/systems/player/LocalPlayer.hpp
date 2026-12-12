@@ -4,7 +4,7 @@
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
-#include "world/movement/Java1201Physics.hpp"
+#include "world/movement/java/1.20.1/Physics.hpp"
 #include "world/movement/PlayerPhysics.hpp"
 #include "world/movement/VehiclePhysics.hpp"
 #include "world/movement/java/1.12.2/Boat.hpp"
@@ -27,38 +27,73 @@ namespace perlin {
         void Update(GameSession& session, InputManager& input, Camera& camera, const BlockLibrary& blocks,
                     float dt, const BeforeTick& beforeTick = {});
 
-        const physics::State& State() const { return state; }
+        const physics::State& State() const {
+            return state;
+        }
         glm::dvec3 AimEye() const {
             const double t = PartialTick();
             return {previous.x + (state.x - previous.x) * t,
                     previous.y + (state.y - previous.y) * t + eyeOffset,
                     previous.z + (state.z - previous.z) * t};
         }
-        float FovModifier() const { return fov.Sample(PartialTick()); }
-        void SetFovEffects(bool enabled) { fovEffectsEnabled = enabled; }
-        void SetFovItemUse(bool bow, bool scope) { fovBow = bow; fovScope = scope; }
-        const WalkBob& Bob() const { return walkBob; }
+        float FovModifier() const {
+            return fov.Sample(PartialTick());
+        }
+        void SetFovEffects(bool enabled) {
+            fovEffectsEnabled = enabled;
+        }
+        void SetFovItemUse(bool bow, bool scope) {
+            fovBow = bow;
+            fovScope = scope;
+        }
+        const WalkBob& Bob() const {
+            return walkBob;
+        }
         float PartialTick() const {
             return static_cast<float>(std::clamp(accumulator / physics::kTickSeconds, 0.0, 1.0));
         }
-        uint64_t TickCount() const { return tickCounter; }
-        double TravelDistance() const { return travelDistance - tickTravelDistance * (1.0 - PartialTick()); }
-        bool TraveledLastTick() const { return tickTravelDistance > 1e-6; }
-        uint64_t TeleportSerial() const { return teleportSerial; }
+        uint64_t TickCount() const {
+            return tickCounter;
+        }
+        double TravelDistance() const {
+            return travelDistance - tickTravelDistance * (1.0 - PartialTick());
+        }
+        bool TraveledLastTick() const {
+            return tickTravelDistance > 1e-6;
+        }
+        uint64_t TeleportSerial() const {
+            return teleportSerial;
+        }
 
         glm::vec3 TickDisplacement() const {
             return {static_cast<float>(state.x - previous.x), static_cast<float>(state.y - previous.y),
                     static_cast<float>(state.z - previous.z)};
         }
-        size_t PredictionHistorySize() const { return history.size(); }
+        size_t PredictionHistorySize() const {
+            return history.size();
+        }
         using TickObserver = std::function<void(uint64_t, const physics::State&, const physics::Input&)>;
-        void ObserveTicks(TickObserver observer) { tickObserver = std::move(observer); }
-        bool Sneaking() const { return sneaking; }
-        bool Sprinting() const { return sprinting; }
-        void SetSwimming(bool value) { swimming = value; }
-        bool InWater() const { return state.inWater; }
-        bool Swimming() const { return swimming; }
-        bool Riding() const { return rideLock; }
+        void ObserveTicks(TickObserver observer) {
+            tickObserver = std::move(observer);
+        }
+        bool Sneaking() const {
+            return sneaking;
+        }
+        bool Sprinting() const {
+            return sprinting;
+        }
+        void SetSwimming(bool value) {
+            swimming = value;
+        }
+        bool InWater() const {
+            return state.inWater;
+        }
+        bool Swimming() const {
+            return swimming;
+        }
+        bool Riding() const {
+            return rideLock;
+        }
 
         void SetCameraControl(int scheme, float cameraYaw) {
             if (scheme != cameraScheme)
@@ -66,7 +101,9 @@ namespace perlin {
             cameraScheme = scheme;
             cameraControlYaw = cameraYaw;
         }
-        void RequestCameraControlPitchReset() { resetControlPitch = true; }
+        void RequestCameraControlPitchReset() {
+            resetControlPitch = true;
+        }
         void SetCameraView(std::optional<std::array<float, 3>> direction) {
             cameraView = direction;
         }
@@ -74,12 +111,24 @@ namespace perlin {
             sprintToggle = sprint;
             sneakToggle = sneak;
         }
-        bool SprintLatched() const { return sprintToggle && sprintLatch; }
-        bool SneakLatched() const { return sneakToggle && sneakLatch; }
-        bool Flying() const { return flying; }
-        bool Gliding() const { return gliding; }
-        bool Crawling() const { return crawling; }
-        void SetElytra(bool value) { hasElytra = value; }
+        bool SprintLatched() const {
+            return sprintToggle && sprintLatch;
+        }
+        bool SneakLatched() const {
+            return sneakToggle && sneakLatch;
+        }
+        bool Flying() const {
+            return flying;
+        }
+        bool Gliding() const {
+            return gliding;
+        }
+        bool Crawling() const {
+            return crawling;
+        }
+        void SetElytra(bool value) {
+            hasElytra = value;
+        }
 
         void SetItemSlow(bool slow, uint32_t duration = 0, bool restart = false, float modifier = 0.35f) {
             if (slow && (!itemSlow || restart))
@@ -95,7 +144,9 @@ namespace perlin {
             rideY = y;
             rideZ = z;
         }
-        void BeginItemUse() { itemUseStart = tickCounter; }
+        void BeginItemUse() {
+            itemUseStart = tickCounter;
+        }
 
         void ReleaseTrident(int riptideLevel, bool raining) {
             if (riptideLevel > 0 && tickCounter - itemUseStart >= 10 && (state.inWater || raining) &&
@@ -107,8 +158,12 @@ namespace perlin {
             if (gliding)
                 predictGlideBoost = true;
         }
-        bool SpinAttack() const { return state.spinAttack; }
-        void SetMobBoxes(std::vector<physics::Box> boxes) { mobBoxes = std::move(boxes); }
+        bool SpinAttack() const {
+            return state.spinAttack;
+        }
+        void SetMobBoxes(std::vector<physics::Box> boxes) {
+            mobBoxes = std::move(boxes);
+        }
 
         void ModMotion(bool add, double x, double y, double z, bool ax, bool ay, bool az);
         void ModTeleport(double x, double y, double z, bool keepVelocity);
@@ -120,7 +175,9 @@ namespace perlin {
             state.onGround = false;
         }
 
-        float EyeOffset() const { return eyeOffset; }
+        float EyeOffset() const {
+            return eyeOffset;
+        }
         // Java 1.8.9 mouse look: EntityRenderer.updateCameraAndRender turns integer mouse
         // counts into rotation with Entity.setAngles, so every yaw and pitch step is a
         // multiple of f1 * 0.15 for the sensitivity slider. degreesPerCount is Perlin's
@@ -129,13 +186,18 @@ namespace perlin {
         // EntityPlayer.attackTargetEntityWithCurrentItem on a target whose client-side
         // attackEntityFrom succeeds: knockback slows the attacker and ends sprinting.
         void JavaAttackKnockback(GameSession& session);
-        float JavaYaw() const { return javaYaw; }
-        float JavaPitch() const { return javaPitch; }
+        float JavaYaw() const {
+            return javaYaw;
+        }
+        float JavaPitch() const {
+            return javaPitch;
+        }
 
     private:
         void SyncJavaRotation(const Camera& camera);
         float javaYaw = 0.0f, javaPitch = 0.0f;
-        float javaCameraYaw = std::numeric_limits<float>::quiet_NaN(), javaCameraPitch = std::numeric_limits<float>::quiet_NaN();
+        float javaCameraYaw = std::numeric_limits<float>::quiet_NaN(),
+              javaCameraPitch = std::numeric_limits<float>::quiet_NaN();
         double javaLookX = 0.0, javaLookY = 0.0;
         int horseJumpCounter = 0;
         float horseJumpPower = 0.0f;

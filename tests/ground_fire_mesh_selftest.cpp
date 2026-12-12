@@ -26,7 +26,8 @@ namespace {
 
     struct Fixture {
         fs::path root = fs::temp_directory_path() /
-                        ("perlin-ground-fire-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+                        ("perlin-ground-fire-" +
+                         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::path pack = root / "resource_pack";
 
         ~Fixture() {
@@ -65,8 +66,8 @@ namespace {
                 void* png = tdefl_write_image_to_png_file_in_memory(pixels.data(), 16, 16, 4, &size);
                 if (!png)
                     return false;
-                const bool ok =
-                    Write(pack / "textures/blocks" / (std::string(name) + ".png"), {static_cast<const char*>(png), size});
+                const bool ok = Write(pack / "textures/blocks" / (std::string(name) + ".png"),
+                                      {static_cast<const char*>(png), size});
                 mz_free(png);
                 if (!ok)
                     return false;
@@ -103,7 +104,9 @@ namespace {
             {false, 1.0f, 0.9f, false, false, false},
             {false, 0.0f, 0.1f, true, false, false},
         }};
-        auto approxEqual = [](float a, float b) { return std::abs(a - b) < 0.0001f; };
+        auto approxEqual = [](float a, float b) {
+            return std::abs(a - b) < 0.0001f;
+        };
         size_t found = 0;
         for (size_t i = 0; i < mesh.Quads().size(); ++i) {
             const QuadInfo& quad = mesh.Quads()[i];
@@ -120,9 +123,11 @@ namespace {
                 const bool highU = (corner < 2) == strip.mirrored;
                 const float along = strip.spansZ ? v.z - z : v.x - x;
                 const float across = strip.spansZ ? v.x - x : v.z - z;
-                if (!approxEqual(v.y - y, tip ? 1.4f : 0.0f) || !approxEqual(along, atFarEdge ? 1.0f : 0.0f) ||
-                    !approxEqual(across, tip ? strip.top : strip.base) || !approxEqual(v.u, highU ? 1.0f : 0.0f) ||
-                    !approxEqual(v.v, tip ? 0.0f : 1.0f) || (v.light >> 16) != tile)
+                if (!approxEqual(v.y - y, tip ? 1.4f : 0.0f) ||
+                    !approxEqual(along, atFarEdge ? 1.0f : 0.0f) ||
+                    !approxEqual(across, tip ? strip.top : strip.base) ||
+                    !approxEqual(v.u, highU ? 1.0f : 0.0f) || !approxEqual(v.v, tip ? 0.0f : 1.0f) ||
+                    (v.light >> 16) != tile)
                     return false;
             }
         }
@@ -133,7 +138,8 @@ namespace {
 int main() {
     const Fixture fixture;
     BlockLibrary blocks;
-    if (!fixture.Prepare() || !blocks.EnsureLoaded((fixture.root / "perlin").string(), fixture.pack.string())) {
+    if (!fixture.Prepare() ||
+        !blocks.EnsureLoaded((fixture.root / "perlin").string(), fixture.pack.string())) {
         std::cerr << "Could not load the fire mesh fixture\n";
         return 1;
     }
@@ -141,8 +147,8 @@ int main() {
     const BlockPalette::StateValue age{BlockPalette::StateValue::Int, 0, {}};
     const BlockPalette::StateValue north{BlockPalette::StateValue::Bool, 1, {}};
     auto& palette = BlockPalette::Instance();
-    const uint16_t fire =
-        palette.Intern(BlockPalette::HashState("minecraft:fire", {{"age", age}, {"minecraft:connection_north", north}}));
+    const uint16_t fire = palette.Intern(
+        BlockPalette::HashState("minecraft:fire", {{"age", age}, {"minecraft:connection_north", north}}));
     const uint16_t soulFire = palette.Intern(BlockPalette::HashState("minecraft:soul_fire", {{"age", age}}));
     Level level;
     level.EnsureChunk(-1, 0);

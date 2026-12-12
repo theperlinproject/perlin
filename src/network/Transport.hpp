@@ -46,17 +46,28 @@ namespace perlin {
         virtual bool SendUnreliable(const std::vector<uint8_t>& data) = 0;
         virtual bool TryReceive(std::vector<uint8_t>& out) = 0;
         virtual bool TryReceiveTimed(ReceivedBatch& out) {
-            if (!TryReceive(out.bytes)) return false;
+            if (!TryReceive(out.bytes))
+                return false;
             out.received = NetworkClock::now();
             return true;
         }
         // Native transports can wake a receiver without polling frames.
-        virtual bool SupportsReceiveWait() const { return false; }
-        virtual bool WaitForData(std::chrono::milliseconds) { return false; }
-        virtual TransportStats Stats() const { return {}; }
+        virtual bool SupportsReceiveWait() const {
+            return false;
+        }
+        virtual bool WaitForData(std::chrono::milliseconds) {
+            return false;
+        }
+        virtual TransportStats Stats() const {
+            return {};
+        }
         virtual bool IsConnected() const = 0;
-        virtual bool IsLocalLoopback() const { return false; }
-        virtual bool HasLivenessTimeout() const { return false; }
+        virtual bool IsLocalLoopback() const {
+            return false;
+        }
+        virtual bool HasLivenessTimeout() const {
+            return false;
+        }
         virtual std::string LastError() const = 0;
         virtual const NetherNetServerInfo& Info() const = 0;
     };

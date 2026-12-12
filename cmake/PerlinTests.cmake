@@ -1,0 +1,21 @@
+# Only for standalone tests that use the standard source path and take no arguments.
+# Tests with fixtures or custom commands register those explicitly in their module.
+function(perlin_selftest target)
+    add_executable(${target} ${ARGN})
+    target_include_directories(${target} PRIVATE src)
+    target_compile_features(${target} PRIVATE cxx_std_23)
+    add_test(NAME ${target} COMMAND ${target})
+endfunction()
+
+include(cmake/tests/Core.cmake)
+include(cmake/tests/Java.cmake)
+include(cmake/tests/Presentation.cmake)
+include(cmake/tests/Renderer.cmake)
+include(cmake/tests/Client.cmake)
+include(cmake/tests/Replay.cmake)
+include(cmake/tests/Services.cmake)
+include(cmake/tests/Bedrock.cmake)
+include(cmake/tests/Movement.cmake)
+include(cmake/tests/Meshing.cmake)
+include(cmake/tests/AccountsAndPacks.cmake)
+include(cmake/tests/Mods.cmake)

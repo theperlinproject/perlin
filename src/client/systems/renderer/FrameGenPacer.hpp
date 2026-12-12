@@ -14,28 +14,46 @@ namespace perlin {
 
         // Requested multipliers are ceilings. A zero targetHz means uncapped presentation.
         // realCapHz is the existing real-frame limiter, not a presentation limiter.
-        static int BudgetTotal(int requested, double realMs, double generatedMs, double targetHz, double realCapHz = 0.0);
+        static int BudgetTotal(int requested, double realMs, double generatedMs, double targetHz,
+                               double realCapHz = 0.0);
         int RecommendTotal(int requested, double targetHz, double realCapHz = 0.0) const;
         void ObserveGeneratedGpuMs(double ms);
-        double PredictedGeneratedMs() const { return std::max(generatedMs, generatedGpuMs); }
+        double PredictedGeneratedMs() const {
+            return std::max(generatedMs, generatedGpuMs);
+        }
         void RealFrame(Clock::time_point now, int total, double workMs);
         // Pace within the existing real-frame cap when possible. Without idle
         // time, submit the affordable frames without adding a pacing sleep.
         int Pump(Clock::time_point idleUntil, const Present& present,
                  const std::function<bool()>& ready = {});
-        void Cancel() { next = 0; }
-        double WorkMs() const { return workMs; }
-        uint64_t GeneratedShown() const { return generatedShown; }
-        uint64_t BusySkips() const { return busySkips; }
-        uint64_t RefusedPresents() const { return refusedPresents; }
+        void Cancel() {
+            next = 0;
+        }
+        double WorkMs() const {
+            return workMs;
+        }
+        uint64_t GeneratedShown() const {
+            return generatedShown;
+        }
+        uint64_t BusySkips() const {
+            return busySkips;
+        }
+        uint64_t RefusedPresents() const {
+            return refusedPresents;
+        }
         static void SleepUntil(Clock::time_point due);
 
         void TrackPacing(bool on) {
-            if (tracking != on) shownIntervals.clear();
+            if (tracking != on)
+                shownIntervals.clear();
             tracking = on;
         }
-        std::span<const double> ShownIntervals() const { return shownIntervals; }
-        void ClearShownIntervals() { shownIntervals.clear(); }
+        std::span<const double> ShownIntervals() const {
+            return shownIntervals;
+        }
+        void ClearShownIntervals() {
+            shownIntervals.clear();
+        }
 
     private:
         void NoteShown(Clock::time_point t);

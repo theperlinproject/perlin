@@ -17,9 +17,15 @@ namespace perlin::audio {
 
         bool Start(const std::string& device, int sampleRate, std::string* error = nullptr);
         void Stop();
-        bool Active() const { return stream != nullptr; }
-        const std::string& Device() const { return device; }
-        int SampleRate() const { return rate; }
+        bool Active() const {
+            return stream != nullptr;
+        }
+        const std::string& Device() const {
+            return device;
+        }
+        int SampleRate() const {
+            return rate;
+        }
         size_t Read(std::vector<int16_t>& out);
 
     private:

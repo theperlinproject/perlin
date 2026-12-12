@@ -18,7 +18,9 @@ namespace perlin {
             explicit SingleThreadedRandom(int64_t seed)
                 : state((static_cast<uint64_t>(seed) ^ 0x5DEECE66DULL) & kMask) {}
 
-            float NextFloat() { return static_cast<float>(Next(24)) * 5.9604645E-8f; }
+            float NextFloat() {
+                return static_cast<float>(Next(24)) * 5.9604645E-8f;
+            }
 
             double NextDouble() {
                 const int64_t upper = Next(26);
@@ -147,8 +149,12 @@ namespace perlin {
     }
 
     std::vector<TextureVertex> BuildCustomSkyBox() {
-        const auto rx = [](float deg) { return glm::rotate(glm::mat4(1.0f), glm::radians(deg), glm::vec3(1, 0, 0)); };
-        const auto rz = [](float deg) { return glm::rotate(glm::mat4(1.0f), glm::radians(deg), glm::vec3(0, 0, 1)); };
+        const auto rx = [](float deg) {
+            return glm::rotate(glm::mat4(1.0f), glm::radians(deg), glm::vec3(1, 0, 0));
+        };
+        const auto rz = [](float deg) {
+            return glm::rotate(glm::mat4(1.0f), glm::radians(deg), glm::vec3(0, 0, 1));
+        };
         const glm::mat4 base = rx(90.0f) * rz(-90.0f);
         glm::mat4 sides[6];
         sides[4] = base;
@@ -160,8 +166,10 @@ namespace perlin {
         std::vector<TextureVertex> out;
         for (int side = 0; side < 6; side++) {
             const float tx = static_cast<float>(side % 3) / 3.0f, ty = static_cast<float>(side / 3) / 2.0f;
-            const glm::vec3 corners[4] = {{-100, -100, -100}, {-100, -100, 100}, {100, -100, 100}, {100, -100, -100}};
-            const glm::vec2 uvs[4] = {{tx, ty}, {tx, ty + 0.5f}, {tx + 1.0f / 3.0f, ty + 0.5f}, {tx + 1.0f / 3.0f, ty}};
+            const glm::vec3 corners[4] = {
+                {-100, -100, -100}, {-100, -100, 100}, {100, -100, 100}, {100, -100, -100}};
+            const glm::vec2 uvs[4] = {
+                {tx, ty}, {tx, ty + 0.5f}, {tx + 1.0f / 3.0f, ty + 0.5f}, {tx + 1.0f / 3.0f, ty}};
             for (int i = 0; i < 4; i++) {
                 const glm::vec3 p = glm::vec3(sides[side] * glm::vec4(corners[i], 1.0f));
                 out.push_back({p.x, p.y, p.z, uvs[i].x, uvs[i].y});
@@ -174,9 +182,10 @@ namespace perlin {
         struct Face {
             glm::vec3 centre, right, up;
         };
-        static const Face kFaces[6] = {{{0, 0, -1}, {1, 0, 0}, {0, 1, 0}},  {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}},
-                                       {{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}},  {{-1, 0, 0}, {0, 0, -1}, {0, 1, 0}},
-                                       {{0, 1, 0}, {1, 0, 0}, {0, 0, 1}},   {{0, -1, 0}, {1, 0, 0}, {0, 0, -1}}};
+        static const Face kFaces[6] = {
+            {{0, 0, -1}, {1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}},
+            {{0, 0, 1}, {-1, 0, 0}, {0, 1, 0}}, {{-1, 0, 0}, {0, 0, -1}, {0, 1, 0}},
+            {{0, 1, 0}, {1, 0, 0}, {0, 0, 1}},  {{0, -1, 0}, {1, 0, 0}, {0, 0, -1}}};
         std::vector<TextureVertex> out;
         for (const Face& f : kFaces) {
             const glm::vec3 c = f.centre * 100.0f, r = f.right * 100.0f, u = f.up * 100.0f;
@@ -189,10 +198,13 @@ namespace perlin {
     }
 
     std::vector<TextureVertex> BuildEndSkyBox() {
-        const auto rot = [](float deg, glm::vec3 axis) { return glm::rotate(glm::mat4(1.0f), glm::radians(deg), axis); };
-        const glm::mat4 faces[6] = {glm::mat4(1.0f),          rot(90.0f, {1, 0, 0}), rot(-90.0f, {1, 0, 0}),
-                                    rot(180.0f, {1, 0, 0}),   rot(90.0f, {0, 0, 1}), rot(-90.0f, {0, 0, 1})};
-        const glm::vec3 corners[4] = {{-100, -100, -100}, {-100, -100, 100}, {100, -100, 100}, {100, -100, -100}};
+        const auto rot = [](float deg, glm::vec3 axis) {
+            return glm::rotate(glm::mat4(1.0f), glm::radians(deg), axis);
+        };
+        const glm::mat4 faces[6] = {glm::mat4(1.0f),        rot(90.0f, {1, 0, 0}), rot(-90.0f, {1, 0, 0}),
+                                    rot(180.0f, {1, 0, 0}), rot(90.0f, {0, 0, 1}), rot(-90.0f, {0, 0, 1})};
+        const glm::vec3 corners[4] = {
+            {-100, -100, -100}, {-100, -100, 100}, {100, -100, 100}, {100, -100, -100}};
         const glm::vec2 uvs[4] = {{0, 0}, {0, 16}, {16, 16}, {16, 0}};
         std::vector<TextureVertex> out;
         for (const glm::mat4& face : faces)
@@ -287,11 +299,11 @@ namespace perlin {
         };
     }
 
-    bool CloudMeshVisible(const Frustum& frustum, float offsetX, float offsetY, float offsetZ, int rangeChunks) {
+    bool CloudMeshVisible(const Frustum& frustum, float offsetX, float offsetY, float offsetZ,
+                          int rangeChunks) {
         const float radius = static_cast<float>(CloudRadiusCells(rangeChunks)) * kCloudCellSize;
-        return frustum.Visible(offsetX - radius, offsetY, offsetZ - radius,
-                               offsetX + radius + kCloudCellSize, offsetY + kCloudCellHeight,
-                               offsetZ + radius + kCloudCellSize);
+        return frustum.Visible(offsetX - radius, offsetY, offsetZ - radius, offsetX + radius + kCloudCellSize,
+                               offsetY + kCloudCellHeight, offsetZ + radius + kCloudCellSize);
     }
 
     CloudMesh BuildCloudMesh(const CloudTexture& texture, const CloudFrame& frame, bool fancy,
@@ -412,11 +424,14 @@ namespace perlin {
             std::vector<uint32_t> order(out.size() - 1);
             for (uint32_t i = 0; i < order.size(); ++i)
                 order[i] = i;
-            const auto gap = [&](uint32_t i) { return out[i + 1].first - (out[i].first + out[i].count); };
+            const auto gap = [&](uint32_t i) {
+                return out[i + 1].first - (out[i].first + out[i].count);
+            };
             const size_t joins = out.size() - maxRanges;
-            std::nth_element(
-                order.begin(), order.begin() + static_cast<std::ptrdiff_t>(joins - 1), order.end(),
-                [&](uint32_t a, uint32_t b) { return gap(a) != gap(b) ? gap(a) < gap(b) : a < b; });
+            std::nth_element(order.begin(), order.begin() + static_cast<std::ptrdiff_t>(joins - 1),
+                             order.end(), [&](uint32_t a, uint32_t b) {
+                                 return gap(a) != gap(b) ? gap(a) < gap(b) : a < b;
+                             });
             std::vector<uint8_t> join(order.size(), 0);
             for (size_t i = 0; i < joins; ++i)
                 join[order[i]] = 1;

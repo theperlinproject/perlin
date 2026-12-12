@@ -14,7 +14,8 @@ int main() {
     check(PickRange(true, 1) == double(5.7f), "creative mouse follows the input-mode branch");
     check(PickRange(false, 3) == double(5.6f), "controller block range");
     check(PickRange(true, 2) == 12, "creative touch block range");
-    check(PickRange(true, 4) == 12 && PickRange(false, 4) == double(6.7f), "motion controller takes the game-mode branch");
+    check(PickRange(true, 4) == 12 && PickRange(false, 4) == double(6.7f),
+          "motion controller takes the game-mode branch");
     check(EntityPickRange(false) == 3 && EntityPickRange(true) == 7, "separate entity caps");
     {
         const glm::vec3 east = targeting::ViewVector(90.0f, 0.0f);
@@ -23,7 +24,8 @@ int main() {
             for (const float pitch : {-61.25f, 0.0f, 12.3f, 89.0f}) {
                 const glm::vec3 v = targeting::ViewVector(yaw, pitch);
                 const double yr = yaw * 3.141592653589793 / 180.0, pr = pitch * 3.141592653589793 / 180.0;
-                check(std::fabs(v.x - std::cos(yr) * std::cos(pr)) < 2e-4 && std::fabs(v.y - std::sin(pr)) < 2e-4 &&
+                check(std::fabs(v.x - std::cos(yr) * std::cos(pr)) < 2e-4 &&
+                          std::fabs(v.y - std::sin(pr)) < 2e-4 &&
                           std::fabs(v.z - std::sin(yr) * std::cos(pr)) < 2e-4,
                       "sine-table view vector follows the camera");
             }

@@ -25,7 +25,9 @@ namespace perlin::molang {
             r.isString = true;
             return r;
         }
-        bool Truthy() const { return isString ? !s.empty() : n != 0.0; }
+        bool Truthy() const {
+            return isString ? !s.empty() : n != 0.0;
+        }
     };
     using Args = std::vector<Value>;
 
@@ -37,9 +39,24 @@ namespace perlin::molang {
     // The numbering is global (host independent); unknown names are Unknown.
     enum class QueryCode : int16_t {
         Unknown = -1,
-        AnimTime, LifeTime, ModifiedDistanceMoved, WalkDistance, ModifiedMoveSpeed, GroundSpeed,
-        VerticalSpeed, DeltaTime, FrameAlpha, YawSpeed, TimeOfDay, IsOnGround, IsAlive, IsMoving,
-        IsFirstPerson, HeadXRotation, HeadYRotation, BodyYRotation,
+        AnimTime,
+        LifeTime,
+        ModifiedDistanceMoved,
+        WalkDistance,
+        ModifiedMoveSpeed,
+        GroundSpeed,
+        VerticalSpeed,
+        DeltaTime,
+        FrameAlpha,
+        YawSpeed,
+        TimeOfDay,
+        IsOnGround,
+        IsAlive,
+        IsMoving,
+        IsFirstPerson,
+        HeadXRotation,
+        HeadYRotation,
+        BodyYRotation,
         Count
     };
     QueryCode ResolveQuery(std::string_view name);
@@ -58,7 +75,9 @@ namespace perlin::molang {
             (void)code;
             return Query(name, args, out);
         }
-        virtual bool Volatile(const std::string&) const { return true; }
+        virtual bool Volatile(const std::string&) const {
+            return true;
+        }
         virtual bool Context(const std::string& name, Value& out) {
             (void)name;
             (void)out;
@@ -70,8 +89,8 @@ namespace perlin::molang {
 
     using VariableTable = std::unordered_map<std::string, Value>;
     inline constexpr std::array<std::string_view, 12> ParticleVariableNames = {
-        "emitter_age", "emitter_lifetime", "emitter_random_1", "emitter_random_2",
-        "emitter_random_3", "emitter_random_4", "particle_age", "particle_lifetime",
+        "emitter_age",       "emitter_lifetime",  "emitter_random_1",  "emitter_random_2",
+        "emitter_random_3",  "emitter_random_4",  "particle_age",      "particle_lifetime",
         "particle_random_1", "particle_random_2", "particle_random_3", "particle_random_4"};
 
     struct Scope {
@@ -89,24 +108,30 @@ namespace perlin::molang {
         Value ReadVariable(const std::string& name, int slot = -1) const {
             if (!variables.empty()) {
                 const auto it = variables.find(name);
-                if (it != variables.end()) return it->second;
+                if (it != variables.end())
+                    return it->second;
             }
             if (particleBase) {
-                if (slot >= 0) return Value::Num(particleSlots[static_cast<size_t>(slot)]);
+                if (slot >= 0)
+                    return Value::Num(particleSlots[static_cast<size_t>(slot)]);
                 const auto it = particleBase->find(name);
-                if (it != particleBase->end()) return it->second;
+                if (it != particleBase->end())
+                    return it->second;
             }
             return Value::Num(0);
         }
         double NumberVariable(const std::string& name, int slot = -1) const {
             if (!variables.empty()) {
                 const auto it = variables.find(name);
-                if (it != variables.end()) return it->second.n;
+                if (it != variables.end())
+                    return it->second.n;
             }
             if (particleBase) {
-                if (slot >= 0) return particleSlots[static_cast<size_t>(slot)];
+                if (slot >= 0)
+                    return particleSlots[static_cast<size_t>(slot)];
                 const auto it = particleBase->find(name);
-                if (it != particleBase->end()) return it->second.n;
+                if (it != particleBase->end())
+                    return it->second.n;
             }
             return 0;
         }
@@ -144,7 +169,9 @@ namespace perlin::molang {
         Value Eval(Scope& scope) const;
         double Number(Scope& scope) const;
         bool IsConstant() const;
-        bool Ok() const { return ok; }
+        bool Ok() const {
+            return ok;
+        }
 
         struct Node;
 

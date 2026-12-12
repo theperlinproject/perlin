@@ -72,12 +72,21 @@ namespace perlin::gpu {
             uint32_t page, first, count;
         };
         void BuildCullRecords(RenderLayer layer, std::vector<CullRecord>& records,
-                              std::vector<CullBucket>& buckets, bool caveCulling = true, bool append = false) const;
-        uint64_t CaveEpoch() const { return caveEpoch; }
-        uint64_t MeshEpoch() const { return meshEpoch; }
-        uint64_t ShadowContentEpoch() const { return meshEpoch + translucentRevision; }
+                              std::vector<CullBucket>& buckets, bool caveCulling = true,
+                              bool append = false) const;
+        uint64_t CaveEpoch() const {
+            return caveEpoch;
+        }
+        uint64_t MeshEpoch() const {
+            return meshEpoch;
+        }
+        uint64_t ShadowContentEpoch() const {
+            return meshEpoch + translucentRevision;
+        }
 
-        void Init(Gpu& gpu) { this->gpu = &gpu; }
+        void Init(Gpu& gpu) {
+            this->gpu = &gpu;
+        }
         void Shutdown();
         void Clear();
 
@@ -100,7 +109,8 @@ namespace perlin::gpu {
                     bool caveCulling, double now, bool translucentOnly = false);
         // faceCamera: leave out the faces of solid and culled-cutout sections that point away from that
         // position (what the GPU culling does for the plain renderer); null keeps every face.
-        void CollectRuns(RenderLayer layer, bool farToNear, std::vector<Run>& out, const float* faceCamera = nullptr);
+        void CollectRuns(RenderLayer layer, bool farToNear, std::vector<Run>& out,
+                         const float* faceCamera = nullptr);
         // The returned view is consumed immediately, before the next selection or mesh mutation.
         std::span<const Run> CollectRunsView(RenderLayer layer, bool farToNear, std::vector<Run>& scratch,
                                              const float* faceCamera = nullptr);
@@ -108,33 +118,59 @@ namespace perlin::gpu {
 
         using ExtendFn = std::function<void(const Tessellator&, std::vector<uint8_t>&)>;
         void SetExtension(uint32_t bytesPerVertex, ExtendFn convert);
-        uint32_t ExtensionBytes() const { return extBytes; }
+        uint32_t ExtensionBytes() const {
+            return extBytes;
+        }
         void SetVertexStride(uint32_t bytes);
-        uint32_t VertexStride() const { return vertexStride; }
-        uint32_t VertexStride(uint32_t page) const { return pages[page].vb.ElementBytes(); }
+        uint32_t VertexStride() const {
+            return vertexStride;
+        }
+        uint32_t VertexStride(uint32_t page) const {
+            return pages[page].vb.ElementBytes();
+        }
         void SetHalfUvPacking(bool enabled, bool positions = false);
-        uint64_t FormatEpoch() const { return formatEpoch; }
-        conduit::buffer_handle Extension(uint32_t page) const { return pages[page].ext.Buffer(); }
+        uint64_t FormatEpoch() const {
+            return formatEpoch;
+        }
+        conduit::buffer_handle Extension(uint32_t page) const {
+            return pages[page].ext.Buffer();
+        }
 
-        conduit::buffer_handle Vertices(uint32_t page) const { return pages[page].vb.Buffer(); }
+        conduit::buffer_handle Vertices(uint32_t page) const {
+            return pages[page].vb.Buffer();
+        }
         conduit::buffer_handle Indices(uint32_t page, RenderLayer layer) const {
             (void)page;
             (void)layer;
             return pattern.Buffer();
         }
-        uint32_t PatternIndices() const { return patternQuads * 6; }
+        uint32_t PatternIndices() const {
+            return patternQuads * 6;
+        }
         // The shared pattern starts at zero and is independent of the terrain vertex layout.
         conduit::buffer_handle QuadIndicesFor(uint32_t quads) const {
             return quads <= patternQuads ? pattern.Buffer() : conduit::buffer_handle{};
         }
         bool EnsureLocalPattern();
-        conduit::buffer_handle LocalIndices() const { return localPattern.Buffer(); }
+        conduit::buffer_handle LocalIndices() const {
+            return localPattern.Buffer();
+        }
         void ResortTranslucent(float x, float y, float z);
-        size_t Pages() const { return pages.size(); }
-        size_t Chunks() const { return chunks.size(); }
-        size_t LodTiles() const { return lods.size(); }
-        const std::unordered_map<int64_t, Chunk>& ChunkMap() const { return chunks; }
-        const std::unordered_map<int64_t, Chunk>& LodMap() const { return lods; }
+        size_t Pages() const {
+            return pages.size();
+        }
+        size_t Chunks() const {
+            return chunks.size();
+        }
+        size_t LodTiles() const {
+            return lods.size();
+        }
+        const std::unordered_map<int64_t, Chunk>& ChunkMap() const {
+            return chunks;
+        }
+        const std::unordered_map<int64_t, Chunk>& LodMap() const {
+            return lods;
+        }
 
         struct Change {
             int64_t key;
@@ -151,11 +187,21 @@ namespace perlin::gpu {
             cleared = clearedAll;
             clearedAll = false;
         }
-        static int64_t KeyOf(int cx, int cz) { return Key(cx, cz); }
-        static int KeyX(int64_t key) { return static_cast<int>(key >> 32); }
-        static int KeyZ(int64_t key) { return static_cast<int>(static_cast<uint32_t>(key)); }
-        bool Empty() const { return chunks.empty() && lods.empty(); }
-        uint64_t Generation() const { return generation; }
+        static int64_t KeyOf(int cx, int cz) {
+            return Key(cx, cz);
+        }
+        static int KeyX(int64_t key) {
+            return static_cast<int>(key >> 32);
+        }
+        static int KeyZ(int64_t key) {
+            return static_cast<int>(static_cast<uint32_t>(key));
+        }
+        bool Empty() const {
+            return chunks.empty() && lods.empty();
+        }
+        uint64_t Generation() const {
+            return generation;
+        }
         uint64_t VertexBytes() const;
         uint64_t PackedVertexBytes() const;
         uint64_t IndexBytes() const;
@@ -192,8 +238,8 @@ namespace perlin::gpu {
         int CreatePage(uint32_t minVerts, uint32_t stride);
         bool EnsurePattern(uint32_t quads);
         std::array<QuadSpan, 2> SortQuads(SortCache& sc, float x, float y, float z) const;
-        static bool BuildPage(conduit::device& dev, uint32_t vCap, uint32_t extBytes,
-                              uint32_t vertexStride, Page& out);
+        static bool BuildPage(conduit::device& dev, uint32_t vCap, uint32_t extBytes, uint32_t vertexStride,
+                              Page& out);
         static void DestroyPage(conduit::device& dev, Page& p);
         bool Alloc(uint32_t v, Chunk& out, uint32_t stride);
         void Free(Chunk& c);

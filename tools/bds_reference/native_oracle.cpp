@@ -80,7 +80,9 @@ int main(int argc, char** argv) {
         for (int i = 0; i < fields; ++i)
             if (!(row >> words[i]))
                 return 1;
-        const auto f = [&](int index) { return std::bit_cast<float>(words[index]); };
+        const auto f = [&](int index) {
+            return std::bit_cast<float>(words[index]);
+        };
         if (kind == 'S') {
             for (int mode = 0; mode < 2; ++mode) {
                 _mm_setcsr(0x1f80);
@@ -106,7 +108,8 @@ int main(int argc, char** argv) {
                 request[axis + 15] = f(axis + 3);
                 state[axis + 6] = f(axis + 6);
             }
-            reinterpret_cast<SlowdownFunction>(0x140C1EF20ull)(multiplier.data(), request.data(), state.data());
+            reinterpret_cast<SlowdownFunction>(0x140C1EF20ull)(multiplier.data(), request.data(),
+                                                               state.data());
             for (int axis = 0; axis < 3; ++axis) {
                 words[axis + 9] = std::bit_cast<uint32_t>(multiplier[axis]);
                 words[axis + 12] = std::bit_cast<uint32_t>(request[axis + 15]);

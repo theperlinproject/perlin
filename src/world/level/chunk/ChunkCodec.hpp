@@ -12,7 +12,9 @@ namespace perlin {
         int id = 0;
         int minY = -64;
         int slots = 24;
-        int MinSubChunk() const { return minY >> 4; }
+        int MinSubChunk() const {
+            return minY >> 4;
+        }
     };
 
     struct PersistentBlockState {

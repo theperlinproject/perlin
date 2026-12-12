@@ -58,7 +58,9 @@ int main() {
                     auto built = ui::BuildEditor(m, l);
                     assert(!built.doc.scene.nodes.empty());
                     auto has = [&](const char* id) {
-                        return std::ranges::any_of(built.hits, [&](const auto& hit) { return hit.id == id; });
+                        return std::ranges::any_of(built.hits, [&](const auto& hit) {
+                            return hit.id == id;
+                        });
                     };
                     assert(has("m_export") && has("m_preview") && has("m_save") && has("m_undo"));
                     assert(has("t_play") && has("ruler") && has("key:0:0") && has("clip:0") &&

@@ -35,8 +35,12 @@ namespace perlin::screen {
         Screen* Find(Id id) const;
 
         void Update(Frame& frame, const std::function<bool(Id)>& replace = {});
-        std::optional<Id> FrameOwner() const { return owner; }
-        bool TookFrame(Id id) const { return owner == id; }
+        std::optional<Id> FrameOwner() const {
+            return owner;
+        }
+        bool TookFrame(Id id) const {
+            return owner == id;
+        }
 
     private:
         std::vector<std::unique_ptr<Screen>> owned;

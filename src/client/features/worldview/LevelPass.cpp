@@ -8,7 +8,12 @@ namespace perlin::worldview {
     using detail::Clock;
 
     LevelPass::LevelPass(Deps d)
-        : uiAssets(d.uiAssets), modHost(d.modHost), replayStudio(d.replayStudio), options(d.options), renderer(d.renderer), levelRenderer(d.levelRenderer), hudState(d.hudState), handRenderer(d.handRenderer), entityRenderer(d.entityRenderer), camera(d.camera), player(d.player), cameraDetached(d.cameraDetached), loop(d.loop), previewEntitiesSpawned(d.previewEntitiesSpawned), replayCtl(d.replayCtl), session(d.session), deathOpen(std::move(d.deathOpen)), requestQuit(std::move(d.requestQuit)) {}
+        : uiAssets(d.uiAssets), modHost(d.modHost), replayStudio(d.replayStudio), options(d.options),
+          renderer(d.renderer), levelRenderer(d.levelRenderer), hudState(d.hudState),
+          handRenderer(d.handRenderer), entityRenderer(d.entityRenderer), camera(d.camera), player(d.player),
+          cameraDetached(d.cameraDetached), loop(d.loop), previewEntitiesSpawned(d.previewEntitiesSpawned),
+          replayCtl(d.replayCtl), session(d.session), deathOpen(std::move(d.deathOpen)),
+          requestQuit(std::move(d.requestQuit)) {}
 
     void LevelPass::RenderLevel(FrameContext& f) {
         auto& frameStart = f.frameStart;
@@ -109,8 +114,7 @@ namespace perlin::worldview {
         if ((live || preview) &&
             (!replayCtl.Playing() || replayCtl.cameraMode == replay::CameraMode::Follow) &&
             camera.mode == PerspectiveMode::FirstPerson && !cameraDetached && options.showHud &&
-            hudState.mode != ui::GameMode::Spectator && !deathOpen() &&
-            !uiAssets.VanillaRoot().empty()) {
+            hudState.mode != ui::GameMode::Spectator && !deathOpen() && !uiAssets.VanillaRoot().empty()) {
             HandRenderer::FrameIn handFrame;
             handFrame.javaEdition = live && live->IsJava();
             handFrame.bedrockAnimations = options.bedrockAnimations;

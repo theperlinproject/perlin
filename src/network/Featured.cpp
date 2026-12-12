@@ -34,10 +34,12 @@ namespace perlin::featured {
                     if (!image["Tag"].isString() || !image["Url"].isString())
                         continue;
                     std::string a = image["Tag"].str(), b = tag;
-                    std::transform(a.begin(), a.end(), a.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                    std::transform(b.begin(), b.end(), b.begin(),
-                                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    std::transform(a.begin(), a.end(), a.begin(), [](unsigned char c) {
+                        return static_cast<char>(std::tolower(c));
+                    });
+                    std::transform(b.begin(), b.end(), b.begin(), [](unsigned char c) {
+                        return static_cast<char>(std::tolower(c));
+                    });
                     if (a == b && ValidUrl(image["Url"].str()))
                         return image["Url"].str();
                 }

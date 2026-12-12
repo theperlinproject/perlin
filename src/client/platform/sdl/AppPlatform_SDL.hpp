@@ -25,7 +25,9 @@ public:
         : createApplication(std::move(factory)), args(std::move(args)) {}
 
     bool Initialize() override;
-    bool IsHeadless() const override { return args.headless; }
+    bool IsHeadless() const override {
+        return args.headless;
+    }
     void Run() override;
     void Shutdown() override;
     void PumpFrame() override;
@@ -36,7 +38,9 @@ public:
     void SetTitle(const std::string& title) override;
     void ShowSignInCode(const std::string& url, const std::string& code) override;
     void CloseSignIn() override;
-    bool TouchEditing() const override { return touch.Editing(); }
+    bool TouchEditing() const override {
+        return touch.Editing();
+    }
     bool ConfirmDialog(const std::string& title, const std::string& message) override;
     std::unique_ptr<perlin::RenderContext> CreateRenderContext() override;
     void SetTouchState(const perlin::TouchState& state) override;
@@ -151,8 +155,7 @@ private:
 
     SDL_Window* window = nullptr;
     void* metalView = nullptr;
-    void* renderSurface =
-        nullptr;
+    void* renderSurface = nullptr;
     void ResizeRenderSurface();
     perlin::NativeWindowInfo native;
     perlin::ApplicationFactory createApplication;

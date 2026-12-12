@@ -32,15 +32,22 @@ namespace perlin::http::android {
         thread_local download::Progress* activeProgress = nullptr;
         struct ProgressScope {
             download::Progress* previous;
-            explicit ProgressScope(download::Progress& p) : previous(activeProgress) { activeProgress = &p; }
-            ~ProgressScope() { activeProgress = previous; }
+            explicit ProgressScope(download::Progress& p) : previous(activeProgress) {
+                activeProgress = &p;
+            }
+            ~ProgressScope() {
+                activeProgress = previous;
+            }
             ProgressScope(const ProgressScope&) = delete;
             ProgressScope& operator=(const ProgressScope&) = delete;
         };
         jboolean JNICALL ReportDownload(JNIEnv*, jclass, jlong done, jlong total) {
-            if (!activeProgress || done < 0 || total < 0) return JNI_FALSE;
+            if (!activeProgress || done < 0 || total < 0)
+                return JNI_FALSE;
             return download::ReportProgress(*activeProgress, static_cast<uint64_t>(done),
-                                            static_cast<uint64_t>(total)) ? JNI_TRUE : JNI_FALSE;
+                                            static_cast<uint64_t>(total))
+                       ? JNI_TRUE
+                       : JNI_FALSE;
         }
 
         JNIEnv* Env() {
@@ -68,14 +75,15 @@ namespace perlin::http::android {
                 return false;
             Bridge b;
             jclass activityClass = env->GetObjectClass(activity);
-            jmethodID getLoader = env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;");
+            jmethodID getLoader =
+                env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;");
             jobject loader = getLoader && !Failed(env) ? env->CallObjectMethod(activity, getLoader) : nullptr;
             if (Failed(env))
                 loader = nullptr;
             jclass loaderClass = env->FindClass("java/lang/ClassLoader");
-            jmethodID loadClass =
-                loaderClass ? env->GetMethodID(loaderClass, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;")
-                            : nullptr;
+            jmethodID loadClass = loaderClass ? env->GetMethodID(loaderClass, "loadClass",
+                                                                 "(Ljava/lang/String;)Ljava/lang/Class;")
+                                              : nullptr;
             jobject cls = nullptr;
             if (loader && loadClass && !Failed(env)) {
                 jstring name = env->NewStringUTF("io.perlin.client.PerlinHttp");
@@ -90,7 +98,8 @@ namespace perlin::http::android {
                 b.cls = static_cast<jclass>(env->NewGlobalRef(cls));
                 b.integer = static_cast<jclass>(env->NewGlobalRef(integer));
                 b.request = env->GetStaticMethodID(
-                    b.cls, "request", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[BI)[Ljava/lang/Object;");
+                    b.cls, "request",
+                    "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[BI)[Ljava/lang/Object;");
                 b.download = env->GetStaticMethodID(
                     b.cls, "download", "(Ljava/lang/String;Ljava/lang/String;I)Ljava/lang/String;");
                 b.intValue = env->GetMethodID(b.integer, "intValue", "()I");
@@ -98,7 +107,8 @@ namespace perlin::http::android {
                 JNINativeMethod progressMethod{const_cast<char*>("reportDownload"),
                                                const_cast<char*>("(JJ)Z"),
                                                reinterpret_cast<void*>(&ReportDownload)};
-                const bool registered = methodsReady && env->RegisterNatives(b.cls, &progressMethod, 1) == JNI_OK;
+                const bool registered =
+                    methodsReady && env->RegisterNatives(b.cls, &progressMethod, 1) == JNI_OK;
                 const bool registrationFailed = Failed(env);
                 if (!registered || registrationFailed) {
                     env->DeleteGlobalRef(b.cls);
@@ -151,8 +161,9 @@ namespace perlin::http::android {
         return frame.pushed && Resolve(env, b);
     }
 
-    bool Request(const std::string& url, const std::string& method, const std::map<std::string, std::string>& headers,
-                 const std::string& body, int timeoutSecs, Response& out) {
+    bool Request(const std::string& url, const std::string& method,
+                 const std::map<std::string, std::string>& headers, const std::string& body, int timeoutSecs,
+                 Response& out) {
         JNIEnv* env = Env();
         if (!env)
             return false;
@@ -248,8 +259,8 @@ namespace perlin::http::android {
         ProgressScope scope(progress);
         jstring jurl = env->NewStringUTF(url.c_str());
         jstring jpath = env->NewStringUTF(path.c_str());
-        auto* reason = static_cast<jstring>(
-            env->CallStaticObjectMethod(b.cls, b.download, jurl, jpath, static_cast<jint>(timeoutSecs * 1000)));
+        auto* reason = static_cast<jstring>(env->CallStaticObjectMethod(
+            b.cls, b.download, jurl, jpath, static_cast<jint>(timeoutSecs * 1000)));
         if (Failed(env)) {
             error = "android download bridge threw";
             return false;

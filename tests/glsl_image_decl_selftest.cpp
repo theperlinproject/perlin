@@ -33,8 +33,8 @@ namespace {
         fastMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
         slowMs += std::chrono::duration<double, std::milli>(t2 - t1).count();
         if (!Same(fast, slow)) {
-            std::printf("FAIL %s: %zu declarations vs %zu from the whole-text regex\n", what.c_str(), fast.size(),
-                        slow.size());
+            std::printf("FAIL %s: %zu declarations vs %zu from the whole-text regex\n", what.c_str(),
+                        fast.size(), slow.size());
             failures++;
         }
         return slow.size();
@@ -69,7 +69,8 @@ int main(int argc, char** argv) {
             if (!e.is_regular_file())
                 continue;
             const std::string ext = e.path().extension().string();
-            if (ext != ".glsl" && ext != ".fsh" && ext != ".vsh" && ext != ".csh" && ext != ".gsh" && ext != ".inc")
+            if (ext != ".glsl" && ext != ".fsh" && ext != ".vsh" && ext != ".csh" && ext != ".gsh" &&
+                ext != ".inc")
                 continue;
             std::ifstream in(e.path(), std::ios::binary);
             std::stringstream ss;
@@ -77,9 +78,10 @@ int main(int argc, char** argv) {
             decls += Compare(ss.str(), e.path().string());
             files++;
         }
-        std::printf("%zu files, %zu declarations: fast %.1f ms, whole-text regex %.1f ms\n", files, decls, fastMs,
-                    slowMs);
+        std::printf("%zu files, %zu declarations: fast %.1f ms, whole-text regex %.1f ms\n", files, decls,
+                    fastMs, slowMs);
     }
-    std::printf("%s\n", failures ? "glsl image declaration selftest FAILED" : "glsl image declaration selftest ok");
+    std::printf("%s\n",
+                failures ? "glsl image declaration selftest FAILED" : "glsl image declaration selftest ok");
     return failures ? 1 : 0;
 }

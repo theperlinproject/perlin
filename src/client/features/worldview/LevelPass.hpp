@@ -45,9 +45,7 @@ namespace perlin::worldview {
         void HandleLiveScreenshot(FrameContext& f);
         void RenderHand(FrameContext& f);
 
-
     private:
-
         ui::UiAssets& uiAssets;
         ModHost& modHost;
         replay::Studio& replayStudio;

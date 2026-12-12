@@ -18,8 +18,11 @@ int main() {
     int failures = 0;
     for (int year = 1971; year <= 2100; year += 3)
         for (int month = 1; month <= 12; month++) {
-            const auto day = std::chrono::sys_days{std::chrono::year{year} / std::chrono::month{static_cast<unsigned>(month)} / 17};
-            const int64_t want = std::chrono::duration_cast<std::chrono::seconds>(day.time_since_epoch()).count() + 5 * 3600 + 6 * 60 + 7;
+            const auto day = std::chrono::sys_days{std::chrono::year{year} /
+                                                   std::chrono::month{static_cast<unsigned>(month)} / 17};
+            const int64_t want =
+                std::chrono::duration_cast<std::chrono::seconds>(day.time_since_epoch()).count() + 5 * 3600 +
+                6 * 60 + 7;
             if (utc::UnixSeconds(year, month, 17, 5, 6, 7) != want) {
                 std::printf("FAIL %d-%02d\n", year, month);
                 failures++;

@@ -10,8 +10,9 @@ namespace perlin::ui {
     // Splits one paragraph of label text into lines no wider than wrapWidth (no limit when it is not
     // positive). Leading and doubled spaces stay in the text the way Bedrock draws them; only the
     // single space a wrap breaks on is dropped. `measure` returns the width of a string in GUI px.
-    inline std::vector<std::string> WrapLabelParagraph(const std::string& paragraph, float wrapWidth,
-                                                       const std::function<float(const std::string&)>& measure) {
+    inline std::vector<std::string>
+    WrapLabelParagraph(const std::string& paragraph, float wrapWidth,
+                       const std::function<float(const std::string&)>& measure) {
         if (wrapWidth <= 0 || paragraph.find(' ') == std::string::npos || measure(paragraph) <= wrapWidth)
             return {paragraph};
         std::vector<std::string> out;
@@ -20,7 +21,8 @@ namespace perlin::ui {
         size_t i = 0;
         while (i <= paragraph.size()) {
             const size_t sp = paragraph.find(' ', i);
-            const std::string word = paragraph.substr(i, sp == std::string::npos ? std::string::npos : sp - i);
+            const std::string word =
+                paragraph.substr(i, sp == std::string::npos ? std::string::npos : sp - i);
             const std::string candidate = started ? line + " " + word : word;
             if (started && wrapWidth > 0 && !line.empty() && measure(candidate) > wrapWidth) {
                 out.push_back(line);
@@ -44,7 +46,8 @@ namespace perlin::ui {
         size_t start = 0;
         while (start <= text.size()) {
             const size_t nl = text.find('\n', start);
-            const std::string paragraph = text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
+            const std::string paragraph =
+                text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
             for (std::string& l : WrapLabelParagraph(paragraph, wrapWidth, measure))
                 out.push_back(std::move(l));
             if (nl == std::string::npos)

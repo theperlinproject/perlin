@@ -7,9 +7,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
-loader = (root / 'web/static/perlin-loader.js').read_text()
+loader = (root / 'platforms/web/static/perlin-loader.js').read_text()
 measure = loader[loader.index('  function canvasViewport('):loader.index('  // Downloads may be blocked')]
-css = (root / 'web/static/perlin.css').read_text()
+css = (root / 'platforms/web/static/perlin.css').read_text()
 with sync_playwright() as pw:
     executable = os.environ.get('PERLIN_CHROMIUM') or shutil.which('chromium')
     browser = pw.chromium.launch(executable_path=executable, headless=True)

@@ -21,7 +21,9 @@ namespace perlin {
         struct Handle {
             perlite_server* server;
             explicit Handle(perlite_server* s) : server(s) {}
-            ~Handle() { perlite_destroy(server); }
+            ~Handle() {
+                perlite_destroy(server);
+            }
             Handle(const Handle&) = delete;
             Handle& operator=(const Handle&) = delete;
         };
@@ -91,7 +93,9 @@ namespace perlin {
                 info.version = kPerliteVersion;
 #endif
             }
-            ~LoopbackTransport() override { Disconnect(); }
+            ~LoopbackTransport() override {
+                Disconnect();
+            }
 
             void Disconnect() override {
                 closed = true;
@@ -104,7 +108,9 @@ namespace perlin {
             bool SendReliable(const std::vector<uint8_t>& data) override {
                 return Open() && perlite_conn_send(conn, data.data(), data.size()) == 1;
             }
-            bool SendUnreliable(const std::vector<uint8_t>& data) override { return SendReliable(data); }
+            bool SendUnreliable(const std::vector<uint8_t>& data) override {
+                return SendReliable(data);
+            }
             bool TryReceive(std::vector<uint8_t>& out) override {
                 if (!Open())
                     return false;
@@ -116,11 +122,19 @@ namespace perlin {
                 out.resize(size);
                 return r == 1;
             }
-            bool IsConnected() const override { return Open() && perlite_conn_alive(conn); }
-            bool IsLocalLoopback() const override { return true; }
+            bool IsConnected() const override {
+                return Open() && perlite_conn_alive(conn);
+            }
+            bool IsLocalLoopback() const override {
+                return true;
+            }
 
-            bool HasLivenessTimeout() const override { return true; }
-            std::string LastError() const override { return error; }
+            bool HasLivenessTimeout() const override {
+                return true;
+            }
+            std::string LastError() const override {
+                return error;
+            }
             // The session reads Info() first, on its connect thread, so that is where the wait happens.
             const NetherNetServerInfo& Info() const override {
 #ifdef PERLITE_HAS_EMBEDDED_PROTOCOL_INFO
@@ -145,7 +159,9 @@ namespace perlin {
                     return false;
                 tried = true;
                 std::unique_lock lock(setup->mutex);
-                setup->changed.wait(lock, [&] { return setup->phase != Setup::Phase::Starting; });
+                setup->changed.wait(lock, [&] {
+                    return setup->phase != Setup::Phase::Starting;
+                });
                 if (setup->phase != Setup::Phase::Ready || !setup->handle) {
                     error = setup->error.empty() ? "the singleplayer server did not start" : setup->error;
                     return false;
@@ -267,7 +283,9 @@ namespace perlin {
             handle = std::move(impl->setup->handle);
         }
         if (handle)
-            impl->Then([handle = std::move(handle)] { perlite_stop(handle->server); });
+            impl->Then([handle = std::move(handle)] {
+                perlite_stop(handle->server);
+            });
     }
 
     bool EmbeddedServer::Starting() const {

@@ -18,7 +18,7 @@ namespace perlin::ui::special {
     // One textured piece of a Java special item model (shield, chest, banner, head, conduit, shulker box,
     // copper golem statue).
     struct Part {
-        std::string texture;  // resource path without extension, e.g. "textures/entity/shield"
+        std::string texture; // resource path without extension, e.g. "textures/entity/shield"
         std::vector<attachable::Quad> quads;
         glm::vec3 tint{1.0f};
     };
@@ -32,6 +32,7 @@ namespace perlin::ui::special {
     // Adds a Java ModelPart cube exactly as ModelPart.Cube builds it: the same six polygons, vertex order
     // and texture rectangles (including mirror), with positions in model pixels transformed by `pose`
     // (which should include the 1/16 scale) and UVs divided by the texture size.
-    void AddJavaCube(std::vector<attachable::Quad>& out, const glm::mat4& pose, glm::vec3 origin, glm::vec3 size,
-                     glm::vec2 uv, glm::vec2 textureSize, float grow = 0.0f, bool mirror = false);
+    void AddJavaCube(std::vector<attachable::Quad>& out, const glm::mat4& pose, glm::vec3 origin,
+                     glm::vec3 size, glm::vec2 uv, glm::vec2 textureSize, float grow = 0.0f,
+                     bool mirror = false);
 }

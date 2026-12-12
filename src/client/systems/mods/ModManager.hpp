@@ -108,10 +108,14 @@ namespace perlin::mods {
         std::vector<ModInfo> List() const;
         // Main-thread snapshot of enabled, approved server-targeted plugins for a new local world session.
         std::string LocalServerPluginsJson();
-        std::string Directory() const { return directory; }
+        std::string Directory() const {
+            return directory;
+        }
         void ReloadAll();
         void ReloadMod(const std::string& name);
-        void SetAutoReload(bool value) { autoReload = value; }
+        void SetAutoReload(bool value) {
+            autoReload = value;
+        }
         // Called on the manager thread after an instance loses its registrations.
         void SetCleanup(ScopeId scope, std::function<void(const std::string&)> callback);
         void NotifyCleanup(const std::string& plugin);
@@ -142,7 +146,8 @@ namespace perlin::mods {
             return Dispatch(event, abi::Writer{}, budgetMs);
         }
         bool WantsEvent(abi::Event event) const;
-        bool DispatchToCancellable(const std::string& plugin, abi::Event event, const abi::Writer& payload, double budgetMs = 50.0);
+        bool DispatchToCancellable(const std::string& plugin, abi::Event event, const abi::Writer& payload,
+                                   double budgetMs = 50.0);
         void DispatchTo(const std::string& plugin, abi::Event event, const abi::Writer& payload,
                         double budgetMs = 250.0);
 
@@ -150,14 +155,22 @@ namespace perlin::mods {
         std::vector<PluginKey> Keys() const;
         void SetKeyBinding(const std::string& plugin, const std::string& id, const std::string& binding);
         std::vector<UiLayer> Layers() const;
-        uint64_t LayerVersion() const { return layerVersion.load(); }
+        uint64_t LayerVersion() const {
+            return layerVersion.load();
+        }
         std::vector<GfxLayer> GfxLayers() const;
         std::vector<GfxTexture> GfxTextures() const;
-        bool GrabsMouse() const { return grabMouse.load(); }
-        bool GrabsKeyboard() const { return grabKeyboard.load(); }
+        bool GrabsMouse() const {
+            return grabMouse.load();
+        }
+        bool GrabsKeyboard() const {
+            return grabKeyboard.load();
+        }
         std::vector<std::string> GrabbingPlugins() const;
         void ReleaseGrabs();
-        uint64_t CommandVersion() const { return commandVersion.load(); }
+        uint64_t CommandVersion() const {
+            return commandVersion.load();
+        }
         bool HasPlugins() const;
 
         bool HasSettings(const std::string& plugin) const;
@@ -167,15 +180,24 @@ namespace perlin::mods {
         void SettingsClosed(const std::string& plugin);
 
         void PostMain(std::function<void()> task, ScopeId scope = 0);
-        using ImageLoader = std::function<bool(const std::string& path, int& width, int& height, std::vector<uint8_t>& rgba)>;
+        using ImageLoader =
+            std::function<bool(const std::string& path, int& width, int& height, std::vector<uint8_t>& rgba)>;
         void SetImageLoader(ImageLoader loader, ScopeId scope = 0);
         void Queue(abi::Event event, abi::Writer payload);
-        bool Wants(abi::Event event) const { return wanted.Has(event); }
+        bool Wants(abi::Event event) const {
+            return wanted.Has(event);
+        }
         void Pump();
         bool HasPermission(const std::string& plugin, abi::Permission p) const;
-        uint64_t Tick() const { return tickCounter.load(); }
-        void SetTick(uint64_t t) { tickCounter = t; }
-        void NoteLayerChange() { layerVersion++; }
+        uint64_t Tick() const {
+            return tickCounter.load();
+        }
+        void SetTick(uint64_t t) {
+            tickCounter = t;
+        }
+        void NoteLayerChange() {
+            layerVersion++;
+        }
 
     private:
         struct Plugin;
@@ -261,13 +283,25 @@ namespace perlin::mods {
         explicit OpScope(ModManager& m) : manager(m), id(m.OpenScope()) {}
         OpScope(const OpScope&) = delete;
         OpScope& operator=(const OpScope&) = delete;
-        ~OpScope() { manager.CloseScope(id); }
+        ~OpScope() {
+            manager.CloseScope(id);
+        }
 
-        ScopeId Id() const { return id; }
-        void Register(abi::Op op, OpHandler handler) { manager.Register(op, std::move(handler), id); }
-        template <abi::Op O, class Fn> void Handle(Fn&& fn) { manager.Handle<O>(std::forward<Fn>(fn), id); }
-        void PostMain(std::function<void()> task) { manager.PostMain(std::move(task), id); }
-        void SetImageLoader(ModManager::ImageLoader loader) { manager.SetImageLoader(std::move(loader), id); }
+        ScopeId Id() const {
+            return id;
+        }
+        void Register(abi::Op op, OpHandler handler) {
+            manager.Register(op, std::move(handler), id);
+        }
+        template <abi::Op O, class Fn> void Handle(Fn&& fn) {
+            manager.Handle<O>(std::forward<Fn>(fn), id);
+        }
+        void PostMain(std::function<void()> task) {
+            manager.PostMain(std::move(task), id);
+        }
+        void SetImageLoader(ModManager::ImageLoader loader) {
+            manager.SetImageLoader(std::move(loader), id);
+        }
 
     private:
         ModManager& manager;

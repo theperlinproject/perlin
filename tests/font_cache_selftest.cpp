@@ -8,10 +8,13 @@
 int main() {
     auto& font = perlin::ui::McFont::Instance();
     font.UseBuiltin();
-    const std::string rich="prefix\nName \xc2\xa7" "rplain";
-    const std::string_view row(rich.data()+7,rich.size()-7);
-    if (font.Width(row,1.0f,true)!=font.Width("\xc2\xa7" "l"+std::string(row)) ||
-        font.Width(row)!=font.Width(std::string(row))) {
+    const std::string rich = "prefix\nName \xc2\xa7"
+                             "rplain";
+    const std::string_view row(rich.data() + 7, rich.size() - 7);
+    if (font.Width(row, 1.0f, true) != font.Width("\xc2\xa7"
+                                                  "l" +
+                                                  std::string(row)) ||
+        font.Width(row) != font.Width(std::string(row))) {
         std::cerr << "inherited font width or zero-copy row differs\n";
         return 1;
     }

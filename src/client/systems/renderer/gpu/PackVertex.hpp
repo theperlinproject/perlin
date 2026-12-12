@@ -26,8 +26,12 @@ namespace perlin::gpu {
         void Vertex(float x, float y, float z, const uint8_t rgba[4], float u, float v);
         void Quad(const float centre[3], const float right[3], const float up[3], const uint8_t rgba[4],
                   float u0, float v0, float u1, float v1);
-        bool Empty() const { return count == 0; }
-        size_t SizeBytes() const { return bytes.size(); }
+        bool Empty() const {
+            return count == 0;
+        }
+        size_t SizeBytes() const {
+            return bytes.size();
+        }
     };
 
 }

@@ -44,9 +44,10 @@ namespace perlin {
     }
 
     BlobCache& BlobCache::Instance() {
-        static BlobCache cache(PERLIN_ENV("PERLIN_NO_BLOB_CACHE")
-                                   ? std::string()
-                                   : (std::filesystem::path(paths::DataDir()) / "cache" / "chunk_blobs.bin").string());
+        static BlobCache cache(
+            PERLIN_ENV("PERLIN_NO_BLOB_CACHE")
+                ? std::string()
+                : (std::filesystem::path(paths::DataDir()) / "cache" / "chunk_blobs.bin").string());
         return cache;
     }
 

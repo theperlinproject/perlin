@@ -15,8 +15,12 @@ namespace perlin::screen {
 
         using Screen::Screen;
 
-        bool IsOpen() const override { return isOpen ? isOpen() : Screen::IsOpen(); }
-        Claim Update(Frame& frame) override { return update ? update(frame) : Claim::None; }
+        bool IsOpen() const override {
+            return isOpen ? isOpen() : Screen::IsOpen();
+        }
+        Claim Update(Frame& frame) override {
+            return update ? update(frame) : Claim::None;
+        }
 
         UpdateFn update;
         OpenFn isOpen;

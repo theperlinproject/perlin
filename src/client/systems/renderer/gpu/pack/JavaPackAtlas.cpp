@@ -178,7 +178,8 @@ namespace perlin::gpu {
         if (!rgba || tilePx <= 0 || tiles <= 0)
             return;
         if (atlas) {
-            if (gpu.Api() != conduit::api::webgpu) gpu.Dev().wait_idle();
+            if (gpu.Api() != conduit::api::webgpu)
+                gpu.Dev().wait_idle();
             owned.erase(std::remove(owned.begin(), owned.end(), atlas), owned.end());
             gpu.DestroyTexture(atlas);
             atlas = {};
@@ -300,15 +301,20 @@ namespace perlin::gpu {
         for (size_t i = 0; i < fluidTiles.size(); i++)
             context.fluidTiles[i] = fluidTiles[i].load();
         context.fluidIds = {fluidIds[0], fluidIds[1]};
-        context.packBlockId = [this](uint16_t block) { return PackBlockId(block); };
-        context.isFluid = [this](uint16_t block) { return IsFluidBlock(block); };
+        context.packBlockId = [this](uint16_t block) {
+            return PackBlockId(block);
+        };
+        context.isFluid = [this](uint16_t block) {
+            return IsFluidBlock(block);
+        };
         context.blockEmission = blockEmission;
         static const bool waterDebug = std::getenv("JSHADER_WATERDBG") != nullptr;
         if (waterDebug)
             context.traceTranslucent = [this](uint16_t block, int packId, uint32_t rgba) {
                 static int shown = 0;
                 if (shown++ < 6)
-                    std::fprintf(stderr, "[jshader] translucent quad block=%u name='%s' packId=%d rgba=%08x\n", block,
+                    std::fprintf(stderr,
+                                 "[jshader] translucent quad block=%u name='%s' packId=%d rgba=%08x\n", block,
                                  blockName ? blockName(block).c_str() : "?", packId, rgba);
             };
         ConvertQuads(tess.Vertices(), tess.Quads(), context, out);

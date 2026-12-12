@@ -57,7 +57,9 @@ namespace perlin::replay::ffmpeg {
             std::lock_guard<std::mutex> lk(mutex);
             status = "Connecting...";
         }
-        worker = std::thread([this] { Run(); });
+        worker = std::thread([this] {
+            Run();
+        });
     }
 
     void Downloader::Run() {

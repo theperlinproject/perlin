@@ -73,7 +73,9 @@ namespace {
                 if (box.intersects(area, 0))
                     out.push_back(box);
         }
-        bool isLoaded(const AABB&) const { return true; }
+        bool isLoaded(const AABB&) const {
+            return true;
+        }
         std::optional<int> effectAmplifier(Effect effect) const {
             if (effect == Effect::JumpBoost && jumpBoost)
                 return jumpBoost - 1;

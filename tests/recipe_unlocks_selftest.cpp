@@ -13,7 +13,9 @@ int main() {
     };
     perlin::recipes::Unlocks state;
     std::set<std::string> known{"recipe:a", "recipe:b", "recipe:c"};
-    const auto exists = [&](const std::string& id) { return known.contains(id); };
+    const auto exists = [&](const std::string& id) {
+        return known.contains(id);
+    };
     check(state.Allows("recipe:a", false), "absent unlock component keeps pre-packet recipe visibility");
     state.Apply(99, {"recipe:a"}, exists);
     check(state.Allows("recipe:c", false), "unknown packet action does not establish recipe knowledge");

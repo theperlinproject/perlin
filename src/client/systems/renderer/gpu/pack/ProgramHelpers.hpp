@@ -43,8 +43,9 @@ namespace perlin::gpu::pack_detail {
         return s;
     }
 
-    inline constexpr const char* kFullscreenVertex = "#version 120\nvarying vec2 texcoord;\nvoid main() { gl_Position = "
-                                    "ftransform(); texcoord = gl_MultiTexCoord0.xy; }\n";
+    inline constexpr const char* kFullscreenVertex =
+        "#version 120\nvarying vec2 texcoord;\nvoid main() { gl_Position = "
+        "ftransform(); texcoord = gl_MultiTexCoord0.xy; }\n";
 
     inline constexpr const char* kReverseDepthFragment =
         "#version 120\nuniform sampler2D depthtex0;\nvarying vec2 texcoord;\nvoid main() { gl_FragDepth "

@@ -29,8 +29,12 @@ static BlockTable MakeTable() {
 
 struct Section {
     std::vector<uint16_t> cells = std::vector<uint16_t>(kSectionCells, 0);
-    SectionBlocks View() const { return {cells.data(), 0}; }
-    uint16_t& At(int x, int y, int z) { return cells[static_cast<size_t>((y * 16 + z) * 16 + x)]; }
+    SectionBlocks View() const {
+        return {cells.data(), 0};
+    }
+    uint16_t& At(int x, int y, int z) {
+        return cells[static_cast<size_t>((y * 16 + z) * 16 + x)];
+    }
 };
 
 static const int kDir[6][3] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
@@ -347,7 +351,9 @@ static void TestBuildOrderAndLimits() {
 
     CHECK(plan.build[0].unit.x == 0 && plan.build[0].unit.z == 0);
     for (size_t i = 1; i < plan.build.size(); i++) {
-        const auto d = [](const UnitKey& u) { return std::max(std::abs(u.x), std::abs(u.z)); };
+        const auto d = [](const UnitKey& u) {
+            return std::max(std::abs(u.x), std::abs(u.z));
+        };
         CHECK(d(plan.build[i - 1].unit) <= d(plan.build[i].unit));
     }
 

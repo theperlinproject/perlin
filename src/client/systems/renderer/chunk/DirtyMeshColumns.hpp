@@ -8,8 +8,7 @@
 #include <vector>
 
 namespace perlin {
-    template <class Visit>
-    void VisitDirtyNeighbors(int x, int z, Visit&& visit) {
+    template <class Visit> void VisitDirtyNeighbors(int x, int z, Visit&& visit) {
         for (int dx = -1; dx <= 1; ++dx) {
             const int64_t cx = int64_t(x) + dx;
             if (cx < std::numeric_limits<int>::min() || cx > std::numeric_limits<int>::max())
@@ -47,8 +46,7 @@ namespace perlin {
             });
         }
 
-        template <class Visit>
-        void VisitColumns(Visit&& visit) const {
+        template <class Visit> void VisitColumns(Visit&& visit) const {
             for (size_t a = 0; a < width; ++a) {
                 for (size_t w = 0; w < words; ++w) {
                     uint64_t row = bits[a * words + w];

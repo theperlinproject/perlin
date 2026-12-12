@@ -84,7 +84,8 @@ namespace perlin::screen {
             openedAt = now;
             host.captureCursor(false);
             Log("ui", "death screen shown: health={} pending={} cause='{}' hud={}", host.hudState.health,
-                (live && live->DeathPending()), (live ? live->DeathCause() : std::string()), host.hudState.visible);
+                (live && live->DeathPending()), (live ? live->DeathCause() : std::string()),
+                host.hudState.visible);
         }
         if (!textMode) {
             textMode = true;

@@ -49,14 +49,14 @@ namespace perlin::interaction {
 
     // Click state shared by Java sessions.
     struct JavaController {
-        bool hitting = false;              // isHittingBlock
-        int x = 0, y = -1, z = 0;          // currentBlock
-        float damage = 0.0f;               // curBlockDamageMP
-        float stepSound = 0.0f;            // stepSoundTickCounter
-        int hitDelay = 0;                  // blockHitDelay
-        int leftClickCounter = 0;          // Minecraft.leftClickCounter
-        int rightClickDelay = 0;           // Minecraft.rightClickDelayTimer
-        java::Slot item;                   // currentItemHittingBlock
+        bool hitting = false;     // isHittingBlock
+        int x = 0, y = -1, z = 0; // currentBlock
+        float damage = 0.0f;      // curBlockDamageMP
+        float stepSound = 0.0f;   // stepSoundTickCounter
+        int hitDelay = 0;         // blockHitDelay
+        int leftClickCounter = 0; // Minecraft.leftClickCounter
+        int rightClickDelay = 0;  // Minecraft.rightClickDelayTimer
+        java::Slot item;          // currentItemHittingBlock
         int attackPresses = 0, usePresses = 0, pickPresses = 0, dropPresses = 0, swapPresses = 0;
         bool dropAll = false;
     };
@@ -112,7 +112,9 @@ namespace perlin::interaction {
         void StopBreaking(GameSession* live);
         void SwingHand();
         void DropSelected(GameSession& live, bool wholeStack);
-        void StopHeldBuild() { heldBuild.Stop(); }
+        void StopHeldBuild() {
+            heldBuild.Stop();
+        }
 
         AimHit aimHit;
         uint32_t selfSwing = 0;
@@ -146,8 +148,10 @@ namespace perlin::interaction {
         void JavaAttack1201(GameSession& live, const entity::Entity& target, bool charged);
         bool JavaCanBlockBePlaced(GameSession& live, int block, int x, int y, int z, int face);
         bool JavaCanPlaceItemBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face);
-        bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz, bool offhand = false);
-        bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz, bool offhand = false);
+        bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx,
+                           float hy, float hz, bool offhand = false);
+        bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face,
+                                 float hx, float hy, float hz, bool offhand = false);
         bool JavaUseHeld1201(GameSession& live, const java::Slot& held, bool offhand);
         bool JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand = false);
         void JavaRightClickMouse(GameSession& live);
@@ -207,7 +211,7 @@ namespace perlin::interaction {
         bool useItemOffhand = false;
 
         std::chrono::steady_clock::time_point lastUseSent{};
-        uint64_t javaNextUseTick=0;
+        uint64_t javaNextUseTick = 0;
         uint64_t lastBuildAt = 0;
         glm::ivec3 lastBuildCell{0, -1000, 0};
     };

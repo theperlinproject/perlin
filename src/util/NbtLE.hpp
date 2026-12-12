@@ -29,13 +29,13 @@ namespace perlin::nbtle {
 
     struct Tag {
         Type type = End;
-        int64_t integer = 0;              // Byte, Short, Int, Long
-        double real = 0;                  // Float, Double
-        std::string text;                 // String
-        std::vector<int64_t> numbers;     // ByteArray, IntArray, LongArray
-        Type listType = End;              // List
-        std::vector<Tag> items;           // List
-        std::vector<Field> fields; // Compound, in file order
+        int64_t integer = 0;          // Byte, Short, Int, Long
+        double real = 0;              // Float, Double
+        std::string text;             // String
+        std::vector<int64_t> numbers; // ByteArray, IntArray, LongArray
+        Type listType = End;          // List
+        std::vector<Tag> items;       // List
+        std::vector<Field> fields;    // Compound, in file order
 
         const Tag* Find(const std::string& name) const;
         Tag* Find(const std::string& name);

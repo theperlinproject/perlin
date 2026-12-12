@@ -21,7 +21,9 @@ namespace perlin::physics::bds {
     };
 
     inline PositionRandomState SeedRandomFromHash(uint64_t hash) {
-        const auto extend = [](int32_t value) { return static_cast<uint64_t>(static_cast<int64_t>(value)); };
+        const auto extend = [](int32_t value) {
+            return static_cast<uint64_t>(static_cast<int64_t>(value));
+        };
         const uint64_t product = hash * (42317861ULL * hash + 11);
         const uint64_t seed =
             extend(std::bit_cast<int32_t>(static_cast<uint32_t>(product >> 16))) ^ 0x6A09E667F3BCC909ULL;
@@ -37,14 +39,18 @@ namespace perlin::physics::bds {
     }
 
     inline PositionRandomState SeedPositionRandom(BlockPosition position) {
-        const auto extend = [](int32_t value) { return static_cast<uint64_t>(static_cast<int64_t>(value)); };
+        const auto extend = [](int32_t value) {
+            return static_cast<uint64_t>(static_cast<int64_t>(value));
+        };
         const uint32_t xProduct = std::bit_cast<uint32_t>(position[0]) * 3129871u;
         return SeedRandomFromHash(extend(std::bit_cast<int32_t>(xProduct)) ^
                                   (extend(position[2]) * 116129781ULL) ^ extend(position[1]));
     }
 
     inline PositionRandomState SeedBlockOffsetRandom(BlockPosition position) {
-        const auto extend = [](int32_t value) { return static_cast<uint64_t>(static_cast<int64_t>(value)); };
+        const auto extend = [](int32_t value) {
+            return static_cast<uint64_t>(static_cast<int64_t>(value));
+        };
         return SeedRandomFromHash((extend(position[0]) * 3129871ULL) ^ (extend(position[2]) * 116129781ULL));
     }
 

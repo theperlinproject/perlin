@@ -28,16 +28,30 @@ namespace perlin::ui {
         const std::unordered_map<std::string, std::vector<std::pair<std::string, const json::Value*>>>*
         Nested(const std::string& ns);
         const Vars& GlobalVariables();
-        void PreservePackHud(bool preserve) { preservePackHud = preserve; }
-        void DeferFormatColors() { deferFormatColors = true; }
+        void PreservePackHud(bool preserve) {
+            preservePackHud = preserve;
+        }
+        void DeferFormatColors() {
+            deferFormatColors = true;
+        }
         void PublishFormatColors();
-        const std::vector<std::string>& Problems() const { return problems; }
-        size_t FileCount() const { return files.size(); }
-        size_t NamespaceCount() const { return namespaces.size(); }
-        bool Has(const std::string& ns) const { return namespaces.contains(ns); }
+        const std::vector<std::string>& Problems() const {
+            return problems;
+        }
+        size_t FileCount() const {
+            return files.size();
+        }
+        size_t NamespaceCount() const {
+            return namespaces.size();
+        }
+        bool Has(const std::string& ns) const {
+            return namespaces.contains(ns);
+        }
 
         bool DefinedBefore(const std::string& ns, size_t root) const;
-        size_t RootCount() const { return roots.size(); }
+        size_t RootCount() const {
+            return roots.size();
+        }
 
     private:
         struct File {
@@ -112,5 +126,5 @@ namespace perlin::ui {
     std::shared_ptr<Node> CompileFactory(UiLibrary& library, DeferredFactory& factory, BuildReport& report);
 
     json::Value Substitute(const json::Value& value, const Vars& vars,
-                    std::unordered_set<std::string>* unresolved = nullptr);
+                           std::unordered_set<std::string>* unresolved = nullptr);
 }

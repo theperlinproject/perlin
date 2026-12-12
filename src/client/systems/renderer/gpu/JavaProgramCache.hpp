@@ -23,7 +23,8 @@ namespace perlin::gpu::program_cache {
         std::vector<uint8_t> vertex, fragment;
     };
 
-    std::filesystem::path PathFor(const jshader::ExpandedSource& vertex, const jshader::ExpandedSource& fragment,
+    std::filesystem::path PathFor(const jshader::ExpandedSource& vertex,
+                                  const jshader::ExpandedSource& fragment,
                                   const jshader::TransformOptions& options, int shaderKind);
     std::optional<Program> Load(const std::filesystem::path& file);
     void Store(const std::filesystem::path& file, const Program& program);

@@ -113,8 +113,7 @@ namespace perlin::download {
         // on both ARM32 and ARM64. Ranged OpenSSL download remains the fallback.
         {
             std::string error;
-            if (http::android::DownloadFile(url, part.string(), prog, options.timeoutSecs,
-                                            error)) {
+            if (http::android::DownloadFile(url, part.string(), prog, options.timeoutSecs, error)) {
                 fs::rename(part, target, ec);
                 if (!ec)
                     return true;

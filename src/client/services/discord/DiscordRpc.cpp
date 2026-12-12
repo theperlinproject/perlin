@@ -27,7 +27,8 @@
 #if !TARGET_OS_IPHONE
 #define PERLIN_DISCORD_UNIX 1
 #endif
-#elif (defined(__linux__) && !defined(__ANDROID__)) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+#elif (defined(__linux__) && !defined(__ANDROID__)) || defined(__FreeBSD__) || defined(__OpenBSD__) ||       \
+    defined(__NetBSD__)
 #define PERLIN_DISCORD_UNIX 1
 #endif
 
@@ -73,7 +74,8 @@ namespace perlin::discord {
         bool Open() {
             for (int i = 0; i < 10; i++) {
                 const std::string name = "\\\\.\\pipe\\discord-ipc-" + std::to_string(i);
-                handle = CreateFileA(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+                handle = CreateFileA(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0,
+                                     nullptr);
                 if (handle != INVALID_HANDLE_VALUE)
                     return true;
             }
@@ -111,7 +113,9 @@ namespace perlin::discord {
             }
             return true;
         }
-        ~Pipe() { Shut(); }
+        ~Pipe() {
+            Shut();
+        }
     };
 #elif defined(PERLIN_DISCORD_IPC)
     struct Client::Pipe {
@@ -122,8 +126,11 @@ namespace perlin::discord {
                 if (const char* v = std::getenv(env); v && *v)
                     roots.emplace_back(v);
             roots.emplace_back("/tmp");
-            static const char* kSubdirs[] = {"", "app/com.discordapp.Discord/", "app/com.discordapp.DiscordCanary/",
-                                             "snap.discord/", "snap.discord-canary/",
+            static const char* kSubdirs[] = {"",
+                                             "app/com.discordapp.Discord/",
+                                             "app/com.discordapp.DiscordCanary/",
+                                             "snap.discord/",
+                                             "snap.discord-canary/",
                                              ".flatpak/dev.vencord.Vesktop/xdg-run/"};
             for (const std::string& root : roots)
                 for (const char* sub : kSubdirs)
@@ -190,15 +197,25 @@ namespace perlin::discord {
             }
             return true;
         }
-        ~Pipe() { Shut(); }
+        ~Pipe() {
+            Shut();
+        }
     };
 #else
     struct Client::Pipe {
-        bool Open() { return false; }
+        bool Open() {
+            return false;
+        }
         void Shut() {}
-        bool Write(const void*, size_t) { return false; }
-        int Available(int) { return -1; }
-        bool Read(void*, size_t) { return false; }
+        bool Write(const void*, size_t) {
+            return false;
+        }
+        int Available(int) {
+            return -1;
+        }
+        bool Read(void*, size_t) {
+            return false;
+        }
     };
 #endif
 
@@ -234,7 +251,9 @@ namespace perlin::discord {
 
     Client::Client(std::string applicationId) : appId(std::move(applicationId)) {
         if (Supported())
-            worker = std::thread([this] { Run(); });
+            worker = std::thread([this] {
+                Run();
+            });
     }
 
     Client::~Client() {
@@ -289,7 +308,9 @@ namespace perlin::discord {
             a += (first ? "\"" : ",\"") + key + "\":" + value;
             first = false;
         };
-        const auto str = [](const std::string& s) { return "\"" + json::Escape(s) + "\""; };
+        const auto str = [](const std::string& s) {
+            return "\"" + json::Escape(s) + "\"";
+        };
         if (!p->details.empty())
             add("details", str(Field(p->details)));
         if (!p->state.empty())
@@ -351,8 +372,9 @@ namespace perlin::discord {
                 joins.push_back(root["data"]["secret"].str());
         } else if (evt == "ACTIVITY_JOIN_REQUEST") {
             JoinRequest r{root["data"]["user"]["id"].str(), root["data"]["user"]["username"].str()};
-            if (r.userId.empty() || r.userId.size() > 32 ||
-                !std::ranges::all_of(r.userId, [](char c) { return c >= '0' && c <= '9'; }))
+            if (r.userId.empty() || r.userId.size() > 32 || !std::ranges::all_of(r.userId, [](char c) {
+                    return c >= '0' && c <= '9';
+                }))
                 return;
             const bool yes = autoAccept.load();
             Send(pipe, Frame,
@@ -379,7 +401,8 @@ namespace perlin::discord {
         Log("discord", "connected to Discord{}", name.empty() ? std::string() : " as " + name);
         for (const char* evt : {"ACTIVITY_JOIN", "ACTIVITY_JOIN_REQUEST"})
             if (!Send(pipe, Frame,
-                      std::string("{\"cmd\":\"SUBSCRIBE\",\"evt\":\"") + evt + "\",\"nonce\":\"" + Nonce() + "\"}"))
+                      std::string("{\"cmd\":\"SUBSCRIBE\",\"evt\":\"") + evt + "\",\"nonce\":\"" + Nonce() +
+                          "\"}"))
                 return false;
         uint64_t sentGeneration = 0;
         auto lastSent = std::chrono::steady_clock::now() - std::chrono::seconds(10);
@@ -393,8 +416,9 @@ namespace perlin::discord {
             }
             const auto now = std::chrono::steady_clock::now();
             if (generation != sentGeneration && now - lastSent >= std::chrono::seconds(4)) {
-                const std::string body = "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(ProcessId()) +
-                                         ",\"activity\":" + ActivityJson(presence) + "},\"nonce\":\"" + Nonce() + "\"}";
+                const std::string body =
+                    "{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":" + std::to_string(ProcessId()) +
+                    ",\"activity\":" + ActivityJson(presence) + "},\"nonce\":\"" + Nonce() + "\"}";
                 if (!Send(pipe, Frame, body))
                     return false;
                 sentGeneration = generation;
@@ -434,7 +458,9 @@ namespace perlin::discord {
                 delay = std::min(delay * 2, 30);
             }
             std::unique_lock lock(mutex);
-            wake.wait_for(lock, std::chrono::seconds(delay), [this] { return stop.load(); });
+            wake.wait_for(lock, std::chrono::seconds(delay), [this] {
+                return stop.load();
+            });
         }
     }
 
@@ -462,7 +488,8 @@ namespace perlin::discord {
             rest.pop_back();
         std::string out;
         for (size_t i = 0; i < rest.size(); i++) {
-            if (rest[i] == '%' && i + 2 < rest.size() + 0 && std::isxdigit(static_cast<unsigned char>(rest[i + 1])) &&
+            if (rest[i] == '%' && i + 2 < rest.size() + 0 &&
+                std::isxdigit(static_cast<unsigned char>(rest[i + 1])) &&
                 std::isxdigit(static_cast<unsigned char>(rest[i + 2]))) {
                 out += static_cast<char>(std::stoi(rest.substr(i + 1, 2), nullptr, 16));
                 i += 2;
@@ -471,8 +498,8 @@ namespace perlin::discord {
         }
 
         for (char c : out)
-            if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == ':' || c == '_' ||
-                  c == '[' || c == ']'))
+            if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == ':' ||
+                  c == '_' || c == '[' || c == ']'))
                 return {};
         return out;
     }
@@ -501,7 +528,8 @@ namespace perlin::discord {
         if (!home)
             return false;
         std::error_code ec;
-        const std::filesystem::path dir = std::filesystem::path(home) / "Library/Application Support/discord/games";
+        const std::filesystem::path dir =
+            std::filesystem::path(home) / "Library/Application Support/discord/games";
         std::filesystem::create_directories(dir, ec);
         std::ofstream(dir / (applicationId + ".json"), std::ios::trunc)
             << "{\"command\": \"" << json::Escape(executable) << "\"}";

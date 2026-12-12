@@ -41,7 +41,9 @@ namespace perlin::bench {
 
     Stats Compute(std::vector<double> frameMs, size_t generatedFrames, std::vector<double> shownIntervals) {
         Stats s;
-        std::erase_if(frameMs, [](double v) { return !(v > 0.0) || !std::isfinite(v); });
+        std::erase_if(frameMs, [](double v) {
+            return !(v > 0.0) || !std::isfinite(v);
+        });
         s.frames = frameMs.size();
         if (frameMs.empty())
             return s;
@@ -63,7 +65,9 @@ namespace perlin::bench {
             if (ms > 2.0 * s.medianMs && ms > 33.3)
                 s.hitches++;
         s.generatedFrames = generatedFrames;
-        std::erase_if(shownIntervals, [](double v) { return !(v > 0.0) || !std::isfinite(v); });
+        std::erase_if(shownIntervals, [](double v) {
+            return !(v > 0.0) || !std::isfinite(v);
+        });
         if (!shownIntervals.empty()) {
             std::sort(shownIntervals.begin(), shownIntervals.end());
             s.shownIntervalMedianMs = Percentile(shownIntervals, 0.5);
@@ -133,7 +137,8 @@ namespace perlin::bench {
         }
         pose = PathAt(settings.moving ? elapsed : 0.0);
         if (!settings.moving)
-            pose.pitch = -45.0f; // held: look down over the ground ahead, where play and any summoned mobs are
+            pose.pitch =
+                -45.0f; // held: look down over the ground ahead, where play and any summoned mobs are
         pose.x += sx;
         pose.y += sy;
         pose.z += sz;
@@ -243,7 +248,8 @@ namespace perlin::bench {
              ", \"packed_vertex_bytes\": " + std::to_string(t.packedVertexBytes) + "},\n";
         j += "  \"frame_times_ms\": [";
         for (size_t i = 0; i < r.frameTimesMs.size(); ++i) {
-            if (i) j += ",";
+            if (i)
+                j += ",";
             j += Num(r.frameTimesMs[i], 4);
         }
         j += "]\n";

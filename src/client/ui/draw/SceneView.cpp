@@ -53,7 +53,8 @@ namespace perlin::ui::draw {
         };
 
         Face RunFace(const Style& s, const SceneRun* run) {
-            return FaceFromFamily(s.family, s.size, run && run->weight == "bold", run && run->style == "italic");
+            return FaceFromFamily(s.family, s.size, run && run->weight == "bold",
+                                  run && run->style == "italic");
         }
 
         void Atomize(const std::vector<SceneRun>& runs, const Style& s, std::vector<Atom>& atoms) {
@@ -63,7 +64,9 @@ namespace perlin::ui::draw {
                     a.text = run.text;
                     a.run = &run;
                     a.block = true;
-                    a.blockW = run.width == "auto" || run.width.empty() ? -1.0f : std::strtof(run.width.c_str(), nullptr);
+                    a.blockW = run.width == "auto" || run.width.empty()
+                                   ? -1.0f
+                                   : std::strtof(run.width.c_str(), nullptr);
                     atoms.push_back(std::move(a));
                     continue;
                 }
@@ -106,7 +109,8 @@ namespace perlin::ui::draw {
             std::vector<Atom> atoms;
             Atomize(runs, s, atoms);
             std::vector<Line> lines(1);
-            const auto push = [&](Line& line, const std::string& text, const SceneRun* run, bool block, float boxW, float measured = -1.0f) {
+            const auto push = [&](Line& line, const std::string& text, const SceneRun* run, bool block,
+                                  float boxW, float measured = -1.0f) {
                 float w = measured >= 0 ? measured : ExactStringWidth(RunFace(s, run), text);
                 if (block && boxW >= 0)
                     w = boxW;
@@ -180,7 +184,8 @@ namespace perlin::ui::draw {
                 for (size_t i = 0; i < hitParents.size(); ++i) {
                     const int parent = hitParents[i];
                     out.hits[i].parent = parent >= 0 && static_cast<size_t>(parent) < hitIndex.size()
-                        ? hitIndex[static_cast<size_t>(parent)] : -1;
+                                             ? hitIndex[static_cast<size_t>(parent)]
+                                             : -1;
                 }
                 out.starved = canvas.Starved();
             }
@@ -217,9 +222,13 @@ namespace perlin::ui::draw {
                 return pathScratch;
             }
 
-            bool Hot(const SceneNode* n) const { return hover.contains(n); }
+            bool Hot(const SceneNode* n) const {
+                return hover.contains(n);
+            }
 
-            static bool CreatesContext(const Ctx& c) { return ZOf(*c.n) != INT_MIN || (c.style.clip && !c.n->inheritedClip); }
+            static bool CreatesContext(const Ctx& c) {
+                return ZOf(*c.n) != INT_MIN || (c.style.clip && !c.n->inheritedClip);
+            }
 
             std::vector<SceneRun> NoRuns;
 
@@ -257,7 +266,8 @@ namespace perlin::ui::draw {
                 return s;
             }
 
-            void Collect(int parent, const std::vector<SceneNode>& nodes, float ox, float oy, std::vector<Entry>& list) {
+            void Collect(int parent, const std::vector<SceneNode>& nodes, float ox, float oy,
+                         std::vector<Entry>& list) {
                 for (const SceneNode& n : nodes) {
                     Ctx c;
                     c.n = &n;
@@ -276,7 +286,10 @@ namespace perlin::ui::draw {
                     // Other scene contexts still use their scoped clips while painting.
                     if (parent >= 0) {
                         const Ctx& pc = arena[static_cast<size_t>(parent)];
-                        if (pc.hasInheritedClip) { c.hasInheritedClip = true; c.inheritedClip = pc.inheritedClip; }
+                        if (pc.hasInheritedClip) {
+                            c.hasInheritedClip = true;
+                            c.inheritedClip = pc.inheritedClip;
+                        }
                         if (pc.n->inheritedClip && pc.style.clip) {
                             const std::array<float, 4> box{pc.ax, pc.ay, pc.ax + pc.w, pc.ay + pc.h};
                             if (c.hasInheritedClip) {
@@ -284,7 +297,10 @@ namespace perlin::ui::draw {
                                 c.inheritedClip[1] = std::max(c.inheritedClip[1], box[1]);
                                 c.inheritedClip[2] = std::min(c.inheritedClip[2], box[2]);
                                 c.inheritedClip[3] = std::min(c.inheritedClip[3], box[3]);
-                            } else { c.hasInheritedClip = true; c.inheritedClip = box; }
+                            } else {
+                                c.hasInheritedClip = true;
+                                c.inheritedClip = box;
+                            }
                         }
                     }
                     arena.push_back(c);
@@ -357,7 +373,10 @@ namespace perlin::ui::draw {
                 if (inherited) {
                     const auto& r = c.inheritedClip;
                     PushPaintClip(r[0], r[1], r[2], r[3]);
-                    if (canvas.ClipEmpty()) { PopPaintClip(); return; }
+                    if (canvas.ClipEmpty()) {
+                        PopPaintClip();
+                        return;
+                    }
                 }
                 // "debug" applies to its node's subtree only (the F3 screen over the HUD and its paper doll).
                 const UiLayer layerBefore = canvas.Layer();
@@ -365,7 +384,9 @@ namespace perlin::ui::draw {
                 if (scopedLayer)
                     canvas.SetLayer(UiLayer::Debug);
                 else if (!n.layer.empty())
-                    canvas.SetLayer(n.layer == "top" ? UiLayer::Top : n.layer == "export" ? UiLayer::Export : UiLayer::Gui);
+                    canvas.SetLayer(n.layer == "top"      ? UiLayer::Top
+                                    : n.layer == "export" ? UiLayer::Export
+                                                          : UiLayer::Gui);
                 const int previousShift = canvas.Shift();
                 const bool movable = n.id == "cursor" || n.id == "tip";
                 if ((scene.theme == Theme::Title && n.id == "pano") || movable) {
@@ -395,7 +416,8 @@ namespace perlin::ui::draw {
                 canvas.SetShift(previousShift);
                 if (scopedLayer)
                     canvas.SetLayer(layerBefore);
-                if (inherited) PopPaintClip();
+                if (inherited)
+                    PopPaintClip();
             }
 
             void PaintBox(const Ctx& c) {
@@ -406,7 +428,8 @@ namespace perlin::ui::draw {
                     canvas.Solid(c.ax, c.ay, c.w, s.border, s.borderColor);
                     canvas.Solid(c.ax, c.ay + c.h - s.border, c.w, s.border, s.borderColor);
                     canvas.Solid(c.ax, c.ay + s.border, s.border, c.h - 2 * s.border, s.borderColor);
-                    canvas.Solid(c.ax + c.w - s.border, c.ay + s.border, s.border, c.h - 2 * s.border, s.borderColor);
+                    canvas.Solid(c.ax + c.w - s.border, c.ay + s.border, s.border, c.h - 2 * s.border,
+                                 s.borderColor);
                 }
             }
 
@@ -417,7 +440,8 @@ namespace perlin::ui::draw {
                     PaintImage(c);
                     break;
                 case SceneNode::Item:
-                    canvas.Item(n.key, c.ax, c.ay, c.w, c.h, n.alpha.empty() ? 1.0f : std::strtof(n.alpha.c_str(), nullptr),
+                    canvas.Item(n.key, c.ax, c.ay, c.w, c.h,
+                                n.alpha.empty() ? 1.0f : std::strtof(n.alpha.c_str(), nullptr),
                                 !n.glint.empty());
                     break;
                 case SceneNode::Text:
@@ -425,9 +449,12 @@ namespace perlin::ui::draw {
                     // A label's own content must respect its clip rectangle,
                     // not only its descendants. This also bounds long words.
                     const bool clip = c.style.clip && c.w > 0 && c.h > 0;
-                    if (clip) PushPaintClip(c.ax, c.ay, c.ax + c.w, c.ay + c.h);
-                    if (!clip || !canvas.ClipEmpty()) PaintText(c, TextStyle(c), 0, 0, c.w, n.runs);
-                    if (clip) PopPaintClip();
+                    if (clip)
+                        PushPaintClip(c.ax, c.ay, c.ax + c.w, c.ay + c.h);
+                    if (!clip || !canvas.ClipEmpty())
+                        PaintText(c, TextStyle(c), 0, 0, c.w, n.runs);
+                    if (clip)
+                        PopPaintClip();
                     break;
                 }
                 case SceneNode::Rect:
@@ -501,7 +528,8 @@ namespace perlin::ui::draw {
                     spec.tileScaleY = scales.size() > 1 ? scales[1] : scales[0];
                 }
                 if (const auto base = Floats(n.baseSize); base.size() == 2) {
-                    spec.baseW = base[0]; spec.baseH = base[1];
+                    spec.baseW = base[0];
+                    spec.baseH = base[1];
                 }
                 spec.clip = n.clipDirection;
                 float tintAlpha = 1.0f;
@@ -514,7 +542,8 @@ namespace perlin::ui::draw {
                         const auto v = Floats(n.tint);
                         if (v.size() >= 3) {
                             const auto byte = [](float f) {
-                                return static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(f * 255.0f)), 0, 255));
+                                return static_cast<uint8_t>(
+                                    std::clamp(static_cast<int>(std::lround(f * 255.0f)), 0, 255));
                             };
                             spec.tint = {byte(v[0]), byte(v[1]), byte(v[2]), 255};
                         }
@@ -558,14 +587,18 @@ namespace perlin::ui::draw {
                             size_t lo = 0, hi = boundaries.size() - 1;
                             while (lo < hi) {
                                 const size_t mid = (lo + hi + 1) / 2;
-                                const float measured = ExactStringWidth(RunFace(s, tail.run), tail.text.substr(0, boundaries[mid]));
-                                if (tail.x + measured <= available) lo = mid;
-                                else hi = mid - 1;
+                                const float measured = ExactStringWidth(RunFace(s, tail.run),
+                                                                        tail.text.substr(0, boundaries[mid]));
+                                if (tail.x + measured <= available)
+                                    lo = mid;
+                                else
+                                    hi = mid - 1;
                             }
                             tail.text.resize(boundaries[lo]);
                             tail.w = ExactStringWidth(RunFace(s, tail.run), tail.text);
                             line.width = tail.x + tail.w;
-                            if (tail.text.empty()) line.frags.pop_back();
+                            if (tail.text.empty())
+                                line.frags.pop_back();
                         }
                         if (dots <= width) {
                             line.frags.push_back({"...", line.width, nullptr, dots, -1});
@@ -617,14 +650,17 @@ namespace perlin::ui::draw {
                             const float advance = ExactStringWidth(face, f.text);
                             const auto decorate = [&](float y) {
                                 if (face.shadow) {
-                                    Color shadow{static_cast<uint8_t>(color.r/4), static_cast<uint8_t>(color.g/4),
-                                                 static_cast<uint8_t>(color.b/4), color.a};
+                                    Color shadow{static_cast<uint8_t>(color.r / 4),
+                                                 static_cast<uint8_t>(color.g / 4),
+                                                 static_cast<uint8_t>(color.b / 4), color.a};
                                     canvas.Solid(fx + pixel, y + pixel, advance, pixel, shadow);
                                 }
                                 canvas.Solid(fx, y, advance, pixel, color);
                             };
-                            if (run->strike) decorate(baseline - 3.0f * pixel);
-                            if (run->underline) decorate(baseline);
+                            if (run->strike)
+                                decorate(baseline - 3.0f * pixel);
+                            if (run->underline)
+                                decorate(baseline);
                         }
                         if (clipBox)
                             canvas.PopClip();
@@ -652,7 +688,9 @@ namespace perlin::ui::draw {
                 const bool useSprites = scene.sprites || tex.Get("mcres:ui_menu_btn.png").handle != 0;
                 if (useSprites) {
                     ImageSpec spec;
-                    spec.src = off || slider ? "mcres:ui_menu_btn_off.png" : hot ? "mcres:ui_menu_btn_hi.png" : "mcres:ui_menu_btn.png";
+                    spec.src = off || slider ? "mcres:ui_menu_btn_off.png"
+                               : hot         ? "mcres:ui_menu_btn_hi.png"
+                                             : "mcres:ui_menu_btn.png";
                     spec.x = x;
                     spec.y = y;
                     spec.w = w;

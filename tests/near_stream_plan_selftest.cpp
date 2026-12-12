@@ -8,7 +8,10 @@
 #include <vector>
 
 namespace {
-    struct Rec { float minX, minY, minZ, maxX, maxY, maxZ; uint32_t bucket; };
+    struct Rec {
+        float minX, minY, minZ, maxX, maxY, maxZ;
+        uint32_t bucket;
+    };
     // terrain_cull.slang reserveCommands, evaluated two ways (plain and fused)
     // to model compiler differences on the GPU.
     bool ShaderNear(const Rec& r, const float c[3], bool fused) {
@@ -36,20 +39,31 @@ int main() {
             r.minX = std::floor((cam[0] + dist * std::cos(ang)) / 16.0f) * 16.0f;
             r.minZ = std::floor((cam[2] + dist * std::sin(ang)) / 16.0f) * 16.0f;
             r.minY = std::floor((cam[1] + pos(rng) * 0.1f) / 16.0f) * 16.0f;
-            r.maxX = r.minX + 16; r.maxY = r.minY + 16; r.maxZ = r.minZ + 16;
+            r.maxX = r.minX + 16;
+            r.maxY = r.minY + 16;
+            r.maxZ = r.minZ + 16;
             r.bucket = static_cast<uint32_t>(rng() % buckets);
             recs.push_back(r);
         }
         // Group by bucket: only some buckets get records at all.
-        for (auto& r : recs) if (r.bucket % 3 == 0 && r.bucket / 3 >= 3) r.bucket = (r.bucket / 3 % 3) * 3;
+        for (auto& r : recs)
+            if (r.bucket % 3 == 0 && r.bucket / 3 >= 3)
+                r.bucket = (r.bucket / 3 % 3) * 3;
         perlin::gpu::NearStreamPlan plan;
         plan.Build(std::span<const Rec>(recs), cam, buckets, 3, 0);
         for (const Rec& r : recs) {
-            if (r.bucket % 3 != 0) continue;
+            if (r.bucket % 3 != 0)
+                continue;
             for (bool fused : {false, true}) {
                 const bool nearSide = ShaderNear(r, cam, fused);
-                if (nearSide && !plan.Near(r.bucket)) { std::fprintf(stderr, "FAIL near stream skipped\n"); ++failures; }
-                if (!nearSide && !plan.Far(r.bucket)) { std::fprintf(stderr, "FAIL far stream skipped\n"); ++failures; }
+                if (nearSide && !plan.Near(r.bucket)) {
+                    std::fprintf(stderr, "FAIL near stream skipped\n");
+                    ++failures;
+                }
+                if (!nearSide && !plan.Far(r.bucket)) {
+                    std::fprintf(stderr, "FAIL far stream skipped\n");
+                    ++failures;
+                }
             }
         }
         for (uint32_t b = 0; b < buckets; b += 3) {
@@ -58,7 +72,8 @@ int main() {
         }
     }
     std::printf("     skipped %d near and %d far submissions across 300 frames\n", skippedNear, skippedFar);
-    if (failures || skippedNear == 0) return EXIT_FAILURE;
+    if (failures || skippedNear == 0)
+        return EXIT_FAILURE;
     std::puts("near_stream_plan_selftest: ok");
     return 0;
 }

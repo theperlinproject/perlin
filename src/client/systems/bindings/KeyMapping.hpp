@@ -51,11 +51,19 @@ namespace perlin {
         Device device = Device::None;
         int code = 0;
 
-        static Binding KeyboardKey(int code) { return {Device::Keyboard, code}; }
-        static Binding MouseButton(int code) { return {Device::Mouse, code}; }
-        static Binding PadButton(int code) { return {Device::Gamepad, code}; }
+        static Binding KeyboardKey(int code) {
+            return {Device::Keyboard, code};
+        }
+        static Binding MouseButton(int code) {
+            return {Device::Mouse, code};
+        }
+        static Binding PadButton(int code) {
+            return {Device::Gamepad, code};
+        }
 
-        bool operator==(const Binding& o) const { return device == o.device && code == o.code; }
+        bool operator==(const Binding& o) const {
+            return device == o.device && code == o.code;
+        }
         std::string Serialize() const;
         static Binding Parse(const std::string& text);
     };

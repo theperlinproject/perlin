@@ -81,11 +81,17 @@ int main() {
         }
         for (auto& o : owners)
             o.done = (rng() % 5) == 0;
-        std::erase_if(particles, [&](const Particle& p) { return owners[p.emitter].done; });
+        std::erase_if(particles, [&](const Particle& p) {
+            return owners[p.emitter].done;
+        });
         auto expected = owners;
-        std::erase_if(expected, [](const Owner& o) { return o.done; });
+        std::erase_if(expected, [](const Owner& o) {
+            return o.done;
+        });
         const auto priorSize = owners.size(), priorCapacity = remap.capacity();
-        CompactParticleOwners(owners, particles, remap, [](const Owner& o) { return o.done; });
+        CompactParticleOwners(owners, particles, remap, [](const Owner& o) {
+            return o.done;
+        });
         Check(owners.size() == expected.size());
         if (owners.size() == priorSize)
             Check(remap.capacity() == priorCapacity);

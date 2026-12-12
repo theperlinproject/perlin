@@ -172,16 +172,20 @@ namespace perlin {
                 uiTextureGen[i] = (uiTextureGen[i] + 1) & kGenMask;
                 return static_cast<uint32_t>(i + 1) | (uiTextureGen[i] << kUiTexSlotBits);
             }
-        if (uiTextures.size() >= kUiTexSlotMask) return 0;
+        if (uiTextures.size() >= kUiTexSlotMask)
+            return 0;
         uiTextures.push_back(std::move(rec));
         uiTextureGen.push_back(0);
         return static_cast<uint32_t>(uiTextures.size());
     }
 
-    uint32_t RenderContext_rhi::UiCreateTextureMipped(int w, int h, const std::vector<const uint8_t*>& levels) {
+    uint32_t RenderContext_rhi::UiCreateTextureMipped(int w, int h,
+                                                      const std::vector<const uint8_t*>& levels) {
         if (!initialized || w <= 0 || h <= 0 || levels.empty() ||
             levels.size() > gpu::ui_texture::MaxMips(static_cast<uint32_t>(w), static_cast<uint32_t>(h)) ||
-            std::any_of(levels.begin(), levels.end(), [](const uint8_t* pixels) { return !pixels; }))
+            std::any_of(levels.begin(), levels.end(), [](const uint8_t* pixels) {
+                return !pixels;
+            }))
             return 0;
         TexRec rec;
         if (!MakeTexture(rec, static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1,
@@ -191,7 +195,8 @@ namespace perlin {
         for (size_t l = 0; l < levels.size(); l++)
             if (levels[l])
                 gpu.WriteTexture(rec.handle, 0, 0, 0, static_cast<uint32_t>(std::max(1, w >> l)),
-                                 static_cast<uint32_t>(std::max(1, h >> l)), levels[l], 0, static_cast<uint32_t>(l));
+                                 static_cast<uint32_t>(std::max(1, h >> l)), levels[l], 0,
+                                 static_cast<uint32_t>(l));
         return StoreUiTexture(std::move(rec));
     }
 
@@ -217,8 +222,9 @@ namespace perlin {
             return false;
         TexRec& rec = *found;
         const size_t pitch = rowBytes > 0 ? static_cast<size_t>(rowBytes) : static_cast<size_t>(w) * 4;
-        gpu.WriteTexture(rec.handle, 0, static_cast<uint32_t>(x), static_cast<uint32_t>(y), static_cast<uint32_t>(w),
-                         static_cast<uint32_t>(h), rgba, static_cast<uint32_t>(pitch));
+        gpu.WriteTexture(rec.handle, 0, static_cast<uint32_t>(x), static_cast<uint32_t>(y),
+                         static_cast<uint32_t>(w), static_cast<uint32_t>(h), rgba,
+                         static_cast<uint32_t>(pitch));
         return true;
     }
 
@@ -278,26 +284,33 @@ namespace perlin {
     bool RenderContext_rhi::AllocUiMesh(uint32_t vertices, uint32_t indices, UiMeshGpu& out) {
         size_t best = uiPages.size();
         uint64_t waste = UINT64_MAX;
-        for (size_t i=0;i<uiPages.size();++i) {
+        for (size_t i = 0; i < uiPages.size(); ++i) {
             const UiPage& page = uiPages[i];
-            if (!page.live) continue;
+            if (!page.live)
+                continue;
             const uint32_t v = page.vb.BestFitSize(vertices), ix = page.ib.BestFitSize(indices);
-            if (v < vertices || ix < indices) continue;
-            const uint64_t cost = uint64_t(v-vertices)*sizeof(UiVertex) + uint64_t(ix-indices)*sizeof(uint32_t);
-            if (cost < waste) { waste = cost; best = i; }
-            if (!waste) break;
+            if (v < vertices || ix < indices)
+                continue;
+            const uint64_t cost =
+                uint64_t(v - vertices) * sizeof(UiVertex) + uint64_t(ix - indices) * sizeof(uint32_t);
+            if (cost < waste) {
+                waste = cost;
+                best = i;
+            }
+            if (!waste)
+                break;
         }
         if (best < uiPages.size()) {
             UiPage& page = uiPages[best];
-            uint32_t v=0, ix=0;
-            if (page.vb.Alloc(vertices,v)) {
-                if (page.ib.Alloc(indices,ix)) {
+            uint32_t v = 0, ix = 0;
+            if (page.vb.Alloc(vertices, v)) {
+                if (page.ib.Alloc(indices, ix)) {
                     out.page = static_cast<int>(best);
                     out.vFirst = v;
                     out.iFirst = ix;
                     return true;
                 }
-                page.vb.Free(v,vertices);
+                page.vb.Free(v, vertices);
             }
         }
         UiPage page;
@@ -397,7 +410,8 @@ namespace perlin {
 
     uint32_t RenderContext_rhi::UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) {
         if (!initialized || !frameOpen || !vertices || !vertexCount || vertexCount % 4 ||
-            vertexCount / 4 > UINT32_MAX / 6) return 0;
+            vertexCount / 4 > UINT32_MAX / 6)
+            return 0;
         const uint32_t quads = vertexCount / 4, indexCount = quads * 6;
         // Pack conversion needs CPU indices. Preserve that path and the menu/no-terrain fallback.
         const auto shared = PackRunning() ? conduit::buffer_handle{} : meshes.QuadIndicesFor(quads);
@@ -410,35 +424,42 @@ namespace perlin {
         mesh.transient = true;
         SphereOf(vertices, vertexCount, mesh.bounds);
         mesh.tv = gpu.Ring(static_cast<uint64_t>(vertexCount) * sizeof(UiVertex), 48);
-        if (!mesh.tv.data) return 0;
+        if (!mesh.tv.data)
+            return 0;
         mesh.ti.buffer = shared;
         std::memcpy(mesh.tv.data, vertices, static_cast<size_t>(vertexCount) * sizeof(UiVertex));
         const uint32_t id = StoreUiMesh(mesh);
-        if (id) frameUiMeshes.push_back(id);
+        if (id)
+            frameUiMeshes.push_back(id);
         return id;
     }
 
     bool RenderContext_rhi::UiUpdateMesh(uint32_t id, const UiVertex* vertices, uint32_t vertexCount,
-                                          const uint32_t* indices, uint32_t indexCount) {
+                                         const uint32_t* indices, uint32_t indexCount) {
         auto* mesh = initialized ? LookupUiMesh(id) : nullptr;
         if (!mesh || mesh->transient || !mesh->cpuVertices || !mesh->cpuIndices || !vertices || !indices ||
-            mesh->vCount != vertexCount || mesh->iCount != indexCount) return false;
+            mesh->vCount != vertexCount || mesh->iCount != indexCount)
+            return false;
         auto& page = uiPages[static_cast<size_t>(mesh->page)];
         // Keep arena allocations stable. Only copy the first-through-last changed
         // element; command-only edits cause no vertex or index upload at all.
         const auto changed = [](const auto& old, const auto* next) {
             using T = typename std::remove_cvref_t<decltype(old)>::value_type;
             size_t lo = 0, hi = old.size();
-            if (std::memcmp(old.data(), next, old.size() * sizeof(T)) == 0) return std::pair{hi, hi};
-            while (lo < hi && std::memcmp(&old[lo], next + lo, sizeof(T)) == 0) ++lo;
-            while (hi > lo && std::memcmp(&old[hi - 1], next + hi - 1, sizeof(T)) == 0) --hi;
+            if (std::memcmp(old.data(), next, old.size() * sizeof(T)) == 0)
+                return std::pair{hi, hi};
+            while (lo < hi && std::memcmp(&old[lo], next + lo, sizeof(T)) == 0)
+                ++lo;
+            while (hi > lo && std::memcmp(&old[hi - 1], next + hi - 1, sizeof(T)) == 0)
+                --hi;
             return std::pair{lo, hi};
         };
         const auto [v0, v1] = changed(*mesh->cpuVertices, vertices);
         if (v0 < v1) {
             gpu.WriteBuffer(page.vb, (uint64_t(mesh->vFirst) + v0) * sizeof(UiVertex), vertices + v0,
                             (v1 - v0) * sizeof(UiVertex));
-            mesh->cpuVertices = std::make_shared<const std::vector<UiVertex>>(vertices, vertices + vertexCount);
+            mesh->cpuVertices =
+                std::make_shared<const std::vector<UiVertex>>(vertices, vertices + vertexCount);
             SphereOf(vertices, vertexCount, mesh->bounds);
         }
         const auto [i0, i1] = changed(*mesh->cpuIndices, indices);
@@ -527,7 +548,8 @@ namespace perlin {
             d.kind = translucent ? K::EntityTranslucent : K::Entity;
             d.alphaRef = translucent || draw.alphaCutoff > 0.0f ? kTenth : -1.0f;
         }
-        const int blockLevel = frame.fullbright ? 15 : (draw.blockLight >= 0 ? draw.blockLight : frame.eyeBlockLight);
+        const int blockLevel =
+            frame.fullbright ? 15 : (draw.blockLight >= 0 ? draw.blockLight : frame.eyeBlockLight);
         const int skyLevel = frame.fullbright ? 15 : (draw.skyLight >= 0 ? draw.skyLight : frame.eyeSkyLight);
         if (!draw.vertexLight) {
             d.sourceMesh = draw.mesh;
@@ -538,8 +560,8 @@ namespace perlin {
         if (!glint || !jpack->ReusePreviousGeometry(d)) {
             d.vertices = jpack->TakeVertexBuffer();
             gpu::JavaPack::BuildVertices(mesh.cpuVertices->data(), mesh.cpuVertices->size(),
-                                         mesh.cpuIndices->data(), mesh.cpuIndices->size(), draw.model, blockLevel,
-                                         skyLevel, d.vertices, draw.vertexLight, nullptr,
+                                         mesh.cpuIndices->data(), mesh.cpuIndices->size(), draw.model,
+                                         blockLevel, skyLevel, d.vertices, draw.vertexLight, nullptr,
                                          jpackDimension != "world0");
             d.count = static_cast<uint32_t>(d.vertices.size() / gpu::kPackVertexBytes);
         }
@@ -550,8 +572,10 @@ namespace perlin {
         d.depthWrite = draw.depthWrite;
         d.depthOp = ToRhi(draw.depthFunc);
         d.colorMask = conduit::color_mask::none;
-        if (draw.colorWrite) d.colorMask = d.colorMask | conduit::color_mask::rgb;
-        if (draw.alphaWrite) d.colorMask = d.colorMask | conduit::color_mask::a;
+        if (draw.colorWrite)
+            d.colorMask = d.colorMask | conduit::color_mask::rgb;
+        if (draw.alphaWrite)
+            d.colorMask = d.colorMask | conduit::color_mask::a;
         d.customBlend = draw.customBlend;
         d.premultiplied = draw.premultiplied;
         d.blendSrc = ToRhi(draw.blendSrc);
@@ -586,20 +610,28 @@ namespace perlin {
     }
 
     bool RenderContext_rhi::UiSubmitParticleQuads(UiLayer layer, const UiDraw& draw,
-                                                   std::span<const ParticleQuadInstance> quads) {
+                                                  std::span<const ParticleQuadInstance> quads) {
         // Do not change external shader-pack input ABI, entity shadow casters,
         // or tiny batches. Their original expanded vertices remain available.
-        if (!initialized || !frameOpen || quads.size() < 4 || quads.size() > UINT32_MAX ||
-            PackRunning() || packActive || javaActive || draw.shadowOnly || draw.glintTexture || draw.scissor ||
-            draw.material != DrawMaterial::Particle || (layer != UiLayer::World && layer != UiLayer::WorldLate) ||
-            (layer == UiLayer::World && shadow.active && shadow.entities && draw.depth && draw.depthWrite && draw.blend != 2) ||
-            PERLIN_ENV("PERLIN_NO_PARTICLE_INSTANCING")) return false;
-        const Program program = draw.alphaCutoff >= 0.5f ? Program::ParticleCutoutInstances : Program::ParticleInstances;
+        if (!initialized || !frameOpen || quads.size() < 4 || quads.size() > UINT32_MAX || PackRunning() ||
+            packActive || javaActive || draw.shadowOnly || draw.glintTexture || draw.scissor ||
+            draw.material != DrawMaterial::Particle ||
+            (layer != UiLayer::World && layer != UiLayer::WorldLate) ||
+            (layer == UiLayer::World && shadow.active && shadow.entities && draw.depth && draw.depthWrite &&
+             draw.blend != 2) ||
+            PERLIN_ENV("PERLIN_NO_PARTICLE_INSTANCING"))
+            return false;
+        const Program program =
+            draw.alphaCutoff >= 0.5f ? Program::ParticleCutoutInstances : Program::ParticleInstances;
         if (ProgramIndex(program) < 0 ||
-            !conduit::has(gpu.Caps().format_support(conduit::format::rgba32_float), conduit::format_use::vertex) ||
-            !conduit::has(gpu.Caps().format_support(conduit::format::rgb32_float), conduit::format_use::vertex)) return false;
+            !conduit::has(gpu.Caps().format_support(conduit::format::rgba32_float),
+                          conduit::format_use::vertex) ||
+            !conduit::has(gpu.Caps().format_support(conduit::format::rgb32_float),
+                          conduit::format_use::vertex))
+            return false;
         const auto* texture = LookupUiTexture(draw.texture);
-        if (!texture) return false;
+        if (!texture)
+            return false;
         const View view = layer == UiLayer::World ? View::Entity : View::Late;
         const bool glint = false;
         DrawState state = Base(program, draw.depth && !glint, draw.depthWrite, ToRhi(draw.depthFunc));
@@ -646,18 +678,23 @@ namespace perlin {
         const gpu::RingSlice verts = gpu.Ring(4 * 3 * sizeof(float), 4);
         const gpu::RingSlice inds = gpu.IndexRing(12 * sizeof(uint32_t), 4);
         const gpu::RingSlice instances = gpu.Ring(quads.size() * sizeof(ParticleInstance), 4);
-        if (!verts.data || !inds.data || !instances.data) return false;
-        constexpr float corners[12] = {0,0,0, 1,0,0, 2,0,0, 3,0,0};
-        constexpr uint32_t indices[12] = {0,1,2,0,2,3,0,2,1,0,3,2};
+        if (!verts.data || !inds.data || !instances.data)
+            return false;
+        constexpr float corners[12] = {0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0};
+        constexpr uint32_t indices[12] = {0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2};
         std::memcpy(verts.data, corners, sizeof(corners));
         std::memcpy(inds.data, indices, sizeof(indices));
         for (size_t i = 0; i < quads.size(); ++i)
-            std::memcpy(instances.data + i*sizeof(ParticleInstance), &quads[i].geometry, sizeof(ParticleInstance));
+            std::memcpy(instances.data + i * sizeof(ParticleInstance), &quads[i].geometry,
+                        sizeof(ParticleInstance));
         const glm::mat4 matrix = glm::make_mat4(draw.model);
         float rows[16];
-        for (int r=0;r<4;++r) for (int c=0;c<4;++c) rows[r*4+c] = matrix[c][r];
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                rows[r * 4 + c] = matrix[c][r];
         uni.Set("u_particleModel", rows, 16);
-        uni.Vec4("u_particleParams", draw.alphaCutoff, 0.0f, draw.glintStrength, static_cast<float>(draw.emissive));
+        uni.Vec4("u_particleParams", draw.alphaCutoff, 0.0f, draw.glintStrength,
+                 static_cast<float>(draw.emissive));
         uni.Set("u_particleOverlay", draw.overlay, 4);
         uni.Set("u_particleGlint", draw.glintMatrix, 4);
         BindTexture("s_uiTex", texture->handle, texture->sampler);
@@ -696,27 +733,30 @@ namespace perlin {
             return;
         UiMeshGpu& mesh = *found;
         const bool ranged = draw.indexCount != 0;
-        if (ranged && (layer != UiLayer::Gui && layer != UiLayer::Top)) return;
+        if (ranged && (layer != UiLayer::Gui && layer != UiLayer::Top))
+            return;
         const uint32_t first = ranged ? draw.firstIndex : 0;
         const uint32_t count = ranged ? draw.indexCount : mesh.iCount;
-        if (first > mesh.iCount || count > mesh.iCount - first || !count) return;
+        if (first > mesh.iCount || count > mesh.iCount - first || !count)
+            return;
 
         const TexRec* texture = draw.texture != 0 ? LookupUiTexture(draw.texture) : nullptr;
         const TexRec* glintRec = draw.glintTexture != 0 ? LookupUiTexture(draw.glintTexture) : nullptr;
         // An explicit, retired texture is not an intentional untextured draw.
         // Rendering it with the white fallback creates opaque colored squares.
         if (!gpu::ui_texture::ValidBinding(draw.texture, texture && texture->handle) ||
-            !gpu::ui_texture::ValidBinding(draw.glintTexture, glintRec && glintRec->handle)) return;
+            !gpu::ui_texture::ValidBinding(draw.glintTexture, glintRec && glintRec->handle))
+            return;
         const bool glint = glintRec != nullptr;
         if (PackRunning() && jpackGathered &&
-            RouteToJavaPack(layer, draw, mesh,
-                            glint ? glintRec->handle
-                                  : (texture ? texture->handle : conduit::texture_handle{}),
-                            glint))
+            RouteToJavaPack(
+                layer, draw, mesh,
+                glint ? glintRec->handle : (texture ? texture->handle : conduit::texture_handle{}), glint))
             return;
         if (mesh.transient && mesh.lazyRing) {
             mesh.lazyRing = false;
-            if (!mesh.cpuVertices || !mesh.cpuIndices || mesh.cpuVertices->empty() || mesh.cpuIndices->empty())
+            if (!mesh.cpuVertices || !mesh.cpuIndices || mesh.cpuVertices->empty() ||
+                mesh.cpuIndices->empty())
                 return;
             mesh.tv = gpu.Ring(static_cast<uint64_t>(mesh.cpuVertices->size()) * sizeof(UiVertex), 48);
             mesh.ti = gpu.IndexRing(static_cast<uint64_t>(mesh.cpuIndices->size()) * sizeof(uint32_t), 4);
@@ -875,9 +915,10 @@ namespace perlin {
         // GUI, hand, doll and clipped draws never enter the world culler.
         if (world && !draw.scissor && mesh.bounds[3] >= 0.0f) {
             const glm::vec4 c = modelMatrix * glm::vec4(mesh.bounds[0], mesh.bounds[1], mesh.bounds[2], 1.0f);
-            const float scale = std::sqrt(std::max({glm::dot(glm::vec3(modelMatrix[0]), glm::vec3(modelMatrix[0])),
-                                                    glm::dot(glm::vec3(modelMatrix[1]), glm::vec3(modelMatrix[1])),
-                                                    glm::dot(glm::vec3(modelMatrix[2]), glm::vec3(modelMatrix[2]))}));
+            const float scale =
+                std::sqrt(std::max({glm::dot(glm::vec3(modelMatrix[0]), glm::vec3(modelMatrix[0])),
+                                    glm::dot(glm::vec3(modelMatrix[1]), glm::vec3(modelMatrix[1])),
+                                    glm::dot(glm::vec3(modelMatrix[2]), glm::vec3(modelMatrix[2]))}));
             worldBounds[0] = c.x;
             worldBounds[1] = c.y;
             worldBounds[2] = c.z;
@@ -915,8 +956,12 @@ namespace perlin {
         if (!tv.data)
             return;
         const float W = static_cast<float>(width), H = static_cast<float>(height);
-        const auto nx = [&](float px) { return px / W * 2.0f - 1.0f; };
-        const auto ny = [&](float py) { return 1.0f - py / H * 2.0f; };
+        const auto nx = [&](float px) {
+            return px / W * 2.0f - 1.0f;
+        };
+        const auto ny = [&](float py) {
+            return 1.0f - py / H * 2.0f;
+        };
         const float x0 = nx(std::round(x)), x1 = nx(std::round(x + w)), y0 = ny(std::round(y)),
                     y1 = ny(std::round(y + h));
         auto* v = reinterpret_cast<TextureVertex*>(tv.data);

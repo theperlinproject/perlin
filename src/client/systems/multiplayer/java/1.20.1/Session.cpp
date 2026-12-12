@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/java/1.20.1/Session.hpp"
-#include "network/Java1201.hpp"
+#include "network/java/1.20.1/Java1201.hpp"
 
 namespace perlin::java::session::v1201 {
     Version Session::Protocol() const {
@@ -33,6 +33,27 @@ namespace perlin::java::session::v1201 {
         default:
             return std::nullopt;
         }
+    }
+
+    Packet Session::EncodeInteract(uint32_t target, bool offhand,
+                                   const std::optional<std::array<float, 3>>& point, bool sneaking) const {
+        Packet packet{0x10, {}};
+        packet.body.Var(target);
+        packet.body.Var(point ? 2 : 0);
+        if (point) {
+            for (float coordinate : *point)
+                packet.body.F32(coordinate);
+        }
+
+        packet.body.Var(offhand ? 1 : 0);
+        packet.body.U8(sneaking);
+        return packet;
+    }
+
+    Packet Session::EncodeSwing(bool offhand) const {
+        Packet packet{0x2f, {}};
+        packet.body.Var(offhand ? 1 : 0);
+        return packet;
     }
 
     void Session::ResetMovement() {

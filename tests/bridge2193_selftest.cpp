@@ -37,20 +37,17 @@ int main() {
         FlagsCase{uint64_t{1}, {7, 1, 92, 7, 0, 2, 0, 0, 1}},
         FlagsCase{uint64_t{1} << 1, {7, 1, 92, 7, 0, 4, 0, 0, 1}},
         FlagsCase{uint64_t{1} << 12, {7, 1, 92, 7, 0, 0x80, 0x40, 0, 0, 1}},
-        FlagsCase{uint64_t{1} << 45,
-                  {7, 1, 92, 7, 0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0, 0, 1}},
+        FlagsCase{uint64_t{1} << 45, {7, 1, 92, 7, 0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10, 0, 0, 1}},
         FlagsCase{uint64_t{1} << 63,
-                  {7, 1, 92, 7, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-                   0xff, 1, 0, 0, 1}},
+                  {7, 1, 92, 7, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 1, 0, 0, 1}},
     };
     for (const auto& test : cases) {
         proto::SetEntityDataPacket packet;
         const bool decoded = Decode(test.bytes, packet);
         Check(decoded && packet.runtimeEntityId == 7 && packet.metadata.size() == 1,
               "literal extended flags decode through the 2193 facade");
-        const int64_t* word = decoded && packet.metadata.size() == 1
-                                  ? std::get_if<2>(&packet.metadata.front().value)
-                                  : nullptr;
+        const int64_t* word =
+            decoded && packet.metadata.size() == 1 ? std::get_if<2>(&packet.metadata.front().value) : nullptr;
         Check(word && static_cast<uint64_t>(*word) == test.word,
               "laying down, sneezing, sleeping, escape and friction bits are not shifted or lost");
         proto::SetEntityDataPacket outgoing;

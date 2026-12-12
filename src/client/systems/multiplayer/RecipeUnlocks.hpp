@@ -14,7 +14,7 @@ namespace perlin::recipes {
             ids.clear();
         }
 
-        template<class Known> void Apply(uint32_t type, const std::vector<std::string>& names, Known known) {
+        template <class Known> void Apply(uint32_t type, const std::vector<std::string>& names, Known known) {
             if (type > 4)
                 return;
             present = true;

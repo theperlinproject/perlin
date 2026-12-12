@@ -21,7 +21,9 @@ namespace perlin::ui {
         std::vector<std::pair<int, int>> enchants;
         std::vector<std::string> lore;
         std::vector<std::string> canDestroy;
-        bool Empty() const { return name.empty() || count <= 0; }
+        bool Empty() const {
+            return name.empty() || count <= 0;
+        }
         std::string Key() const {
             std::string k = name + ";" + std::to_string(maxDamage > 0 ? 0 : aux);
             if (blockRuntimeId != 0)
@@ -146,18 +148,22 @@ namespace perlin::ui {
         };
         std::vector<SubtitleLine> subtitles;
         std::vector<ChatLine> chatLines;
-        struct RawChatMessage { std::string text; uint64_t id = 0; double age = 0; };
+        struct RawChatMessage {
+            std::string text;
+            uint64_t id = 0;
+            double age = 0;
+        };
         std::vector<RawChatMessage> rawChat;
         struct TabEntry {
             std::string name;
             std::string headKey;
             std::string badgeKey{};
-            int latency=-1;
-            bool spectator=false;
+            int latency = -1;
+            bool spectator = false;
         };
         bool tabOpen = false;
-        bool javaTab=false;
-        std::string tabHeader,tabFooter;
+        bool javaTab = false;
+        std::string tabHeader, tabFooter;
         std::vector<TabEntry> tabEntries;
         bool chatOpen = false;
         bool chatScrolled = false;
@@ -168,7 +174,7 @@ namespace perlin::ui {
         int chatPageLines = 20;
         float chatTextAlpha = 1.0f;
         float chatBackgroundAlpha = 0.5f;
-        bool chatAtTop = false; // "Bottom Chat" off: the lines hang from the top left, newest last
+        bool chatAtTop = false;     // "Bottom Chat" off: the lines hang from the top left, newest last
         bool chatBelowDoll = false; // top chat leaves room for the paper doll (its option is on)
         std::string chatInput;
         int chatCaret = 0;
@@ -192,6 +198,8 @@ namespace perlin::ui {
         bool showPaperDoll = false;
         bool showCrosshair = true;
 
-        bool Survival() const { return mode == GameMode::Survival || mode == GameMode::Adventure; }
+        bool Survival() const {
+            return mode == GameMode::Survival || mode == GameMode::Adventure;
+        }
     };
 }

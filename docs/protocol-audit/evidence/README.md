@@ -16,7 +16,7 @@ The inspection establishes complete **packet catalog coverage for the observed g
 | Supplied PDB matches | Yes, GUID/age and all nine section headers | No |
 | Active packet implementations recovered | 231 | 239 |
 | Network protocol evidence | Integer constant **2193** at RVA `0xE780858`, named `SharedConstants::NetworkProtocolVersion` in matching PDB | All 239 packet IDs and class names match Mojang's protocol 2225 catalog; a network protocol integer was not independently located |
-| Corresponding Perlin schema | `protocol/legacy/bedrock-1.26.51.json` | `protocol/bedrock-1.26.60.json` |
+| Corresponding Perlin schema | `tools/protogen/specs/legacy/bedrock-1.26.51.json` | `tools/protogen/specs/bedrock-1.26.60.json` |
 
 Each packet catalog records `executable_sha256`. Address mapping requires this hash to equal the input executable hash, in addition to the PDB GUID/age and section-header checks. A catalog with identical packet names and addresses but a different or missing executable hash is rejected.
 
@@ -106,7 +106,7 @@ The six scripts in `tools/bedrock_reference/` require Python 3.9 or later and us
 ```sh
 python3 tools/bedrock_reference/analyze_minecraft_static.py "/path/to/1.26.51/Minecraft.Windows.exe" \
   --out reference-output/v26_51 \
-  --perlin-schema protocol/legacy/bedrock-1.26.51.json
+  --perlin-schema tools/protogen/specs/legacy/bedrock-1.26.51.json
 
 python3 tools/bedrock_reference/pdb_inspect.py "/path/to/Windows_Client_26.51.pdb" \
   --exe "/path/to/1.26.51/Minecraft.Windows.exe" \
@@ -129,7 +129,7 @@ python3 tools/bedrock_reference/map_handler_calls.py "/path/to/1.26.51/Minecraft
 
 python3 tools/bedrock_reference/analyze_minecraft_static.py "/path/to/1.26.65/Minecraft.Windows.exe" \
   --out reference-output/v26_65 \
-  --perlin-schema protocol/bedrock-1.26.60.json \
+  --perlin-schema tools/protogen/specs/bedrock-1.26.60.json \
   --mojang-json-dir "/path/to/minecraft-bedrock-protocol-docs/json"
 ```
 

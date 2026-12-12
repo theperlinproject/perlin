@@ -48,8 +48,12 @@ namespace {
     class ExternalOpen final : public Screen {
     public:
         explicit ExternalOpen(Id id) : Screen(id, Traits{false}) {}
-        Claim Update(Frame&) override { return Claim::None; }
-        bool IsOpen() const override { return external; }
+        Claim Update(Frame&) override {
+            return Claim::None;
+        }
+        bool IsOpen() const override {
+            return external;
+        }
         bool external = false;
     };
 }
@@ -134,9 +138,13 @@ int main() {
         auto& screen = m.Emplace<TestScreen>(Id::Pause, Traits{}, Claim::Frame, journal);
         m.Open(screen);
         journal.clear();
-        m.Update(frame, [](Id id) { return id == Id::Pause; });
+        m.Update(frame, [](Id id) {
+            return id == Id::Pause;
+        });
         CHECK(journal.empty() && m.TookFrame(Id::Pause));
-        m.Update(frame, [](Id) { return false; });
+        m.Update(frame, [](Id) {
+            return false;
+        });
         CHECK(journal == std::vector<int>{static_cast<int>(Id::Pause)});
         m.Close(screen);
         journal.clear();

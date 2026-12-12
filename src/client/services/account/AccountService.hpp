@@ -62,25 +62,54 @@ namespace perlin::services {
 
         void Stop();
 
-        std::vector<AccountEntry> Entries() const { return store.Entries(); }
-        const AccountEntry* Active() const { return store.Active(); }
-        std::string ActiveId() const { return store.ActiveId(); }
+        std::vector<AccountEntry> Entries() const {
+            return store.Entries();
+        }
+        const AccountEntry* Active() const {
+            return store.Active();
+        }
+        std::string ActiveId() const {
+            return store.ActiveId();
+        }
         bool ActiveIsMicrosoft() const;
-        const AccountEntry* ForEdition(bool javaEdition) const { return store.ForEdition(javaEdition); }
-        std::string EditionError(bool javaEdition) const { return store.EditionError(javaEdition); }
-        bool Link(const std::string& otherId) { const auto* a = store.Active(); return a && store.Link(a->id, otherId); }
-        bool Unlink(const std::string& id) { return store.Unlink(id); }
-        bool HasBedrockAccount() const { const auto* a = ForEdition(false); return a && a->microsoft; }
-        std::string BedrockAuthPath() const { const auto* a = ForEdition(false); return a && a->microsoft ? store.AuthPath(*a) : std::string(); }
+        const AccountEntry* ForEdition(bool javaEdition) const {
+            return store.ForEdition(javaEdition);
+        }
+        std::string EditionError(bool javaEdition) const {
+            return store.EditionError(javaEdition);
+        }
+        bool Link(const std::string& otherId) {
+            const auto* a = store.Active();
+            return a && store.Link(a->id, otherId);
+        }
+        bool Unlink(const std::string& id) {
+            return store.Unlink(id);
+        }
+        bool HasBedrockAccount() const {
+            const auto* a = ForEdition(false);
+            return a && a->microsoft;
+        }
+        std::string BedrockAuthPath() const {
+            const auto* a = ForEdition(false);
+            return a && a->microsoft ? store.AuthPath(*a) : std::string();
+        }
         std::string ActiveAuthPath() const;
-        std::string AuthPath(const AccountEntry& entry) const { return store.AuthPath(entry); }
+        std::string AuthPath(const AccountEntry& entry) const {
+            return store.AuthPath(entry);
+        }
 
-        bool SetActive(const std::string& id) { return store.SetActive(id); }
-        void AddOffline(const std::string& name) { store.AddOffline(name); }
+        bool SetActive(const std::string& id) {
+            return store.SetActive(id);
+        }
+        void AddOffline(const std::string& name) {
+            store.AddOffline(name);
+        }
         void AddMicrosoft(const std::string& gamertag, const std::string& authFile) {
             store.AddMicrosoft(gamertag, authFile);
         }
-        void Remove(const std::string& id) { store.Remove(id); }
+        void Remove(const std::string& id) {
+            store.Remove(id);
+        }
         void SetSkin(const std::string& id, const std::string& skin, const std::string& cape) {
             store.SetSkin(id, skin, cape);
         }
@@ -96,7 +125,9 @@ namespace perlin::services {
             std::string error;
         };
 
-        std::shared_ptr<Login> OpenLogin(const std::string& authPath) const { return config.openLogin(authPath); }
+        std::shared_ptr<Login> OpenLogin(const std::string& authPath) const {
+            return config.openLogin(authPath);
+        }
         ConnectLogin OpenConnectLogin(const AccountEntry* editionAccount = nullptr);
         ConnectOutcome SignInForConnect(const ConnectLogin& connect, const Prompt& prompt);
         void CancelConnect();

@@ -82,7 +82,9 @@ namespace perlin::destroy {
         float speed = 1.0f;
         int level = 0;
         if (heldTool != 0 && heldTool != 5) {
-            const auto is = [&](const char* m) { return held.starts_with(m); };
+            const auto is = [&](const char* m) {
+                return held.starts_with(m);
+            };
             if (is("wooden_")) {
                 speed = 2;
                 level = 1;

@@ -6,8 +6,8 @@
 #include <cstdio>
 
 namespace {
-    bool CheckModel(const perlin::BlockModels& models, const perlin::ModelEntry* entry,
-                    size_t faceCount, const std::array<float, 3>& lo, const std::array<float, 3>& hi) {
+    bool CheckModel(const perlin::BlockModels& models, const perlin::ModelEntry* entry, size_t faceCount,
+                    const std::array<float, 3>& lo, const std::array<float, 3>& hi) {
         if (!entry || entry->groups.size() != 1 || entry->groups.front().size() != 1)
             return false;
         const auto& quads = models.Variant(entry->groups.front().front().variant);
@@ -44,7 +44,8 @@ int main(int argc, char** argv) {
         std::printf("FAIL: missing Java inventory models (%zu)\n", m.ItemModelCount());
         return 1;
     }
-    for (const char* name : {"oak_fence", "oak_stairs", "oak_fence_gate", "mossy_cobblestone_wall", "spruce_planks"}) {
+    for (const char* name :
+         {"oak_fence", "oak_stairs", "oak_fence_gate", "mossy_cobblestone_wall", "spruce_planks"}) {
         const auto* model = m.FindItem(name);
         if (!model || model->groups.empty()) {
             std::printf("FAIL: missing Java inventory mesh for %s\n", name);
@@ -60,8 +61,7 @@ int main(int argc, char** argv) {
         }
     }
     const auto* core = m.FindItem("heavy_core");
-    if (core != m.Find(-1125181862) ||
-        !CheckModel(m, core, 6, {0.25f, 0, 0.25f}, {0.75f, 0.5f, 0.75f})) {
+    if (core != m.Find(-1125181862) || !CheckModel(m, core, 6, {0.25f, 0, 0.25f}, {0.75f, 0.5f, 0.75f})) {
         std::puts("FAIL: heavy core item and block must share the half-size cuboid");
         return 1;
     }
@@ -78,8 +78,7 @@ int main(int argc, char** argv) {
         }
     }
     const auto* bell = m.FindItem("bell");
-    if (bell != m.Find(-1475096837) ||
-        !CheckModel(m, bell, 30, {0, 0, 0.25f}, {1, 13.0f / 16, 0.75f}) ||
+    if (bell != m.Find(-1475096837) || !CheckModel(m, bell, 30, {0, 0, 0.25f}, {1, 13.0f / 16, 0.75f}) ||
         !CheckModel(m, m.Find(3873952), 18, {0.25f, 0.25f, 0.25f}, {0.75f, 1, 0.75f}) ||
         !CheckModel(m, m.Find(622340948), 18, {0.25f, 0.25f, 0}, {0.75f, 15.0f / 16, 13.0f / 16}) ||
         !CheckModel(m, m.Find(1374847711), 18, {0.25f, 0.25f, 0}, {0.75f, 15.0f / 16, 1})) {
@@ -124,7 +123,8 @@ int main(int argc, char** argv) {
     size_t quads = 0;
     // The previous random negative-hash scan could visit no entries at all.
     // Verify the actual inventory meshes, including their texture references.
-    for (const char* name : {"oak_fence", "oak_stairs", "oak_fence_gate", "mossy_cobblestone_wall", "spruce_planks"}) {
+    for (const char* name :
+         {"oak_fence", "oak_stairs", "oak_fence_gate", "mossy_cobblestone_wall", "spruce_planks"}) {
         const auto* model = m.FindItem(name);
         for (const auto& group : model->groups)
             for (const auto& choice : group)

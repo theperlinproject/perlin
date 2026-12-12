@@ -10,8 +10,12 @@ namespace perlin::auth::vault {
     namespace {
         class KeychainVault final : public SecretVault {
         public:
-            const char* Name() const override { return "Apple Keychain"; }
-            bool Available() override { return true; }
+            const char* Name() const override {
+                return "Apple Keychain";
+            }
+            bool Available() override {
+                return true;
+            }
 
             Result Load(const std::string& id, std::string& secret) override {
                 CFMutableDictionaryRef query = Query(id);
@@ -34,10 +38,12 @@ namespace perlin::auth::vault {
             bool Store(const std::string& id, const std::string& secret) override {
                 Erase(id);
                 CFMutableDictionaryRef item = Query(id);
-                CFDataRef data = CFDataCreate(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(secret.data()),
-                                              static_cast<CFIndex>(secret.size()));
+                CFDataRef data =
+                    CFDataCreate(kCFAllocatorDefault, reinterpret_cast<const UInt8*>(secret.data()),
+                                 static_cast<CFIndex>(secret.size()));
                 CFDictionarySetValue(item, kSecValueData, data);
-                CFDictionarySetValue(item, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly);
+                CFDictionarySetValue(item, kSecAttrAccessible,
+                                     kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly);
                 const OSStatus status = SecItemAdd(item, nullptr);
                 CFRelease(data);
                 CFRelease(item);

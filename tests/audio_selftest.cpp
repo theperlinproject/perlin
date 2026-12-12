@@ -282,7 +282,9 @@ static void TestSoundSystem() {
         lastSubtitle = s;
         lastGlobal = g;
     });
-    sounds.SetBlockNamer([](int32_t id) { return id == 7 ? std::string("minecraft:stone") : std::string(); });
+    sounds.SetBlockNamer([](int32_t id) {
+        return id == 7 ? std::string("minecraft:stone") : std::string();
+    });
     sounds.Configure(root.string());
     CHECK(sounds.HasSounds() && sounds.DefinitionCount() == 2);
     CHECK(EventKey("minecraft:item_use_on") == EventKey("ItemUseOn") &&
@@ -349,11 +351,11 @@ static void TestSoundSystem() {
     // A selected pack can replace a vanilla sound without shipping definitions.
     const auto replacement = MakeWav(std::vector<int16_t>(2400, 20000), 48000, 1);
     SoundSystem::PackAssets local{1, 1, [&](uint32_t layer, const std::string& path, auto& bytes) {
-        if (layer != 0 || path != "sounds/step/stone1.wav")
-            return false;
-        bytes = replacement;
-        return true;
-    }};
+                                      if (layer != 0 || path != "sounds/step/stone1.wav")
+                                          return false;
+                                      bytes = replacement;
+                                      return true;
+                                  }};
     layered.Configure(root.string(), {}, local);
     CHECK(layered.PlayNamed("step.stone", {}, 1, 1, false));
     CHECK(std::fabs(RenderPeak(layeredEngine, 2400) - (10000.0f / 32768.0f) * kMixHeadroom) < 1e-5f);
@@ -362,33 +364,42 @@ static void TestSoundSystem() {
     CHECK(std::fabs(RenderPeak(layeredEngine, 2400) - (10000.0f / 32768.0f) * kMixHeadroom) > 1e-3f);
     // Switch definitions without replacing the vanilla waveform. Explicit silence
     // must override both the lower mapping and the built-in fallback.
-    const std::string mapping = R"({"block_sounds":{"stone":{"events":{"step":{"sound":"step.stone","volume":0.25},"hit":""}}}})";
+    const std::string mapping =
+        R"({"block_sounds":{"stone":{"events":{"step":{"sound":"step.stone","volume":0.25},"hit":""}}}})";
     SoundSystem::PackAssets soundOnly{3, 1, [&](uint32_t layer, const std::string& path, auto& bytes) {
-        if (layer != 0 || path != "sounds.json") return false;
-        bytes.assign(mapping.begin(), mapping.end());
-        return true;
-    }};
+                                          if (layer != 0 || path != "sounds.json")
+                                              return false;
+                                          bytes.assign(mapping.begin(), mapping.end());
+                                          return true;
+                                      }};
     layered.Configure(root.string(), {}, soundOnly);
     EventSound mapped;
     CHECK(layered.FindBlockEvent("stone", "step", mapped) && mapped.volumeLo == 0.25f);
     CHECK(layered.PlayBlockEvent("stone", "step", {}));
-    CHECK(std::fabs(RenderPeak(layeredEngine, 2400) - (12000.0f / 32768.0f) * 0.5f * 0.25f * kMixHeadroom) < 1e-5f);
+    CHECK(std::fabs(RenderPeak(layeredEngine, 2400) - (12000.0f / 32768.0f) * 0.5f * 0.25f * kMixHeadroom) <
+          1e-5f);
     CHECK(layered.PlayBlockEvent("stone", "hit", {}));
     CHECK(RenderPeak(layeredEngine, 2400) == 0.0f);
     // Java format, event references and pack-local waveform selection.
-    const std::string javaMapping = R"({"pack.tone":{"replace":true,"sounds":[{"name":"custom/tone","volume":0.5}]},"pack.alias":{"sounds":[{"name":"pack.tone","type":"event","volume":0.5}]}})";
-    SoundSystem::PackAssets javaPack{4, 1, [&](uint32_t layer, const std::string& path, auto& bytes) {
-        if (layer != 0) return false;
-        if (path == "sounds.json") {
-            bytes.assign(javaMapping.begin(), javaMapping.end());
-            return true;
-        }
-        if (path == "sounds/custom/tone.wav") {
-            bytes = replacement;
-            return true;
-        }
-        return false;
-    }, [](uint32_t) { return true; }};
+    const std::string javaMapping =
+        R"({"pack.tone":{"replace":true,"sounds":[{"name":"custom/tone","volume":0.5}]},"pack.alias":{"sounds":[{"name":"pack.tone","type":"event","volume":0.5}]}})";
+    SoundSystem::PackAssets javaPack{4, 1,
+                                     [&](uint32_t layer, const std::string& path, auto& bytes) {
+                                         if (layer != 0)
+                                             return false;
+                                         if (path == "sounds.json") {
+                                             bytes.assign(javaMapping.begin(), javaMapping.end());
+                                             return true;
+                                         }
+                                         if (path == "sounds/custom/tone.wav") {
+                                             bytes = replacement;
+                                             return true;
+                                         }
+                                         return false;
+                                     },
+                                     [](uint32_t) {
+                                         return true;
+                                     }};
     layered.Configure(root.string(), {}, javaPack);
     layered.SetJavaMode(true);
     CHECK(layered.PlayNamed("minecraft:pack.alias", {}, 1, 1, false));
@@ -428,9 +439,9 @@ static void TestSubtitles() {
 static void LoadLanguage() {
     std::string contents = perlin::file::Read(PERLIN_LANG_FILE);
     contents += "\nsubtitles.block.generic.footsteps=Footsteps\nsubtitles.block.generic.break=Block broken\n"
-          "subtitles.entity.cow.ambient=Cow moos\nsubtitles.entity.zombie.ambient=Zombie groans\n"
-          "subtitles.entity.polar_bear.hurt=Polar Bear hurts\nsubtitles.entity.pig.death=Pig dies\n"
-          "subtitles.entity.generic.explode=Explosion\nentity.polar_bear.name=Polar Bear\n";
+                "subtitles.entity.cow.ambient=Cow moos\nsubtitles.entity.zombie.ambient=Zombie groans\n"
+                "subtitles.entity.polar_bear.hurt=Polar Bear hurts\nsubtitles.entity.pig.death=Pig dies\n"
+                "subtitles.entity.generic.explode=Explosion\nentity.polar_bear.name=Polar Bear\n";
     perlin::i18n::Lang::Get().LoadFromText(contents);
 }
 
@@ -484,7 +495,8 @@ static void TestServerPlaybackControls() {
         engine.SetPitch(id, 2.0f);
         float samples[4]{};
         engine.Mix(samples, 2);
-        CHECK(std::fabs(samples[0] - 0.125f * kMixHeadroom) < 1e-6f && std::fabs(samples[2] - 0.375f * kMixHeadroom) < 1e-6f);
+        CHECK(std::fabs(samples[0] - 0.125f * kMixHeadroom) < 1e-6f &&
+              std::fabs(samples[2] - 0.375f * kMixHeadroom) < 1e-6f);
         engine.Seek(id, 1.0f / 48000.0f);
         engine.SetPitch(id, 0.0f);
         engine.SetScriptPaused(id, true);

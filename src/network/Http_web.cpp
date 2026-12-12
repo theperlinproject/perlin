@@ -162,7 +162,10 @@ namespace perlin::http {
 
     Response DiscoverWebLan() {
         std::string base;
-        { std::lock_guard lock(relayMutex); base = signalingRelayBase; }
+        {
+            std::lock_guard lock(relayMutex);
+            base = signalingRelayBase;
+        }
         if (base.empty()) {
             Response out;
             out.error = "LAN discovery requires the local serve.py helper";
@@ -171,10 +174,9 @@ namespace perlin::http {
         return Fetch(base + "/lan", "GET", {}, {}, {}, 30);
     }
 
-    Response RequestWebSignaling(const std::string& host, uint16_t port, bool tls,
-                                 const std::string& method, const std::string& path,
-                                 const std::string& body, const std::string& contentType,
-                                 int timeoutSecs) {
+    Response RequestWebSignaling(const std::string& host, uint16_t port, bool tls, const std::string& method,
+                                 const std::string& path, const std::string& body,
+                                 const std::string& contentType, int timeoutSecs) {
         std::string base;
         {
             std::lock_guard lock(relayMutex);
@@ -191,8 +193,8 @@ namespace perlin::http {
         }
         // A static host has no proxy. Do not probe a nonexistent /__relay path
         // or downgrade an HTTPS endpoint to a different origin.
-        const std::string url = std::string(tls ? "https://" : "http://") + host + ":" +
-                                std::to_string(port) + path;
+        const std::string url =
+            std::string(tls ? "https://" : "http://") + host + ":" + std::to_string(port) + path;
         return Fetch(url, method, body, contentType, {}, timeoutSecs);
     }
 
@@ -202,10 +204,15 @@ namespace perlin::http {
     }
 
     bool NeedsWebRelay(std::string_view host) {
-        static constexpr std::array<std::string_view, 9> kSuffixes = {
-            "login.live.com",          ".xboxlive.com",   ".minecraft.net",
-            ".minecraft-services.net", ".playfabapi.com", "account.xbox.com",
-            "login.microsoftonline.com", ".minecraftservices.com", "sessionserver.mojang.com"};
+        static constexpr std::array<std::string_view, 9> kSuffixes = {"login.live.com",
+                                                                      ".xboxlive.com",
+                                                                      ".minecraft.net",
+                                                                      ".minecraft-services.net",
+                                                                      ".playfabapi.com",
+                                                                      "account.xbox.com",
+                                                                      "login.microsoftonline.com",
+                                                                      ".minecraftservices.com",
+                                                                      "sessionserver.mojang.com"};
         for (std::string_view s : kSuffixes)
             if (host == s || (s.front() == '.' && host.ends_with(s)) || host == s.substr(s.front() == '.'))
                 return true;

@@ -9,7 +9,9 @@
 namespace perlin::selftest {
     int InputReporting() {
         Checker t("input_reporting_test");
-        const auto approxEqual = [](float a, float b) { return std::fabs(a - b) < 0.00001f; };
+        const auto approxEqual = [](float a, float b) {
+            return std::fabs(a - b) < 0.00001f;
+        };
         {
             Input input;
             Options options;
@@ -68,8 +70,7 @@ namespace perlin::selftest {
             t.Equal(manager.Device(), InputDevice::Gamepad,
                     "synthetic key and cursor events do not misreport the physical controller");
             input.NoteDevice(InputDevice::Mouse);
-            t.Check(manager.Axis(Action::Forward, Action::Back) == 1 &&
-                        manager.AnalogMovement().forward == 0,
+            t.Check(manager.Axis(Action::Forward, Action::Back) == 1 && manager.AnalogMovement().forward == 0,
                     "actual keyboard activity selects digital movement");
             input.NoteDevice(InputDevice::Touch);
             input.SetTouchMove(-0.25f, -0.5f);
@@ -103,7 +104,9 @@ namespace perlin::selftest {
         }
         {
             struct Air final : physics::World {
-                physics::BlockShape Query(int, int, int) const override { return {}; }
+                physics::BlockShape Query(int, int, int) const override {
+                    return {};
+                }
             } world;
             const auto simulate = [&](float stick, uint32_t locks) {
                 Input input;

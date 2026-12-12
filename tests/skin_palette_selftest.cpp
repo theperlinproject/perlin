@@ -7,8 +7,17 @@
 #include <random>
 #include <vector>
 
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #x); std::abort(); } } while (0)
-struct Slice { const uint8_t* data = nullptr; uint64_t offset = 0; };
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "line %d: %s\n", __LINE__, #x);                                             \
+            std::abort();                                                                                    \
+        }                                                                                                    \
+    } while (0)
+struct Slice {
+    const uint8_t* data = nullptr;
+    uint64_t offset = 0;
+};
 int main() {
     perlin::gpu::RecentBonePalettes<Slice> cache;
     perlin::gpu::SkinPoseBytes poses;
@@ -22,12 +31,14 @@ int main() {
         std::array<std::vector<uint8_t>, 12> palettes;
         for (auto& v : palettes) {
             v.resize((1 + rng() % 32) * 64);
-            for (auto& byte : v) byte = static_cast<uint8_t>(rng());
+            for (auto& byte : v)
+                byte = static_cast<uint8_t>(rng());
         }
         for (unsigned i = 0; i < 100; ++i) {
             const unsigned n = i % 5 == 0 ? rng() % palettes.size() : (i / 5) % 6;
             auto bytes = palettes[n]; // same content, different caller address
-            if (i % 17 == 0) bytes[rng() % bytes.size()] ^= 1;
+            if (i % 17 == 0)
+                bytes[rng() % bytes.size()] ^= 1;
             original += bytes.size();
             auto match = cache.Find(poses, bytes.data(), bytes.size());
             auto found = match.slice;
@@ -39,7 +50,8 @@ int main() {
             } else {
                 uploaded += bytes.size();
                 ring.push_back(bytes);
-                cache.Remember({ring.back().data(), ring.size() - 1}, poses.Append(bytes.data(), bytes.size()), bytes.size());
+                cache.Remember({ring.back().data(), ring.size() - 1},
+                               poses.Append(bytes.data(), bytes.size()), bytes.size());
             }
         }
         cache.Reset();
@@ -56,5 +68,5 @@ int main() {
     CHECK(!cache.Find(poses, mapped.data(), mapped.size()).slice.data);
     CHECK(hits > 0 && uploaded < original);
     std::printf("100000 frame-local palette requests: %llu hits; %llu -> %llu uploaded bytes\n",
-        (unsigned long long)hits, (unsigned long long)original, (unsigned long long)uploaded);
+                (unsigned long long)hits, (unsigned long long)original, (unsigned long long)uploaded);
 }

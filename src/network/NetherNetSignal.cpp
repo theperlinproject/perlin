@@ -64,7 +64,9 @@ namespace perlin::nethernet {
 
     std::optional<Signal> SignalInbox::Next(std::chrono::milliseconds wait) {
         std::unique_lock lock(m);
-        cv.wait_for(lock, wait, [&] { return !items.empty(); });
+        cv.wait_for(lock, wait, [&] {
+            return !items.empty();
+        });
         if (items.empty())
             return std::nullopt;
         Signal s = std::move(items.front());

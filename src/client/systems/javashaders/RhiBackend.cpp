@@ -55,7 +55,8 @@ namespace perlin::jshader {
                 h.flatten_matrix_vertex_input_semantics = false;
                 c.set_hlsl_options(h);
                 out = c.compile();
-                for (size_t at = out.find("IsHelperLane()"); at != std::string::npos; at = out.find("IsHelperLane()", at))
+                for (size_t at = out.find("IsHelperLane()"); at != std::string::npos;
+                     at = out.find("IsHelperLane()", at))
                     out.replace(at, 14, "false");
                 return true;
             } catch (const std::exception& e) {
@@ -128,8 +129,10 @@ namespace perlin::jshader {
                           std::set<std::string>& used) {
             try {
                 spirv_cross::Compiler c(spirv);
-                const auto collect = [&](const spirv_cross::ShaderResources& res, std::set<std::string>& out) {
-                    for (const auto* list : {&res.sampled_images, &res.separate_images, &res.separate_samplers})
+                const auto collect = [&](const spirv_cross::ShaderResources& res,
+                                         std::set<std::string>& out) {
+                    for (const auto* list :
+                         {&res.sampled_images, &res.separate_images, &res.separate_samplers})
                         for (const spirv_cross::Resource& r : *list) {
                             out.insert(r.name);
                             out.insert(c.get_name(r.id));
@@ -251,14 +254,18 @@ namespace perlin::jshader {
         }
         if (std::getenv("JSHADER_SAMPLER_DEBUG")) {
             std::string d, u;
-            for (const auto& x : declaredNames) d += x + " ";
-            for (const auto& x : usedNames) u += x + " ";
+            for (const auto& x : declaredNames)
+                d += x + " ";
+            for (const auto& x : usedNames)
+                u += x + " ";
             std::fprintf(stderr, "[jshader] samplers known=%d declared: %s\n  used: %s\n", namesKnown ? 1 : 0,
                          d.c_str(), u.c_str());
         }
         if (namesKnown && !std::getenv("JSHADER_KEEP_UNUSED_SAMPLERS"))
             result.samplers.erase(std::remove_if(result.samplers.begin(), result.samplers.end(),
-                                                 [&](const RhiSampler& r) { return !NamedIn(usedNames, r.name); }),
+                                                 [&](const RhiSampler& r) {
+                                                     return !NamedIn(usedNames, r.name);
+                                                 }),
                                   result.samplers.end());
         if (kind == RhiShaderKind::Hlsl || kind == RhiShaderKind::Dxbc) {
             MatchStageInterface(result.vertexSource, result.fragmentSource);
@@ -457,148 +464,151 @@ namespace perlin::jshader {
 
     DxbcCompiler SystemDxbcCompiler() {
 #ifdef _WIN32
-        return [](const std::string& hlsl, Stage stage, std::vector<uint8_t>& dxbc,
-                  std::string& error) -> bool {
-            const bool fragment = stage == Stage::Fragment;
+        return
+            [](const std::string& hlsl, Stage stage, std::vector<uint8_t>& dxbc, std::string& error) -> bool {
+                const bool fragment = stage == Stage::Fragment;
 #ifdef PERLIN_UWP
-            static pD3DCompile compile = &D3DCompile;
+                static pD3DCompile compile = &D3DCompile;
 #else
-            static HMODULE module = LoadLibraryA("d3dcompiler_47.dll");
-            static pD3DCompile compile =
-                module ? reinterpret_cast<pD3DCompile>(GetProcAddress(module, "D3DCompile")) : nullptr;
+                static HMODULE module = LoadLibraryA("d3dcompiler_47.dll");
+                static pD3DCompile compile =
+                    module ? reinterpret_cast<pD3DCompile>(GetProcAddress(module, "D3DCompile")) : nullptr;
 #endif
-            if (!compile) {
-                error = "d3dcompiler_47.dll is not available";
-                return false;
-            }
-
-            std::filesystem::path cacheFile;
-            {
-                uint64_t h = 1469598103934665603ull;
-                for (unsigned char c : hlsl) {
-                    h ^= c;
-                    h *= 1099511628211ull;
+                if (!compile) {
+                    error = "d3dcompiler_47.dll is not available";
+                    return false;
                 }
-                h ^= stage == Stage::Compute ? 0x2545f4914f6cdd1dull
-                     : fragment              ? 0x9e3779b97f4a7c15ull
-                                             : 0x517cc1b727220a95ull;
-                char name[48];
-                std::snprintf(name, sizeof(name), "%016llx_%zx.dxbc", static_cast<unsigned long long>(h),
-                              hlsl.size());
-                std::error_code ec;
-                const std::filesystem::path dir =
-                    std::filesystem::temp_directory_path(ec) / "perlin_dxbc_cache2";
-                if (!ec)
-                    std::filesystem::create_directories(dir, ec);
-                if (!ec) {
-                    cacheFile = dir / name;
-                    std::ifstream in(cacheFile, std::ios::binary);
-                    if (in) {
-                        std::vector<uint8_t> bytes;
-                        file::ReadRest(in, bytes);
-                        if (bytes.size() > 32) {
-                            dxbc = std::move(bytes);
-                            return true;
+
+                std::filesystem::path cacheFile;
+                {
+                    uint64_t h = 1469598103934665603ull;
+                    for (unsigned char c : hlsl) {
+                        h ^= c;
+                        h *= 1099511628211ull;
+                    }
+                    h ^= stage == Stage::Compute ? 0x2545f4914f6cdd1dull
+                         : fragment              ? 0x9e3779b97f4a7c15ull
+                                                 : 0x517cc1b727220a95ull;
+                    char name[48];
+                    std::snprintf(name, sizeof(name), "%016llx_%zx.dxbc", static_cast<unsigned long long>(h),
+                                  hlsl.size());
+                    std::error_code ec;
+                    const std::filesystem::path dir =
+                        std::filesystem::temp_directory_path(ec) / "perlin_dxbc_cache2";
+                    if (!ec)
+                        std::filesystem::create_directories(dir, ec);
+                    if (!ec) {
+                        cacheFile = dir / name;
+                        std::ifstream in(cacheFile, std::ios::binary);
+                        if (in) {
+                            std::vector<uint8_t> bytes;
+                            file::ReadRest(in, bytes);
+                            if (bytes.size() > 32) {
+                                dxbc = std::move(bytes);
+                                return true;
+                            }
                         }
                     }
                 }
-            }
-            const auto store = [&]() {
-                if (cacheFile.empty())
-                    return;
-                std::ofstream out(cacheFile, std::ios::binary | std::ios::trunc);
-                out.write(reinterpret_cast<const char*>(dxbc.data()),
-                          static_cast<std::streamsize>(dxbc.size()));
-            };
-            const auto run = [&](const std::string& text, UINT flags, std::string& err) -> bool {
-                ID3DBlob* code = nullptr;
-                ID3DBlob* messages = nullptr;
-                const HRESULT hr = compile(text.data(), text.size(), "javapack", nullptr, nullptr, "main",
-                                           stage == Stage::Compute ? "cs_5_1"
-                                           : fragment              ? "ps_5_1"
-                                                                   : "vs_5_1",
-                                           flags, 0, &code, &messages);
-                if (FAILED(hr) || !code) {
-                    err = messages ? std::string(static_cast<const char*>(messages->GetBufferPointer()),
-                                                 messages->GetBufferSize())
-                                   : "D3DCompile failed";
+                const auto store = [&]() {
+                    if (cacheFile.empty())
+                        return;
+                    std::ofstream out(cacheFile, std::ios::binary | std::ios::trunc);
+                    out.write(reinterpret_cast<const char*>(dxbc.data()),
+                              static_cast<std::streamsize>(dxbc.size()));
+                };
+                const auto run = [&](const std::string& text, UINT flags, std::string& err) -> bool {
+                    ID3DBlob* code = nullptr;
+                    ID3DBlob* messages = nullptr;
+                    const HRESULT hr = compile(text.data(), text.size(), "javapack", nullptr, nullptr, "main",
+                                               stage == Stage::Compute ? "cs_5_1"
+                                               : fragment              ? "ps_5_1"
+                                                                       : "vs_5_1",
+                                               flags, 0, &code, &messages);
+                    if (FAILED(hr) || !code) {
+                        err = messages ? std::string(static_cast<const char*>(messages->GetBufferPointer()),
+                                                     messages->GetBufferSize())
+                                       : "D3DCompile failed";
 
-                    std::string errors;
-                    size_t at = 0;
-                    while (at < err.size()) {
-                        size_t end = err.find('\n', at);
-                        if (end == std::string::npos)
-                            end = err.size();
-                        const std::string line = err.substr(at, end - at);
-                        if (line.contains("error") && errors.size() < 1200)
-                            errors += line + "\n";
-                        at = end + 1;
+                        std::string errors;
+                        size_t at = 0;
+                        while (at < err.size()) {
+                            size_t end = err.find('\n', at);
+                            if (end == std::string::npos)
+                                end = err.size();
+                            const std::string line = err.substr(at, end - at);
+                            if (line.contains("error") && errors.size() < 1200)
+                                errors += line + "\n";
+                            at = end + 1;
+                        }
+                        if (!errors.empty())
+                            err = errors;
+                        if (err.size() > 1200)
+                            err.resize(1200);
+                        if (messages)
+                            messages->Release();
+                        if (code)
+                            code->Release();
+                        return false;
                     }
-                    if (!errors.empty())
-                        err = errors;
-                    if (err.size() > 1200)
-                        err.resize(1200);
+                    const uint8_t* p = static_cast<const uint8_t*>(code->GetBufferPointer());
+                    dxbc.assign(p, p + code->GetBufferSize());
+                    code->Release();
                     if (messages)
                         messages->Release();
-                    if (code)
-                        code->Release();
-                    return false;
+                    return true;
+                };
+
+                std::string looped;
+                looped.reserve(hlsl.size() + 4096);
+                for (size_t at = 0; at < hlsl.size();) {
+                    const size_t nl = hlsl.find('\n', at);
+                    const size_t end = nl == std::string::npos ? hlsl.size() : nl + 1;
+                    const size_t first = hlsl.find_first_not_of(" \t", at);
+                    if (first != std::string::npos && first < end &&
+                        (hlsl.compare(first, 5, "for (") == 0 || hlsl.compare(first, 7, "while (") == 0))
+                        looped.append(hlsl, at, first - at).append("[loop] ");
+                    else
+                        looped.append(hlsl, at,
+                                      first == std::string::npos || first >= end ? end - at : first - at);
+                    if (first != std::string::npos && first < end)
+                        looped.append(hlsl, first, end - first);
+                    at = end;
                 }
-                const uint8_t* p = static_cast<const uint8_t*>(code->GetBufferPointer());
-                dxbc.assign(p, p + code->GetBufferSize());
-                code->Release();
-                if (messages)
-                    messages->Release();
-                return true;
+                std::string first, second, third;
+
+                if (run(looped, D3DCOMPILE_OPTIMIZATION_LEVEL3, first) ||
+                    run(looped, D3DCOMPILE_OPTIMIZATION_LEVEL1, second) ||
+                    run(hlsl, D3DCOMPILE_OPTIMIZATION_LEVEL3, third)) {
+                    store();
+                    return true;
+                }
+
+                std::string fourth;
+                if (run(hlsl, D3DCOMPILE_SKIP_OPTIMIZATION, fourth)) {
+                    store();
+                    return true;
+                }
+                error = first + (second.empty() || second == first ? "" : "\n(level 1) " + second) +
+                        (third.empty() ? "" : "\n(unrolled) " + third) +
+                        (fourth.empty() ? "" : "\n(without optimization) " + fourth);
+                return false;
             };
-
-            std::string looped;
-            looped.reserve(hlsl.size() + 4096);
-            for (size_t at = 0; at < hlsl.size();) {
-                const size_t nl = hlsl.find('\n', at);
-                const size_t end = nl == std::string::npos ? hlsl.size() : nl + 1;
-                const size_t first = hlsl.find_first_not_of(" \t", at);
-                if (first != std::string::npos && first < end &&
-                    (hlsl.compare(first, 5, "for (") == 0 || hlsl.compare(first, 7, "while (") == 0))
-                    looped.append(hlsl, at, first - at).append("[loop] ");
-                else
-                    looped.append(hlsl, at,
-                                  first == std::string::npos || first >= end ? end - at : first - at);
-                if (first != std::string::npos && first < end)
-                    looped.append(hlsl, first, end - first);
-                at = end;
-            }
-            std::string first, second, third;
-
-            if (run(looped, D3DCOMPILE_OPTIMIZATION_LEVEL3, first) ||
-                run(looped, D3DCOMPILE_OPTIMIZATION_LEVEL1, second) ||
-                run(hlsl, D3DCOMPILE_OPTIMIZATION_LEVEL3, third)) {
-                store();
-                return true;
-            }
-
-            std::string fourth;
-            if (run(hlsl, D3DCOMPILE_SKIP_OPTIMIZATION, fourth)) {
-                store();
-                return true;
-            }
-            error = first + (second.empty() || second == first ? "" : "\n(level 1) " + second) +
-                    (third.empty() ? "" : "\n(unrolled) " + third) +
-                    (fourth.empty() ? "" : "\n(without optimization) " + fourth);
-            return false;
-        };
 #else
         return {};
 #endif
     }
 
-    std::string MergeHlslSamplers(const std::string& src,
-                                  const std::function<std::string(const std::string& texture, bool comparison)>& keyOf) {
+    std::string
+    MergeHlslSamplers(const std::string& src,
+                      const std::function<std::string(const std::string& texture, bool comparison)>& keyOf) {
         struct Decl {
             size_t begin, end;
             std::string var, type;
         };
-        const auto word = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_'; };
+        const auto word = [](char ch) {
+            return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_';
+        };
         std::vector<Decl> decls;
         for (const char* type : {"SamplerState ", "SamplerComparisonState "}) {
             const std::string t = type;
@@ -632,7 +642,9 @@ namespace perlin::jshader {
             }
         }
         std::string out = src;
-        std::ranges::sort(drop, [](const auto& a, const auto& b) { return a.first > b.first; });
+        std::ranges::sort(drop, [](const auto& a, const auto& b) {
+            return a.first > b.first;
+        });
         for (const auto& [b, e] : drop)
             out.erase(b, e - b);
         for (const auto& [from, to] : renameTo)

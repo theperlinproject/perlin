@@ -43,22 +43,38 @@ namespace perlin {
             if (durability > 0)
                 return 1;
             const std::string n = std::string(str::StripNamespace(id));
-            static const std::set<std::string> sixteen = {"ender_pearl", "snowball", "egg", "bucket", "honey_bottle",
-                                                          "armor_stand", "banner", "oak_sign"};
-            static const std::set<std::string> single = {"potion", "splash_potion", "lingering_potion", "saddle", "cake",
-                                                         "minecart", "chest_minecart", "hopper_minecart",
-                                                         "tnt_minecart", "furnace_minecart", "totem_of_undying",
-                                                         "writable_book", "bed", "water_bucket", "lava_bucket",
-                                                         "milk_bucket", "powder_snow_bucket", "mushroom_stew",
-                                                         "rabbit_stew", "beetroot_soup", "suspicious_stew"};
-            if (sixteen.contains(n) || n.ends_with("_sign") || n.ends_with("_banner") || n.ends_with("_hanging_sign"))
+            static const std::set<std::string> sixteen = {"ender_pearl", "snowball",     "egg",
+                                                          "bucket",      "honey_bottle", "armor_stand",
+                                                          "banner",      "oak_sign"};
+            static const std::set<std::string> single = {"potion",
+                                                         "splash_potion",
+                                                         "lingering_potion",
+                                                         "saddle",
+                                                         "cake",
+                                                         "minecart",
+                                                         "chest_minecart",
+                                                         "hopper_minecart",
+                                                         "tnt_minecart",
+                                                         "furnace_minecart",
+                                                         "totem_of_undying",
+                                                         "writable_book",
+                                                         "bed",
+                                                         "water_bucket",
+                                                         "lava_bucket",
+                                                         "milk_bucket",
+                                                         "powder_snow_bucket",
+                                                         "mushroom_stew",
+                                                         "rabbit_stew",
+                                                         "beetroot_soup",
+                                                         "suspicious_stew"};
+            if (sixteen.contains(n) || n.ends_with("_sign") || n.ends_with("_banner") ||
+                n.ends_with("_hanging_sign"))
                 return 16;
             if (single.contains(n) || n.ends_with("_boat") || n.ends_with("_bed") || n.ends_with("_bucket") ||
                 n.starts_with("music_disc"))
                 return 1;
             return 64;
         }
-
 
     }
 
@@ -92,8 +108,8 @@ namespace perlin {
 
         scope.Register(Op::SlotOverlay, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             abi::SlotOverlayData d = r.read<abi::SlotOverlayData>();
-            if (!r.Ok() || d.id.empty() || d.id.size() > 64 || d.text.size() > 64 || d.slot < 0 || d.slot > 100 ||
-                !std::isfinite(d.bar) || d.ticks < 0)
+            if (!r.Ok() || d.id.empty() || d.id.size() > 64 || d.text.size() > 64 || d.slot < 0 ||
+                d.slot > 100 || !std::isfinite(d.bar) || d.ticks < 0)
                 return Status::BadArguments;
             const std::string prefix = ctx.plugin + "/";
             {
@@ -192,8 +208,9 @@ namespace perlin {
         scope.Register(Op::AudioStreamOpen, [this](CallContext& ctx, abi::Reader& r, abi::Writer& w) {
             const abi::AudioStreamRequest q = r.read<abi::AudioStreamRequest>();
             if (!r.Ok() || !Finite({q.volume, q.range}) || !std::isfinite(q.x) || !std::isfinite(q.y) ||
-                !std::isfinite(q.z) || q.sampleRate < 8000 || q.sampleRate > 96000 || q.channels < 1 || q.channels > 2 ||
-                static_cast<int>(q.category) < 0 || static_cast<int>(q.category) >= audio::kCategoryCount)
+                !std::isfinite(q.z) || q.sampleRate < 8000 || q.sampleRate > 96000 || q.channels < 1 ||
+                q.channels > 2 || static_cast<int>(q.category) < 0 ||
+                static_cast<int>(q.category) >= audio::kCategoryCount)
                 return Status::BadArguments;
             std::lock_guard lock(modExtra.mutex);
             auto& mine = modExtra.streams[ctx.plugin];
@@ -248,7 +265,7 @@ namespace perlin {
                     return Status::NotFound;
             }
             return deps.audioEngine.StreamUpdate(q.id, std::clamp(q.volume, 0.0f, 4.0f), q.positional,
-                                            glm::dvec3(q.x, q.y, q.z), std::clamp(q.range, 1.0f, 256.0f))
+                                                 glm::dvec3(q.x, q.y, q.z), std::clamp(q.range, 1.0f, 256.0f))
                        ? Status::Ok
                        : Status::NotFound;
         });
@@ -282,8 +299,8 @@ namespace perlin {
 
         scope.Register(Op::MicStart, [this](CallContext& ctx, abi::Reader& r, abi::Writer&) {
             const abi::MicStartRequest q = r.read<abi::MicStartRequest>();
-            if (!r.Ok() || q.device.size() > 256 || q.sampleRate < 8000 || q.sampleRate > 48000 || q.frameMs < 10 ||
-                q.frameMs > 100)
+            if (!r.Ok() || q.device.size() > 256 || q.sampleRate < 8000 || q.sampleRate > 48000 ||
+                q.frameMs < 10 || q.frameMs > 100)
                 return Status::BadArguments;
             std::lock_guard lock(modExtra.mutex);
             if (modExtra.capture.Active() && modExtra.micOwner != ctx.plugin)
@@ -345,7 +362,9 @@ namespace perlin {
         scope.Register(Op::ServerConnect, [this](CallContext&, abi::Reader& r, abi::Writer&) {
             const std::string address = r.str();
             if (!r.Ok() || address.empty() || address.size() > 260 ||
-                std::ranges::any_of(address, [](unsigned char c) { return c < 33 || c == 127; }))
+                std::ranges::any_of(address, [](unsigned char c) {
+                    return c < 33 || c == 127;
+                }))
                 return Status::BadArguments;
             std::lock_guard lock(modExtra.mutex);
             modExtra.pendingJoin = address;
@@ -396,7 +415,9 @@ namespace perlin {
                 streams = std::move(it->second);
                 modExtra.streams.erase(it);
             }
-            overlays = std::erase_if(modExtra.overlays, [&](const auto& o) { return o.first.starts_with(plugin + "/"); }) > 0;
+            overlays = std::erase_if(modExtra.overlays, [&](const auto& o) {
+                           return o.first.starts_with(plugin + "/");
+                       }) > 0;
             if (modExtra.micOwner == plugin) {
                 modExtra.capture.Stop();
                 modExtra.micOwner.clear();
@@ -456,7 +477,8 @@ namespace perlin {
                 const size_t frame = std::max<size_t>(modExtra.micFrame, 1);
                 if (modExtra.micPending.size() > modExtra.micRate * 2u)
                     modExtra.micPending.erase(modExtra.micPending.begin(),
-                                              modExtra.micPending.end() - static_cast<long>(modExtra.micRate));
+                                              modExtra.micPending.end() -
+                                                  static_cast<long>(modExtra.micRate));
                 while (modExtra.micPending.size() >= frame) {
                     abi::EventMicData e;
                     e.sampleRate = modExtra.micRate;
@@ -508,13 +530,17 @@ namespace perlin {
 
         if (live && now - modExtra.rateAt >= std::chrono::seconds(1)) {
             const double seconds = std::chrono::duration<double>(now - modExtra.rateAt).count();
-            const uint64_t in = live->PacketsReceived(), out = live->PacketsSent(), bin = live->BytesReceived(),
-                           bout = live->BytesSent();
+            const uint64_t in = live->PacketsReceived(), out = live->PacketsSent(),
+                           bin = live->BytesReceived(), bout = live->BytesSent();
             if (modExtra.rateAt.time_since_epoch().count() != 0 && seconds < 5.0) {
-                modExtra.perSecond[0] = static_cast<float>(static_cast<double>(in - modExtra.rateIn) / seconds);
-                modExtra.perSecond[1] = static_cast<float>(static_cast<double>(out - modExtra.rateOut) / seconds);
-                modExtra.perSecond[2] = static_cast<float>(static_cast<double>(bin - modExtra.rateBytesIn) / seconds);
-                modExtra.perSecond[3] = static_cast<float>(static_cast<double>(bout - modExtra.rateBytesOut) / seconds);
+                modExtra.perSecond[0] =
+                    static_cast<float>(static_cast<double>(in - modExtra.rateIn) / seconds);
+                modExtra.perSecond[1] =
+                    static_cast<float>(static_cast<double>(out - modExtra.rateOut) / seconds);
+                modExtra.perSecond[2] =
+                    static_cast<float>(static_cast<double>(bin - modExtra.rateBytesIn) / seconds);
+                modExtra.perSecond[3] =
+                    static_cast<float>(static_cast<double>(bout - modExtra.rateBytesOut) / seconds);
             }
             modExtra.rateIn = in;
             modExtra.rateOut = out;

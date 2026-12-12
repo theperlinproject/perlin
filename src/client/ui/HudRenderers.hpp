@@ -9,8 +9,12 @@
 namespace perlin::ui {
     class JavaRandom {
     public:
-        explicit JavaRandom(int64_t seed) { SetSeed(seed); }
-        void SetSeed(int64_t seed) { state = (static_cast<uint64_t>(seed) ^ 0x5DEECE66Dull) & kMask; }
+        explicit JavaRandom(int64_t seed) {
+            SetSeed(seed);
+        }
+        void SetSeed(int64_t seed) {
+            state = (static_cast<uint64_t>(seed) ^ 0x5DEECE66Dull) & kMask;
+        }
         int NextInt(int bound);
 
     private:

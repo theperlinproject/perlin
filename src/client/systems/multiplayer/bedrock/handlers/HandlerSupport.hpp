@@ -10,8 +10,8 @@
 #include "client/systems/i18n/Lang.hpp"
 #include "world/movement/VoxelShapes.hpp"
 #include "client/systems/mods/ModManager.hpp"
-#include "network/ClientIdentity.hpp"
-#include "network/PacketDump.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
+#include "network/bedrock/PacketDump.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include <atomic>
 #include <cctype>
@@ -45,7 +45,9 @@ namespace perlin::handlers {
     std::shared_ptr<const entity::SkinData> ConvertSkin(const Skin& s);
 
     template <class P> void Trace(GameSession& session) {
-        session.OnPartial<P>([](const P& packet) { Log("trace", "{} {}", P::kName, net::Dump(packet)); });
+        session.OnPartial<P>([](const P& packet) {
+            Log("trace", "{} {}", P::kName, net::Dump(packet));
+        });
     }
 
     bool EqualsIgnoreCase(const std::string& a, std::string_view b);

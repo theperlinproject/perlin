@@ -48,7 +48,9 @@ namespace perlin::audio {
         AudioDirector& operator=(const AudioDirector&) = delete;
 
         void Update(GameSession* live, double now, float dt);
-        void NoteLocalPlace(int x, int y, int z, Clock::time_point at) { lastLocalPlace = {x, y, z, at}; }
+        void NoteLocalPlace(int x, int y, int z, Clock::time_point at) {
+            lastLocalPlace = {x, y, z, at};
+        }
 
     private:
         void OpenOnce();

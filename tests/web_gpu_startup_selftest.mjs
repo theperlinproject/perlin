@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const loader = fs.readFileSync(new URL('../web/static/perlin-loader.js', import.meta.url), 'utf8');
+const loader = fs.readFileSync(new URL('../platforms/web/static/perlin-loader.js', import.meta.url), 'utf8');
 const source = loader.slice(loader.indexOf('  function rendererPreference()'), loader.indexOf('  // Static hosting needs no relay configuration.'));
 async function run({saved={}, query='', mode='good', installed=false, tint=false}={}) {
   let requests=0, canvases=0, destroyed=0, submits=0, released=0;

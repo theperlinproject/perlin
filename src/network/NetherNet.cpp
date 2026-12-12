@@ -29,8 +29,8 @@ namespace perlin {
                                                 const std::string& verb, const std::string& path,
                                                 const std::string& body, const std::string& contentType,
                                                 int timeoutSecs = 15) {
-            http::Response r = http::Request(host, route.port, route.https, verb, path, body,
-                                             contentType, {}, timeoutSecs);
+            http::Response r =
+                http::Request(host, route.port, route.https, verb, path, body, contentType, {}, timeoutSecs);
             return {r.status, std::move(r.body)};
         }
     }
@@ -42,12 +42,17 @@ namespace perlin {
         std::mutex mutex;
         std::condition_variable cv;
         void Set(std::atomic<bool>& flag) {
-            { std::lock_guard lock(mutex); flag = true; }
+            {
+                std::lock_guard lock(mutex);
+                flag = true;
+            }
             cv.notify_all();
         }
         bool Wait(std::atomic<bool>& flag, std::chrono::seconds timeout) {
             std::unique_lock lock(mutex);
-            cv.wait_for(lock, timeout, [&] { return flag.load() || failed.load(); });
+            cv.wait_for(lock, timeout, [&] {
+                return flag.load() || failed.load();
+            });
             return flag.load() && !failed.load();
         }
     };
@@ -66,17 +71,25 @@ namespace perlin {
 
         void ConfigureDirectIce(rtc::Configuration& config) {
             std::string configured;
-            { std::lock_guard lock(iceMutex); configured = iceServers; }
+            {
+                std::lock_guard lock(iceMutex);
+                configured = iceServers;
+            }
             size_t from = 0;
             while (from < configured.size()) {
                 const size_t comma = configured.find(',', from);
-                const auto segment = configured.substr(from, comma == std::string::npos ? comma : comma - from);
+                const auto segment =
+                    configured.substr(from, comma == std::string::npos ? comma : comma - from);
                 const auto url = str::Trim(segment);
                 if (!url.empty()) {
-                    try { config.iceServers.emplace_back(std::string(url)); }
-                    catch (const std::exception&) { Log("nethernet", "ignoring invalid ICE server URL"); }
+                    try {
+                        config.iceServers.emplace_back(std::string(url));
+                    } catch (const std::exception&) {
+                        Log("nethernet", "ignoring invalid ICE server URL");
+                    }
                 }
-                if (comma == std::string::npos) break;
+                if (comma == std::string::npos)
+                    break;
                 from = comma + 1;
             }
             if (config.iceServers.empty()) {
@@ -99,7 +112,7 @@ namespace perlin {
     }
 
     bool NetherNet::ProbeAt(const std::string& host, SignalingRoute route, NetherNetServerInfo& info,
-                          std::string& error, int timeoutSecs) {
+                            std::string& error, int timeoutSecs) {
         auto [status, body] = HttpRequest(host, route, "GET", "/v1/join", "", "", timeoutSecs);
         if (status == 0) {
             error = "HTTP connect failed (is the server running with transport=nethernet?)";
@@ -118,9 +131,12 @@ namespace perlin {
         return true;
     }
 
-    void NetherNet::OnReliableMessage(const uint8_t* data, size_t size) { receive->Reliable(data, size); }
-    void NetherNet::OnUnreliableMessage(const uint8_t* data, size_t size) { receive->Unreliable(data, size); }
-
+    void NetherNet::OnReliableMessage(const uint8_t* data, size_t size) {
+        receive->Reliable(data, size);
+    }
+    void NetherNet::OnUnreliableMessage(const uint8_t* data, size_t size) {
+        receive->Unreliable(data, size);
+    }
 
     bool NetherNet::Connect(const std::string& host, SignalingRoute route, const ClientIdentity& identity,
                             int probeTimeout, const nethernet::JoinPreference& preference) {
@@ -136,8 +152,8 @@ namespace perlin {
             lastError = "No supported version for the requested Bedrock protocol";
             return false;
         }
-        Log("nethernet", "join profile: protocol {} version {} (advertised {} {})",
-            serverInfo.protocol, serverInfo.version, serverInfo.advertisedProtocol, serverInfo.advertisedVersion);
+        Log("nethernet", "join profile: protocol {} version {} (advertised {} {})", serverInfo.protocol,
+            serverInfo.version, serverInfo.advertisedProtocol, serverInfo.advertisedVersion);
 
         std::random_device rd;
         std::mt19937_64 rng((static_cast<uint64_t>(rd()) << 32) | rd());
@@ -251,8 +267,8 @@ namespace perlin {
         Log("nethernet", "offer identity added ({} bytes)", offer.size());
 
         std::string netIdStr = std::to_string(netId);
-        const auto registration = HttpRequest(host, route, "GET",
-                    nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
+        const auto registration =
+            HttpRequest(host, route, "GET", nethernet::JoinRegistrationPath(serverInfo, netId), "", "", 5);
         Log("nethernet", "join registration HTTP {}", registration.first);
         std::string wpath = "/v1/join/" + netIdStr;
         Log("nethernet", "offer ready ({} bytes), POSTing to /v1/join/{}...", offer.size(), netIdStr);
@@ -354,7 +370,9 @@ namespace perlin {
                 : signaling(&s) {
                 signaling->SetHandler(std::move(fn));
             }
-            ~HandlerScope() { Detach(); }
+            ~HandlerScope() {
+                Detach();
+            }
             HandlerScope(const HandlerScope&) = delete;
             HandlerScope& operator=(const HandlerScope&) = delete;
 
@@ -374,7 +392,6 @@ namespace perlin {
             const uint64_t id = rng();
             return id == 0 ? 1 : id;
         }
-
 
     }
 
@@ -510,7 +527,11 @@ namespace perlin {
         try {
             std::string mid = "0";
             if (auto remote = impl->pc->remoteDescription(); remote && remote->mediaCount() > 0)
-                mid = std::visit([](auto* m) { return m->mid(); }, remote->media(0));
+                mid = std::visit(
+                    [](auto* m) {
+                        return m->mid();
+                    },
+                    remote->media(0));
             Log("nethernet", "remote candidate: {}", text);
             impl->pc->addRemoteCandidate(rtc::Candidate(text, mid));
         } catch (const std::exception& e) {
@@ -571,7 +592,9 @@ namespace perlin {
                                  .and_then([&](const std::string& signedOffer) {
                                      return SendOffer(lease, connectionId, signedOffer, candidates);
                                  })
-                                 .and_then([&] { return AwaitChannelOpen(lease, *inbox); });
+                                 .and_then([&] {
+                                     return AwaitChannelOpen(lease, *inbox);
+                                 });
         handler.Detach();
         return outcome;
     }
@@ -622,7 +645,9 @@ namespace perlin {
                     impl->pc->onGatheringStateChange(nullptr);
                 }
             } catch (const std::exception&) {}
-            ProcessTasks().Run([owned = std::move(impl)]() mutable { owned.reset(); });
+            ProcessTasks().Run([owned = std::move(impl)]() mutable {
+                owned.reset();
+            });
         }
         receive->queue.Close();
     }
@@ -652,23 +677,30 @@ namespace perlin {
 
     TransportStats NetherNet::Stats() const {
         TransportStats out;
-        if (!impl || !impl->pc) return out;
+        if (!impl || !impl->pc)
+            return out;
         out.bufferedReceiveBytes = receive->queue.PendingBytes();
         try {
-            if (auto rtt = impl->pc->rtt()) out.rttMs = rtt->count();
+            if (auto rtt = impl->pc->rtt())
+                out.rttMs = rtt->count();
             rtc::Candidate local, remote;
             if (impl->pc->getSelectedCandidatePair(&local, &remote)) {
                 out.route = local.type() == rtc::Candidate::Type::Relayed ||
-                            remote.type() == rtc::Candidate::Type::Relayed ? "relay" : "direct";
+                                    remote.type() == rtc::Candidate::Type::Relayed
+                                ? "relay"
+                                : "direct";
             }
-            if (impl->reliable) out.bufferedSendBytes += impl->reliable->bufferedAmount();
-            if (impl->unreliable) out.bufferedSendBytes += impl->unreliable->bufferedAmount();
+            if (impl->reliable)
+                out.bufferedSendBytes += impl->reliable->bufferedAmount();
+            if (impl->unreliable)
+                out.bufferedSendBytes += impl->unreliable->bufferedAmount();
         } catch (const std::exception&) {}
         return out;
     }
 
     bool NetherNet::SendReliable(const std::vector<uint8_t>& data) {
-        if (!IsConnected()) return false;
+        if (!IsConnected())
+            return false;
         if (!SendFramed(impl->reliable, data)) {
             // A partial reliable message cannot safely be retried in-place.
             impl->signals->Set(impl->signals->failed);

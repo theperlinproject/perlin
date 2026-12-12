@@ -36,7 +36,9 @@ namespace {
                 w = 1280;
                 h = 720;
             },
-            [this](const std::string& text) { clipboard.push_back(text); },
+            [this](const std::string& text) {
+                clipboard.push_back(text);
+            },
             [this](std::vector<std::string>& left, std::vector<std::string>&) {
                 modHookCalls++;
                 left.push_back("mod line");
@@ -62,12 +64,16 @@ namespace {
         }
         bool ChatMentions(const std::string& needle) {
             const auto lines = chat.RecentLines(20);
-            return std::ranges::any_of(lines, [&](const std::string& l) { return l.find(needle) != std::string::npos; });
+            return std::ranges::any_of(lines, [&](const std::string& l) {
+                return l.find(needle) != std::string::npos;
+            });
         }
     };
 
     bool AnyLineHas(const std::vector<std::string>& lines, const std::string& needle) {
-        return std::ranges::any_of(lines, [&](const std::string& l) { return l.find(needle) != std::string::npos; });
+        return std::ranges::any_of(lines, [&](const std::string& l) {
+            return l.find(needle) != std::string::npos;
+        });
     }
 }
 
@@ -139,7 +145,8 @@ namespace perlin::selftest {
             Rig r;
             t.Check(!r.overlay.state.softPaused && !r.inputManager.Blocked(), "not paused initially");
             r.Combo(Key::Escape);
-            t.Check(r.overlay.state.softPaused && r.inputManager.Blocked(), "F3+Esc soft-pauses and blocks input");
+            t.Check(r.overlay.state.softPaused && r.inputManager.Blocked(),
+                    "F3+Esc soft-pauses and blocks input");
             r.Combo(Key::Escape);
             t.Check(!r.overlay.state.softPaused && !r.inputManager.Blocked(), "F3+Esc again resumes");
         }
@@ -165,7 +172,8 @@ namespace perlin::selftest {
             state.visible = true;
             r.overlay.state.on = false;
             r.overlay.Fill(state, nullptr, nullptr);
-            t.Check(!state.debug && state.debugLeft.empty() && state.debugRight.empty(), "hidden overlay produces nothing");
+            t.Check(!state.debug && state.debugLeft.empty() && state.debugRight.empty(),
+                    "hidden overlay produces nothing");
             t.Equal(r.modHookCalls, 0, "hidden overlay skips the mod hook");
 
             r.overlay.state.on = true;
@@ -205,7 +213,8 @@ namespace perlin::selftest {
             r.camera.y = 70.0f + 1.62f;
             r.overlay.Fill(state, nullptr, &level);
             t.Check(AnyLineHas(state.debugLeft, "1"), "level fill reports loaded chunks");
-            t.Check(!AnyLineHas(state.debugLeft, "Outside"), "camera over a loaded chunk is not reported as outside");
+            t.Check(!AnyLineHas(state.debugLeft, "Outside"),
+                    "camera over a loaded chunk is not reported as outside");
 
             Rig distantRig;
             ui::HudState farState;

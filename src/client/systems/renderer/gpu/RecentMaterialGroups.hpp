@@ -6,12 +6,13 @@
 namespace perlin::gpu {
     // Move only slot indices on hits, not the large material keys. Hits keep
     // recurring sets alive even when many one-off textures stream in.
-    template <class Key, class Handle, size_t Capacity>
-    class RecentMaterialGroups {
+    template <class Key, class Handle, size_t Capacity> class RecentMaterialGroups {
         static_assert(Capacity > 0);
 
     public:
-        RecentMaterialGroups() { Clear(); }
+        RecentMaterialGroups() {
+            Clear();
+        }
 
         Handle Find(const Key& key) {
             for (size_t i = 0; i < Capacity; ++i) {
@@ -38,8 +39,7 @@ namespace perlin::gpu {
             Promote(i);
         }
 
-        template <class Predicate>
-        void ForgetIf(Predicate uses) {
+        template <class Predicate> void ForgetIf(Predicate uses) {
             for (auto& entry : entries)
                 if (entry.handle && uses(entry.key))
                     entry.handle = {};

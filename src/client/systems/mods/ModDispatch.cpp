@@ -17,7 +17,7 @@ namespace perlin::mods {
     using Clock = std::chrono::steady_clock;
 
     bool HostBridge::Call(ModManager::Plugin& plugin, WasmInstance::HostContext& ctx, const uint64_t* a,
-                      uint32_t n, uint64_t* r) {
+                          uint32_t n, uint64_t* r) {
         if (plugin.revoked) {
             ctx.error = kRevoked;
             return false;
@@ -34,7 +34,7 @@ namespace perlin::mods {
             return true;
         }
         const int32_t rc = plugin.owner->HostCall(plugin, op, in, static_cast<uint32_t>(a[2]), out,
-                                             static_cast<uint32_t>(a[4]));
+                                                  static_cast<uint32_t>(a[4]));
         if (rc == INT32_MIN) {
             ctx.error = kRevoked;
             return false;
@@ -94,7 +94,9 @@ namespace perlin::mods {
         tlsPlugin = mod;
         for (;;) {
             std::unique_lock lock(mod->job.mutex);
-            mod->job.wake.wait(lock, [&] { return mod->job.kind != Plugin::Job::Kind::None; });
+            mod->job.wake.wait(lock, [&] {
+                return mod->job.kind != Plugin::Job::Kind::None;
+            });
             const Plugin::Job::Kind kind = mod->job.kind;
             mod->job.kind = Plugin::Job::Kind::None;
             if (kind == Plugin::Job::Kind::Quit)
@@ -146,10 +148,10 @@ namespace perlin::mods {
         mod.apiRevision = ReadApiRevision(*mod.instance);
         Log("mods", "{}: {} on {}, api revision {}", mod.name, mod.arch, WasmEngineName(), mod.apiRevision);
         if (mod.apiRevision > abi::kApiRevision)
-            Log("mods", "{}: built for api revision {}, this game provides {}: newer operations answer UnknownOp", mod.name,
-                mod.apiRevision, abi::kApiRevision);
-        if (mod.exports.initialize &&
-            !mod.instance->Call("_initialize", {}, nullptr, error)) {
+            Log("mods",
+                "{}: built for api revision {}, this game provides {}: newer operations answer UnknownOp",
+                mod.name, mod.apiRevision, abi::kApiRevision);
+        if (mod.exports.initialize && !mod.instance->Call("_initialize", {}, nullptr, error)) {
             mod.job.error = "_initialize: " + error;
             return;
         }
@@ -166,12 +168,14 @@ namespace perlin::mods {
         mod.job.error.clear();
         uint32_t flags = 0;
         std::string error;
-        if (!HostBridge::CallEvent(mod, static_cast<uint32_t>(mod.job.event), mod.job.payload, flags, error)) {
+        if (!HostBridge::CallEvent(mod, static_cast<uint32_t>(mod.job.event), mod.job.payload, flags,
+                                   error)) {
             mod.job.error = error;
             return;
         }
         mod.job.flags = flags;
-        if (mod.exports.subscriptions && mod.job.event != abi::Event::Frame && mod.job.event != abi::Event::Unload)
+        if (mod.exports.subscriptions && mod.job.event != abi::Event::Frame &&
+            mod.job.event != abi::Event::Unload)
             mod.subs.Store(ReadSubscriptions(*mod.instance));
     }
 
@@ -190,8 +194,10 @@ namespace perlin::mods {
         }
         mod.job.wake.notify_all();
         std::unique_lock lock(mod.job.mutex);
-        const bool finished = mod.job.finished.wait_for(lock, std::chrono::duration<double, std::milli>(budgetMs),
-                                                  [&] { return mod.job.done; });
+        const bool finished =
+            mod.job.finished.wait_for(lock, std::chrono::duration<double, std::milli>(budgetMs), [&] {
+                return mod.job.done;
+            });
         if (!finished) {
             lock.unlock();
             Revoke(mod, "unresponsive: an event ran too long, the plugin was stopped");
@@ -202,7 +208,9 @@ namespace perlin::mods {
         const auto observedNs = static_cast<uint64_t>(elapsed * 1000000.0);
         mod.observedEventNanos.fetch_add(observedNs, std::memory_order_relaxed);
         mod.observedEvents.fetch_add(1, std::memory_order_relaxed);
-        mod.observedPeakNanos.store(std::max(mod.observedPeakNanos.load(std::memory_order_relaxed), observedNs), std::memory_order_relaxed);
+        mod.observedPeakNanos.store(
+            std::max(mod.observedPeakNanos.load(std::memory_order_relaxed), observedNs),
+            std::memory_order_relaxed);
         if (mod.profileEnabled.load(std::memory_order_relaxed)) {
             const auto ns = static_cast<uint64_t>(elapsed * 1000000.0);
             mod.events.fetch_add(1, std::memory_order_relaxed);
@@ -252,15 +260,17 @@ namespace perlin::mods {
                 if (mod->loaded && !mod->stuck)
                     list.push_back(mod.get());
         }
-        std::ranges::stable_sort(
-            list, [](const Plugin* a, const Plugin* b) { return a->meta.priority > b->meta.priority; });
+        std::ranges::stable_sort(list, [](const Plugin* a, const Plugin* b) {
+            return a->meta.priority > b->meta.priority;
+        });
         bool cancelled = false;
         const auto now = Clock::now();
         for (Plugin* mod : list) {
             if (!mod->subs.Has(event))
                 continue;
             bool c = false;
-            if (event == abi::Event::Frame && mod->meta.frameRate > 0 && payload.data.size() >= sizeof(float)) {
+            if (event == abi::Event::Frame && mod->meta.frameRate > 0 &&
+                payload.data.size() >= sizeof(float)) {
                 float dt = 0;
                 std::memcpy(&dt, payload.data.data(), sizeof dt);
                 mod->frameDtAccum += dt;
@@ -282,12 +292,15 @@ namespace perlin::mods {
         return cancelled;
     }
 
-    bool ModManager::DispatchToCancellable(const std::string& plugin, abi::Event event, const abi::Writer& payload, double budgetMs) {
-        if (tlsPlugin) return false;
-        Plugin* mod=Find(plugin);
-        if (!mod || !mod->subs.Has(event)) return false;
-        bool cancel=false;
-        return Call(*mod,event,payload,budgetMs,cancel) && cancel;
+    bool ModManager::DispatchToCancellable(const std::string& plugin, abi::Event event,
+                                           const abi::Writer& payload, double budgetMs) {
+        if (tlsPlugin)
+            return false;
+        Plugin* mod = Find(plugin);
+        if (!mod || !mod->subs.Has(event))
+            return false;
+        bool cancel = false;
+        return Call(*mod, event, payload, budgetMs, cancel) && cancel;
     }
 
     void ModManager::DispatchTo(const std::string& plugin, abi::Event event, const abi::Writer& payload,

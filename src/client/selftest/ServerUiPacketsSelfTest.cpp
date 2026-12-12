@@ -10,7 +10,9 @@ namespace perlin::selftest {
         session.BeginReplayMode("server-ui", 7, kBedrockProtocol);
         session.SelectHotbarSlot(3);
         size_t replies = 0;
-        session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) { ++replies; });
+        session.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+            ++replies;
+        });
         const auto inject = [&]<class P>(const P& packet) {
             session.InjectIncoming(P::kId, net::Encode(packet));
         };
@@ -67,8 +69,8 @@ namespace perlin::selftest {
         }
         for (int type = 1; type <= 3; ++type) {
             const auto stored = session.GetFurnaceUiOptions(type);
-            t.Check(stored.serial == 1 && stored.leftTab == type + 10 &&
-                        stored.filtering == (type == 2) && stored.layout == type + 20,
+            t.Check(stored.serial == 1 && stored.leftTab == type + 10 && stored.filtering == (type == 2) &&
+                        stored.layout == type + 20,
                     "each furnace kind has independent preferences");
         }
         for (const int type : {0, 4, 255}) {
@@ -106,8 +108,7 @@ namespace perlin::selftest {
         session.SetSentTap({});
         session.ResetServerGui();
         t.Check(!session.TakePickItemNotice(notice) && session.PickItemFlash().slot == -1 &&
-                    session.GetInventoryUiOptions().serial == 0 &&
-                    session.GetFurnaceUiOptions(2).serial == 0,
+                    session.GetInventoryUiOptions().serial == 0 && session.GetFurnaceUiOptions(2).serial == 0,
                 "reconnection reset removes previous server UI state");
 
         GameSession beforePlayer;
@@ -118,8 +119,8 @@ namespace perlin::selftest {
                 "inventory preferences are ignored before a local player exists");
         t.Equal(beforePlayer.GetFurnaceUiOptions(1).serial, uint64_t{0},
                 "valid furnace preferences are ignored before a local player exists");
-        for (float value : {std::numeric_limits<float>::infinity(),
-                            std::numeric_limits<float>::quiet_NaN()}) {
+        for (float value :
+             {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
             GameSession invalid;
             invalid.BeginReplayMode("invalid-location", 7, kBedrockProtocol);
             location.type = proto::PlayerLocationPacketType::Coordinates;
@@ -166,9 +167,9 @@ namespace perlin::selftest {
             t.Check(warnings.empty() && closes.empty() && !containers.TakeServerClosedInventory(),
                     "container close without an active manager neither warns nor acknowledges");
 
-            for (auto type : {proto::WindowType::Container, proto::WindowType::Workbench,
-                              proto::WindowType::Furnace, proto::WindowType::Horse,
-                              proto::WindowType::Inventory}) {
+            for (auto type :
+                 {proto::WindowType::Container, proto::WindowType::Workbench, proto::WindowType::Furnace,
+                  proto::WindowType::Horse, proto::WindowType::Inventory}) {
                 warnings.clear();
                 warningBytes.clear();
                 closes.clear();
@@ -183,18 +184,19 @@ namespace perlin::selftest {
                         "unsolicited close response preserves the manager and sends only a warning");
                 if (!warnings.empty()) {
                     const auto& warning = warnings.back();
-                    t.Check(static_cast<int32_t>(warning.violationType) == -1 &&
-                                static_cast<int32_t>(warning.severity) == 0 && warning.packetId == 156 &&
-                                warning.reason == "Server sent a ContainerClosePacket response packet when it should have sent the server initiated packet",
-                            "container warning uses the recovered type, severity, cause and exact context");
+                    t.Check(
+                        static_cast<int32_t>(warning.violationType) == -1 &&
+                            static_cast<int32_t>(warning.severity) == 0 && warning.packetId == 156 &&
+                            warning.reason ==
+                                "Server sent a ContainerClosePacket response packet when it should have sent the server initiated packet",
+                        "container warning uses the recovered type, severity, cause and exact context");
                     const auto& raw = warningBytes.back();
-                    t.Check(raw.size() > 5 && raw[0] == 1 && raw[1] == 0 &&
-                                raw[2] == 0xb8 && raw[3] == 2,
+                    t.Check(raw.size() > 5 && raw[0] == 1 && raw[1] == 0 && raw[2] == 0xb8 && raw[3] == 2,
                             "warning serializes literal signed -1, zero and packet cause 156");
                 }
                 close.server = true;
-                close.windowType = type == proto::WindowType::Container
-                                       ? proto::WindowType::Workbench : proto::WindowType::Container;
+                close.windowType = type == proto::WindowType::Container ? proto::WindowType::Workbench
+                                                                        : proto::WindowType::Container;
                 deliver(close);
                 t.Check(containers.InventoryIsOpen() && !containers.TakeServerClosedInventory() &&
                             closes.empty(),
@@ -205,8 +207,8 @@ namespace perlin::selftest {
                             !containers.TakeServerClosedInventory() && closes.empty(),
                         "matching server close is consumed once by the screen without an early response");
                 containers.CloseInventory();
-                t.Check(!containers.InventoryIsOpen() && !containers.ChestOpen() &&
-                            !containers.HorseOpen() && !containers.WorkbenchOpen() && closes.size() == 1,
+                t.Check(!containers.InventoryIsOpen() && !containers.ChestOpen() && !containers.HorseOpen() &&
+                            !containers.WorkbenchOpen() && closes.size() == 1,
                         "screen closure removes the manager and sends one close");
                 if (!closes.empty()) {
                     t.Check(closes[0].windowId == open.windowId &&
@@ -252,7 +254,9 @@ namespace perlin::selftest {
 
             GameSession absent;
             size_t absentReplies = 0;
-            absent.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) { ++absentReplies; });
+            absent.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+                ++absentReplies;
+            });
             absent.InjectIncoming(open.kId, net::Encode(open));
             absent.InjectIncoming(close.kId, net::Encode(close));
             t.Check(!absent.InventoryIsOpen() && absentReplies == 0,
@@ -264,22 +268,22 @@ namespace perlin::selftest {
             GameSession camera;
             camera.BeginReplayMode("camera-2193", 7, 2193);
             size_t cameraReplies = 0;
-            camera.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) { ++cameraReplies; });
+            camera.SetSentTap([&](uint32_t, const std::vector<uint8_t>&) {
+                ++cameraReplies;
+            });
             // Fade in immediately, hold for ten seconds, then fade out immediately.
             // No sleep or time-sensitive interpolation sample is needed.
             camera.InjectIncoming(proto::CameraInstructionPacket::kId,
-                                  {0, 0, 1, 1,
-                                   0, 0, 0, 0, 0, 0, 0x20, 0x41, 0, 0, 0, 0,
-                                   1, 0, 0, 0x80, 0x3e, 0, 0, 0, 0x3f, 0, 0, 0x40, 0x3f,
-                                   0, 0, 0, 0, 0, 0});
+                                  {0, 0,    1,    1, 0, 0, 0,    0, 0, 0,    0x20, 0x41, 0, 0, 0, 0, 1, 0,
+                                   0, 0x80, 0x3e, 0, 0, 0, 0x3f, 0, 0, 0x40, 0x3f, 0,    0, 0, 0, 0, 0});
             camera.Camera().Tick({}, {});
             const auto tint = camera.Camera().Tint();
             t.Check(tint.r == 0.25f && tint.g == 0.5f && tint.b == 0.75f && tint.a == 1.0f,
                     "literal 2193 fade timing and color reach the live camera consumer");
 
             camera.InjectIncoming(proto::CameraInstructionPacket::kId,
-                                  {0, 0, 0, 0, 0, 1, 0, 0, 0xb4, 0x42, 0, 0, 0, 0,
-                                   7, 'I', 'N', '_', 'Q', 'U', 'A', 'D', 0, 0, 0, 0});
+                                  {0, 0, 0,   0,   0,   1,   0,   0,   0xb4, 0x42, 0, 0, 0,
+                                   0, 7, 'I', 'N', '_', 'Q', 'U', 'A', 'D',  0,    0, 0, 0});
             t.Equal(camera.Camera().Fov(70.0f), 90.0f,
                     "literal 2193 FOV with a registered uppercase name reaches camera state");
             t.Equal(cameraReplies, size_t{0}, "camera instructions do not invent a protocol reply");

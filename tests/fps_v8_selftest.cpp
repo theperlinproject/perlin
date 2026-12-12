@@ -11,7 +11,9 @@
 // that finish mid-callback. No platform/audio libraries required.
 int main() {
     std::mt19937 rng(20261202);
-    auto randomGain = [&] { return static_cast<float>(rng() % 30001) / 10000.0f; };
+    auto randomGain = [&] {
+        return static_cast<float>(rng() % 30001) / 10000.0f;
+    };
     uint64_t samples = 0;
     for (int i = 0; i < 10000; ++i) {
         const float start = randomGain(), target = randomGain(), category = randomGain(),

@@ -16,7 +16,9 @@ namespace perlin::jshader {
             static const char* const prefixes[] = {"colortex", "gaux", "composite"};
             if (name.starts_with("colortex")) {
                 const std::string n = name.substr(8);
-                if (!n.empty() && std::ranges::all_of(n, [](unsigned char c) { return std::isdigit(c); }))
+                if (!n.empty() && std::ranges::all_of(n, [](unsigned char c) {
+                        return std::isdigit(c);
+                    }))
                     return std::atoi(n.c_str());
             }
             if (name.starts_with("gaux") && name.size() == 5 &&
@@ -240,9 +242,9 @@ namespace perlin::jshader {
             cfg.shadowHardwareFiltering[i] = d.Bool(t + "HardwareFiltering", false) ||
                                              d.Bool("shadowHardwareFiltering", false) ||
                                              d.Bool("shadowHardwareFiltering" + std::to_string(i), false);
-            cfg.shadowFilterLinear[i] =
-                !(d.Bool(t + "Nearest", false) || d.Bool("shadow" + std::to_string(i) + "MinMagNearest", false) ||
-                  (i == 0 && d.Bool("shadowtexNearest", false)));
+            cfg.shadowFilterLinear[i] = !(d.Bool(t + "Nearest", false) ||
+                                          d.Bool("shadow" + std::to_string(i) + "MinMagNearest", false) ||
+                                          (i == 0 && d.Bool("shadowtexNearest", false)));
             cfg.shadowMipmap[i] = d.Bool(t + "Mipmap", false) || d.Bool("generateShadowMipmap", false) ||
                                   (i == 0 && d.Bool("shadowtexMipmap", false));
         }
@@ -366,7 +368,9 @@ namespace perlin::jshader {
                     img.depth = img.dims == 3 ? std::max(1, std::atoi(w[8].c_str())) : 1;
                 }
 
-                std::erase_if(cfg.images, [&](const CustomImage& o) { return o.name == img.name; });
+                std::erase_if(cfg.images, [&](const CustomImage& o) {
+                    return o.name == img.name;
+                });
                 if (cfg.images.size() < 16)
                     cfg.images.push_back(std::move(img));
                 else
@@ -385,7 +389,9 @@ namespace perlin::jshader {
                 }
                 if (b.index < 0 || b.index > 12 || b.size == 0)
                     continue;
-                std::erase_if(cfg.bufferObjects, [&](const BufferObject& o) { return o.index == b.index; });
+                std::erase_if(cfg.bufferObjects, [&](const BufferObject& o) {
+                    return o.index == b.index;
+                });
                 cfg.bufferObjects.push_back(b);
             } else if (key.starts_with("size.buffer.")) {
                 const int idx = BufferIndex(key.substr(12));
@@ -393,7 +399,9 @@ namespace perlin::jshader {
                 if (idx >= 0 && idx < kMaxColorTex && w.size() >= 2) {
                     BufferSetup& b = cfg.color[static_cast<size_t>(idx)];
 
-                    const auto relative = [](const std::string& t) { return t.contains('.'); };
+                    const auto relative = [](const std::string& t) {
+                        return t.contains('.');
+                    };
                     if (relative(w[0]) || relative(w[1])) {
                         b.scaleX = static_cast<float>(std::atof(w[0].c_str()));
                         b.scaleY = static_cast<float>(std::atof(w[1].c_str()));
@@ -423,8 +431,9 @@ namespace perlin::jshader {
                 if (const size_t d2 = t.sampler.find('.'); d2 != std::string::npos) {
                     const std::string index = t.sampler.substr(d2 + 1);
                     t.sampler = t.sampler.substr(0, d2);
-                    if (index.empty() || !std::all_of(index.begin(), index.end(),
-                                                      [](char c) { return std::isdigit(static_cast<unsigned char>(c)); }))
+                    if (index.empty() || !std::all_of(index.begin(), index.end(), [](char c) {
+                            return std::isdigit(static_cast<unsigned char>(c));
+                        }))
                         continue;
                     t.program = index == "0" ? t.stage : t.stage + index;
                 }

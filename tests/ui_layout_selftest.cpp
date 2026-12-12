@@ -42,7 +42,9 @@ public:
         }
         return false;
     }
-    int CollectionSize(const std::string& name) const override { return name == "rows" ? 3 : 0; }
+    int CollectionSize(const std::string& name) const override {
+        return name == "rows" ? 3 : 0;
+    }
     bool CollectionValue(const std::string& name, int row, const std::string& binding,
                          json::Value& out) const override {
         if (name != "rows" || row < 0 || row >= 3 || binding != "#image")
@@ -217,7 +219,9 @@ int main() {
         auto screen = BuildTree(lib, "routes.root", {}, report, true);
         CHECK(screen);
         UiServices runtime = svc;
-        runtime.factoryTemplate = [&](DeferredFactory& f) { return CompileFactory(lib, f, report); };
+        runtime.factoryTemplate = [&](DeferredFactory& f) {
+            return CompileFactory(lib, f, report);
+        };
         for (const auto& [payload, expected] : std::vector<std::pair<std::string, std::string>>{
                  {"Searching for SkyWars show_top", "queue"},
                  {"&boxingw~d", "boxing"},
@@ -302,7 +306,9 @@ int main() {
     auto animImage = Make("image", "image", R"({"texture":"atlas","uv":"@frames","uv_size":[16,16]})");
     AnimHost host;
     svc.anim = &host;
-    svc.textureAnimation = [&](const std::string&) { return meta.animation; };
+    svc.textureAnimation = [&](const std::string&) {
+        return meta.animation;
+    };
     svc.animDef = [](const std::string&, const std::string&) {
         json::Value v;
         std::string e;
@@ -383,7 +389,9 @@ int main() {
     }
     conditions->children.push_back(std::move(cond));
     host = AnimHost{};
-    auto read = [&](const char* key) { return result->kids[0]->bag.Find(key)->NumberOr(-1); };
+    auto read = [&](const char* key) {
+        return result->kids[0]->bag.Find(key)->NumberOr(-1);
+    };
     result = EvaluateTree(*conditions, data, svc, 320, 180);
     CHECK(!result->kids[0]->enabled && read("#once") == 10 && read("#active") == 10 && read("#enter") == 10 &&
           !result->kids[0]->bag.Find("#never"));

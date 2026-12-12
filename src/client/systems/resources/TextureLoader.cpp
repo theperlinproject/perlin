@@ -58,7 +58,9 @@ namespace perlin {
         if (dot == std::string::npos)
             return false;
         std::string ext = path.substr(dot);
-        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+            return std::tolower(c);
+        });
         if (ext != ".png" && ext != ".tga")
             return false;
         std::string contents;

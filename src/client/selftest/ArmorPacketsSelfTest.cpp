@@ -15,7 +15,7 @@ namespace {
         }
     }
 
-    template<class Packet> void Inject(perlin::GameSession& session, const Packet& packet) {
+    template <class Packet> void Inject(perlin::GameSession& session, const Packet& packet) {
         session.InjectIncoming(Packet::kId, perlin::net::Encode(packet));
     }
 
@@ -30,11 +30,9 @@ namespace {
         extra.hasNbt = ItemExtraDataWithoutBlockingTickHasNbt::True;
         extra.nbt.emplace();
         extra.nbt->version = 1;
-        extra.nbt->nbt.bytes = {
-            10, 0, 0,
-            3, 6, 0, 'D', 'a', 'm', 'a', 'g', 'e', damage, 0, 0, 0,
-            10, 7, 0, 'd', 'i', 's', 'p', 'l', 'a', 'y',
-            8, 4, 0, 'N', 'a', 'm', 'e', 5, 0, 'a', 'r', 'm', 'o', 'r', 0, 0};
+        extra.nbt->nbt.bytes = {10, 0,   0,   3,   6,   0,   'D', 'a', 'm', 'a', 'g', 'e', damage, 0,
+                                0,  0,   10,  7,   0,   'd', 'i', 's', 'p', 'l', 'a', 'y', 8,      4,
+                                0,  'N', 'a', 'm', 'e', 5,   0,   'a', 'r', 'm', 'o', 'r', 0,      0};
         extra.canDestroy = {"minecraft:stone"};
         item.extra = std::move(extra);
         return item;
@@ -55,12 +53,15 @@ namespace {
                 net::ReadStream stream(body.data(), body.size());
                 if (id == ItemStackRequestPacket::kId) {
                     ItemStackRequestPacket packet;
-                    Check(Read(stream, packet) && stream.remaining() == 0, "armor move request encodes fully");
+                    Check(Read(stream, packet) && stream.remaining() == 0,
+                          "armor move request encodes fully");
                     requests.insert(requests.end(), packet.requests.begin(), packet.requests.end());
                 } else if (id == InventoryTransactionPacket::kId) {
                     InventoryTransactionPacket packet;
-                    Check(Read(stream, packet) && stream.remaining() == 0, "armor use transaction encodes fully");
-                    if (const auto* use = std::get_if<TransactionUseItem>(&packet.transaction.transactionData))
+                    Check(Read(stream, packet) && stream.remaining() == 0,
+                          "armor use transaction encodes fully");
+                    if (const auto* use =
+                            std::get_if<TransactionUseItem>(&packet.transaction.transactionData))
                         uses.push_back(*use);
                 }
             });
@@ -76,10 +77,13 @@ namespace {
             Inject(session, registry);
         }
 
-        ~Rig() { session.SetSentTap({}); }
+        ~Rig() {
+            session.SetSentTap({});
+        }
 
         void AckLatest() {
-            if (requests.empty()) return;
+            if (requests.empty())
+                return;
             perlin::proto::ItemStackResponsePacket p;
             perlin::proto::ItemStackResponsesEntry response;
             response.status = perlin::proto::ItemStackResponsesEntryStatus::Ok;
@@ -150,12 +154,14 @@ namespace perlin::selftest {
             rig.session.InvClick(0, false);
             rig.AckLatest();
             Check(rig.requests.size() == 2 && rig.requests[0].actions.size() == 1 &&
-                      rig.requests[0].actions[0].source.slotType.containerId == proto::ContainerSlotType::Armor &&
+                      rig.requests[0].actions[0].source.slotType.containerId ==
+                          proto::ContainerSlotType::Armor &&
                       rig.requests[0].actions[0].source.slot == 1 &&
                       rig.requests[0].actions[0].source.stackId == 102,
                   "moving equipment uses the raw network stack installed by MobArmorEquipment");
             const float eye[]{0, 65, 0};
-            Check(rig.session.SendUseItemInAir(eye, false), "moved armor can participate in a later transaction");
+            Check(rig.session.SendUseItemInAir(eye, false),
+                  "moved armor can participate in a later transaction");
             Check(rig.uses.size() == 1, "later item-use transaction is captured");
             if (rig.uses.size() == 1) {
                 const auto& held = rig.uses[0].heldItem;
@@ -183,7 +189,8 @@ namespace perlin::selftest {
             clear.runtimeEntityId = 7;
             Inject(rig.session, clear);
             rig.Damage(0, 5);
-            Check(rig.session.GetInventory().armor[0].Empty(), "damage does not populate an empty armor slot");
+            Check(rig.session.GetInventory().armor[0].Empty(),
+                  "damage does not populate an empty armor slot");
             rig.session.InvClick(GameSession::kInvArmor0, false);
             Check(rig.requests.empty(), "clearing equipment clears its raw inventory stack too");
         }
@@ -209,11 +216,11 @@ namespace perlin::selftest {
             proto::MobArmorEquipmentPacket packet;
             packet.runtimeEntityId = 9;
             packet.chestplate = ArmorItem(11, 102, 3);
-            auto& enchants = std::get<proto::ItemExtraDataWithoutBlockingTick>(
-                packet.chestplate.extra).nbt->nbt.bytes;
-            enchants.insert(enchants.end() - 1, {9, 4, 0, 'e', 'n', 'c', 'h', 10, 1, 0, 0, 0,
-                                               2, 2, 0, 'i', 'd', 0, 0,
-                                               2, 3, 0, 'l', 'v', 'l', 1, 0, 0});
+            auto& enchants =
+                std::get<proto::ItemExtraDataWithoutBlockingTick>(packet.chestplate.extra).nbt->nbt.bytes;
+            enchants.insert(enchants.end() - 1,
+                            {9, 4,   0,   'e', 'n', 'c', 'h', 10, 1,   0,   0,   0, 2, 2,
+                             0, 'i', 'd', 0,   0,   2,   3,   0,  'l', 'v', 'l', 1, 0, 0});
             Inject(rig.session, packet);
             entity::Entity actor;
             Check(rig.session.Entities().Find(9, actor) && actor.armorEnchanted[1] &&

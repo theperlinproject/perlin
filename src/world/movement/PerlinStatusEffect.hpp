@@ -18,7 +18,7 @@ namespace perlin::physics::bds {
     // Actor::addEffect and MobEffectsReplay merge an existing effect. A weaker
     // update is not saved to become active after the stronger effect expires.
     constexpr StatusEffectValue MergeStatusEffect(StatusEffectValue current,
-                                                   const StatusEffectValue& incoming) {
+                                                  const StatusEffectValue& incoming) {
         const bool replace = incoming.amplifier > current.amplifier ||
                              (incoming.amplifier == current.amplifier && current.duration != -1 &&
                               (incoming.duration == -1 || incoming.duration > current.duration));

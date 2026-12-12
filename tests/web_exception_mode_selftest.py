@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-cmake = (root / 'CMakeLists.txt').read_text(encoding='utf-8')
+cmake = (root / 'cmake/PerlinCompilerOptions.cmake').read_text(encoding='utf-8')
 
 
 def web_flags(command):

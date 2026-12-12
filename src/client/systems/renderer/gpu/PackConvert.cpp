@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstring>
 
-
 namespace perlin::gpu {
     namespace {
         // Local mesh conversion only needs these small scalar vector operations.
@@ -13,20 +12,40 @@ namespace perlin::gpu {
             float x, y, z;
             explicit Vec3(float all) : x(all), y(all), z(all) {}
             Vec3(float a, float b, float c) : x(a), y(b), z(c) {}
-            Vec3 operator+(Vec3 b) const { return {x+b.x,y+b.y,z+b.z}; }
-            Vec3 operator-(Vec3 b) const { return {x-b.x,y-b.y,z-b.z}; }
-            Vec3 operator-() const { return {-x,-y,-z}; }
-            Vec3 operator*(float f) const { return {x*f,y*f,z*f}; }
-            Vec3 operator/(float f) const { return {x/f,y/f,z/f}; }
+            Vec3 operator+(Vec3 b) const {
+                return {x + b.x, y + b.y, z + b.z};
+            }
+            Vec3 operator-(Vec3 b) const {
+                return {x - b.x, y - b.y, z - b.z};
+            }
+            Vec3 operator-() const {
+                return {-x, -y, -z};
+            }
+            Vec3 operator*(float f) const {
+                return {x * f, y * f, z * f};
+            }
+            Vec3 operator/(float f) const {
+                return {x / f, y / f, z / f};
+            }
         };
         struct Vec2 {
             float x, y;
-            Vec2 operator-(Vec2 b) const { return {x-b.x,y-b.y}; }
+            Vec2 operator-(Vec2 b) const {
+                return {x - b.x, y - b.y};
+            }
         };
-        float Dot(Vec3 a, Vec3 b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
-        Vec3 Cross(Vec3 a, Vec3 b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
-        float Length(Vec3 v) { return std::sqrt(Dot(v,v)); }
-        Vec3 Floor(Vec3 v) { return {std::floor(v.x),std::floor(v.y),std::floor(v.z)}; }
+        float Dot(Vec3 a, Vec3 b) {
+            return a.x * b.x + a.y * b.y + a.z * b.z;
+        }
+        Vec3 Cross(Vec3 a, Vec3 b) {
+            return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+        }
+        float Length(Vec3 v) {
+            return std::sqrt(Dot(v, v));
+        }
+        Vec3 Floor(Vec3 v) {
+            return {std::floor(v.x), std::floor(v.y), std::floor(v.z)};
+        }
 
         struct QuadBasis {
             Vec3 normal;
@@ -65,8 +84,7 @@ namespace perlin::gpu {
             return {v.x, v.y, v.z};
         }
 
-        Vec3 RawNormal(const Vec3& p0, const Vec3& p1, const Vec3& p2,
-                            const Vec3& p3) {
+        Vec3 RawNormal(const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& p3) {
             Vec3 n = Cross(p1 - p0, p2 - p0);
             if (Dot(n, n) < 1e-12f)
                 n = Cross(p2 - p0, p3 - p0);
@@ -74,8 +92,8 @@ namespace perlin::gpu {
             return len > 1e-8f ? -n / len : Vec3(0, 1, 0);
         }
 
-        Vec3 QuadTangent(const Vertex* v, const Vec3& p0, const Vec3& p1,
-                              const Vec3& p2, const Vec3& normal, float& handedness) {
+        Vec3 QuadTangent(const Vertex* v, const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& normal,
+                         float& handedness) {
             const Vec2 uv0(v[0].u, v[0].v), uv1(v[1].u, v[1].v), uv2(v[2].u, v[2].v);
             const Vec3 e1 = p1 - p0, e2 = p2 - p0;
             const Vec2 d1 = uv1 - uv0, d2 = uv2 - uv0;
@@ -93,11 +111,10 @@ namespace perlin::gpu {
 
         QuadBasis ComputeBasis(const Vertex* v, const QuadInfo* info) {
             const Vec3 p0 = PositionOf(v[0]), p1 = PositionOf(v[1]), p2 = PositionOf(v[2]),
-                            p3 = PositionOf(v[3]);
+                       p3 = PositionOf(v[3]);
             Vec3 n = RawNormal(p0, p1, p2, p3);
             const Vec3 centre = (p0 + p1 + p2 + p3) * 0.25f;
-            const Vec3 blockOrigin =
-                info ? Vec3(info->bx, info->by, info->bz) : Floor(centre - n * 0.01f);
+            const Vec3 blockOrigin = info ? Vec3(info->bx, info->by, info->bz) : Floor(centre - n * 0.01f);
             const Vec3 blockCentre = blockOrigin + Vec3(0.5f);
             // Tessellator uses clockwise front faces. The block centre is not a
             // valid normal reference for thin/inset or crossed model geometry.
@@ -201,12 +218,15 @@ namespace perlin::gpu {
                 ctx.traceTranslucent(cls.block, cls.packId, v[0].rgba);
             if (ctx.dropBlockIds)
                 cls.packId = -1;
-            const PackedQuad packed{{ToHalf(basis.normal.x), ToHalf(basis.normal.y), ToHalf(basis.normal.z), 0},
-                                    {ToHalf(basis.tangent.x), ToHalf(basis.tangent.y), ToHalf(basis.tangent.z), ToHalf(basis.handedness)},
-                                    {static_cast<float>(cls.packId), cls.fluid ? 1.0f : 0.0f}, ToHalf(cls.emission)};
+            const PackedQuad packed{
+                {ToHalf(basis.normal.x), ToHalf(basis.normal.y), ToHalf(basis.normal.z), 0},
+                {ToHalf(basis.tangent.x), ToHalf(basis.tangent.y), ToHalf(basis.tangent.z),
+                 ToHalf(basis.handedness)},
+                {static_cast<float>(cls.packId), cls.fluid ? 1.0f : 0.0f},
+                ToHalf(cls.emission)};
             for (int i = 0; i < 4; i++)
-                WriteVertex(out.data() + (q + static_cast<size_t>(i)) * kPackVertexBytes, v[i], i, basis, packed,
-                            atlas, ctx);
+                WriteVertex(out.data() + (q + static_cast<size_t>(i)) * kPackVertexBytes, v[i], i, basis,
+                            packed, atlas, ctx);
         }
     }
 

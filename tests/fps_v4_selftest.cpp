@@ -27,7 +27,9 @@ static std::set<Pos> Brute(const MeshDemandView& v, const MeshDemandView& old) {
 }
 static void Compare(const MeshDemandView& v, const MeshDemandView& old) {
     std::set<Pos> result;
-    v.VisitEntering(old, [&](int x, int z) { assert(result.emplace(x, z).second); });
+    v.VisitEntering(old, [&](int x, int z) {
+        assert(result.emplace(x, z).second);
+    });
     assert(result == Brute(v, old));
 }
 struct Entry {
@@ -43,7 +45,9 @@ struct Feedback {
     int format, source;
 };
 struct Object {
-    size_t RetainedBytes() const { return 1024; }
+    size_t RetainedBytes() const {
+        return 1024;
+    }
 };
 int main() {
     std::mt19937 rng(20261202);
@@ -57,10 +61,14 @@ int main() {
     const MeshDemandView high{0, 0, 128}, low{0, 0, 8}, empty{};
     auto pending = Brute(high, empty);
     const auto highCount = pending.size();
-    std::erase_if(pending, [&](const Pos& p) { return !low.Contains(p.first, p.second); });
+    std::erase_if(pending, [&](const Pos& p) {
+        return !low.Contains(p.first, p.second);
+    });
     const auto lowCount = pending.size();
     assert(pending == Brute(low, empty));
-    high.VisitEntering(low, [&](int x, int z) { pending.emplace(x, z); });
+    high.VisitEntering(low, [&](int x, int z) {
+        pending.emplace(x, z);
+    });
     assert(pending == Brute(high, empty));
     for (int i = 0; i < 10000; ++i) {
         std::vector<Record> records, expected;
@@ -100,8 +108,13 @@ int main() {
         for (int j = 0; j < 20; ++j) {
             int source = rng() % 32, format = source % 3;
             auto idx = FindFeedbackSlot(
-                std::span<const Feedback>(slots), pass, [&](const Feedback& f) { return f.format == format; },
-                [&](const Feedback& f) { return f.source == source; });
+                std::span<const Feedback>(slots), pass,
+                [&](const Feedback& f) {
+                    return f.format == format;
+                },
+                [&](const Feedback& f) {
+                    return f.source == source;
+                });
             if (idx == slots.size())
                 slots.push_back({pass, format, source});
             else {

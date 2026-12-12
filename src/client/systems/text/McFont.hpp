@@ -33,14 +33,20 @@ namespace perlin::ui {
             int width = 0, height = 0;
         };
         bool LoadVanillaSheets(const RawSheet& accented, const RawSheet& nonlatin);
-        bool HasVanillaSheets() const { return !sheets.empty(); }
-        bool HasUnihex() const { return !hex.empty(); }
+        bool HasVanillaSheets() const {
+            return !sheets.empty();
+        }
+        bool HasUnihex() const {
+            return !hex.empty();
+        }
         bool AddTtf(const std::string& path);
 
         void AddGlyphPage(uint32_t page, const std::vector<uint8_t>& rgba, int width, int height);
         void ClearGlyphPages();
         void UnloadLevelResources();
-        size_t TtfCount() const { return ttfs.size(); }
+        size_t TtfCount() const {
+            return ttfs.size();
+        }
 
         const Glyph& Get(uint32_t codepoint) const;
         // Java 1.8.9 sessions measure text with FontRenderer.getCharWidth (chat wrapping,
@@ -54,13 +60,25 @@ namespace perlin::ui {
         static constexpr int kLineHeight = 9;
         static constexpr int kCell = 8;
 
-        const std::vector<uint8_t>& Atlas() const { return atlas; }
-        int AtlasWidth() const { return atlasWidth; }
-        int AtlasHeight() const { return atlasHeight; }
-        uint32_t Version() const { return version; }
-        uint32_t Revision() const { return revision; }
+        const std::vector<uint8_t>& Atlas() const {
+            return atlas;
+        }
+        int AtlasWidth() const {
+            return atlasWidth;
+        }
+        int AtlasHeight() const {
+            return atlasHeight;
+        }
+        uint32_t Version() const {
+            return version;
+        }
+        uint32_t Revision() const {
+            return revision;
+        }
         bool DirtySince(uint32_t seen, int& x, int& y, int& w, int& h) const;
-        bool Builtin() const { return builtin; }
+        bool Builtin() const {
+            return builtin;
+        }
 
         static bool Next(std::string_view s, size_t& i, uint32_t& cp);
 

@@ -304,15 +304,19 @@ namespace perlin::attachable {
                 parts.push_back(p);
             if (id.starts_with("controller.animation.") && parts.size() > 2)
                 once("animation_controllers/" + parts[2] + ".animation_controllers.json",
-                     [&](const std::string& t) { animations.LoadControllers(t); });
+                     [&](const std::string& t) {
+                         animations.LoadControllers(t);
+                     });
             else if (id.starts_with("animation.") && parts.size() > 1)
-                once("animations/" + parts[1] + ".animation.json",
-                     [&](const std::string& t) { animations.LoadAnimations(t); });
+                once("animations/" + parts[1] + ".animation.json", [&](const std::string& t) {
+                    animations.LoadAnimations(t);
+                });
         }
         for (const std::string& rc : e.renderControllers) {
             const std::string tail = rc.substr(rc.rfind('.') + 1);
-            once("render_controllers/" + tail + ".render_controllers.json",
-                 [&](const std::string& t) { LoadRenderControllers(t); });
+            once("render_controllers/" + tail + ".render_controllers.json", [&](const std::string& t) {
+                LoadRenderControllers(t);
+            });
         }
         for (const auto& [shortName, id] : e.geometries) {
             (void)shortName;
@@ -321,8 +325,9 @@ namespace perlin::attachable {
             if (cut != std::string::npos)
                 stem.resize(cut);
             for (const std::string& candidate : {e.name, stem})
-                once("models/entity/" + candidate + ".geo.json",
-                     [&](const std::string& t) { geometries.Load(t); });
+                once("models/entity/" + candidate + ".geo.json", [&](const std::string& t) {
+                    geometries.Load(t);
+                });
         }
     }
 

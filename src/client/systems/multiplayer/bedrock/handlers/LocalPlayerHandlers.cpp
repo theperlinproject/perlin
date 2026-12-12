@@ -7,35 +7,37 @@ namespace perlin {
 
     void GameSession::RegisterLocalPlayerHandlers() {
         On<MovePlayerPacket>([this](const MovePlayerPacket& p) {
-            if (runtimeId != 0 && p.runtimeId != runtimeId)
+            if (motionState.runtimeId != 0 && p.runtimeId != motionState.runtimeId)
                 return;
             if (!SanePlayerMove(p))
                 return;
             if (p.mode == MovePlayerPacketMode::Rotation) {
-                if (!pose.known)
+                if (!motionState.pose.known)
                     return;
                 // PositionMode::OnlyHeadRot leaves position and body yaw unchanged.
-                pose.pitch = p.pitch;
-                pose.headYaw = p.headYaw;
-                pose.onGround = p.onGround;
+                motionState.pose.pitch = p.pitch;
+                motionState.pose.headYaw = p.headYaw;
+                motionState.pose.onGround = p.onGround;
                 ServerMotion motion;
                 motion.hasRotation = true;
-                motion.yaw = pose.yaw;
+                motion.yaw = motionState.pose.yaw;
                 motion.pitch = p.pitch;
                 QueueServerMotion(motion);
                 return;
             }
             const Vec3F& eye = p.position;
             const bool loadingPlacement = !Initialized();
-            spawnPoseConfirmed = true;
-            runtimeId = p.runtimeId;
-            pose = {eye.x, eye.y - kPlayerEyeHeight, eye.z, p.yaw, p.pitch, p.headYaw, p.onGround, true};
-            haveLastAuthPos = false;
-            gotSpawn = true;
+            loadProgress.spawnPoseConfirmed = true;
+            motionState.runtimeId = p.runtimeId;
+            motionState.pose = {eye.x, eye.y - kPlayerEyeHeight, eye.z, p.yaw, p.pitch, p.headYaw, p.onGround,
+                                true};
+            motionState.haveLastAuthPos = false;
+            loadProgress.gotSpawn = true;
             const bool forced =
                 p.mode == MovePlayerPacketMode::Teleport || p.mode == MovePlayerPacketMode::Reset;
             if (forced || loadingPlacement) {
-                if (forced) QueueTeleportAcknowledgment();
+                if (forced)
+                    QueueTeleportAcknowledgment();
                 ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = forced;
@@ -53,9 +55,9 @@ namespace perlin {
         On<DeathInfoPacket>([this](const DeathInfoPacket& p) {
             const std::string text = ui::FormatTextPacket(2, true, std::string(), p.cause, p.messages);
             Log("bedrock", "death_info {} -> {}", p.cause, text);
-            std::lock_guard<std::mutex> lk(deathMutex);
-            deathCause = text;
-            deathPending = true;
+            std::lock_guard<std::mutex> lk(playerState.deathMutex);
+            playerState.deathCause = text;
+            playerState.deathPending = true;
         });
 
         On<RespawnPacket>([this](const RespawnPacket& p) {
@@ -64,18 +66,22 @@ namespace perlin {
             if (p.state != 1)
                 return;
             {
-                std::lock_guard<std::mutex> lk(deathMutex);
-                deathCause.clear();
-                deathPending = false;
+                std::lock_guard<std::mutex> lk(playerState.deathMutex);
+                playerState.deathCause.clear();
+                playerState.deathPending = false;
             }
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
-                spawnPoseConfirmed = true;
-                pose = {p.position.x, p.position.y - kPlayerEyeHeight,
-                        p.position.z, pose.yaw,
-                        pose.pitch,   pose.headYaw,
-                        false,        true};
-                gotSpawn = true;
-                haveLastAuthPos = false;
+                loadProgress.spawnPoseConfirmed = true;
+                motionState.pose = {p.position.x,
+                                    p.position.y - kPlayerEyeHeight,
+                                    p.position.z,
+                                    motionState.pose.yaw,
+                                    motionState.pose.pitch,
+                                    motionState.pose.headYaw,
+                                    false,
+                                    true};
+                loadProgress.gotSpawn = true;
+                motionState.haveLastAuthPos = false;
                 ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = true;
@@ -83,7 +89,7 @@ namespace perlin {
                 QueueServerMotion(motion);
             }
             proto::PlayerActionPacket done;
-            done.runtimeEntityId = runtimeId;
+            done.runtimeEntityId = motionState.runtimeId;
             done.action = static_cast<proto::Action>(7);
             done.position = {0, 0, 0};
             done.resultPosition = {0, 0, 0};
@@ -112,28 +118,28 @@ namespace perlin {
                 c.rotation[1] = p.rotation.z;
                 c.angularVelocity = p.angularVelocity;
                 c.onGround = p.onGround;
-                std::lock_guard lk(vehicleCorrectionMutex);
-                vehicleCorrections.push_back(c);
-                while (vehicleCorrections.size() > 64)
-                    vehicleCorrections.pop_front();
+                std::lock_guard lk(motionState.vehicleCorrectionMutex);
+                motionState.vehicleCorrections.push_back(c);
+                while (motionState.vehicleCorrections.size() > 64)
+                    motionState.vehicleCorrections.pop_front();
                 return;
             }
             if (p.predictionType != CorrectPlayerMovePredictionPacketPredictionType::Player)
                 return;
-            spawnPoseConfirmed = true;
-            pose.x = p.position.x;
-            pose.y = p.position.y - kPlayerEyeHeight;
-            pose.z = p.position.z;
-            pose.onGround = p.onGround;
-            haveLastAuthPos = false;
+            loadProgress.spawnPoseConfirmed = true;
+            motionState.pose.x = p.position.x;
+            motionState.pose.y = p.position.y - kPlayerEyeHeight;
+            motionState.pose.z = p.position.z;
+            motionState.pose.onGround = p.onGround;
+            motionState.haveLastAuthPos = false;
             ArmPredictionSync();
-            if (correctionsReceived++ < 5 || correctionsReceived % 100 == 0)
+            if (motionState.correctionsReceived++ < 5 || motionState.correctionsReceived % 100 == 0)
                 Log("move", "server correction #{} tick={} pos=({},{},{}) delta=({},{},{})",
-                    correctionsReceived.load(), p.tick, p.position.x, p.position.y, p.position.z, p.delta.x,
-                    p.delta.y, p.delta.z);
+                    motionState.correctionsReceived.load(), p.tick, p.position.x, p.position.y, p.position.z,
+                    p.delta.x, p.delta.y, p.delta.z);
             if (PERLIN_ENV("PERLIN_BLOCK_DEBUG"))
-                Log("move", "correction_received #{} tick={} afterAuthTick={}", correctionsReceived.load(),
-                    p.tick, LastAuthTick());
+                Log("move", "correction_received #{} tick={} afterAuthTick={}",
+                    motionState.correctionsReceived.load(), p.tick, LastAuthTick());
             ServerMotion motion;
             motion.poseChanged = true;
             motion.correction = true;
@@ -147,10 +153,9 @@ namespace perlin {
         });
 
         On<SetEntityMotionPacket>([this](const SetEntityMotionPacket& p) {
-            if (runtimeId == 0 || p.runtimeEntityId != runtimeId)
+            if (motionState.runtimeId == 0 || p.runtimeEntityId != motionState.runtimeId)
                 return;
-            if (!std::isfinite(p.velocity.x) || !std::isfinite(p.velocity.y) ||
-                !std::isfinite(p.velocity.z))
+            if (!std::isfinite(p.velocity.x) || !std::isfinite(p.velocity.y) || !std::isfinite(p.velocity.z))
                 return;
             ServerMotion motion;
             motion.hasVelocity = true;

@@ -14,15 +14,15 @@
 #include "client/systems/multiplayer/DeviceProfile.hpp"
 #include "client/systems/multiplayer/DefaultSkinGeometry.hpp"
 
-#include "network/ClientIdentity.hpp"
+#include "network/bedrock/ClientIdentity.hpp"
 
 #include <openssl/ec.h>
 #include "network/NetherNet.hpp"
 #include "util/VarInt.hpp"
-#include "network/LoginClaims.hpp"
-#include "network/LoginBuilder.hpp"
+#include "network/bedrock/LoginClaims.hpp"
+#include "network/bedrock/LoginBuilder.hpp"
 #include "network/Uuid.hpp"
-#include "network/PacketHeader.hpp"
+#include "network/bedrock/PacketHeader.hpp"
 #include "protocol/Packets.hpp"
 #include "util/Json.hpp"
 #include "world/level/block/BlockPalette.hpp"
@@ -30,7 +30,7 @@
 #include "client/systems/config/Options.hpp"
 #include "client/systems/resources/ServerBlocks.hpp"
 
-#include "network/BatchCodec.hpp"
+#include "network/bedrock/BatchCodec.hpp"
 
 #include <algorithm>
 #include <unordered_set>
@@ -57,23 +57,23 @@ namespace perlin {
             return false;
         // Every caller binds the settings for these bytes. Keep that snapshot
         // through taps and logging even if a reconnect changes the session.
-        if (sentTapActive.load(std::memory_order_acquire)) {
-            std::lock_guard<std::mutex> tl(tapMutex);
-            if (sentTap)
-                sentTap(packetId, body);
+        if (observers.sentTapActive.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> tl(observers.tapMutex);
+            if (observers.sentTap)
+                observers.sentTap(packetId, body);
         }
-        if (replayMode)
+        if (observers.replayMode)
             return true;
         packetlog::Record(true, packetId, body.data(), body.size());
         if ((packetId == 144 || packetId == 36 || packetId == 44 || packetId == 31) &&
-            tapActive.load(std::memory_order_acquire)) {
-            std::lock_guard<std::mutex> tl(tapMutex);
-            if (recordTap)
-                recordTap(1, packetId, body);
+            observers.tapActive.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> tl(observers.tapMutex);
+            if (observers.recordTap)
+                observers.recordTap(1, packetId, body);
         }
-        if (dropOutActive.load(std::memory_order_acquire)) {
-            std::lock_guard<std::mutex> lk(dropMutex);
-            if (std::ranges::find(droppedOut, packetId) != droppedOut.end())
+        if (observers.dropOutActive.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> lk(observers.dropMutex);
+            if (std::ranges::find(observers.droppedOut, packetId) != observers.droppedOut.end())
                 return true;
         }
         const auto started = NetworkClock::now();
@@ -85,15 +85,16 @@ namespace perlin {
         }
         const bool sent = result == bedrock::Session::SendResult::Sent;
         if (sent) {
-            txPackets++;
-            txBytes += body.size();
+            networkStats.txPackets++;
+            networkStats.txBytes += body.size();
         }
-        transmitLatency.Add(std::chrono::duration<double, std::milli>(NetworkClock::now() - started).count());
+        networkStats.transmitLatency.Add(
+            std::chrono::duration<double, std::milli>(NetworkClock::now() - started).count());
         return sent;
     }
 
     void GameSession::StartBatchPipeline() {
-        if (!replayMode && bedrockSession.StartReceive())
+        if (!observers.replayMode && bedrockSession.StartReceive())
             Log("net", "ordered asynchronous receive codec enabled");
         else
             bedrockSession.batchPipelineAttempted = true;
@@ -101,7 +102,7 @@ namespace perlin {
 
     void GameSession::StopBatchPipeline() {
         bedrockSession.StopReceive();
-        transportPingMs = -1.0f;
+        networkStats.transportPingMs = -1.0f;
     }
 
     bool GameSession::NextBatch(PreparedBatch& out) {
@@ -109,43 +110,52 @@ namespace perlin {
     }
 
     void GameSession::HandleBatch(PreparedBatch batch) {
-        if (Cancelled()) return;
+        if (Cancelled())
+            return;
         const auto dispatchStarted = NetworkClock::now();
         if (batch.received != NetworkClock::time_point{})
-            receiveLatency.Add(std::chrono::duration<double, std::milli>(dispatchStarted - batch.received).count());
+            networkStats.receiveLatency.Add(
+                std::chrono::duration<double, std::milli>(dispatchStarted - batch.received).count());
         if (batch.decoding != NetworkClock::time_point{} && batch.ready >= batch.decoding)
-            codecLatency.Add(std::chrono::duration<double, std::milli>(batch.ready - batch.decoding).count());
+            networkStats.codecLatency.Add(
+                std::chrono::duration<double, std::milli>(batch.ready - batch.decoding).count());
         struct DispatchTimer {
             LatencySamples& samples;
             NetworkClock::time_point start;
-            ~DispatchTimer() { samples.Add(std::chrono::duration<double, std::milli>(NetworkClock::now() - start).count()); }
-        } timer{dispatchLatency, dispatchStarted};
+            ~DispatchTimer() {
+                samples.Add(std::chrono::duration<double, std::milli>(NetworkClock::now() - start).count());
+            }
+        } timer{networkStats.dispatchLatency, dispatchStarted};
         if (!batch.error.empty()) {
             lastError = std::move(batch.error);
             state = State::Failed;
             return;
         }
-        rxWireBytes += batch.wireBytes;
-        if (batch.bytes.size() == batch.offset) return;
+        networkStats.rxWireBytes += batch.wireBytes;
+        if (batch.bytes.size() == batch.offset)
+            return;
         wire::Reader r(batch.bytes.data() + batch.offset, batch.bytes.size() - batch.offset);
         for (;;) {
             wire::FramedPacket packet;
             const auto result = wire::ReadFramedPacket(r, packet);
-            if (result == wire::PacketReadResult::End) return;
+            if (result == wire::PacketReadResult::End)
+                return;
             if (result != wire::PacketReadResult::Packet) {
-                lastError = result == wire::PacketReadResult::TruncatedBatch
-                    ? "truncated batch" : "truncated packet header";
+                lastError = result == wire::PacketReadResult::TruncatedBatch ? "truncated batch"
+                                                                             : "truncated packet header";
                 state = State::Failed;
                 return;
             }
             if (!packet.header.ForPrimaryClient()) {
-                otherSubClientPackets.fetch_add(1, std::memory_order_relaxed);
+                ++networkStats.otherSubClientPackets;
                 continue;
             }
             const std::vector<uint8_t> body(packet.body.begin(), packet.body.end());
-            if (Cancelled()) return;
+            if (Cancelled())
+                return;
             OnGamePacket(packet.header.id, body);
-            if (Cancelled() || state == State::Failed) return;
+            if (Cancelled() || state == State::Failed)
+                return;
         }
     }
 }

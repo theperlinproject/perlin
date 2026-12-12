@@ -129,8 +129,12 @@ namespace perlin {
         int cameraMedium = 0;
         float waterSurfaceAbove = 0.0f;
         float menuBlur = 0.0f;
-        struct ModPost { bool enabled=false; float brightness=0,contrast=1,saturation=1,gamma=1;
-            float tint[3]={0,0,0}; float tintStrength=0,vignette=0,vignetteRadius=.75f,blur=0,grayscale=0,invert=0; } modPost;
+        struct ModPost {
+            bool enabled = false;
+            float brightness = 0, contrast = 1, saturation = 1, gamma = 1;
+            float tint[3] = {0, 0, 0};
+            float tintStrength = 0, vignette = 0, vignetteRadius = .75f, blur = 0, grayscale = 0, invert = 0;
+        } modPost;
         float renderScale = 1.0f;
         int upscaler = 0; // off, bicubic, FSR1, temporal, bilinear (0..4)
         float view[16];
@@ -191,49 +195,85 @@ namespace perlin {
 
         virtual bool Initialize(RenderSurface& surface, const Options& options) = 0;
         virtual void Shutdown() = 0;
-        virtual bool ReloadShaders() { return false; }
+        virtual bool ReloadShaders() {
+            return false;
+        }
         virtual bool SetJavaShaderPack(const std::string&, const std::map<std::string, std::string>&,
                                        std::string& error) {
             error = "Java shader packs are not supported by this renderer";
             return false;
         }
         virtual void ClearJavaShaderPack() {}
-        virtual bool JavaShaderPackActive() const { return false; }
-        virtual bool JavaPackDrawing() const { return false; }
-        virtual bool SupportsModPostEffect() const { return false; }
+        virtual bool JavaShaderPackActive() const {
+            return false;
+        }
+        virtual bool JavaPackDrawing() const {
+            return false;
+        }
+        virtual bool SupportsModPostEffect() const {
+            return false;
+        }
         struct JavaPackLoad {
             bool active = false;
             int done = 0, total = 0;
             std::string current;
         };
-        virtual JavaPackLoad JavaShaderPackLoad() const { return {}; }
-        virtual std::vector<JavaPackOption> JavaShaderPackOptions() const { return {}; }
-        virtual std::shared_ptr<jshader::ShaderPackInstance> JavaShaderPackInstance() const { return {}; }
-        virtual std::string JavaShaderPackError() const { return {}; }
+        virtual JavaPackLoad JavaShaderPackLoad() const {
+            return {};
+        }
+        virtual std::vector<JavaPackOption> JavaShaderPackOptions() const {
+            return {};
+        }
+        virtual std::shared_ptr<jshader::ShaderPackInstance> JavaShaderPackInstance() const {
+            return {};
+        }
+        virtual std::string JavaShaderPackError() const {
+            return {};
+        }
         virtual void SetJavaShaderPackDimension(const std::string&) {}
         virtual void SetBlockNameLookup(std::function<std::string(uint16_t)>) {}
         virtual void SetBlockEmissionLookup(std::function<int(uint16_t)>) {}
-        virtual bool PackShadowsActive() const { return false; }
+        virtual bool PackShadowsActive() const {
+            return false;
+        }
         virtual void SetVsync(bool) {}
-        virtual bool RequestRendererSwitch(const std::string&) { return false; }
-        virtual bool RendererSwitchPending() const { return false; }
-        virtual std::string ActiveRendererId() const { return {}; }
+        virtual bool RequestRendererSwitch(const std::string&) {
+            return false;
+        }
+        virtual bool RendererSwitchPending() const {
+            return false;
+        }
+        virtual std::string ActiveRendererId() const {
+            return {};
+        }
         virtual bool GpuMemoryUsage(uint64_t& dedicated, uint64_t& shared) {
             (void)dedicated;
             (void)shared;
             return false;
         }
-        virtual std::string RendererName() const { return {}; }
-        virtual std::string GpuVendor() const { return {}; }
-        virtual std::string GpuDescription() const { return {}; }
+        virtual std::string RendererName() const {
+            return {};
+        }
+        virtual std::string GpuVendor() const {
+            return {};
+        }
+        virtual std::string GpuDescription() const {
+            return {};
+        }
 
-        virtual bool FrameSlotReady() { return true; }
+        virtual bool FrameSlotReady() {
+            return true;
+        }
         virtual void BeginFrame(const FrameParams& params) = 0;
         virtual void SetReplayEditorPreview(int, int, int, int) {}
         // True if a complete frame was submitted.
         virtual bool EndFrame() = 0;
-        virtual double LastGpuMs() const { return -1.0; }
-        virtual double TakeGeneratedGpuMs() { return -1.0; }
+        virtual double LastGpuMs() const {
+            return -1.0;
+        }
+        virtual double TakeGeneratedGpuMs() {
+            return -1.0;
+        }
         struct GpuWork {
             uint64_t terrainVertexBytes = 0, terrainIndexBytes = 0, packedVertexBytes = 0;
             bool gpuCull = false, occlusion = false, reusedCull = false, asyncCull = false, safeMode = false;
@@ -243,18 +283,32 @@ namespace perlin {
             uint32_t parallelDrawPasses = 0;
             uint64_t parallelDrawCommands = 0;
         };
-        virtual GpuWork LastGpuWork() const { return {}; }
+        virtual GpuWork LastGpuWork() const {
+            return {};
+        }
         // phase: how far past the last real frame this one is shown, in real-frame cycles (index/total when unknown)
-        virtual bool PresentGenerated(int, int, double) { return false; }
-        virtual bool CanGenerateFrames() const { return false; }
-        virtual bool CanPresentGenerated() const { return false; }
-        virtual bool GeneratedFrameSlotReady() { return true; }
+        virtual bool PresentGenerated(int, int, double) {
+            return false;
+        }
+        virtual bool CanGenerateFrames() const {
+            return false;
+        }
+        virtual bool CanPresentGenerated() const {
+            return false;
+        }
+        virtual bool GeneratedFrameSlotReady() {
+            return true;
+        }
         virtual void RequestScreenshot(const std::string& path) = 0;
         using CaptureSink = std::function<void(uint32_t width, uint32_t height, uint32_t pitch,
                                                const uint8_t* bgra, bool flipY)>;
         virtual void SetForcedSize(int, int) {}
-        virtual bool SetExportTarget(bool) { return false; }
-        virtual bool QueryNativeHandles(NativeHandleInfo&) const { return false; }
+        virtual bool SetExportTarget(bool) {
+            return false;
+        }
+        virtual bool QueryNativeHandles(NativeHandleInfo&) const {
+            return false;
+        }
         virtual void RequestFrameCapture(CaptureSink) {}
 
         virtual void UploadCrosshair(const Texture& image) = 0;
@@ -265,9 +319,13 @@ namespace perlin {
 
         virtual void UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) = 0;
 
-        virtual bool AppendAtlasTiles(const uint8_t*, int, int, int) { return false; }
+        virtual bool AppendAtlasTiles(const uint8_t*, int, int, int) {
+            return false;
+        }
         virtual void UploadTileFlags(const std::vector<uint8_t>&) {}
-        virtual int MaxAtlasLayers(int) const { return kAtlasPageLayers; }
+        virtual int MaxAtlasLayers(int) const {
+            return kAtlasPageLayers;
+        }
         virtual void UpdateAtlasRegion(int tile, const uint8_t* rgba) = 0;
 
         virtual uint32_t UiCreateTextureMipped(int width, int height,
@@ -277,7 +335,9 @@ namespace perlin {
         virtual uint32_t UiCreateTexture(int width, int height, const uint8_t* rgba, bool linear,
                                          bool repeat = false) = 0;
         virtual void UiDestroyTexture(uint32_t texture) = 0;
-        virtual bool UiUpdateTexture(uint32_t, int, int, int, int, const uint8_t*, int) { return false; }
+        virtual bool UiUpdateTexture(uint32_t, int, int, int, int, const uint8_t*, int) {
+            return false;
+        }
         virtual uint32_t UiCreateMesh(const UiVertex* vertices, uint32_t vertexCount, const uint32_t* indices,
                                       uint32_t indexCount) = 0;
         virtual uint32_t UiCreateFrameMesh(const UiVertex* vertices, uint32_t vertexCount,
@@ -286,22 +346,29 @@ namespace perlin {
         }
         // Vertices are consecutive four-vertex quads with canonical single-sided winding.
         virtual uint32_t UiCreateFrameQuadMesh(const UiVertex* vertices, uint32_t vertexCount) {
-            if (!vertices || !vertexCount || vertexCount % 4 || vertexCount / 4 > UINT32_MAX / 6) return 0;
+            if (!vertices || !vertexCount || vertexCount % 4 || vertexCount / 4 > UINT32_MAX / 6)
+                return 0;
             const uint32_t count = vertexCount / 4 * 6;
             std::vector<uint32_t> indices(count);
             WriteQuadIndices(indices.data(), 0, vertexCount / 4);
             return UiCreateFrameMesh(vertices, vertexCount, indices.data(), count);
         }
-        virtual bool UiUpdateMesh(uint32_t, const UiVertex*, uint32_t, const uint32_t*, uint32_t) { return false; }
+        virtual bool UiUpdateMesh(uint32_t, const UiVertex*, uint32_t, const uint32_t*, uint32_t) {
+            return false;
+        }
         virtual void UiDestroyMesh(uint32_t mesh) = 0;
-        virtual bool UiPreferCpuSkin(uint32_t) { return false; }
+        virtual bool UiPreferCpuSkin(uint32_t) {
+            return false;
+        }
         virtual void UiReportCpuSkin(uint32_t, uint64_t) {}
         virtual uint32_t UiCreateSkin(const SkinVertex* vertices, uint32_t vertexCount) {
             (void)vertices;
             (void)vertexCount;
             return 0;
         }
-        virtual void UiDestroySkin(uint32_t skin) { (void)skin; }
+        virtual void UiDestroySkin(uint32_t skin) {
+            (void)skin;
+        }
         virtual bool UiSkinValid(uint32_t skin) const {
             (void)skin;
             return false;
@@ -311,7 +378,9 @@ namespace perlin {
             (void)draw;
             return 0;
         }
-        virtual uint32_t UiLiveMeshes() const { return 0; }
+        virtual uint32_t UiLiveMeshes() const {
+            return 0;
+        }
         virtual void UiSubmit(UiLayer layer, const UiDraw& draw) = 0;
         // Optional fast path. On false, expand the same corners for the legacy/pack renderer.
         virtual bool UiSubmitParticleQuads(UiLayer, const UiDraw&, std::span<const ParticleQuadInstance>) {
@@ -323,11 +392,17 @@ namespace perlin {
         virtual void PrepareChunkMesh(Tessellator&) {}
         virtual void RemoveChunkMesh(int cx, int cz) = 0;
         virtual void ClearChunkMeshes() = 0;
-        virtual void UnloadLevelResources() { ClearChunkMeshes(); }
+        virtual void UnloadLevelResources() {
+            ClearChunkMeshes();
+        }
         virtual void DrawChunkMeshes(const Frustum& frustum, float camX, float camZ) = 0;
         virtual void SetChunkCullRadius(int) {}
         virtual void TrimChunkCaches() {}
-        virtual uint64_t MeshFormatEpoch() const { return 0; }
-        virtual bool SectionReached(int sx, int sy, int sz) const { return true; }
+        virtual uint64_t MeshFormatEpoch() const {
+            return 0;
+        }
+        virtual bool SectionReached(int sx, int sy, int sz) const {
+            return true;
+        }
     };
 }

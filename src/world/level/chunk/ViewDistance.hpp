@@ -10,9 +10,11 @@ namespace perlin {
             const int64_t d = static_cast<int64_t>(a) - b;
             return std::max<int64_t>(0, (d < 0 ? -d : d) - margin);
         };
-        if (radius <= 0) return false;
+        if (radius <= 0)
+            return false;
         const int64_t dx = component(x, cx), dz = component(z, cz);
-        if (dx >= radius || dz >= radius) return false;
+        if (dx >= radius || dz >= radius)
+            return false;
         return dx * dx + dz * dz < static_cast<int64_t>(radius) * radius;
     }
     constexpr int EffectiveViewDistance(int requested, int granted) {

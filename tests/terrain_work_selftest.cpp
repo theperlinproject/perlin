@@ -20,7 +20,9 @@ int main() {
                 cells[i / 16] |= uint16_t(1u << (i % 16));
             material[i] = (trial % 3 == 0) ? int(random() % 3) : (trial % 3 == 1 ? i / 64 : 0);
         }
-        auto same = [&](int a, int b, int, int) { return material[a] == material[b]; };
+        auto same = [&](int a, int b, int, int) {
+            return material[a] == material[b];
+        };
         const auto old = mesh::GreedyRectangles(cells, same, false);
         const auto next = mesh::GreedyRectangles(cells, same, true);
         if (next.count > old.count)

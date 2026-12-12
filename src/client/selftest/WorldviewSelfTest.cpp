@@ -18,15 +18,23 @@ namespace {
 
     class FakeWindow : public ModHost::Window {
     public:
-        bool Available() const override { return false; }
+        bool Available() const override {
+            return false;
+        }
         void Quit() override {}
         void SetClipboard(const std::string&) override {}
-        std::string GetClipboard() override { return {}; }
+        std::string GetClipboard() override {
+            return {};
+        }
         void OpenUrl(const std::string&) override {}
         void SetTitle(const std::string&) override {}
         void ReleaseCursor() override {}
-        bool Focused() override { return true; }
-        bool Minimized() override { return false; }
+        bool Focused() override {
+            return true;
+        }
+        bool Minimized() override {
+            return false;
+        }
     };
 
     struct Rig {
@@ -55,17 +63,74 @@ namespace {
         BlockLightFlicker blockLight;
         std::unique_ptr<FrameLoop> loop = std::make_unique<FrameLoop>(options);
         int hudTicks = 0;
-        ModHost modHost{ModHost::Deps{
-            selftest::G().modManager, window, uiRequest, selftest::G().modGpuHub, selftest::G().texturePack,
-            camera, options, hudState,
-            levelRenderer, handRenderer, input, inputManager, previewEntities, player, chat, entityRenderer, sounds,
-            audioEngine, particles, renderer, session, tasks, rainLevel, thunderLevel,
-            [] { return ModHost::ScreenFlags{}; }, [] { return ModHost::FrameStats{}; }, [] { return uint64_t{0}; },
-            [] { return false; }, [] { return false; }, [] {}, [] {}, [] {}, [] {}, [](const std::string&) {},
-            [] { return LocalBreakState{}; }, {}, {}}};
-        worldview::GameTick tick{worldview::GameTick::Deps{
-            modHost, input, inputManager, hudState, handRenderer, sounds, camera, player, blockLight, tickDebt,
-            rainLevel, previousRain, thunderLevel, previousThunder, loop, [this] { hudTicks++; }, {}}};
+        ModHost modHost{ModHost::Deps{selftest::G().modManager,
+                                      window,
+                                      uiRequest,
+                                      selftest::G().modGpuHub,
+                                      selftest::G().texturePack,
+                                      camera,
+                                      options,
+                                      hudState,
+                                      levelRenderer,
+                                      handRenderer,
+                                      input,
+                                      inputManager,
+                                      previewEntities,
+                                      player,
+                                      chat,
+                                      entityRenderer,
+                                      sounds,
+                                      audioEngine,
+                                      particles,
+                                      renderer,
+                                      session,
+                                      tasks,
+                                      rainLevel,
+                                      thunderLevel,
+                                      [] {
+                                          return ModHost::ScreenFlags{};
+                                      },
+                                      [] {
+                                          return ModHost::FrameStats{};
+                                      },
+                                      [] {
+                                          return uint64_t{0};
+                                      },
+                                      [] {
+                                          return false;
+                                      },
+                                      [] {
+                                          return false;
+                                      },
+                                      [] {},
+                                      [] {},
+                                      [] {},
+                                      [] {},
+                                      [](const std::string&) {},
+                                      [] {
+                                          return LocalBreakState{};
+                                      },
+                                      {},
+                                      {}}};
+        worldview::GameTick tick{worldview::GameTick::Deps{modHost,
+                                                           input,
+                                                           inputManager,
+                                                           hudState,
+                                                           handRenderer,
+                                                           sounds,
+                                                           camera,
+                                                           player,
+                                                           blockLight,
+                                                           tickDebt,
+                                                           rainLevel,
+                                                           previousRain,
+                                                           thunderLevel,
+                                                           previousThunder,
+                                                           loop,
+                                                           [this] {
+                                                               hudTicks++;
+                                                           },
+                                                           {}}};
 
         FrameContext Frame(float dt, bool live) {
             FrameContext f;
@@ -115,7 +180,6 @@ namespace perlin::selftest {
             c.Equal(r.hudTicks, 4, "resume advances normally without catching up paused time");
         }
 
-
         {
             Rig r;
             r.loop->waterVisionTime = 5;
@@ -155,7 +219,8 @@ namespace perlin::selftest {
             thunder.event = proto::LevelEventPacketEvent::StartThunder;
             Inject(*r.session, thunder);
             r.tick.TickGame(f);
-            c.Check(r.thunderLevel > 0.0099f && r.thunderLevel < 0.0101f, "thunder steps toward its own target");
+            c.Check(r.thunderLevel > 0.0099f && r.thunderLevel < 0.0101f,
+                    "thunder steps toward its own target");
         }
 
         {

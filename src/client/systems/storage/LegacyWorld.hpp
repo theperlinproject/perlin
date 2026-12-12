@@ -9,9 +9,12 @@ namespace perlin::screen {
     inline bool IsLegacyExternalWorld(const std::filesystem::path& save) {
         std::ifstream in(save / ".perlin-software");
         std::string backend;
-        if (!std::getline(in, backend)) return false;
-        if (!backend.empty() && backend.back() == '\r') backend.pop_back();
+        if (!std::getline(in, backend))
+            return false;
+        if (!backend.empty() && backend.back() == '\r')
+            backend.pop_back();
         return backend == "BDS";
     }
-    inline constexpr const char* kLegacyWorldMessage = "External-server save preserved; cannot open with Perlite.";
+    inline constexpr const char* kLegacyWorldMessage =
+        "External-server save preserved; cannot open with Perlite.";
 }

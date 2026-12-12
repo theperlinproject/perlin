@@ -9,14 +9,30 @@ namespace perlin::render {
         uint32_t a = 0;
         uint32_t b = 0;
 
-        int X() const { return static_cast<int>(a & 31); }
-        int Y() const { return static_cast<int>((a >> 5) & 31); }
-        int Z() const { return static_cast<int>((a >> 10) & 31); }
-        int W() const { return static_cast<int>((a >> 15) & 15) + 1; }
-        int H() const { return static_cast<int>((a >> 19) & 15) + 1; }
-        int FaceIndex() const { return static_cast<int>((a >> 23) & 7); }
-        uint16_t Tile() const { return static_cast<uint16_t>(b & 0xFFFF); }
-        uint16_t Extra() const { return static_cast<uint16_t>(b >> 16); }
+        int X() const {
+            return static_cast<int>(a & 31);
+        }
+        int Y() const {
+            return static_cast<int>((a >> 5) & 31);
+        }
+        int Z() const {
+            return static_cast<int>((a >> 10) & 31);
+        }
+        int W() const {
+            return static_cast<int>((a >> 15) & 15) + 1;
+        }
+        int H() const {
+            return static_cast<int>((a >> 19) & 15) + 1;
+        }
+        int FaceIndex() const {
+            return static_cast<int>((a >> 23) & 7);
+        }
+        uint16_t Tile() const {
+            return static_cast<uint16_t>(b & 0xFFFF);
+        }
+        uint16_t Extra() const {
+            return static_cast<uint16_t>(b >> 16);
+        }
 
         static PackedQuad Make(int x, int y, int z, int w, int h, int face, uint16_t tile, uint16_t extra) {
             PackedQuad q;
@@ -26,7 +42,9 @@ namespace perlin::render {
             q.b = static_cast<uint32_t>(tile) | static_cast<uint32_t>(extra) << 16;
             return q;
         }
-        bool operator==(const PackedQuad& o) const { return a == o.a && b == o.b; }
+        bool operator==(const PackedQuad& o) const {
+            return a == o.a && b == o.b;
+        }
     };
 
     using FaceKeyFn = std::function<uint16_t(int x, int y, int z, int face)>;

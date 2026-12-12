@@ -22,8 +22,7 @@ namespace perlin::mods {
     using support::PermissionName;
     using support::SafeRelative;
 
-    namespace {
-    }
+    namespace {}
 
     std::string ModManager::KeysFile(const Plugin& mod) const {
         return (fs::path(directory) / (mod.name + ".keys.json")).string();
@@ -92,8 +91,9 @@ namespace perlin::mods {
             switch (def.kind) {
             case abi::SettingKind::Toggle: {
                 std::string v = in;
-                std::transform(v.begin(), v.end(), v.begin(),
-                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) {
+                    return static_cast<char>(std::tolower(c));
+                });
                 if (v == "true" || v == "1" || v == "on" || v == "yes") {
                     out = "true";
                     return true;
@@ -169,8 +169,7 @@ namespace perlin::mods {
             else
                 continue;
             def.id = text("id");
-            const bool decor =
-                def.kind == abi::SettingKind::Label || def.kind == abi::SettingKind::Header;
+            const bool decor = def.kind == abi::SettingKind::Label || def.kind == abi::SettingKind::Header;
             if (def.id.empty() && decor)
                 def.id = "_" + type + std::to_string(anonymous++);
             if (!ValidSettingId(def.id))

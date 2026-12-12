@@ -60,7 +60,8 @@ namespace perlin::bench {
             const std::string& list = run.Config().commands;
             for (size_t start = 0; start < list.size();) {
                 const size_t end = list.find(';', start);
-                const std::string c = list.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                const std::string c =
+                    list.substr(start, end == std::string::npos ? std::string::npos : end - start);
                 if (!c.empty())
                     action.commands.push_back(c);
                 if (end == std::string::npos)

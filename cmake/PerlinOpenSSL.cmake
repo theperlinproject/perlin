@@ -1,0 +1,71 @@
+set(PERLIN_ANDROID_OPENSSL_BASE "" CACHE PATH "Directory holding one OpenSSL install per Android ABI")
+if(ANDROID AND PERLIN_ANDROID_OPENSSL_BASE AND NOT OPENSSL_ROOT_DIR)
+    set(OPENSSL_ROOT_DIR "${PERLIN_ANDROID_OPENSSL_BASE}/${ANDROID_ABI}" CACHE PATH "OpenSSL root" FORCE)
+endif()
+
+if(WIN32 AND NOT PERLIN_UWP AND NOT OPENSSL_ROOT_DIR)
+    foreach(root "$ENV{VCPKG_INSTALLATION_ROOT}" "$ENV{VCPKG_ROOT}")
+        if(root AND EXISTS "${root}/installed/x64-windows-static/include/openssl")
+            set(OPENSSL_ROOT_DIR "${root}/installed/x64-windows-static" CACHE PATH "OpenSSL root")
+            break()
+        endif()
+    endforeach()
+endif()
+
+if(APPLE AND NOT PERLIN_IOS AND NOT OPENSSL_ROOT_DIR)
+    message(WARNING "OPENSSL_ROOT_DIR not set: falling back to Homebrew OpenSSL (built for a newer macOS than ${CMAKE_OSX_DEPLOYMENT_TARGET})")
+    foreach(candidate /opt/homebrew/opt/openssl@3 /usr/local/opt/openssl@3)
+        if(EXISTS "${candidate}")
+            set(OPENSSL_ROOT_DIR "${candidate}" CACHE PATH "OpenSSL root")
+            break()
+        endif()
+    endforeach()
+endif()
+
+if(OPENSSL_ROOT_DIR)
+    file(TO_CMAKE_PATH "${OPENSSL_ROOT_DIR}" OPENSSL_ROOT_DIR)
+endif()
+
+if(NOT DEFINED OPENSSL_USE_STATIC_LIBS)
+    set(OPENSSL_USE_STATIC_LIBS ON)
+endif()
+if(WIN32)
+    if(PERLIN_UWP)
+        set(OPENSSL_MSVC_STATIC_RT OFF)
+    else()
+        set(OPENSSL_MSVC_STATIC_RT ON)
+    endif()
+endif()
+if((EMSCRIPTEN OR ANDROID OR PERLIN_IOS) AND OPENSSL_ROOT_DIR)
+    list(APPEND CMAKE_FIND_ROOT_PATH "${OPENSSL_ROOT_DIR}")
+endif()
+if(PERLIN_BUILD_APP)
+    if(PERLIN_NEW_BSD)
+        # The client uses OpenSSL APIs. On OpenBSD the base libssl is LibreSSL;
+        # require an explicitly selected OpenSSL installation, not mixed headers/libs.
+        if(PERLIN_OPENBSD AND NOT OPENSSL_ROOT_DIR)
+            message(FATAL_ERROR "OpenBSD requires an OpenSSL 3 installation: set OPENSSL_ROOT_DIR (see docs/bsd.md)")
+        endif()
+        find_package(OpenSSL 3.0 REQUIRED)
+        include(CheckCXXSourceCompiles)
+        include(CMakePushCheckState)
+        cmake_push_check_state(RESET)
+        set(CMAKE_REQUIRED_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
+        unset(PERLIN_BSD_OPENSSL_OK CACHE)
+        check_cxx_source_compiles([=[
+#include <openssl/opensslv.h>
+#include <openssl/ssl.h>
+#if defined(LIBRESSL_VERSION_NUMBER) || !defined(OPENSSL_VERSION_MAJOR) || OPENSSL_VERSION_MAJOR < 3
+#error Perlin requires OpenSSL 3 or newer
+#endif
+int main() { return OPENSSL_init_ssl(0, nullptr) == 1 ? 0 : 1; }
+]=] PERLIN_BSD_OPENSSL_OK)
+        cmake_pop_check_state()
+        if(NOT PERLIN_BSD_OPENSSL_OK)
+            message(FATAL_ERROR "OpenSSL headers and libraries are incompatible; set the matching OpenSSL paths (docs/bsd.md)")
+        endif()
+    else()
+        find_package(OpenSSL REQUIRED)
+    endif()
+    find_package(Threads REQUIRED)
+endif()

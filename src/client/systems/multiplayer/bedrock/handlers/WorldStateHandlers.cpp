@@ -10,9 +10,9 @@ namespace perlin {
             const int cx = static_cast<int>(std::floor(static_cast<double>(p.coordinates.x) / 16.0));
             const int cz = static_cast<int>(std::floor(static_cast<double>(p.coordinates.z) / 16.0));
             const int radius = static_cast<int>((p.radius + 15) / 16);
-            viewCenterChunk[0] = cx;
-            viewCenterChunk[1] = cz;
-            viewRadiusChunks = radius;
+            loadProgress.viewCenterChunk[0] = cx;
+            loadProgress.viewCenterChunk[1] = cz;
+            loadProgress.viewRadiusChunks = radius;
             static int logged = 0;
             if (logged++ < 6)
                 Log("chunk", "publisher centre ({},{},{}) radius {} blocks, {} server-built chunks listed",
@@ -30,9 +30,10 @@ namespace perlin {
         });
 
         On<ChunkRadiusUpdatePacket>([this](const ChunkRadiusUpdatePacket& p) {
-            grantedRadius = p.chunkRadius;
-            Log("chunk", "server granted chunk radius {} (asked {})", p.chunkRadius, chunkRadius);
-            if (p.chunkRadius < chunkRadius)
+            loadProgress.grantedRadius = p.chunkRadius;
+            Log("chunk", "server granted chunk radius {} (asked {})", p.chunkRadius,
+                loadProgress.chunkRadius);
+            if (p.chunkRadius < loadProgress.chunkRadius)
                 Log("chunk",
                     "the server limits the view distance to {} chunks; LODs can only show terrain the server "
                     "sends",
@@ -54,15 +55,18 @@ namespace perlin {
             {
                 std::lock_guard lock(statusMutex);
                 if (hasVanilla)
-                    std::erase_if(itemNames, [](const auto& entry) { return entry.second == "minecraft:shield"; });
+                    std::erase_if(inventoryState.itemNames, [](const auto& entry) {
+                        return entry.second == "minecraft:shield";
+                    });
                 for (auto& [name, cooldown] : cooldowns)
-                    itemCooldownDefinitions.insert_or_assign(name, std::move(cooldown));
+                    inventoryState.itemCooldownDefinitions.insert_or_assign(name, std::move(cooldown));
                 for (const ItemstatesEntry& item : p.itemstates)
-                    itemNames[item.runtimeId] = item.name;
+                    inventoryState.itemNames[item.runtimeId] = item.name;
                 const auto rename = [this](ItemStackInfo& info) {
                     if (info.name != "minecraft:unknown")
                         return;
-                    if (const auto it = itemNames.find(info.networkId); it != itemNames.end())
+                    if (const auto it = inventoryState.itemNames.find(info.networkId);
+                        it != inventoryState.itemNames.end())
                         info.name = it->second;
                 };
                 InventoryView& v = inventory;
@@ -84,14 +88,15 @@ namespace perlin {
                         shield = item.runtimeId;
                         break;
                     }
-                shieldItemId.store(shield, std::memory_order_relaxed);
+                connectionState.shieldItemId.store(shield, std::memory_order_relaxed);
                 net::context::UpdateBoundShieldItemID(shield);
                 net::context::SetShieldItemID(shield);
             }
         });
 
         On<SetTimePacket>([this](const SetTimePacket& p) {
-            if (PERLIN_ENV("PERLIN_NETWORK_DEBUG")) Log("bedrock", "SetTime {}", p.time);
+            if (PERLIN_ENV("PERLIN_NETWORK_DEBUG"))
+                Log("bedrock", "SetTime {}", p.time);
             NoteTime(p.time);
         });
 
@@ -100,14 +105,14 @@ namespace perlin {
             if (p.payloadType == SyncWorldClocksPacketPayloadType::InitializeRegistry) {
                 for (const WorldClockData& clock : p.clocks)
                     if (clock.id == kOverworldClockId || clock.name == "minecraft:overworld") {
-                        overworldClockId = clock.id;
+                        worldState.overworldClockId = clock.id;
                         Log("bedrock", "clock init {} time={} paused={}", clock.name, clock.time,
                             clock.paused);
                         NoteClock(clock.time, clock.paused);
                     }
             } else if (p.payloadType == SyncWorldClocksPacketPayloadType::SyncState) {
                 for (const SyncWorldClockStateData& state : p.syncStates)
-                    if (state.clockId == overworldClockId || state.clockId == kOverworldClockId) {
+                    if (state.clockId == worldState.overworldClockId || state.clockId == kOverworldClockId) {
                         Log("bedrock", "clock sync time={} paused={}", state.time, state.paused);
                         NoteClock(state.time, state.paused);
                     }
@@ -116,24 +121,30 @@ namespace perlin {
 
         On<ChangeDimensionPacket>([this](const ChangeDimensionPacket& p) {
             entities.Clear();
-            Log("bedrock", "ChangeDimension {} -> {} pos=({},{},{})", dimensionId.load(), p.dimension,
-                p.position.x, p.position.y, p.position.z);
-            dimensionId = p.dimension;
+            Log("bedrock", "ChangeDimension {} -> {} pos=({},{},{})", worldState.dimensionId.load(),
+                p.dimension, p.position.x, p.position.y, p.position.z);
+            worldState.dimensionId = p.dimension;
             ResetWorldForDimension();
             if (SaneWorldPos(p.position.x, p.position.y, p.position.z)) {
-                spawnPoseConfirmed = true;
-                pose = {p.position.x, p.position.y, p.position.z, pose.yaw,
-                        pose.pitch,   pose.headYaw, false,        true};
-                haveLastAuthPos = false;
+                loadProgress.spawnPoseConfirmed = true;
+                motionState.pose = {p.position.x,
+                                    p.position.y,
+                                    p.position.z,
+                                    motionState.pose.yaw,
+                                    motionState.pose.pitch,
+                                    motionState.pose.headYaw,
+                                    false,
+                                    true};
+                motionState.haveLastAuthPos = false;
                 ServerMotion motion;
                 motion.poseChanged = true;
                 motion.teleport = true;
                 motion.hasVelocity = true;
                 QueueServerMotion(motion);
             }
-            dimLoadingId = p.loadingScreenId;
-            dimAckSince = std::chrono::steady_clock::now();
-            dimAckPending = true;
+            worldState.dimLoadingId = p.loadingScreenId;
+            worldState.dimAckSince = std::chrono::steady_clock::now();
+            worldState.dimAckPending = true;
             SendLoadingScreen(true, p.loadingScreenId);
         });
 
@@ -214,9 +225,9 @@ namespace perlin {
                 }
                 list.push_back(std::move(info));
             }
-            std::lock_guard lock(commandMutex);
-            commands = std::move(list);
-            commandVersion++;
+            std::lock_guard lock(serverUi.commandMutex);
+            serverUi.commands = std::move(list);
+            serverUi.commandVersion++;
         });
     }
 }

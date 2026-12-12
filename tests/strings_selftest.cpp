@@ -54,7 +54,9 @@ int main() {
     ExpectEq(str::Split(",", ','), std::vector<std::string>{"", ""}, "lone separator gives two empty parts");
 
     std::vector<std::string> seen;
-    str::ForEachSplit("x;y", ';', [&](std::string_view part) { seen.emplace_back(part); });
+    str::ForEachSplit("x;y", ';', [&](std::string_view part) {
+        seen.emplace_back(part);
+    });
     ExpectEq(seen, std::vector<std::string>{"x", "y"}, "for-each split visits every part");
 
     ExpectEq<std::string>(str::Join(std::vector<std::string>{"a", "b", "c"}, ", "), "a, b, c", "join");

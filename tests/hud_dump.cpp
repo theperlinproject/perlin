@@ -199,7 +199,8 @@ int main(int argc, char** argv) {
     HudData data(state);
     UiServices services;
     services.textWidth = [](const std::string& t, float s, FontKind font) {
-        return font != FontKind::Bitmap ? TenFont::Instance(font).Width(t, s) : McFont::Instance().Width(t, s);
+        return font != FontKind::Bitmap ? TenFont::Instance(font).Width(t, s)
+                                        : McFont::Instance().Width(t, s);
     };
     services.lineHeight = [](float s, FontKind font) {
         return font != FontKind::Bitmap ? TenFont::Instance(font).LineHeight(s) : McFont::kLineHeight * s;
@@ -210,7 +211,9 @@ int main(int argc, char** argv) {
             p += ".png";
         return PngSize(p, w, h);
     };
-    services.localize = [](const std::string& k) { return k; };
+    services.localize = [](const std::string& k) {
+        return k;
+    };
     auto eval = EvaluateTree(*tree, data, services, W, H);
     if (std::getenv("HUD_TREE"))
         Tree(*eval, 0, std::atoi(std::getenv("HUD_TREE")) == 1);

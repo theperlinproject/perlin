@@ -47,7 +47,8 @@ namespace perlin::auth {
         }
 
         bool DeviceUsable(const Persisted& p, int64_t serverNow) {
-            return !p.deviceToken.empty() && p.deviceNotAfter > 0 && serverNow < p.deviceNotAfter - kMarginSec;
+            return !p.deviceToken.empty() && p.deviceNotAfter > 0 &&
+                   serverNow < p.deviceNotAfter - kMarginSec;
         }
 
         std::string Fingerprint(const std::string& text) {
@@ -105,8 +106,10 @@ namespace perlin::auth {
 
         bool UnsealLegacy(const std::string& stored, std::string& plain) {
 #if defined(_WIN32) && !defined(PERLIN_UWP)
-            const std::string_view body = std::string_view(stored).substr(std::string_view(kLegacySealedPrefix).size());
-            DATA_BLOB in{static_cast<DWORD>(body.size()), reinterpret_cast<BYTE*>(const_cast<char*>(body.data()))};
+            const std::string_view body =
+                std::string_view(stored).substr(std::string_view(kLegacySealedPrefix).size());
+            DATA_BLOB in{static_cast<DWORD>(body.size()),
+                         reinterpret_cast<BYTE*>(const_cast<char*>(body.data()))};
             DATA_BLOB out{};
             if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, 0, &out))
                 return false;
@@ -238,7 +241,9 @@ namespace perlin::auth {
                 const bool vaultDown = !vault || vault->Load(path, key) == SecretVault::Result::Unavailable;
                 if (vaultDown) {
                     if (!locked.exchange(true))
-                        Log("auth", "token cache {} is encrypted and no secure storage is available; leaving it untouched", path);
+                        Log("auth",
+                            "token cache {} is encrypted and no secure storage is available; leaving it untouched",
+                            path);
                     return memory;
                 }
                 readable = false;
@@ -340,7 +345,9 @@ namespace perlin::auth {
 
     TokenStore::LockResult TokenStore::Take(FileLock& lock, const std::atomic<bool>* cancel, int timeoutMs) {
         const auto self = std::this_thread::get_id();
-        auto stop = [&] { return shutdown.load() || (cancel && cancel->load()); };
+        auto stop = [&] {
+            return shutdown.load() || (cancel && cancel->load());
+        };
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
         {
             std::unique_lock<std::mutex> l(lock.m);
@@ -399,7 +406,8 @@ namespace perlin::auth {
         while (true) {
 #ifdef _WIN32
             OVERLAPPED ov{};
-            got = LockFileEx(lock.handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov) != 0;
+            got = LockFileEx(lock.handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0,
+                             &ov) != 0;
 #else
             got = flock(lock.fd, LOCK_EX | LOCK_NB) == 0;
 #endif
@@ -451,7 +459,9 @@ namespace perlin::auth {
         }
         Guard(const Guard&) = delete;
         Guard& operator=(const Guard&) = delete;
-        bool Owned() const { return lock != nullptr; }
+        bool Owned() const {
+            return lock != nullptr;
+        }
         std::string Failure() const {
             return result == LockResult::TimedOut
                        ? "timed out waiting for another Perlin instance that is signing in with this account"
@@ -525,9 +535,7 @@ namespace perlin::auth {
 
     void TokenStore::Shutdown() {
         shutdown.store(true);
-        {
-            std::lock_guard<std::mutex> lock(mu);
-        }
+        { std::lock_guard<std::mutex> lock(mu); }
         cv.notify_all();
         std::lock_guard<std::mutex> l(locksMutex);
         for (const auto& [suffix, lock] : locks) {
@@ -539,7 +547,9 @@ namespace perlin::auth {
     bool TokenStore::Ensure(const std::string& key, const EnsureOptions& options, const Freshness& fresh,
                             const Producer& produce, std::string& error) {
         const std::atomic<bool>* cancel = options.cancel;
-        auto cancelled = [&] { return shutdown.load() || (cancel && cancel->load()); };
+        auto cancelled = [&] {
+            return shutdown.load() || (cancel && cancel->load());
+        };
         auto commitWith = [&](const Mutator& commit, bool locked) {
             if (!commit)
                 return;
@@ -617,7 +627,8 @@ namespace perlin::auth {
                 std::unique_ptr<Guard> keyLock;
                 bool coordinated = true;
                 if (options.scope == Scope::Key) {
-                    keyLock = std::make_unique<Guard>(*this, LockFor(".x" + policy::Fingerprint(key).substr(0, 16)), cancel);
+                    keyLock = std::make_unique<Guard>(
+                        *this, LockFor(".x" + policy::Fingerprint(key).substr(0, 16)), cancel);
                     if (!keyLock->Owned()) {
                         failure = keyLock->Failure();
                         coordinated = false;

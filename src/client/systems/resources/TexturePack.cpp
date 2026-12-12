@@ -36,8 +36,12 @@ namespace perlin {
             bool zipOpen = false;
             std::unordered_map<std::string, mz_uint> index;
             std::string label;
-            bool Active() const { return zipMode ? zipOpen : !folder.empty(); }
-            ~Layer() { Reset(); }
+            bool Active() const {
+                return zipMode ? zipOpen : !folder.empty();
+            }
+            ~Layer() {
+                Reset();
+            }
             void Reset() {
                 if (zipOpen)
                     mz_zip_reader_end(&zip);
@@ -270,7 +274,9 @@ namespace perlin {
             }
         if (total > runtime_assets::MaxTotal || (!files.empty() && count >= 32))
             return false;
-        auto it = std::ranges::find_if(impl->layers, [&](const auto& l) { return l->runtimeOwner == owner; });
+        auto it = std::ranges::find_if(impl->layers, [&](const auto& l) {
+            return l->runtimeOwner == owner;
+        });
         if (files.empty()) {
             if (it != impl->layers.end()) {
                 impl->layers.erase(it);
@@ -298,7 +304,9 @@ namespace perlin {
         std::lock_guard lock(impl->mutex);
         if (owner.empty())
             return false;
-        if (!std::erase_if(impl->layers, [&](const auto& l) { return l->runtimeOwner == owner; }))
+        if (!std::erase_if(impl->layers, [&](const auto& l) {
+                return l->runtimeOwner == owner;
+            }))
             return false;
         ++generation;
         return true;
@@ -446,7 +454,9 @@ namespace perlin {
         bool LoadJava(TexturePack::Impl::Layer& l, const std::string& rel, Texture& out) {
             if (javapack::Compose(
                     rel,
-                    [&](const std::string& path, Texture& sheet) { return LoadJavaFile(l, path, sheet); },
+                    [&](const std::string& path, Texture& sheet) {
+                        return LoadJavaFile(l, path, sheet);
+                    },
                     out))
                 return true;
             for (const javapack::Source& source : javapack::Sources(rel)) {
@@ -484,16 +494,21 @@ namespace perlin {
     javapack::GrassLayers TexturePack::LoadJavaGrassLayers(const std::vector<std::string>& sidePaths) const {
         std::lock_guard lock(impl->mutex);
         return javapack::ResolveGrassLayers(
-            impl->layers.size(), [&](size_t i) { return impl->layers[i]->java; },
+            impl->layers.size(),
+            [&](size_t i) {
+                return impl->layers[i]->java;
+            },
             [&](size_t i) {
                 const auto& layer = impl->layers[i];
                 Texture base;
-                return std::ranges::any_of(
-                           sidePaths,
-                           [&](const auto& path) { return LoadDirect(layer.get(), path, base); }) ||
+                return std::ranges::any_of(sidePaths,
+                                           [&](const auto& path) {
+                                               return LoadDirect(layer.get(), path, base);
+                                           }) ||
                        ((layer->java || layer->legacyGui) &&
-                        std::ranges::any_of(sidePaths,
-                                            [&](const auto& path) { return LoadJava(*layer, path, base); }));
+                        std::ranges::any_of(sidePaths, [&](const auto& path) {
+                            return LoadJava(*layer, path, base);
+                        }));
             },
             [&](size_t i, Texture& overlay) {
                 return LoadJava(*impl->layers[i], "textures/blocks/grass_side_overlay.png", overlay);

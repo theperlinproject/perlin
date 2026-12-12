@@ -65,7 +65,9 @@ namespace perlin::worldview {
         FilterEntitiesForReplay(entities);
         if (live && live->IsJava() && cameraDetached && live->JavaCameraEntity()) {
             auto eid = live->JavaCameraEntity();
-            std::erase_if(entities, [eid](const auto& e) { return e.runtimeId == eid; });
+            std::erase_if(entities, [eid](const auto& e) {
+                return e.runtimeId == eid;
+            });
         }
         entity::EntityRenderer::FrameIn ein = BuildEntityFrameIn(f, firstPerson);
         AttachBlockCracks(f, ein);
@@ -297,7 +299,8 @@ namespace perlin::worldview {
         ein.perlinBadges = options.perlinBadges;
         ein.nametagDepth = fgActive > 1 && !(f.live && f.live->IsJava());
         if (f.live && f.live->IsJava()) {
-            ein.javaNameTag = [live = f.live](const entity::Entity& e, bool pointed, bool withinScoreRange, bool ridden) {
+            ein.javaNameTag = [live = f.live](const entity::Entity& e, bool pointed, bool withinScoreRange,
+                                              bool ridden) {
                 return live->JavaNameTag(e, pointed, withinScoreRange, ridden);
             };
             if (interaction.aimHit.kind == AimHit::Kind::Entity)
@@ -319,7 +322,9 @@ namespace perlin::worldview {
         ein.ownSwingDuration = handRenderer.SwingDuration();
         ein.ownUseOffhand = handRenderer.UseOffhandAnim();
         ein.frustum = &frustum;
-        ein.sectionReached = [this](int sx, int sy, int sz) { return renderer->SectionReached(sx, sy, sz); };
+        ein.sectionReached = [this](int sx, int sy, int sz) {
+            return renderer->SectionReached(sx, sy, sz);
+        };
         ein.cameraYaw = camera.yaw - 90.0f;
         ein.cameraPitch = -camera.pitch;
         if (camera.mode == PerspectiveMode::ThirdPersonFront) {
@@ -345,8 +350,10 @@ namespace perlin::worldview {
         if (preview && previewLevel && PERLIN_ENV("PERLIN_PREVIEW_AIM")) {
             interaction.aimHit = Raycast(
                 *previewLevel, &levelRenderer->Blocks(), {},
-                [](const entity::Entity&) { return glm::vec2(0.6f, 1.8f); }, {camera.x, camera.y, camera.z},
-                glm::dvec3(camera.Direction()), 5.7, 0.0);
+                [](const entity::Entity&) {
+                    return glm::vec2(0.6f, 1.8f);
+                },
+                {camera.x, camera.y, camera.z}, glm::dvec3(camera.Direction()), 5.7, 0.0);
         }
         if (interaction.aimHit.kind == AimHit::Kind::Block &&
             (options.showHud || (preview && PERLIN_ENV("PERLIN_PREVIEW_AIM")))) {
@@ -518,7 +525,9 @@ namespace perlin::worldview {
                                        particle::TileChoice& out) {
                 const BlockAppearance& app = levelRenderer->Blocks().Look(id);
                 const std::string pname = blockPalette.Name(id);
-                const auto pHas = [&](const char* part) { return pname.contains(part); };
+                const auto pHas = [&](const char* part) {
+                    return pname.contains(part);
+                };
                 const particle::TerrainTile pick = particle::TerrainTileFor(app, face, pHas("grass_block"));
                 if (!pick.tile)
                     return false;
@@ -537,7 +546,9 @@ namespace perlin::worldview {
                 if (wantTint && particleLevel && levelRenderer->Tints().Ready()) {
                     const BiomeTints& tints = levelRenderer->Tints();
                     const std::string name = blockPalette.Name(id);
-                    const auto has = [&](const char* part) { return name.contains(part); };
+                    const auto has = [&](const char* part) {
+                        return name.contains(part);
+                    };
                     const auto kind = JavaFoliageKind(name);
                     if (kind == FoliageTintKind::Birch || kind == FoliageTintKind::Evergreen ||
                         kind == FoliageTintKind::Untinted) {
@@ -571,7 +582,8 @@ namespace perlin::worldview {
         }
         particleLevel = &entityLevel;
         particle::WorldAccess pw;
-        if (live && live->IsJava() && live->ServerProtocol() == static_cast<int>(java::Version::Release1201)) {
+        if (live && live->IsJava() &&
+            live->ServerProtocol() == static_cast<int>(java::Version::Release1201)) {
             pw.entityPosition = [live](uint32_t id) -> std::optional<glm::dvec3> {
                 if (id == live->GetRuntimeId()) {
                     const auto pos = live->JavaPosition();

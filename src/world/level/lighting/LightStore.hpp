@@ -36,9 +36,13 @@ namespace perlin {
             uint64_t relit = 0, removed = 0, extracts = 0;
             uint64_t increaseSteps = 0, decreaseSteps = 0;
         };
-        const Stats& Counters() const { return stats; }
+        const Stats& Counters() const {
+            return stats;
+        }
         size_t Bytes() const;
-        size_t Chunks() const { return columns.size(); }
+        size_t Chunks() const {
+            return columns.size();
+        }
 
         explicit LightStore(const LightRegistry& registry);
         ~LightStore();
@@ -53,8 +57,9 @@ namespace perlin {
             std::array<std::unique_ptr<uint8_t[]>, kSections> cells;
             std::array<uint8_t, kSections> uniform{};
             uint8_t Get(int section, int cell) const {
-                return cells[static_cast<size_t>(section)] ? cells[static_cast<size_t>(section)][static_cast<size_t>(cell)]
-                                                           : uniform[static_cast<size_t>(section)];
+                return cells[static_cast<size_t>(section)]
+                           ? cells[static_cast<size_t>(section)][static_cast<size_t>(cell)]
+                           : uniform[static_cast<size_t>(section)];
             }
             void Set(int section, int cell, uint8_t value);
             void Compact();

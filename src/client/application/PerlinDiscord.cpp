@@ -5,16 +5,20 @@
 namespace perlin {
     void Perlin::BuildDiscordService() {
         services::DiscordService::Hooks hooks;
-        hooks.joinServer = [this](const std::string& address) { serverBrowser.JoinServer(address); };
+        hooks.joinServer = [this](const std::string& address) {
+            serverBrowser.JoinServer(address);
+        };
         hooks.notify = [this](const std::string& title, const std::string& message) {
             toast.title = title;
             toast.message = message;
             toast.text = title + "\n" + message;
             toast.at = Clock::now();
         };
-        hooks.background = [this](std::function<void()> job) { tasks.Run(std::move(job)); };
-        appServices.discord =
-            std::make_unique<services::DiscordService>(services::DiscordService::RealConfig(kVersion), std::move(hooks));
+        hooks.background = [this](std::function<void()> job) {
+            tasks.Run(std::move(job));
+        };
+        appServices.discord = std::make_unique<services::DiscordService>(
+            services::DiscordService::RealConfig(kVersion), std::move(hooks));
     }
 
     void Perlin::UpdateDiscord() {
@@ -35,9 +39,7 @@ namespace perlin {
         s.loadingDone = loading.done;
         s.server = options.server;
         s.connectGeneration = connectGeneration.load();
-        {
-            s.realmAddress = serverBrowser.RealmAddress();
-        }
+        { s.realmAddress = serverBrowser.RealmAddress(); }
         if (session) {
             s.worldName = session->WorldName();
             s.playerName = session->PlayerName();

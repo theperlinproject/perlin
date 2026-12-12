@@ -54,28 +54,49 @@ namespace perlin::entity {
             out = Value::Num(v);
             return true;
         };
-        const auto yes = [&](bool b) { return num(b ? 1.0 : 0.0); };
+        const auto yes = [&](bool b) {
+            return num(b ? 1.0 : 0.0);
+        };
         using Q = molang::QueryCode;
         switch (code) {
-        case Q::AnimTime: return num(c.animTime);
-        case Q::LifeTime: return num(c.life);
-        case Q::ModifiedDistanceMoved: return num(c.limbSwing);
-        case Q::WalkDistance: return num(c.walkDistance);
-        case Q::ModifiedMoveSpeed: return num(ModifiedMoveSpeed(c, e));
-        case Q::GroundSpeed: return num(c.groundSpeed);
-        case Q::VerticalSpeed: return num(c.verticalSpeed);
-        case Q::DeltaTime: return num(c.dt);
-        case Q::FrameAlpha: return num(c.partial);
-        case Q::YawSpeed: return num(c.yawSpeed);
-        case Q::TimeOfDay: return num(c.timeOfDay);
-        case Q::IsOnGround: return yes(e.onGround);
-        case Q::IsAlive: return yes(e.health != 0);
-        case Q::IsMoving: return yes(e.Has(flag::Moving) || c.groundSpeed > 0.1f);
-        case Q::IsFirstPerson: return yes(false);
-        case Q::HeadXRotation: return num(c.pitch);
-        case Q::HeadYRotation: return num(math::WrapDegrees(c.headYaw - c.bodyYaw));
-        case Q::BodyYRotation: return num(math::WrapDegrees(c.bodyYaw));
-        default: return EvalEntityQuery(c, name, args, out);
+        case Q::AnimTime:
+            return num(c.animTime);
+        case Q::LifeTime:
+            return num(c.life);
+        case Q::ModifiedDistanceMoved:
+            return num(c.limbSwing);
+        case Q::WalkDistance:
+            return num(c.walkDistance);
+        case Q::ModifiedMoveSpeed:
+            return num(ModifiedMoveSpeed(c, e));
+        case Q::GroundSpeed:
+            return num(c.groundSpeed);
+        case Q::VerticalSpeed:
+            return num(c.verticalSpeed);
+        case Q::DeltaTime:
+            return num(c.dt);
+        case Q::FrameAlpha:
+            return num(c.partial);
+        case Q::YawSpeed:
+            return num(c.yawSpeed);
+        case Q::TimeOfDay:
+            return num(c.timeOfDay);
+        case Q::IsOnGround:
+            return yes(e.onGround);
+        case Q::IsAlive:
+            return yes(e.health != 0);
+        case Q::IsMoving:
+            return yes(e.Has(flag::Moving) || c.groundSpeed > 0.1f);
+        case Q::IsFirstPerson:
+            return yes(false);
+        case Q::HeadXRotation:
+            return num(c.pitch);
+        case Q::HeadYRotation:
+            return num(math::WrapDegrees(c.headYaw - c.bodyYaw));
+        case Q::BodyYRotation:
+            return num(math::WrapDegrees(c.bodyYaw));
+        default:
+            return EvalEntityQuery(c, name, args, out);
         }
     }
 
@@ -88,8 +109,12 @@ namespace perlin::entity {
             out = Value::Num(v);
             return true;
         };
-        const auto yes = [&](bool b) { return num(b ? 1.0 : 0.0); };
-        const auto has = [&](uint64_t f) { return yes(e.Has(f)); };
+        const auto yes = [&](bool b) {
+            return num(b ? 1.0 : 0.0);
+        };
+        const auto has = [&](uint64_t f) {
+            return yes(e.Has(f));
+        };
 
         static const struct {
             const char* name;
@@ -197,15 +222,15 @@ namespace perlin::entity {
         if (name == "is_roaring"sv || name == "is_stunned"sv || name == "is_delayed_attacking"sv ||
             name == "is_playing_dead"sv || name == "is_casting"sv || name == "is_celebrating"sv ||
             name == "is_celebrating_special"sv || name == "is_croaking"sv || name == "is_digging"sv ||
-            name == "is_emerging"sv || name == "is_emoting"sv || name == "is_ghost"sv || name == "is_grazing"sv ||
-            name == "is_admiring"sv || name == "is_avoiding_block"sv || name == "is_avoiding_mobs"sv ||
-            name == "is_breeding_stock"sv || name == "is_carrying_block"sv || name == "is_eating_mob"sv ||
-            name == "is_illager_captain"sv || name == "is_jump_goal_jumping"sv || name == "is_rolling"sv ||
-            name == "is_scared"sv || name == "is_shaking"sv || name == "is_stalking"sv || name == "is_standing"sv ||
-            name == "out_of_control"sv || name == "is_selected_item"sv || name == "has_biome_tag"sv ||
-            name == "has_block_property"sv || name == "block_neighbor_has_any_tag"sv ||
-            name == "item_is_charged"sv || name == "show_bottom"sv || name == "is_trading"sv ||
-            name == "is_sneezing"sv)
+            name == "is_emerging"sv || name == "is_emoting"sv || name == "is_ghost"sv ||
+            name == "is_grazing"sv || name == "is_admiring"sv || name == "is_avoiding_block"sv ||
+            name == "is_avoiding_mobs"sv || name == "is_breeding_stock"sv || name == "is_carrying_block"sv ||
+            name == "is_eating_mob"sv || name == "is_illager_captain"sv || name == "is_jump_goal_jumping"sv ||
+            name == "is_rolling"sv || name == "is_scared"sv || name == "is_shaking"sv ||
+            name == "is_stalking"sv || name == "is_standing"sv || name == "out_of_control"sv ||
+            name == "is_selected_item"sv || name == "has_biome_tag"sv || name == "has_block_property"sv ||
+            name == "block_neighbor_has_any_tag"sv || name == "item_is_charged"sv ||
+            name == "show_bottom"sv || name == "is_trading"sv || name == "is_sneezing"sv)
             return yes(false);
 
         if (name == "modified_move_speed"sv)
@@ -230,7 +255,8 @@ namespace perlin::entity {
             return num(std::floor(c.now * 20.0));
         if (name == "yaw_speed"sv)
             return num(c.yawSpeed);
-        if (name == "average_frame_time"sv || name == "maximum_frame_time"sv || name == "minimum_frame_time"sv)
+        if (name == "average_frame_time"sv || name == "maximum_frame_time"sv ||
+            name == "minimum_frame_time"sv)
             return num(c.dt);
         if (name == "time_of_day"sv)
             return num(c.timeOfDay);
@@ -327,7 +353,8 @@ namespace perlin::entity {
             name == "block_face"sv || name == "current_squad_target"sv || name == "previous_squad_block"sv ||
             name == "get_actor_info_id"sv)
             return num(0);
-        if (name == "cardinal_facing_2d"sv || name == "cardinal_facing"sv || name == "cardinal_player_facing"sv) {
+        if (name == "cardinal_facing_2d"sv || name == "cardinal_facing"sv ||
+            name == "cardinal_player_facing"sv) {
             const float y = math::WrapDegrees(c.bodyYaw);
             if (y >= -45 && y < 45)
                 return num(3);
@@ -369,10 +396,10 @@ namespace perlin::entity {
         if (name == "kinetic_weapon_delay"sv || name == "kinetic_weapon_dismount_duration"sv ||
             name == "kinetic_weapon_knockback_duration"sv || name == "kinetic_weapon_damage_duration"sv ||
             name == "key_frame_lerp_time"sv || name == "shake_time"sv || name == "heartbeat_phase"sv ||
-            name == "overlay_alpha"sv ||
-            name == "time_since_last_vibration_detection"sv || name == "trade_tier"sv ||
-            name == "surface_particle_texture_coordinate"sv || name == "surface_particle_texture_size"sv ||
-            name == "bone_origin"sv || name == "bone_rotation"sv || name == "bone_aabb"sv)
+            name == "overlay_alpha"sv || name == "time_since_last_vibration_detection"sv ||
+            name == "trade_tier"sv || name == "surface_particle_texture_coordinate"sv ||
+            name == "surface_particle_texture_size"sv || name == "bone_origin"sv ||
+            name == "bone_rotation"sv || name == "bone_aabb"sv)
             return num(0);
 
         if (name == "is_item_equipped"sv) {
@@ -415,7 +442,9 @@ namespace perlin::entity {
         if (name == "has_any_family"sv) {
             const std::string t = std::string(str::StripNamespace(str::Lower(e.type)));
             for (const auto& a : args)
-                if (a.isString && (std::string(str::StripNamespace(str::Lower(a.s))) == t || (e.isPlayer && std::string(str::StripNamespace(str::Lower(a.s))) == "player")))
+                if (a.isString &&
+                    (std::string(str::StripNamespace(str::Lower(a.s))) == t ||
+                     (e.isPlayer && std::string(str::StripNamespace(str::Lower(a.s))) == "player")))
                     return yes(true);
             return yes(false);
         }

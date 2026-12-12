@@ -21,7 +21,9 @@ namespace perlin::ui {
         std::string toastTitle, toastMessage;
         bool toast = false;
         bool java = false; // draw the 1.8.9 boss bar (icons.png sprite, shadowed name)
-        bool Empty() const { return bars.empty() && !scoreboard && !toast; }
+        bool Empty() const {
+            return bars.empty() && !scoreboard && !toast;
+        }
     };
 
     SceneDoc BuildServerLayer(const ServerLayerData& data, int guiW, int guiH);

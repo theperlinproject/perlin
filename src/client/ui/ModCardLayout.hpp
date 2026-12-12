@@ -19,16 +19,17 @@ namespace perlin::ui {
     }
     inline constexpr std::array<uint8_t, 16 * 16 * 4> DefaultModIcon() {
         std::array<uint8_t, 16 * 16 * 4> out{};
-        for (int y = 0; y < 16; ++y) for (int x = 0; x < 16; ++x) {
-            // 10x10 glyph, equal three-pixel margins, no bullet protrusions.
-            const bool bar = x >= 3 && x <= 12 && ((y >= 3 && y <= 4) ||
-                (y >= 7 && y <= 8) || (y >= 11 && y <= 12));
-            const int i = (y * 16 + x) * 4;
-            out[i] = bar ? 255 : 14;
-            out[i+1] = bar ? 255 : 82;
-            out[i+2] = 255;
-            out[i+3] = 255;
-        }
+        for (int y = 0; y < 16; ++y)
+            for (int x = 0; x < 16; ++x) {
+                // 10x10 glyph, equal three-pixel margins, no bullet protrusions.
+                const bool bar =
+                    x >= 3 && x <= 12 && ((y >= 3 && y <= 4) || (y >= 7 && y <= 8) || (y >= 11 && y <= 12));
+                const int i = (y * 16 + x) * 4;
+                out[i] = bar ? 255 : 14;
+                out[i + 1] = bar ? 255 : 82;
+                out[i + 2] = 255;
+                out[i + 3] = 255;
+            }
         return out;
     }
 }

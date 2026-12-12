@@ -67,12 +67,15 @@ namespace perlin {
         ServerTarget target;
         if (!ParseServerAddress(address, target.host, target.gamePort))
             return std::nullopt;
-        const bool loopback = target.host == "localhost" || target.host == "127.0.0.1" || target.host == "::1";
+        const bool loopback =
+            target.host == "localhost" || target.host == "127.0.0.1" || target.host == "::1";
         const bool https = forceHttps || explicitHttps || (!explicitHttp && !loopback);
         const auto colon = address.find(':');
-        const bool explicitPort = address.starts_with('[') ? !address.ends_with(']')
-                                : colon != std::string_view::npos && colon == address.rfind(':');
-        target.signaling = {target.gamePort, 0, https, !explicitHttps && !explicitHttp && !forceHttps && !loopback};
+        const bool explicitPort = address.starts_with('[')
+                                      ? !address.ends_with(']')
+                                      : colon != std::string_view::npos && colon == address.rfind(':');
+        target.signaling = {target.gamePort, 0, https,
+                            !explicitHttps && !explicitHttp && !forceHttps && !loopback};
         if (https && !explicitPort && (explicitHttps || forceHttps)) {
             target.signaling.port = 443;
         } else if (https && target.gamePort == 19132) {

@@ -77,7 +77,9 @@ namespace perlin::jshader {
                 return out;
             }
 
-            std::string Name() const override { return name; }
+            std::string Name() const override {
+                return name;
+            }
 
         private:
             mz_zip_archive zip{};

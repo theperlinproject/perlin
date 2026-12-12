@@ -23,7 +23,7 @@ namespace perlin {
             std::lock_guard lock(statusMutex);
             state.slot = std::clamp(inventory.selected, 0, 8);
             if (IsJava()) {
-                const auto& held = javaInventory.player[36 + state.slot];
+                const auto& held = javaPlay.inventory.player[36 + state.slot];
                 if (java::Empty(held) || (held.id != 386 && held.id != 387))
                     return false;
                 state.javaBook = java::ReadBook(held);
@@ -51,8 +51,8 @@ namespace perlin {
                     (info.name != "minecraft:writable_book" && info.name != "minecraft:written_book"))
                     return false;
                 state.original.editable = info.name == "minecraft:writable_book";
-                state.revision = itemSlotRevisions[state.slot];
-                state.epoch = itemStateRevision;
+                state.revision = inventoryState.itemSlotRevisions[state.slot];
+                state.epoch = inventoryState.itemStateRevision;
                 if (const auto* bytes = BookNbt(InvRawLocked(state.slot))) {
                     auto nbt = ParseItemNbt(*bytes, true);
                     if (!nbt.ok) {
@@ -69,47 +69,49 @@ namespace perlin {
         // editor truncate them to its writable-page limit.
         if (state.original.pages.size() > book::kMaxPages)
             state.original.editable = false;
-        std::lock_guard lock(serverUiMutex);
+        std::lock_guard lock(serverUi.mutex);
         if (state.world != WorldSerial())
             return true;
-        if (openBook && !openBook->pending && openBook->original.editable)
+        if (serverUi.openBook && !serverUi.openBook->pending && serverUi.openBook->original.editable)
             return true;
-        state.original.token = ++bookSerial;
-        openBook = std::move(state);
+        state.original.token = ++serverUi.bookSerial;
+        serverUi.openBook = std::move(state);
         return true;
     }
 
     bool GameSession::TakeBook(book::Document& out) {
-        std::lock_guard lock(serverUiMutex);
-        if (!openBook || !openBook->pending || openBook->world != WorldSerial())
+        std::lock_guard lock(serverUi.mutex);
+        if (!serverUi.openBook || !serverUi.openBook->pending || serverUi.openBook->world != WorldSerial())
             return false;
-        openBook->pending = false;
-        out = openBook->original;
+        serverUi.openBook->pending = false;
+        out = serverUi.openBook->original;
         if (out.pages.empty())
             out.pages.emplace_back();
         return true;
     }
 
     bool GameSession::BookOpen(uint64_t token) const {
-        std::lock_guard lock(serverUiMutex);
-        return openBook && openBook->original.token == token && openBook->world == WorldSerial();
+        std::lock_guard lock(serverUi.mutex);
+        return serverUi.openBook && serverUi.openBook->original.token == token &&
+               serverUi.openBook->world == WorldSerial();
     }
 
     void GameSession::CancelBook(uint64_t token) {
-        std::lock_guard lock(serverUiMutex);
-        if (openBook && openBook->original.token == token)
-            openBook.reset();
+        std::lock_guard lock(serverUi.mutex);
+        if (serverUi.openBook && serverUi.openBook->original.token == token)
+            serverUi.openBook.reset();
     }
 
     bool GameSession::RunBookCommand(uint64_t token, size_t page, size_t action) {
         std::string command;
         {
-            std::lock_guard lock(serverUiMutex);
-            if (!openBook || openBook->original.token != token || openBook->world != WorldSerial() ||
-                page >= openBook->original.pages.size() || openBook->original.editable ||
-                action >= openBook->original.pages[page].actions.size())
+            std::lock_guard lock(serverUi.mutex);
+            if (!serverUi.openBook || serverUi.openBook->original.token != token ||
+                serverUi.openBook->world != WorldSerial() ||
+                page >= serverUi.openBook->original.pages.size() || serverUi.openBook->original.editable ||
+                action >= serverUi.openBook->original.pages[page].actions.size())
                 return false;
-            command = openBook->original.pages[page].actions[action].value;
+            command = serverUi.openBook->original.pages[page].actions[action].value;
         }
         return command.starts_with("java:run:") && SendChat(command.substr(9));
     }
@@ -117,20 +119,22 @@ namespace perlin {
     bool GameSession::FinishBook(const book::Document& document, bool sign) {
         OpenBookState state;
         {
-            std::lock_guard lock(serverUiMutex);
-            if (!openBook || openBook->world != WorldSerial() || openBook->original.token != document.token ||
-                !book::ValidEdit(openBook->original, document, sign))
+            std::lock_guard lock(serverUi.mutex);
+            if (!serverUi.openBook || serverUi.openBook->world != WorldSerial() ||
+                serverUi.openBook->original.token != document.token ||
+                !book::ValidEdit(serverUi.openBook->original, document, sign))
                 return false;
-            state = *openBook;
+            state = *serverUi.openBook;
         }
         {
             std::lock_guard lock(statusMutex);
             if (state.slot != inventory.selected || state.world != WorldSerial())
                 return false;
             if (IsJava()) {
-                if (javaInventory.player[36 + state.slot] != state.javaBook.stack)
+                if (javaPlay.inventory.player[36 + state.slot] != state.javaBook.stack)
                     return false;
-            } else if (state.epoch != itemStateRevision || state.revision != itemSlotRevisions[state.slot] ||
+            } else if (state.epoch != inventoryState.itemStateRevision ||
+                       state.revision != inventoryState.itemSlotRevisions[state.slot] ||
                        inventory.hotbar[state.slot].name != "minecraft:writable_book")
                 return false;
         }
@@ -147,7 +151,7 @@ namespace perlin {
             book.modified = pages != book.pages || sign;
             book.pages = std::move(pages);
             book.title = document.title;
-            if (javaModern) {
+            if (javaPlay.modern) {
                 if (book.modified && state.world == WorldSerial() && JavaTransport()) {
                     java::Writer packet;
                     packet.Var(state.slot);
@@ -205,7 +209,7 @@ namespace perlin {
                 packet.type = proto::BookEditPacketType::Sign;
                 packet.title = document.title;
                 packet.author = playerName;
-                packet.xuid = onlineCreds.xuid;
+                packet.xuid = connectionState.onlineCreds.xuid;
                 ok = state.world == WorldSerial() && Send(packet);
             }
         }

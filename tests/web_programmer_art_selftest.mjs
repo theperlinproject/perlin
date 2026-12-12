@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createHash, webcrypto } from 'node:crypto';
-const loader = fs.readFileSync(new URL('../web/static/perlin-loader.js', import.meta.url), 'utf8');
+const loader = fs.readFileSync(new URL('../platforms/web/static/perlin-loader.js', import.meta.url), 'utf8');
 const code = loader.slice(loader.indexOf('  function programmerArtReady()'), loader.indexOf('  async function ensureClientAssets()'));
 const original = Uint8Array.from([80,75,3,4,...Array(36).fill(13)]);
 const hash = createHash('sha1').update(original).digest('hex');

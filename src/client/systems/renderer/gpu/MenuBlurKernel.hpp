@@ -14,8 +14,10 @@ namespace perlin::gpu {
 
     inline MenuBlurKernel BuildMenuBlurKernel(float radius) noexcept {
         // Keep large or unusual radii on the original path, no heap work.
-        if (!std::isfinite(radius) || radius <= 0.01f || radius > 32.0f) return {};
-        constexpr std::array<double, 5> w{0.2270270270, 0.1945945946, 0.1216216216, 0.0540540541, 0.0162162162};
+        if (!std::isfinite(radius) || radius <= 0.01f || radius > 32.0f)
+            return {};
+        constexpr std::array<double, 5> w{0.2270270270, 0.1945945946, 0.1216216216, 0.0540540541,
+                                          0.0162162162};
         std::array<double, 34> pixels{};
         pixels[0] = w[0];
         const double step = static_cast<double>(radius) * 0.25;
@@ -31,8 +33,12 @@ namespace perlin::gpu {
         MenuBlurKernel out;
         out.weights[0] = static_cast<float>(pixels[0]);
         for (unsigned at = 1; at <= 32;) {
-            if (pixels[at] == 0.0) { ++at; continue; }
-            if (out.pairs == 3) return {}; // no improvement over original
+            if (pixels[at] == 0.0) {
+                ++at;
+                continue;
+            }
+            if (out.pairs == 3)
+                return {}; // no improvement over original
             const double next = pixels[at + 1], sum = pixels[at] + next;
             const unsigned i = ++out.pairs;
             out.weights[i] = static_cast<float>(sum);

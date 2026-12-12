@@ -18,7 +18,9 @@ namespace perlin::replay {
         double KeyTime(int track, int index) const;
         Interp InterpOf(int track, int index) const;
 
-        const KeySelection& Selection() const { return sel; }
+        const KeySelection& Selection() const {
+            return sel;
+        }
         bool Valid() const {
             return sel.track >= 0 && sel.track < kTrackCount && sel.index >= 0 &&
                    sel.index < Count(sel.track);
@@ -28,8 +30,12 @@ namespace perlin::replay {
             sel.track = track;
             sel.index = index;
         }
-        void Deselect() { Select(-1, -1); }
-        bool OnTrack(int track) const { return Valid() && sel.track == track; }
+        void Deselect() {
+            Select(-1, -1);
+        }
+        bool OnTrack(int track) const {
+            return Valid() && sel.track == track;
+        }
 
         CamKey* SelectedCamera() {
             return OnTrack(kCameraTrack) ? &tl.camera[static_cast<size_t>(sel.index)] : nullptr;
@@ -68,7 +74,9 @@ namespace perlin::replay {
         static constexpr double kMinSpanMs = 200.0;
 
         void Normalize(double durationMs);
-        void Fit() { span = 0; }
+        void Fit() {
+            span = 0;
+        }
         void Follow(double tMs, double durationMs);
         void Pan(double wheel, double durationMs);
         void ZoomAt(double anchorMs, double fraction, double wheel, double durationMs);

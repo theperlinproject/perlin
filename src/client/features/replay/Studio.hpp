@@ -75,11 +75,18 @@ namespace perlin::replay {
 
         // All mutations are executed at a render-frame boundary, never inside a WASM callback.
         uint64_t SubmitAutomation(const abi::ReplayActionData& request, const std::string& owner = {});
-        std::optional<abi::ReplayCommandInfo> AutomationResult(uint64_t ticket, const std::string& owner = {}) const;
-        using AutomationJobs = OwnedJobs<abi::ReplayActionData,abi::ReplayCommandInfo>;
-        AutomationJobs::CancelResult CancelAutomation(const std::string& owner,uint64_t ticket) {return automationJobs.Cancel(owner,ticket);}
-        std::vector<abi::ReplayCommandInfo> ListAutomation(const std::string& owner) const {return automationJobs.List(owner);}
-        void DropAutomation(const std::string& owner) {automationJobs.Drop(owner);}
+        std::optional<abi::ReplayCommandInfo> AutomationResult(uint64_t ticket,
+                                                               const std::string& owner = {}) const;
+        using AutomationJobs = OwnedJobs<abi::ReplayActionData, abi::ReplayCommandInfo>;
+        AutomationJobs::CancelResult CancelAutomation(const std::string& owner, uint64_t ticket) {
+            return automationJobs.Cancel(owner, ticket);
+        }
+        std::vector<abi::ReplayCommandInfo> ListAutomation(const std::string& owner) const {
+            return automationJobs.List(owner);
+        }
+        void DropAutomation(const std::string& owner) {
+            automationJobs.Drop(owner);
+        }
         abi::ReplayStateInfo AutomationState() const;
         abi::ReplayTimelineData AutomationTimeline() const;
         void PumpAutomation();
@@ -91,30 +98,62 @@ namespace perlin::replay {
         void FinishRecording(const char* why);
         void StartPlayback(const std::string& path);
         bool ImportMedia(const std::string& path);
-        const SceneSettings& Scene() const { return timeline.scene; }
+        const SceneSettings& Scene() const {
+            return timeline.scene;
+        }
         void Pump(float dt);
         void PrepareCameraInput(bool focused);
-        bool UsesEditorCamera() const { return replayCtl.Playing() && replayCtl.cameraMode != CameraMode::Follow; }
+        bool UsesEditorCamera() const {
+            return replayCtl.Playing() && replayCtl.cameraMode != CameraMode::Follow;
+        }
         bool UpdateScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH);
 
-        bool Exporting() const { return exportJob.active; }
-        bool MenuOpen() const { return exportUi.open || kfUi.open; }
-        bool EditorVisible() const { return editorUi.open && !editorUi.cleanPreview; }
-        int GuiScaleOption(int w, int h) const {
-            return replayCtl.Playing() && (exportUi.open || (editorUi.open && !editorUi.cleanPreview && !kfUi.open)) &&
-                   !exportJob.active && !host.PauseOpen() && host.LoadingDone()
-                       ? ui::ReplayEditorScale(w, h) : options.guiScale;
+        bool Exporting() const {
+            return exportJob.active;
         }
-        bool HidesHud() const { return replayCtl.Playing() && replayUi.hideHud; }
-        bool ShowsPlayers() const { return replayUi.showPlayers; }
-        bool ShowsEntities() const { return replayUi.showEntities; }
-        bool ShowsNametags() const { return replayUi.showNametags; }
-        bool FiltersEntities() const { return !replayUi.showPlayers || !replayUi.showEntities || !replayUi.showNametags; }
-        float FovOverride() const { return replayUi.fovOverride; }
-        float Roll() const { return replayUi.roll; }
-        bool TimeOfDayAt(double timeMs, float& ticks) const { return timeline.TimeOfDayAt(timeMs, ticks); }
-        double ActorPartialTick() const { return replayTickClock.Partial(); }
-        float ActorFrameDelta() const { return replayActorDelta; }
+        bool MenuOpen() const {
+            return exportUi.open || kfUi.open;
+        }
+        bool EditorVisible() const {
+            return editorUi.open && !editorUi.cleanPreview;
+        }
+        int GuiScaleOption(int w, int h) const {
+            return replayCtl.Playing() &&
+                           (exportUi.open || (editorUi.open && !editorUi.cleanPreview && !kfUi.open)) &&
+                           !exportJob.active && !host.PauseOpen() && host.LoadingDone()
+                       ? ui::ReplayEditorScale(w, h)
+                       : options.guiScale;
+        }
+        bool HidesHud() const {
+            return replayCtl.Playing() && replayUi.hideHud;
+        }
+        bool ShowsPlayers() const {
+            return replayUi.showPlayers;
+        }
+        bool ShowsEntities() const {
+            return replayUi.showEntities;
+        }
+        bool ShowsNametags() const {
+            return replayUi.showNametags;
+        }
+        bool FiltersEntities() const {
+            return !replayUi.showPlayers || !replayUi.showEntities || !replayUi.showNametags;
+        }
+        float FovOverride() const {
+            return replayUi.fovOverride;
+        }
+        float Roll() const {
+            return replayUi.roll;
+        }
+        bool TimeOfDayAt(double timeMs, float& ticks) const {
+            return timeline.TimeOfDayAt(timeMs, ticks);
+        }
+        double ActorPartialTick() const {
+            return replayTickClock.Partial();
+        }
+        float ActorFrameDelta() const {
+            return replayActorDelta;
+        }
         void Finalize();
 
         void ExportPreFrame(std::chrono::steady_clock::time_point& frameStart, float& dt);
@@ -179,10 +218,10 @@ namespace perlin::replay {
         void SaveTimeline();
         std::string MediaPath(const MediaClip& clip) const;
 
-    struct ExportRequest {
-        replay::ExportConfig cfg;
-        bool screenshot = false;
-    };
+        struct ExportRequest {
+            replay::ExportConfig cfg;
+            bool screenshot = false;
+        };
 
         bool UpdateExportMenu(ui::Hud& hud, int fbW, int fbH);
         void ExportOpenMenu();

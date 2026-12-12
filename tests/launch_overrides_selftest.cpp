@@ -38,9 +38,9 @@ namespace {
 }
 
 int main() {
-    const std::vector<std::string> pool = {"",          "host",         "host:19132",    "https://a.b",
-                                           "https://a.b:8443/", "http://x/",  "http://",       "https://",
-                                           "///",       "a//",          "[::1]:1",       "https://[::1]/"};
+    const std::vector<std::string> pool = {
+        "",        "host",     "host:19132", "https://a.b", "https://a.b:8443/", "http://x/",
+        "http://", "https://", "///",        "a//",         "[::1]:1",           "https://[::1]/"};
     std::mt19937 rng(11);
     for (int i = 0; i < 20000; ++i) {
         perlin::LaunchArgs args;

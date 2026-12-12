@@ -9,7 +9,9 @@
 namespace perlin::physics::bds {
     namespace detail {
         inline float SineSmallPositive(float angle) {
-            const auto constant = [](uint32_t bits) { return std::bit_cast<float>(bits); };
+            const auto constant = [](uint32_t bits) {
+                return std::bit_cast<float>(bits);
+            };
             const float roundedTurns = Round(Round(angle * constant(0x3ea2f983)) + 12582912.0f);
             const float turns = Round(roundedTurns - 12582912.0f);
             float reduced = Round(angle - Round(3.140625f * turns));
@@ -51,10 +53,18 @@ namespace perlin::physics::bds {
                 (head & 65535u);
             const uint32_t fractionLow = (carriedCenter << 16) + (tail & 65535u);
             const uint32_t sign = raw & 0x80000000u;
-            const auto f = [](uint32_t bits) { return std::bit_cast<float>(bits); };
-            const auto add = [](float a, float b) { return Round(a + b); };
-            const auto sub = [](float a, float b) { return Round(a - b); };
-            const auto mul = [](float a, float b) { return Round(a * b); };
+            const auto f = [](uint32_t bits) {
+                return std::bit_cast<float>(bits);
+            };
+            const auto add = [](float a, float b) {
+                return Round(a + b);
+            };
+            const auto sub = [](float a, float b) {
+                return Round(a - b);
+            };
+            const auto mul = [](float a, float b) {
+                return Round(a * b);
+            };
             const float whole = f((fractionHigh >> 9) | (0x3f800000u ^ sign));
             const float grid = add(whole, f(0x47400000));
             const float lowScale = f(0x28800000u ^ sign);

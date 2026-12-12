@@ -8,22 +8,32 @@ namespace perlin::gpu {
     // switch can change layouts, so invalidate the dependent bindings as well.
     class ModBindingCache {
     public:
-        void Reset() { *this = {}; }
+        void Reset() {
+            *this = {};
+        }
 
         bool Pipeline(uint32_t handle) {
-            if (pipeline == handle) return false;
+            if (pipeline == handle)
+                return false;
             Reset();
             pipeline = handle;
             return true;
         }
-        bool Uniform(uint32_t handle, uint32_t offset) { return Change(uniform, {handle, offset}); }
-        bool Textures(uint32_t handle) { return Change(textures, {handle, 0}); }
-        bool Storage(uint32_t handle) { return Change(storage, {handle, 0}); }
+        bool Uniform(uint32_t handle, uint32_t offset) {
+            return Change(uniform, {handle, offset});
+        }
+        bool Textures(uint32_t handle) {
+            return Change(textures, {handle, 0});
+        }
+        bool Storage(uint32_t handle) {
+            return Change(storage, {handle, 0});
+        }
         bool Vertex(uint32_t slot, uint32_t handle, uint64_t offset) {
             return Change(vertices[slot], {handle, offset});
         }
         bool Index(uint32_t handle, uint64_t offset, bool wide) {
-            if (index == Binding{handle, offset} && indexWide == wide) return false;
+            if (index == Binding{handle, offset} && indexWide == wide)
+                return false;
             index = {handle, offset};
             indexWide = wide;
             return true;
@@ -36,7 +46,8 @@ namespace perlin::gpu {
             bool operator==(const Binding&) const = default;
         };
         static bool Change(Binding& current, Binding next) {
-            if (current == next) return false;
+            if (current == next)
+                return false;
             current = next;
             return true;
         }

@@ -79,7 +79,8 @@ int main() {
     CHECK(at(-18000.0).skyColor == at(6000.0).skyColor);
     for (int day = 0; day < 16; day++)
         CHECK(at(day * 24000.0 + 5000.0).moonPhase == day % 8);
-    CHECK(EaseSunCurve(0.0f) == 0.0f && approxEqual(EaseSunCurve(1.0f), 1.0f) && approxEqual(EaseSunCurve(0.5f), 0.5f));
+    CHECK(EaseSunCurve(0.0f) == 0.0f && approxEqual(EaseSunCurve(1.0f), 1.0f) &&
+          approxEqual(EaseSunCurve(0.5f), 0.5f));
     CHECK(approxEqual(at(0.0).sunAngle, 2.0f * pi * EaseSunCurve(0.75f), 5.0e-3f));
 
     EnvironmentInput raining;
@@ -95,7 +96,9 @@ int main() {
     day.blockLightTint = glm::vec3(1.0f, 216.0f / 255.0f, 140.0f / 255.0f);
     uint8_t map[kLightmapBytes];
     BuildLightmap(day, map);
-    auto texel = [&](int sky, int block) { return map + (sky * kLightmapSize + block) * 4; };
+    auto texel = [&](int sky, int block) {
+        return map + (sky * kLightmapSize + block) * 4;
+    };
     CHECK(texel(15, 0)[0] == 255 && texel(15, 0)[2] == 255);
     CHECK(texel(0, 0)[0] == 24);
     CHECK(texel(0, 8)[2] < texel(0, 8)[0]);

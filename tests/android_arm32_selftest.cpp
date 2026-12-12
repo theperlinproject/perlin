@@ -10,7 +10,13 @@
 
 int main() {
     unsigned checks = 0;
-    auto check = [&](bool ok) { ++checks; if (!ok) { std::cerr << "ARM32 check " << checks << " failed\n"; std::exit(1); } };
+    auto check = [&](bool ok) {
+        ++checks;
+        if (!ok) {
+            std::cerr << "ARM32 check " << checks << " failed\n";
+            std::exit(1);
+        }
+    };
     using namespace perlin;
     for (unsigned c = 0; c <= 512; ++c) {
         const auto p = ChooseRenderWorkers(c, true, false, true);
@@ -33,7 +39,11 @@ int main() {
     check(download::ReportProgress(p, (1ull << 32) + 23, total));
     check(p.done == (1ull << 32) + 23 && p.total == total);
     std::atomic<bool> finished = false;
-    std::thread writer([&] { for (uint64_t i = 0; i < 100000; ++i) download::ReportProgress(p, (3ull << 32) | i, total); finished = true; });
+    std::thread writer([&] {
+        for (uint64_t i = 0; i < 100000; ++i)
+            download::ReportProgress(p, (3ull << 32) | i, total);
+        finished = true;
+    });
     while (!finished.load()) {
         const auto done = p.done.load();
         check(done == (1ull << 32) + 23 || (done >> 32) == 3);

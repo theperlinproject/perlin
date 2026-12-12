@@ -35,7 +35,8 @@ namespace perlin::bench {
         double shownIntervalMedianMs = 0, shownIntervalP95Ms = 0;
     };
 
-    Stats Compute(std::vector<double> frameMs, size_t generatedFrames = 0, std::vector<double> shownIntervals = {});
+    Stats Compute(std::vector<double> frameMs, size_t generatedFrames = 0,
+                  std::vector<double> shownIntervals = {});
 
     struct Pose {
         double x = 0, y = 0, z = 0;
@@ -48,8 +49,10 @@ namespace perlin::bench {
         int firstWidth = 0, firstHeight = 0, minEffectiveDistance = 0, minGrantedDistance = 0;
         float minScale = 1.0f, maxScale = 1.0f;
         size_t meshedAtStart = 0, meshedAtEnd = 0, peakPending = 0;
-        size_t gpuCullFrames = 0, occlusionFrames = 0, reusedCullFrames = 0, asyncCullFrames = 0, safeModeFrames = 0;
-        size_t localIndexFrames = 0, lateSkyFrames = 0, bloomMaskedFrames = 0, hizDispatches = 0, nearFirstFrames = 0;
+        size_t gpuCullFrames = 0, occlusionFrames = 0, reusedCullFrames = 0, asyncCullFrames = 0,
+               safeModeFrames = 0;
+        size_t localIndexFrames = 0, lateSkyFrames = 0, bloomMaskedFrames = 0, hizDispatches = 0,
+               nearFirstFrames = 0;
         uint64_t terrainVertexBytes = 0, terrainIndexBytes = 0, packedVertexBytes = 0;
         void Observe(int width, int height, float scale, int effective, int granted, size_t meshed,
                      size_t pending, bool focused, bool shaderReady);
@@ -75,19 +78,33 @@ namespace perlin::bench {
     class Run {
     public:
         explicit Run(Settings s) : settings(std::move(s)) {}
-        const Settings& Config() const { return settings; }
-        Phase Current() const { return phase; }
+        const Settings& Config() const {
+            return settings;
+        }
+        Phase Current() const {
+            return phase;
+        }
 
         void Spawned(double x, double y, double z);
-        bool HasSpawn() const { return spawned; }
+        bool HasSpawn() const {
+            return spawned;
+        }
 
         Pose Frame(double frameSeconds, int generated = 0, bool submitted = true);
-        size_t GeneratedFrames() const { return generated; }
-        const std::vector<double>& FrameTimes() const { return frameMs; }
+        size_t GeneratedFrames() const {
+            return generated;
+        }
+        const std::vector<double>& FrameTimes() const {
+            return frameMs;
+        }
         // intervals between frames shown, kept while recording
         void Shown(std::span<const double> intervalsMs);
-        const std::vector<double>& ShownIntervals() const { return shownIntervals; }
-        double Elapsed() const { return elapsed; }
+        const std::vector<double>& ShownIntervals() const {
+            return shownIntervals;
+        }
+        double Elapsed() const {
+            return elapsed;
+        }
 
         float Progress() const;
 

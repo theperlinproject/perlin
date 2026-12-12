@@ -22,7 +22,9 @@ namespace perlin {
         void SetServerOverlay(std::string path);
         bool ServerOverlayLoaded() const;
         bool Active() const;
-        uint64_t Generation() const { return generation.load(); }
+        uint64_t Generation() const {
+            return generation.load();
+        }
         bool Load(const std::string& rel, Texture& out) const;
         bool LoadCandidates(const std::vector<std::string>& paths, Texture& out) const;
         javapack::GrassLayers LoadJavaGrassLayers(const std::vector<std::string>& sidePaths) const;
@@ -31,12 +33,15 @@ namespace perlin {
         std::vector<std::string> ListFiles(const std::string& dirRel, const std::string& suffix) const;
         std::string Description() const;
 
-        struct AssetLayer { std::string name; bool java; };
+        struct AssetLayer {
+            std::string name;
+            bool java;
+        };
         std::pair<uint64_t, std::vector<AssetLayer>> AssetLayers() const;
         bool AssetRead(uint64_t version, uint32_t layer, const std::string& path, std::vector<uint8_t>& out,
                        size_t limit = 1u << 20) const;
-        bool AssetFiles(uint64_t version, uint32_t layer, const std::string& directory, const std::string& suffix,
-                        std::vector<std::string>& out) const;
+        bool AssetFiles(uint64_t version, uint32_t layer, const std::string& directory,
+                        const std::string& suffix, std::vector<std::string>& out) const;
         bool ReplaceRuntime(const std::string& owner, runtime_assets::Files files);
         bool RemoveRuntime(const std::string& owner);
         std::vector<std::string> RuntimeFiles(const std::string& owner) const;

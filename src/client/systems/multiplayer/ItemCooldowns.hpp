@@ -61,8 +61,7 @@ namespace perlin::itemcooldown {
             // truncates toward zero. Malformed/out-of-range values retain the
             // default rather than invoking an undefined C++ conversion.
             const float ticks = static_cast<float>(duration->NumberOr(0)) * 20.0f;
-            if (std::isfinite(ticks) &&
-                static_cast<double>(ticks) >= std::numeric_limits<int32_t>::min() &&
+            if (std::isfinite(ticks) && static_cast<double>(ticks) >= std::numeric_limits<int32_t>::min() &&
                 static_cast<double>(ticks) <= std::numeric_limits<int32_t>::max())
                 out.durationTicks = static_cast<int32_t>(ticks);
         }
@@ -80,7 +79,9 @@ namespace perlin::itemcooldown {
             return it == remaining.end() ? 0 : it->second;
         }
 
-        bool Active(std::string_view category) const { return Remaining(category) > 0; }
+        bool Active(std::string_view category) const {
+            return Remaining(category) > 0;
+        }
 
         void Tick() {
             for (auto& [category, ticks] : remaining)
@@ -88,7 +89,9 @@ namespace perlin::itemcooldown {
                     --ticks;
         }
 
-        void Clear() { remaining.clear(); }
+        void Clear() {
+            remaining.clear();
+        }
 
     private:
         std::map<std::string, int32_t, std::less<>> remaining;

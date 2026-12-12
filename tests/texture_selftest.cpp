@@ -45,8 +45,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     const bool packOnly = std::string_view(argv[1]) == "--pack-only";
-    const fs::path tmp = fs::temp_directory_path() /
-                         (packOnly ? "perlin_texture_pack_test" : "perlin_texture_test");
+    const fs::path tmp =
+        fs::temp_directory_path() / (packOnly ? "perlin_texture_pack_test" : "perlin_texture_test");
     fs::remove_all(tmp);
     fs::create_directories(tmp / "packs/Fake 64x/textures/blocks");
 
@@ -110,7 +110,8 @@ int main(int argc, char** argv) {
     if (packOnly) {
         pack.Close();
         fs::remove_all(tmp);
-        std::cout << (failures ? "texture_pack_selftest FAILED" : "texture_pack_selftest passed") << std::endl;
+        std::cout << (failures ? "texture_pack_selftest FAILED" : "texture_pack_selftest passed")
+                  << std::endl;
         return failures ? 1 : 0;
     }
 
@@ -149,8 +150,10 @@ int main(int argc, char** argv) {
             continue;
         for (int layer = 0; layer < 2; ++layer) {
             FireLayer fire{layer == 0 ? appearance->top : appearance->bottom, layer == 0 ? 16 : 0, {}};
-            const std::string path = vanilla + "/textures/blocks/" + name + "_" + std::to_string(layer) + ".png";
-            const bool valid = LoadTexture(path, fire.strip) && fire.strip.width == 16 && fire.strip.height == 512;
+            const std::string path =
+                vanilla + "/textures/blocks/" + name + "_" + std::to_string(layer) + ".png";
+            const bool valid =
+                LoadTexture(path, fire.strip) && fire.strip.width == 16 && fire.strip.height == 512;
             CHECK(valid);
             if (valid)
                 fireLayers.push_back(std::move(fire));
@@ -177,7 +180,9 @@ int main(int argc, char** argv) {
     checkFireFrames(0);
     for (int tick : {1, 15, 16, 31, 32}) {
         int animated = 0;
-        lib.PollAnimation(tick, [&](int, const uint8_t*) { animated++; });
+        lib.PollAnimation(tick, [&](int, const uint8_t*) {
+            animated++;
+        });
         CHECK(animated >= 4);
         checkFireFrames(tick);
     }

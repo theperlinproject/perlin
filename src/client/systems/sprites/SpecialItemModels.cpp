@@ -28,7 +28,7 @@ namespace perlin::ui::special {
         // A ModelPart's pose: translate, then rotate Z, Y, X (PoseStack.translateAndRotate), then scale.
         struct Bone {
             int parent;
-            glm::vec3 offset, rotation;  // pixels, radians
+            glm::vec3 offset, rotation; // pixels, radians
             float scale;
         };
         struct Box {
@@ -41,7 +41,7 @@ namespace perlin::ui::special {
             float texW, texH;
             std::vector<Bone> bones;
             std::vector<Box> boxes;
-            int flagBone = -1;  // banner flag: tinted with the base colour
+            int flagBone = -1; // banner flag: tinted with the base colour
         };
 
         glm::mat4 BoneMatrix(const Def& def, int bone) {
@@ -57,7 +57,10 @@ namespace perlin::ui::special {
         }
 
         Def Plain(const char* texture, float texW, float texH, bool hat) {
-            Def d{texture, texW, texH, {{-1, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f}},
+            Def d{texture,
+                  texW,
+                  texH,
+                  {{-1, glm::vec3(0.0f), glm::vec3(0.0f), 1.0f}},
                   {{0, -4, -8, -4, 8, 8, 8, 0, 0, 0, false}}};
             if (hat)
                 d.boxes.push_back({0, -4, -8, -4, 8, 8, 8, 32, 0, 0.25f, false});
@@ -157,15 +160,27 @@ namespace perlin::ui::special {
         // DyeColor.getTextureDiffuseColor.
         glm::vec3 DyeTint(const std::string& color) {
             static const std::array<std::pair<const char*, uint32_t>, 16> kDyes = {{
-                {"white", 0xF9FFFE},   {"orange", 0xF9801D}, {"magenta", 0xC74EBD}, {"light_blue", 0x3AB3DA},
-                {"yellow", 0xFED83D},  {"lime", 0x80C71F},   {"pink", 0xF38BAA},    {"gray", 0x474F52},
-                {"light_gray", 0x9D9D97}, {"cyan", 0x169C9C}, {"purple", 0x8932B8}, {"blue", 0x3C44AA},
-                {"brown", 0x835432},   {"green", 0x5E7C16},  {"red", 0xB02E26},     {"black", 0x1D1D21},
+                {"white", 0xF9FFFE},
+                {"orange", 0xF9801D},
+                {"magenta", 0xC74EBD},
+                {"light_blue", 0x3AB3DA},
+                {"yellow", 0xFED83D},
+                {"lime", 0x80C71F},
+                {"pink", 0xF38BAA},
+                {"gray", 0x474F52},
+                {"light_gray", 0x9D9D97},
+                {"cyan", 0x169C9C},
+                {"purple", 0x8932B8},
+                {"blue", 0x3C44AA},
+                {"brown", 0x835432},
+                {"green", 0x5E7C16},
+                {"red", 0xB02E26},
+                {"black", 0x1D1D21},
             }};
             for (const auto& [name, rgb] : kDyes)
                 if (color == name)
-                    return glm::vec3(static_cast<float>((rgb >> 16) & 0xFF), static_cast<float>((rgb >> 8) & 0xFF),
-                                     static_cast<float>(rgb & 0xFF)) /
+                    return glm::vec3(static_cast<float>((rgb >> 16) & 0xFF),
+                                     static_cast<float>((rgb >> 8) & 0xFF), static_cast<float>(rgb & 0xFF)) /
                            255.0f;
             return glm::vec3(1.0f);
         }
@@ -235,41 +250,106 @@ namespace perlin::ui::special {
             std::vector<BedFace> faces;
         };
         const BedBox kBedFoot[] = {
-            {{0, 3, 0}, {16, 9, 16}, {{0, 0, 0, 16, 16, 8}, {1, 0, 0, 16, 16, 0}, {3, 0, 7, 16, 13, 1},
-                                      {4, 0, 7, 16, 13, 3}, {5, 0, 7, 16, 13, 2}}},
-            {{0, 0, 13}, {3, 3, 16}, {{0, 7, 13, 10, 16, 3}, {2, 10, 13, 13, 16, 3}, {3, 0, 13, 3, 16, 1},
-                                      {4, 13, 13, 16, 16, 3}, {5, 3, 13, 6, 16, 1}}},
-            {{13, 0, 13}, {16, 3, 16}, {{0, 6, 13, 9, 16, 2}, {2, 3, 13, 6, 16, 2}, {3, 13, 13, 16, 16, 1},
-                                        {4, 10, 13, 13, 16, 1}, {5, 0, 13, 3, 16, 2}}},
+            {{0, 3, 0},
+             {16, 9, 16},
+             {{0, 0, 0, 16, 16, 8},
+              {1, 0, 0, 16, 16, 0},
+              {3, 0, 7, 16, 13, 1},
+              {4, 0, 7, 16, 13, 3},
+              {5, 0, 7, 16, 13, 2}}},
+            {{0, 0, 13},
+             {3, 3, 16},
+             {{0, 7, 13, 10, 16, 3},
+              {2, 10, 13, 13, 16, 3},
+              {3, 0, 13, 3, 16, 1},
+              {4, 13, 13, 16, 16, 3},
+              {5, 3, 13, 6, 16, 1}}},
+            {{13, 0, 13},
+             {16, 3, 16},
+             {{0, 6, 13, 9, 16, 2},
+              {2, 3, 13, 6, 16, 2},
+              {3, 13, 13, 16, 16, 1},
+              {4, 10, 13, 13, 16, 1},
+              {5, 0, 13, 3, 16, 2}}},
         };
         const BedBox kBedHead[] = {
-            {{0, 3, 0}, {16, 9, 16}, {{0, 0, 0, 16, 16, 8}, {1, 0, 0, 16, 16, 4}, {2, 0, 7, 16, 13, 5},
-                                      {4, 0, 7, 16, 13, 7}, {5, 0, 7, 16, 13, 6}}},
-            {{0, 0, 0}, {3, 3, 3}, {{0, 6, 13, 9, 16, 7}, {2, 13, 13, 16, 16, 5}, {3, 3, 13, 6, 16, 7},
-                                    {4, 0, 13, 3, 16, 7}, {5, 10, 13, 13, 16, 5}}},
-            {{13, 0, 0}, {16, 3, 3}, {{0, 7, 13, 10, 16, 6}, {2, 0, 13, 3, 16, 5}, {3, 10, 13, 13, 16, 6},
-                                      {4, 3, 13, 6, 16, 5}, {5, 13, 13, 16, 16, 6}}},
+            {{0, 3, 0},
+             {16, 9, 16},
+             {{0, 0, 0, 16, 16, 8},
+              {1, 0, 0, 16, 16, 4},
+              {2, 0, 7, 16, 13, 5},
+              {4, 0, 7, 16, 13, 7},
+              {5, 0, 7, 16, 13, 6}}},
+            {{0, 0, 0},
+             {3, 3, 3},
+             {{0, 6, 13, 9, 16, 7},
+              {2, 13, 13, 16, 16, 5},
+              {3, 3, 13, 6, 16, 7},
+              {4, 0, 13, 3, 16, 7},
+              {5, 10, 13, 13, 16, 5}}},
+            {{13, 0, 0},
+             {16, 3, 3},
+             {{0, 7, 13, 10, 16, 6},
+              {2, 0, 13, 3, 16, 5},
+              {3, 10, 13, 13, 16, 6},
+              {4, 3, 13, 6, 16, 5},
+              {5, 13, 13, 16, 16, 6}}},
         };
 
         // The item is the composite of the head model and the foot model translated one block south.
-        void EmitBedPiece(const BedBox* boxes, size_t count, float zOffset, std::vector<attachable::Quad>& out) {
-            static const glm::vec3 kNormals[6] = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+        void EmitBedPiece(const BedBox* boxes, size_t count, float zOffset,
+                          std::vector<attachable::Quad>& out) {
+            static const glm::vec3 kNormals[6] = {{0, -1, 0}, {0, 1, 0},  {0, 0, -1},
+                                                  {0, 0, 1},  {-1, 0, 0}, {1, 0, 0}};
             for (size_t b = 0; b < count; b++) {
                 const BedBox& box = boxes[b];
                 const float x0 = box.from[0], y0 = box.from[1], z0 = box.from[2];
                 const float x1 = box.to[0], y1 = box.to[1], z1 = box.to[2];
-                const auto P = [&](float x, float y, float z) { return glm::vec3(x, y, z) / 16.0f + glm::vec3(0, 0, zOffset); };
+                const auto P = [&](float x, float y, float z) {
+                    return glm::vec3(x, y, z) / 16.0f + glm::vec3(0, 0, zOffset);
+                };
                 for (const BedFace& f : box.faces) {
                     glm::vec3 tl, tr, br, bl;
                     switch (f.dir) {
-                    case 0: tl = P(x0, y0, z1); tr = P(x1, y0, z1); br = P(x1, y0, z0); bl = P(x0, y0, z0); break;
-                    case 1: tl = P(x0, y1, z0); tr = P(x1, y1, z0); br = P(x1, y1, z1); bl = P(x0, y1, z1); break;
-                    case 2: tl = P(x1, y1, z0); tr = P(x0, y1, z0); br = P(x0, y0, z0); bl = P(x1, y0, z0); break;
-                    case 3: tl = P(x0, y1, z1); tr = P(x1, y1, z1); br = P(x1, y0, z1); bl = P(x0, y0, z1); break;
-                    case 4: tl = P(x0, y1, z0); tr = P(x0, y1, z1); br = P(x0, y0, z1); bl = P(x0, y0, z0); break;
-                    default: tl = P(x1, y1, z1); tr = P(x1, y1, z0); br = P(x1, y0, z0); bl = P(x1, y0, z1); break;
+                    case 0:
+                        tl = P(x0, y0, z1);
+                        tr = P(x1, y0, z1);
+                        br = P(x1, y0, z0);
+                        bl = P(x0, y0, z0);
+                        break;
+                    case 1:
+                        tl = P(x0, y1, z0);
+                        tr = P(x1, y1, z0);
+                        br = P(x1, y1, z1);
+                        bl = P(x0, y1, z1);
+                        break;
+                    case 2:
+                        tl = P(x1, y1, z0);
+                        tr = P(x0, y1, z0);
+                        br = P(x0, y0, z0);
+                        bl = P(x1, y0, z0);
+                        break;
+                    case 3:
+                        tl = P(x0, y1, z1);
+                        tr = P(x1, y1, z1);
+                        br = P(x1, y0, z1);
+                        bl = P(x0, y0, z1);
+                        break;
+                    case 4:
+                        tl = P(x0, y1, z0);
+                        tr = P(x0, y1, z1);
+                        br = P(x0, y0, z1);
+                        bl = P(x0, y0, z0);
+                        break;
+                    default:
+                        tl = P(x1, y1, z1);
+                        tr = P(x1, y1, z0);
+                        br = P(x1, y0, z0);
+                        bl = P(x1, y0, z1);
+                        break;
                     }
-                    const float tu = static_cast<float>((f.tile % 4) * 16), tv = static_cast<float>((f.tile / 4) * 16);
+                    const float tu = static_cast<float>((f.tile % 4) * 16),
+                                tv = static_cast<float>((f.tile / 4) * 16);
                     const float u0 = (tu + f.u0) / 64.0f, v0 = (tv + f.v0) / 48.0f;
                     const float u1 = (tu + f.u1) / 64.0f, v1 = (tv + f.v1) / 48.0f;
                     attachable::Quad q;
@@ -288,8 +368,8 @@ namespace perlin::ui::special {
         }
     }
 
-    void AddJavaCube(std::vector<attachable::Quad>& out, const glm::mat4& pose, glm::vec3 origin, glm::vec3 size,
-                     glm::vec2 uv, glm::vec2 textureSize, float grow, bool mirror) {
+    void AddJavaCube(std::vector<attachable::Quad>& out, const glm::mat4& pose, glm::vec3 origin,
+                     glm::vec3 size, glm::vec2 uv, glm::vec2 textureSize, float grow, bool mirror) {
         float x0 = origin.x - grow, y0 = origin.y - grow, z0 = origin.z - grow;
         float x1 = origin.x + size.x + grow, y1 = origin.y + size.y + grow, z1 = origin.z + size.z + grow;
         if (mirror)
@@ -323,12 +403,12 @@ namespace perlin::ui::special {
             q.n = len > 1e-6f ? n / len : normal;
             out.push_back(q);
         };
-        polygon(5, 4, 0, 1, u1, v0, u2, v1, {0, -1, 0});  // down
-        polygon(2, 3, 7, 6, u2, v1, u3, v0, {0, 1, 0});   // up
-        polygon(0, 4, 7, 3, u0, v1, u1, v2, {-1, 0, 0});  // west
-        polygon(1, 0, 3, 2, u1, v1, u2, v2, {0, 0, -1});  // north
-        polygon(5, 1, 2, 6, u2, v1, u4, v2, {1, 0, 0});   // east
-        polygon(4, 5, 6, 7, u4, v1, u5, v2, {0, 0, 1});   // south
+        polygon(5, 4, 0, 1, u1, v0, u2, v1, {0, -1, 0}); // down
+        polygon(2, 3, 7, 6, u2, v1, u3, v0, {0, 1, 0});  // up
+        polygon(0, 4, 7, 3, u0, v1, u1, v2, {-1, 0, 0}); // west
+        polygon(1, 0, 3, 2, u1, v1, u2, v2, {0, 0, -1}); // north
+        polygon(5, 1, 2, 6, u2, v1, u4, v2, {1, 0, 0});  // east
+        polygon(4, 5, 6, 7, u4, v1, u5, v2, {0, 0, 1});  // south
     }
 
     bool VisibleIcon(const std::vector<uint8_t>& pixels) {

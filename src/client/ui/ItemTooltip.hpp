@@ -25,6 +25,6 @@ namespace perlin::ui {
     // Enchantment.getTranslatedName for a Java 1.8.9 enchantment id.
     std::string JavaEnchantmentName(int id, int level);
     void PlaceTooltip(int mouseX, int mouseY, int guiW, int guiH, int& x, int& y);
-    void AddTooltip(SceneBuilder& builder, const std::vector<TooltipLine>& lines, int mouseX, int mouseY, int guiW,
-                    int guiH);
+    void AddTooltip(SceneBuilder& builder, const std::vector<TooltipLine>& lines, int mouseX, int mouseY,
+                    int guiW, int guiH);
 }

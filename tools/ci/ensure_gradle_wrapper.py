@@ -36,7 +36,7 @@ def download():
 
 
 def ensure(root=ROOT):
-    wrapper = root / "android/gradle/wrapper"
+    wrapper = root / "platforms/android/gradle/wrapper"
     properties = (wrapper / "gradle-wrapper.properties").read_text(encoding="utf-8")
     if f"distributionUrl=https\\://services.gradle.org/distributions/gradle-{VERSION}-bin.zip" not in properties.splitlines():
         raise ValueError("Unexpected Gradle distribution URL; update the wrapper pins together")

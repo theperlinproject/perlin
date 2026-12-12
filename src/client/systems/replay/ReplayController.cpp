@@ -54,7 +54,8 @@ namespace perlin::replay {
             std::lock_guard lock(tapGate);
             if (generation.load() != gen)
                 return;
-            if (dir != 1) cache.OnToClient(id, body);
+            if (dir != 1)
+                cache.OnToClient(id, body);
             recorder.Push(dir == 1 ? Dir::ToServer : Dir::ToClient, id, body, dir == 2);
         };
     }
@@ -83,8 +84,11 @@ namespace perlin::replay {
         const std::vector<Record> snapshot = cache.Snapshot();
         recordingPacks = info.packs;
         return recorder.Start(
-            WorkDir(), std::move(m), snapshot, error, [this] { return cache.Snapshot(); }, info.snapshotMs,
-            160u << 20);
+            WorkDir(), std::move(m), snapshot, error,
+            [this] {
+                return cache.Snapshot();
+            },
+            info.snapshotMs, 160u << 20);
     }
 
     bool ReplayController::StopRecording(std::string& outPath, std::string& error) {
@@ -142,7 +146,9 @@ namespace perlin::replay {
             return false;
         }
         std::ranges::sort(files, [](const fs::path& a, const fs::path& b) {
-            auto num = [](const fs::path& p) { return std::atoi(p.filename().string().c_str() + 6); };
+            auto num = [](const fs::path& p) {
+                return std::atoi(p.filename().string().c_str() + 6);
+            };
             return num(a) < num(b);
         });
         Metadata m;
@@ -293,7 +299,8 @@ namespace perlin::replay {
         poseLookaheadReady = false;
         recorded = StartEyePose(meta.startPose);
         recordedAtMs = 0;
-        if (!reader || index == 0) return;
+        if (!reader || index == 0)
+            return;
         if (auto it = checkpointPoses.find(index); it != checkpointPoses.end()) {
             recorded = it->second.first;
             recordedAtMs = it->second.second;
@@ -305,7 +312,8 @@ namespace perlin::replay {
         std::vector<Record> previous;
         std::string error;
         for (size_t i = index; i > 0; --i) {
-            if (!reader->LoadChunk(i - 1, previous, error)) continue;
+            if (!reader->LoadChunk(i - 1, previous, error))
+                continue;
             bool found = false;
             for (auto it = previous.rbegin(); it != previous.rend(); ++it) {
                 if (ReadAuthInputPose(*it, recorded)) {
@@ -314,7 +322,8 @@ namespace perlin::replay {
                     break;
                 }
             }
-            if (found) break;
+            if (found)
+                break;
         }
         checkpointPoses.emplace(index, std::pair{recorded, recordedAtMs});
     }
@@ -342,7 +351,8 @@ namespace perlin::replay {
             target = meta.durationMs;
         const auto clockTo = [&](double ms) {
             ms = std::clamp(ms, timeMs, target);
-            if (ms > timeMs && advanceClock) advanceClock(ms);
+            if (ms > timeMs && advanceClock)
+                advanceClock(ms);
             timeMs = ms;
         };
         for (;;) {
@@ -409,7 +419,9 @@ namespace perlin::replay {
         m.timeMs = atMs;
         m.name = name;
         meta.markers.push_back(m);
-        std::ranges::sort(meta.markers, [](const Marker& a, const Marker& b) { return a.timeMs < b.timeMs; });
+        std::ranges::sort(meta.markers, [](const Marker& a, const Marker& b) {
+            return a.timeMs < b.timeMs;
+        });
     }
 
     bool ReplayController::SaveMarkers(std::string& error) {
@@ -432,7 +444,8 @@ namespace perlin::replay {
 
 namespace perlin::replay {
     Pose ReplayController::InterpolatedPose() const {
-        if (!recorded.known || !reader) return recorded;
+        if (!recorded.known || !reader)
+            return recorded;
         if (!poseLookaheadReady) {
             nextRecorded = {};
             nextRecordedAtMs = 0;
@@ -440,8 +453,10 @@ namespace perlin::replay {
             const auto scan = [&](const std::vector<Record>& records, size_t first) {
                 for (size_t i = first; i < records.size(); ++i) {
                     const Record& r = records[i];
-                    if (r.timeMs > horizon) return true;
-                    if (r.timeMs <= recordedAtMs || !ReadAuthInputPose(r, nextRecorded)) continue;
+                    if (r.timeMs > horizon)
+                        return true;
+                    if (r.timeMs <= recordedAtMs || !ReadAuthInputPose(r, nextRecorded))
+                        continue;
                     nextRecordedAtMs = r.timeMs;
                     return true;
                 }
@@ -452,10 +467,12 @@ namespace perlin::replay {
                 // must not interrupt the recorded player's interpolation.
                 std::vector<Record> future;
                 std::string error;
-                for (size_t i = chunkIndex + (chunkLoaded ? 1 : 0); i < meta.chunks.size() &&
-                     meta.chunks[i].startMs <= horizon; ++i) {
-                    if (!reader->LoadChunk(i, future, error)) break;
-                    if (scan(future, 0)) break;
+                for (size_t i = chunkIndex + (chunkLoaded ? 1 : 0);
+                     i < meta.chunks.size() && meta.chunks[i].startMs <= horizon; ++i) {
+                    if (!reader->LoadChunk(i, future, error))
+                        break;
+                    if (scan(future, 0))
+                        break;
                 }
             }
             poseLookaheadReady = true;

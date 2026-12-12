@@ -23,7 +23,10 @@ int main(int argc, char** argv) {
     mz_zip_archive jar{};
     if (!mz_zip_reader_init_file(&jar, argv[1], 0))
         return 1;
-    struct Asset { const char* source; const char* cached; };
+    struct Asset {
+        const char* source;
+        const char* cached;
+    };
     const Asset assets[] = {
         {"assets/minecraft/textures/item/spyglass_model.png", "spyglass_model.png"},
         {"assets/minecraft/textures/environment/rain.png", "weather_rain.png"},
@@ -34,13 +37,13 @@ int main(int argc, char** argv) {
         size_t size = 0;
         void* bytes = mz_zip_reader_extract_file_to_heap(&jar, asset.source, &size, 0);
         perlin::Texture expected;
-        const bool decoded = bytes &&
-            perlin::LoadTextureMemory(static_cast<const unsigned char*>(bytes), size, expected);
+        const bool decoded =
+            bytes && perlin::LoadTextureMemory(static_cast<const unsigned char*>(bytes), size, expected);
         mz_free(bytes);
         const auto path = std::filesystem::path(perlin::clientassets::Directory(argv[2])) / asset.cached;
         perlin::Texture actual;
-        if (!decoded || !perlin::LoadTexture(path.string(), actual) ||
-            actual.width != expected.width || actual.height != expected.height || actual.pixels != expected.pixels) {
+        if (!decoded || !perlin::LoadTexture(path.string(), actual) || actual.width != expected.width ||
+            actual.height != expected.height || actual.pixels != expected.pixels) {
             std::cerr << asset.cached << " differs from its original Java texture\n";
             match = false;
         }

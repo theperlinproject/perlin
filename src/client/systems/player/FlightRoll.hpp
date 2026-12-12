@@ -11,9 +11,15 @@ namespace perlin {
             float pitch = 0.0f;
         };
 
-        bool Active() const { return active; }
-        float Roll() const { return rollDegrees; }
-        bool Engaged() const { return active || std::abs(rollDegrees) > 0.01f; }
+        bool Active() const {
+            return active;
+        }
+        float Roll() const {
+            return rollDegrees;
+        }
+        bool Engaged() const {
+            return active || std::abs(rollDegrees) > 0.01f;
+        }
 
         void Begin(float yaw, float pitch);
         void End();
@@ -25,7 +31,9 @@ namespace perlin {
         struct Smoother {
             double target = 0.0, remaining = 0.0, last = 0.0;
             double Next(double delta, double factor);
-            void Reset() { target = remaining = last = 0.0; }
+            void Reset() {
+                target = remaining = last = 0.0;
+            }
         };
 
         void Derive(Result& out);

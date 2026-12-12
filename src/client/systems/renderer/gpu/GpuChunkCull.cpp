@@ -74,11 +74,15 @@ namespace perlin::gpu {
     }
 
     bool GpuChunkCull::Grow(uint64_t wanted, bool trim) {
-        if (wanted <= capacity && (!trim || capacity <= 4 * std::max<uint64_t>(wanted, 4096))) return true;
-        const uint64_t limit = std::min<uint64_t>(UINT32_MAX, gpu->Caps().limits.max_buffer_size / sizeof(ChunkMeshStore::CullRecord));
-        if (wanted > limit) return false;
+        if (wanted <= capacity && (!trim || capacity <= 4 * std::max<uint64_t>(wanted, 4096)))
+            return true;
+        const uint64_t limit = std::min<uint64_t>(UINT32_MAX, gpu->Caps().limits.max_buffer_size /
+                                                                  sizeof(ChunkMeshStore::CullRecord));
+        if (wanted > limit)
+            return false;
         uint64_t size = std::min<uint64_t>(trim ? 4096 : capacity ? capacity : 4096, limit);
-        while (size < wanted) size = std::min(size * 2, limit);
+        while (size < wanted)
+            size = std::min(size * 2, limit);
         auto& dev = gpu->Dev();
         conduit::buffer_desc b;
         b.size = size * sizeof(ChunkMeshStore::CullRecord);
@@ -94,24 +98,32 @@ namespace perlin::gpu {
         b.name = "fixed cull commands";
         const auto newCommands = dev.create_buffer(b);
         if (!newRecords || !newCommands) {
-            dev.destroy(newRecords); dev.destroy(newCommands);
+            dev.destroy(newRecords);
+            dev.destroy(newCommands);
             return wanted <= capacity;
         }
         const conduit::bind_group_entry entries[] = {
-            {0, 0, {newRecords, 0, 0}, {}, {}}, {1, 0, {newCommands, 0, 0}, {}, {}},
+            {0, 0, {newRecords, 0, 0}, {}, {}},
+            {1, 0, {newCommands, 0, 0}, {}, {}},
         };
         conduit::bind_group_desc bg;
         bg.layout = bindLayout;
         bg.entries = entries;
         bg.name = "fixed cull group";
         const auto newGroup = dev.create_bind_group(bg);
-        if (!newGroup) { dev.destroy(newRecords); dev.destroy(newCommands); return wanted <= capacity; }
+        if (!newGroup) {
+            dev.destroy(newRecords);
+            dev.destroy(newCommands);
+            return wanted <= capacity;
+        }
         // Conduit retires resources after submitted work completes; no device-wide idle.
         dev.destroy(group);
         gpu->ForgetBuffer(recordBuffer);
         dev.destroy(recordBuffer);
         dev.destroy(commands);
-        group = newGroup; recordBuffer = newRecords; commands = newCommands;
+        group = newGroup;
+        recordBuffer = newRecords;
+        commands = newCommands;
         capacity = size;
         commandsInitialized = false;
         cacheValid = false;
@@ -130,7 +142,8 @@ namespace perlin::gpu {
                                int cullRadius, bool caveCulling) {
         dispatchPending = false;
         graphicsRecorded = false;
-        if (!ready) return false;
+        if (!ready)
+            return false;
         if (builtGeneration != meshes.MeshEpoch() || builtCaveEnabled != caveCulling ||
             (caveCulling && builtCave != meshes.CaveEpoch())) {
             builtGeneration = ~0ull;
@@ -141,17 +154,21 @@ namespace perlin::gpu {
                 meshes.BuildCullRecords(kLayers[i], records, layerBuckets, caveCulling, true);
                 buckets[i].clear();
                 // Conservative portable dispatch limit, including DX12's 65535 workgroups.
-                if (records.size() > 65535u * 64u) return false;
-                for (const auto& b : layerBuckets) buckets[i].push_back({b.page, b.first, b.count});
+                if (records.size() > 65535u * 64u)
+                    return false;
+                for (const auto& b : layerBuckets)
+                    buckets[i].push_back({b.page, b.first, b.count});
             }
-            if (!Grow(std::max<uint64_t>(records.size(), 1), trimRequested)) return false;
+            if (!Grow(std::max<uint64_t>(records.size(), 1), trimRequested))
+                return false;
             if (trimRequested && records.capacity() > 4 * std::max<size_t>(records.size(), 4096))
                 records.shrink_to_fit();
             trimRequested = false;
             if (!records.empty()) {
                 const auto bytes = records.size() * sizeof(ChunkMeshStore::CullRecord);
                 void* out = gpu->StageBuffer(recordBuffer, conduit::state::shader_read_other, 0, bytes);
-                if (!out) return false;
+                if (!out)
+                    return false;
                 std::memcpy(out, records.data(), bytes);
             }
             builtGeneration = meshes.MeshEpoch();
@@ -165,16 +182,19 @@ namespace perlin::gpu {
         params.cullRadius = cullRadius;
         params.cameraChunkX = static_cast<int32_t>(std::floor(camX / 16.0f));
         params.cameraChunkZ = static_cast<int32_t>(std::floor(camZ / 16.0f));
-        if (records.empty()) return false;
+        if (records.empty())
+            return false;
         dispatchPending = !cacheValid || std::memcmp(&params, &cachedParams, sizeof(params)) != 0;
         return true;
     }
 
     bool GpuChunkCull::TryRecordAsync() {
-        if (!ready || !dispatchPending) return false;
+        if (!ready || !dispatchPending)
+            return false;
         const std::array resources{recordBuffer, commands};
         auto* list = gpu->AcquireTerrainCompute(resources, params.recordCount);
-        if (!list) return false;
+        if (!list)
+            return false;
         RecordInternal(*list);
         return gpu->SubmitTerrainCompute(*list);
     }
@@ -193,7 +213,8 @@ namespace perlin::gpu {
     }
 
     bool GpuChunkCull::RecordInternal(conduit::command_list& list) {
-        if (!ready || !dispatchPending) return false;
+        if (!ready || !dispatchPending)
+            return false;
         dispatchPending = false;
         cacheValid = false;
         list.set_pipeline(pipeline);

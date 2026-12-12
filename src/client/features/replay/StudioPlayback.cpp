@@ -11,7 +11,7 @@
 #include "client/ui/TextEdit.hpp"
 #include "util/Paths.hpp"
 #include "util/SimClock.hpp"
-#include "network/PlayerEyeHeight.hpp"
+#include "network/bedrock/PlayerEyeHeight.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -32,10 +32,10 @@ namespace perlin::replay {
         constexpr int kSpeedCount = 8;
     }
 
-
     Studio::Studio(Deps d)
-        : options(d.options), uiAssets(d.uiAssets), serverPacks(d.serverPacks), input(d.input), inputManager(d.inputManager), camera(d.camera), player(d.player),
-          chat(d.chat), hudTicks(d.hudTicks), entityRenderer(d.entityRenderer), sounds(d.sounds),
+        : options(d.options), uiAssets(d.uiAssets), serverPacks(d.serverPacks), input(d.input),
+          inputManager(d.inputManager), camera(d.camera), player(d.player), chat(d.chat),
+          hudTicks(d.hudTicks), entityRenderer(d.entityRenderer), sounds(d.sounds),
           levelRenderer(d.levelRenderer), renderer(d.renderer), hud(d.hud), particleLevel(d.particleLevel),
           session(d.session), retiredSessions(d.retiredSessions), sessionReady(d.sessionReady),
           connectGeneration(d.connectGeneration), replayCtl(d.controller), host(d.host) {}
@@ -184,34 +184,41 @@ namespace perlin::replay {
         u.focused = focused;
         const bool panel = exportUi.open || kfUi.open;
         const bool blocked = panel || host.PauseOpen() || exportJob.active || !focused ||
-                             !host.LoadingDone() || editorUi.drag != 0 || editorUi.sideDrag.active || editorUi.panning ||
-                             input.TextMode();
-        if (!host.PauseOpen() && host.LoadingDone()) input.SetTextMode(panel);
+                             !host.LoadingDone() || editorUi.drag != 0 || editorUi.sideDrag.active ||
+                             editorUi.panning || input.TextMode();
+        if (!host.PauseOpen() && host.LoadingDone())
+            input.SetTextMode(panel);
         input.SetFreeCursor(true);
-        if (blocked || input.IsMouseDown(Mouse::Left)) u.grab = false;
+        if (blocked || input.IsMouseDown(Mouse::Left))
+            u.grab = false;
         // Calculate the viewport from the current dimensions, not the last drawn frame.
         bool inView = !editorUi.open && !u.menuOpen;
         if (editorUi.open) {
             int w = 0, h = 0;
             host.FramebufferSize(w, h);
             if (w > 0 && h > 0) {
-                if (editorUi.cleanPreview) inView = true;
+                if (editorUi.cleanPreview)
+                    inView = true;
                 else {
                     const int scale = ui::ReplayEditorScale(w, h);
-                    const auto lay = ui::ComputeEditorLayout(w / scale, h / scale, editorUi.layout, EditorTracks());
+                    const auto lay =
+                        ui::ComputeEditorLayout(w / scale, h / scale, editorUi.layout, EditorTracks());
                     const float x = input.MouseX() / scale, y = input.MouseY() / scale;
-                    inView = x >= lay.previewX && x < lay.previewX + lay.previewW &&
-                             y >= lay.previewY && y < lay.previewY + lay.previewH;
+                    inView = x >= lay.previewX && x < lay.previewX + lay.previewW && y >= lay.previewY &&
+                             y < lay.previewY + lay.previewH;
                 }
             }
         }
         const bool wasCaptured = input.Captured();
         const bool wasRequested = u.cameraInput.requested;
-        const auto decision = u.cameraInput.Update(input.IsMouseDown(Mouse::Right), input.IsMouseDown(Mouse::Left),
-                                                    inView, blocked, u.grab, wasCaptured);
-        if (decision.capture != wasRequested || decision.capture != wasCaptured) host.SetCursorCaptured(decision.capture);
+        const auto decision =
+            u.cameraInput.Update(input.IsMouseDown(Mouse::Right), input.IsMouseDown(Mouse::Left), inView,
+                                 blocked, u.grab, wasCaptured);
+        if (decision.capture != wasRequested || decision.capture != wasCaptured)
+            host.SetCursorCaptured(decision.capture);
         if ((wasRequested && !decision.capture) || (blocked && editorUi.drag == 0))
-            editorUi.leftDown = input.IsMouseDown(Mouse::Left); // Consume presses originating in another surface.
+            editorUi.leftDown =
+                input.IsMouseDown(Mouse::Left); // Consume presses originating in another surface.
         u.cameraActive = decision.look;
         if (decision.capture && replayCtl.cameraMode != CameraMode::Free)
             replayCtl.cameraMode = CameraMode::Free;
@@ -219,7 +226,8 @@ namespace perlin::replay {
             const auto look = inputManager.Look();
             camera.Rotate(look.yaw, look.pitch);
         }
-        if (!decision.look) u.flyVel = glm::vec3(0.0f);
+        if (!decision.look)
+            u.flyVel = glm::vec3(0.0f);
     }
 
     void Studio::Pump(float dt) {
@@ -231,11 +239,11 @@ namespace perlin::replay {
             const int64_t epoch = static_cast<int64_t>(replayCtl.SeekTargetMs()) / 1000;
             bool keepWorld =
                 host.LoadingDone() && session->ReplayCanRewind(epoch) && session->ReplayRewindWorld(epoch);
-            std::unique_ptr<GameSession> old = std::move(session);
+            std::unique_ptr<GameSession> previousSession = std::move(session);
             particleLevel = nullptr;
             MakeSession();
             if (keepWorld) {
-                session->AdoptWorld(*old);
+                session->AdoptWorld(*previousSession);
                 if (levelRenderer)
                     levelRenderer->RebindLevel(&session->NetLevel());
                 replayWorldFromMs = static_cast<double>(epoch) * 1000.0;
@@ -243,9 +251,9 @@ namespace perlin::replay {
                 replayWorldFromMs = 0;
                 host.ResetLoading();
             }
-            if (!old->Transferring())
-                old->Disconnect();
-            retiredSessions.push_back(std::move(old));
+            if (!previousSession->Transferring())
+                previousSession->Disconnect();
+            retiredSessions.push_back(std::move(previousSession));
             replayTickClock.Reset(replayCtl.TimeMs());
             // New session actors must not inherit timestamps or visual state from
             // the abandoned future, even when chunk meshes can be retained.
@@ -280,8 +288,14 @@ namespace perlin::replay {
             },
             exportJob.active ? 0.0 : (replayCtl.CatchingUp() ? 20.0 : 6.0),
             [this, s](double atMs) {
-                replayTickClock.AdvanceTo(atMs, [](double ms) { SimClock::Advance(ms); },
-                                          [s] { s->Entities().TickInterpolation(); });
+                replayTickClock.AdvanceTo(
+                    atMs,
+                    [](double ms) {
+                        SimClock::Advance(ms);
+                    },
+                    [s] {
+                        s->Entities().TickInterpolation();
+                    });
             });
         replayActorDelta = static_cast<float>(std::clamp((replayCtl.TimeMs() - before) / 1000.0, 0.0, 0.25));
 
@@ -368,7 +382,8 @@ namespace perlin::replay {
         } else {
             replayUi.flyVel = glm::vec3(0.0f);
         }
-        if (replayUi.camInit) player.ReplayPlace(camera.x, camera.y - kPlayerEyeHeight, camera.z);
+        if (replayUi.camInit)
+            player.ReplayPlace(camera.x, camera.y - kPlayerEyeHeight, camera.z);
     }
 
     bool Studio::UpdateScreen(ui::Hud& hud, GameSession* live, int fbW, int fbH) {
@@ -488,7 +503,7 @@ namespace perlin::replay {
                 if (timeline.camera.size() >= 2 && replayCtl.cameraMode != replay::CameraMode::Keyframes)
                     replayCtl.cameraMode = replay::CameraMode::Keyframes;
                 SetStatus("Camera keyframe " + std::to_string(timeline.camera.size()) + " set at " +
-                             ui::FormatReplayTime(ck.tMs));
+                          ui::FormatReplayTime(ck.tMs));
             }
         }
         if (kI) {
@@ -628,7 +643,8 @@ namespace perlin::replay {
 
     void Studio::ToggleRecording(bool start) {
         if (start) {
-            if (!session || session->IsReplay() || session->GetState() != GameSession::State::InGame || replayCtl.Recording()) {
+            if (!session || session->IsReplay() || session->GetState() != GameSession::State::InGame ||
+                replayCtl.Recording()) {
                 recordingError = "A live in-game session is required, and must not already be recording";
                 return;
             }

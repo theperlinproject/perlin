@@ -123,7 +123,11 @@ namespace perlin::sysinfo {
         }();
 #elif defined(PERLIN_UWP)
         uwp::EnsureApartment();
-        try { return winrt::Windows::System::MemoryManager::AppMemoryUsageLimit(); } catch (...) { return 0; }
+        try {
+            return winrt::Windows::System::MemoryManager::AppMemoryUsageLimit();
+        } catch (...) {
+            return 0;
+        }
 #elif defined(_WIN32)
         MEMORYSTATUSEX m{};
         m.dwLength = sizeof(m);
@@ -151,7 +155,11 @@ namespace perlin::sysinfo {
         return StatusKb("VmRSS") * 1024;
 #elif defined(PERLIN_UWP)
         uwp::EnsureApartment();
-        try { return winrt::Windows::System::MemoryManager::AppMemoryUsage(); } catch (...) { return 0; }
+        try {
+            return winrt::Windows::System::MemoryManager::AppMemoryUsage();
+        } catch (...) {
+            return 0;
+        }
 #elif defined(_WIN32)
         PROCESS_MEMORY_COUNTERS c{};
         return K32GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof(c)) ? c.WorkingSetSize : 0;
@@ -173,7 +181,8 @@ namespace perlin::sysinfo {
 #endif
         size_t size = sizeof(info);
         const long page = sysconf(_SC_PAGESIZE);
-        if (page <= 0 || sysctl(mib, sizeof(mib) / sizeof(mib[0]), &info, &size, nullptr, 0) != 0 || size != sizeof(info))
+        if (page <= 0 || sysctl(mib, sizeof(mib) / sizeof(mib[0]), &info, &size, nullptr, 0) != 0 ||
+            size != sizeof(info))
             return 0;
         return info.p_vm_rssize > 0 ? uint64_t(info.p_vm_rssize) * uint64_t(page) : 0;
 #else
@@ -202,7 +211,8 @@ namespace perlin::sysinfo {
                    : 0;
 #elif defined(__OpenBSD__) || defined(__NetBSD__)
         struct rusage usage{};
-        return getrusage(RUSAGE_SELF, &usage) == 0 && usage.ru_maxrss > 0 ? uint64_t(usage.ru_maxrss) * 1024 : 0;
+        return getrusage(RUSAGE_SELF, &usage) == 0 && usage.ru_maxrss > 0 ? uint64_t(usage.ru_maxrss) * 1024
+                                                                          : 0;
 #else
         return 0;
 #endif

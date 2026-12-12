@@ -30,13 +30,15 @@ namespace perlin::sky {
                     uint32_t sum[4] = {};
                     for (int dy = 0; dy < factor; dy++) {
                         const unsigned char* row =
-                            t.pixels.data() + (static_cast<size_t>(y * factor + dy) * t.width + x * factor) * 4;
+                            t.pixels.data() +
+                            (static_cast<size_t>(y * factor + dy) * t.width + x * factor) * 4;
                         for (int dx = 0; dx < factor * 4; dx++)
                             sum[dx & 3] += row[dx];
                     }
                     const uint32_t n = static_cast<uint32_t>(factor * factor);
                     for (int c = 0; c < 4; c++)
-                        out[(static_cast<size_t>(y) * w + x) * 4 + c] = static_cast<unsigned char>(sum[c] / n);
+                        out[(static_cast<size_t>(y) * w + x) * 4 + c] =
+                            static_cast<unsigned char>(sum[c] / n);
                 }
             Log("sky", "{}: {}x{} scaled to {}x{}", name, t.width, t.height, w, h);
             t.width = w;
@@ -81,7 +83,8 @@ namespace perlin::sky {
                         int missing = 0;
                         for (int i = 0; i < 1000; i++) {
                             std::string text;
-                            if (!pack.LayerReadText(layer, dir + "/sky" + std::to_string(i) + ".properties", text)) {
+                            if (!pack.LayerReadText(layer, dir + "/sky" + std::to_string(i) + ".properties",
+                                                    text)) {
                                 if (++missing > 10)
                                     break;
                                 continue;
@@ -103,7 +106,8 @@ namespace perlin::sky {
                         }
                         if (world != 0)
                             continue;
-                        for (const auto& [name, target] : {std::pair{"sun", &set.sun}, std::pair{"moon_phases", &set.moon}}) {
+                        for (const auto& [name, target] :
+                             {std::pair{"sun", &set.sun}, std::pair{"moon_phases", &set.moon}}) {
                             std::string text;
                             if (target->texture >= 0 ||
                                 !pack.LayerReadText(layer, dir + "/" + name + ".properties", text))
@@ -128,7 +132,9 @@ namespace perlin::sky {
                     }
                 }
             } else {
-                loadCubemap([&](int i, Texture& out) { return pack.LayerLoad(layer, cubemapPath(i), out); });
+                loadCubemap([&](int i, Texture& out) {
+                    return pack.LayerLoad(layer, cubemapPath(i), out);
+                });
             }
             if (!set.Empty())
                 set.origin = pack.Description();
@@ -136,12 +142,15 @@ namespace perlin::sky {
         for (const std::string& dir : serverPackDirs) {
             if (!set.Empty())
                 break;
-            if (loadCubemap([&](int i, Texture& out) { return LoadTexture(dir + "/" + cubemapPath(i), out); }))
+            if (loadCubemap([&](int i, Texture& out) {
+                    return LoadTexture(dir + "/" + cubemapPath(i), out);
+                }))
                 set.origin = dir;
         }
         if (!set.Empty())
-            Log("sky", "custom sky from {}: {} overworld and {} End layer(s){}{}", set.origin, set.layers.size(),
-                set.endLayers.size(), set.sun.texture >= 0 ? ", sun" : "", set.moon.texture >= 0 ? ", moon" : "");
+            Log("sky", "custom sky from {}: {} overworld and {} End layer(s){}{}", set.origin,
+                set.layers.size(), set.endLayers.size(), set.sun.texture >= 0 ? ", sun" : "",
+                set.moon.texture >= 0 ? ", moon" : "");
         return set;
     }
 

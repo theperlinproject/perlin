@@ -11,36 +11,47 @@ namespace perlin {
     class RangeAllocator {
     public:
         RangeAllocator() = default;
-        explicit RangeAllocator(uint32_t capacity) { Reset(capacity); }
+        explicit RangeAllocator(uint32_t capacity) {
+            Reset(capacity);
+        }
 
         void Reset(uint32_t capacity) {
             cap = freeTotal = capacity;
             blocks.clear();
             bySize.clear();
-            if (cap) Insert(0, cap);
+            if (cap)
+                Insert(0, cap);
         }
 
         bool Alloc(uint32_t n, uint32_t& off) {
-            if (!n) { off = 0; return true; }
+            if (!n) {
+                off = 0;
+                return true;
+            }
             const auto fit = bySize.lower_bound({n, 0});
-            if (fit == bySize.end()) return false;
+            if (fit == bySize.end())
+                return false;
             const auto [length, start] = *fit;
             off = start;
             bySize.erase(fit);
             blocks.erase(start);
-            if (length != n) Insert(start + n, length - n);
+            if (length != n)
+                Insert(start + n, length - n);
             freeTotal -= n;
             return true;
         }
 
         void Free(uint32_t off, uint32_t n) {
-            if (!n || off >= cap || n > cap - off) return;
+            if (!n || off >= cap || n > cap - off)
+                return;
             auto next = blocks.lower_bound(off);
             // A duplicate/overlapping free must not corrupt either index.
-            if (next != blocks.end() && next->first < off + n) return;
+            if (next != blocks.end() && next->first < off + n)
+                return;
             if (next != blocks.begin()) {
                 auto prev = std::prev(next);
-                if (prev->first + prev->second > off) return;
+                if (prev->first + prev->second > off)
+                    return;
                 if (prev->first + prev->second == off) {
                     off = prev->first;
                     const uint32_t length = prev->second;
@@ -63,11 +74,21 @@ namespace perlin {
             const auto fit = bySize.lower_bound({n, 0});
             return fit == bySize.end() ? 0 : fit->first;
         }
-        uint32_t Capacity() const { return cap; }
-        uint32_t FreeTotal() const { return freeTotal; }
-        std::size_t FreeBlocks() const { return blocks.size(); }
-        uint32_t LargestFree() const { return bySize.empty() ? 0 : bySize.rbegin()->first; }
-        bool Unused() const { return cap != 0 && freeTotal == cap; }
+        uint32_t Capacity() const {
+            return cap;
+        }
+        uint32_t FreeTotal() const {
+            return freeTotal;
+        }
+        std::size_t FreeBlocks() const {
+            return blocks.size();
+        }
+        uint32_t LargestFree() const {
+            return bySize.empty() ? 0 : bySize.rbegin()->first;
+        }
+        bool Unused() const {
+            return cap != 0 && freeTotal == cap;
+        }
 
     private:
         void Insert(uint32_t off, uint32_t n) {

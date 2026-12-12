@@ -36,7 +36,8 @@ int main(int argc, char** argv) {
     CHECK(lang.Has("hello") && !lang.Has("missing.key"));
 
     if (argc > 1) {
-        const std::string contents = perlin::file::Read(std::string(argv[1]) + "/localization/perlin_en_US.lang");
+        const std::string contents =
+            perlin::file::Read(std::string(argv[1]) + "/localization/perlin_en_US.lang");
         CHECK(!contents.empty());
         std::unordered_map<std::string, std::string> shipped;
         Lang::Parse(contents, shipped);
@@ -44,7 +45,8 @@ int main(int argc, char** argv) {
         lang.LoadFromText(contents);
         CHECK(lang.Tr("perlin.debug.block", {"1", "2", "3"}) == "Block: 1 2 3");
         CHECK(lang.Tr("perlin.debug.memory", {"50", "10", "20"}) == "RAM: 50% 10/20MB");
-        CHECK(lang.Tr("perlin.debug.vram", {"300", "200", "100"}) == "VRAM: 300MB (200MB dedicated, 100MB shared)");
+        CHECK(lang.Tr("perlin.debug.vram", {"300", "200", "100"}) ==
+              "VRAM: 300MB (200MB dedicated, 100MB shared)");
         CHECK(lang.Tr("perlin.title.fps", {"60"}) == "60 FPS");
         for (const auto& [k, v] : shipped)
             if (v.empty()) {

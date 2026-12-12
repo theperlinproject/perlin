@@ -124,7 +124,9 @@ namespace {
 
     Reference RefSunrise(const float* sunrise, double a) {
         Reference sb;
-        const auto c8 = [](float v) { return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f); };
+        const auto c8 = [](float v) {
+            return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f);
+        };
         const uint8_t centre[4] = {c8(sunrise[0]), c8(sunrise[1]), c8(sunrise[2]), c8(sunrise[3])};
         const uint8_t rim[4] = {centre[0], centre[1], centre[2], 0};
         const float sinSun = std::sin(static_cast<float>(a));

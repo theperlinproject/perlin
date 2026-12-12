@@ -27,7 +27,9 @@ namespace perlin::render {
 
         std::vector<uint16_t> tiles;
 
-        uint8_t Flags(uint16_t id) const { return id < flags.size() ? flags[id] : 0; }
+        uint8_t Flags(uint16_t id) const {
+            return id < flags.size() ? flags[id] : 0;
+        }
         uint16_t Tile(uint16_t id, int face) const {
             const size_t i = static_cast<size_t>(id) * 6 + static_cast<size_t>(face);
             return i < tiles.size() ? tiles[i] : 0;
@@ -47,7 +49,9 @@ namespace perlin::render {
         const uint16_t* cells = nullptr;
         uint16_t uniform = 0;
 
-        uint16_t At(int x, int y, int z) const { return cells ? cells[(y * 16 + z) * 16 + x] : uniform; }
+        uint16_t At(int x, int y, int z) const {
+            return cells ? cells[(y * 16 + z) * 16 + x] : uniform;
+        }
     };
 
     struct SectionNeighbours {
@@ -58,6 +62,8 @@ namespace perlin::render {
             section[static_cast<size_t>(face)] = s;
             known = static_cast<uint8_t>(known | (1u << face));
         }
-        bool Known(int face) const { return (known >> face) & 1u; }
+        bool Known(int face) const {
+            return (known >> face) & 1u;
+        }
     };
 }

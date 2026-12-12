@@ -7,7 +7,10 @@ namespace perlin::uwp {
     inline void EnsureApartment() {
         struct Apartment {
             HRESULT result = RoInitialize(RO_INIT_MULTITHREADED);
-            ~Apartment() { if (SUCCEEDED(result)) RoUninitialize(); }
+            ~Apartment() {
+                if (SUCCEEDED(result))
+                    RoUninitialize();
+            }
         };
         static thread_local Apartment apartment;
         (void)apartment;

@@ -13,7 +13,8 @@ namespace perlin {
         void Push(std::vector<uint8_t> bytes) {
             {
                 std::lock_guard lock(mutex);
-                if (closed) return;
+                if (closed)
+                    return;
                 pendingBytes += bytes.size();
                 queue.push_back({std::move(bytes), NetworkClock::now()});
             }
@@ -21,7 +22,8 @@ namespace perlin {
         }
         bool Pop(ReceivedBatch& out) {
             std::lock_guard lock(mutex);
-            if (queue.empty()) return false;
+            if (queue.empty())
+                return false;
             pendingBytes -= queue.front().bytes.size();
             out = std::move(queue.front());
             queue.pop_front();
@@ -29,13 +31,16 @@ namespace perlin {
         }
         bool Pop(std::vector<uint8_t>& out) {
             ReceivedBatch batch;
-            if (!Pop(batch)) return false;
+            if (!Pop(batch))
+                return false;
             out = std::move(batch.bytes);
             return true;
         }
         bool Wait(std::chrono::milliseconds timeout) {
             std::unique_lock lock(mutex);
-            cv.wait_for(lock, timeout, [&] { return closed || !queue.empty(); });
+            cv.wait_for(lock, timeout, [&] {
+                return closed || !queue.empty();
+            });
             return !queue.empty();
         }
         void Close() {
@@ -49,6 +54,7 @@ namespace perlin {
             std::lock_guard lock(mutex);
             return pendingBytes;
         }
+
     private:
         mutable std::mutex mutex;
         std::condition_variable cv;

@@ -257,8 +257,8 @@ namespace perlin {
         Result r;
         if (retryCount >= kMaxRetries) {
             r.step = Step::Failed;
-            r.message = "no response for pack " + a.packId + " chunk " + std::to_string(a.next) +
-                        " after " + std::to_string(kMaxRetries) + " retries";
+            r.message = "no response for pack " + a.packId + " chunk " + std::to_string(a.next) + " after " +
+                        std::to_string(kMaxRetries) + " retries";
             Log("packs", "{}", r.message);
             return r;
         }
@@ -268,8 +268,8 @@ namespace perlin {
         r.step = Step::RequestChunk;
         r.packId = a.packId;
         r.chunks.push_back(a.next);
-        Log("packs", "retry {}/{} for {} chunk {} (requested={}, buffered={})",
-            retryCount, kMaxRetries, a.packId, a.next, a.requested, a.held.size());
+        Log("packs", "retry {}/{} for {} chunk {} (requested={}, buffered={})", retryCount, kMaxRetries,
+            a.packId, a.next, a.requested, a.held.size());
         return r;
     }
 
@@ -281,8 +281,7 @@ namespace perlin {
             return r;
         Active& a = it->second;
 
-        if (chunk.chunkIndex < a.next || chunk.chunkIndex >= a.requested ||
-            chunk.chunkIndex >= a.chunkCount)
+        if (chunk.chunkIndex < a.next || chunk.chunkIndex >= a.requested || chunk.chunkIndex >= a.chunkCount)
             return r;
         if (chunk.payload.size() > a.size || a.data.size() > a.size - chunk.payload.size()) {
             r.step = Step::Failed;

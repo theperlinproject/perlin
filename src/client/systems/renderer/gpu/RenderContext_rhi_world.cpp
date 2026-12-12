@@ -24,399 +24,6 @@
 #include "util/ThreadPool.hpp"
 
 namespace perlin {
-    namespace {
-        void DownsampleAlphaAware(const uint8_t* src, const size_t idx[4], uint8_t* d) {
-            unsigned sum[4] = {0, 0, 0, 0};
-            unsigned n = 0, na = 0;
-            for (int k = 0; k < 4; k++) {
-                na += src[idx[k] + 3];
-                if (src[idx[k] + 3] > 128) {
-                    for (int c = 0; c < 4; c++)
-                        sum[c] += src[idx[k] + c];
-                    n++;
-                }
-            }
-            if (n == 0) {
-                for (int c = 0; c < 3; c++) {
-                    unsigned total = 0;
-                    for (int k = 0; k < 4; k++)
-                        total += src[idx[k] + c];
-                    d[c] = static_cast<uint8_t>((total + 2) / 4);
-                }
-                d[3] = static_cast<uint8_t>((na + 2) / 4);
-            } else {
-                for (int c = 0; c < 3; c++)
-                    d[c] = static_cast<uint8_t>((sum[c] + n / 2) / n);
-                d[3] = static_cast<uint8_t>((na + 2) / 4);
-            }
-        }
-
-        int MipCount(int size) {
-            int n = 1;
-            while ((size >> n) > 0)
-                n++;
-            return n;
-        }
-
-        std::vector<std::vector<uint8_t>> BuildTileMips(int tile, const uint8_t* rgba, size_t stride) {
-            const int count = MipCount(tile);
-            std::vector<std::vector<uint8_t>> mips;
-            mips.reserve(static_cast<size_t>(count));
-            std::vector<uint8_t> level(static_cast<size_t>(tile) * tile * 4);
-            bool anyClear = false;
-            for (int y = 0; y < tile; y++) {
-                std::memcpy(level.data() + static_cast<size_t>(y) * tile * 4,
-                            rgba + static_cast<size_t>(y) * stride, static_cast<size_t>(tile) * 4);
-                for (int x = 0; x < tile; x++)
-                    anyClear = anyClear || level[(static_cast<size_t>(y) * tile + x) * 4 + 3] == 0;
-            }
-            if (anyClear) {
-                std::vector<uint8_t> bled = level;
-                for (int y = 0; y < tile; y++)
-                    for (int x = 0; x < tile; x++) {
-                        uint8_t* px = bled.data() + (static_cast<size_t>(y) * tile + x) * 4;
-                        if (level[(static_cast<size_t>(y) * tile + x) * 4 + 3] != 0)
-                            continue;
-                        unsigned sum[3] = {0, 0, 0}, n = 0;
-                        for (int dy = -1; dy <= 1; dy++)
-                            for (int dx = -1; dx <= 1; dx++) {
-                                const int nx = x + dx, ny = y + dy;
-                                if (nx < 0 || ny < 0 || nx >= tile || ny >= tile)
-                                    continue;
-                                const uint8_t* q = level.data() + (static_cast<size_t>(ny) * tile + nx) * 4;
-                                if (!q[3])
-                                    continue;
-                                sum[0] += q[0];
-                                sum[1] += q[1];
-                                sum[2] += q[2];
-                                n++;
-                            }
-                        if (n) {
-                            px[0] = static_cast<uint8_t>(sum[0] / n);
-                            px[1] = static_cast<uint8_t>(sum[1] / n);
-                            px[2] = static_cast<uint8_t>(sum[2] / n);
-                        }
-                    }
-                level = std::move(bled);
-            }
-            for (int l = 0; l < count; l++) {
-                const int w = std::max(1, tile >> l);
-                if (l + 1 == count) {
-                    mips.push_back(std::move(level));
-                    break;
-                }
-                const int h = std::max(1, w >> 1);
-                std::vector<uint8_t> next(static_cast<size_t>(h) * h * 4);
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < h; x++) {
-                        const size_t idx[4] = {
-                            (static_cast<size_t>(y * 2) * w + x * 2) * 4,
-                            (static_cast<size_t>(y * 2) * w + x * 2 + 1) * 4,
-                            (static_cast<size_t>(y * 2 + 1) * w + x * 2) * 4,
-                            (static_cast<size_t>(y * 2 + 1) * w + x * 2 + 1) * 4,
-                        };
-                        DownsampleAlphaAware(level.data(), idx,
-                                             next.data() + (static_cast<size_t>(y) * h + x) * 4);
-                    }
-                mips.push_back(std::move(level));
-                level = std::move(next);
-            }
-            return mips;
-        }
-
-        constexpr conduit::color_mask kRgbA = conduit::color_mask::all;
-    }
-
-    namespace {
-        // A single worker pool is shared by every bounded batch of this load.
-        // Submit mip uploads on the render thread in the original tile order.
-        // Do not retain the generated mip chains of the entire resource pack.
-        template<class Consume>
-        void BuildMipsBounded(const uint8_t* rgba, int tilePx, int first, int count, Consume&& consume) {
-            if (count <= 0) return;
-            const size_t stride = static_cast<size_t>(tilePx) * 4;
-            const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
-            size_t budget = 8u << 20;
-            unsigned workers = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
-#ifdef __ANDROID__
-            // The render thread also builds tiles. Avoid seven extra stacks on an eight-core phone.
-            if (platform::LowMemoryAndroid()) {
-                workers = std::min(workers, 2u);
-                budget = 2u << 20;
-            }
-#endif
-            const size_t batch = gpu::MipBatchSize(tileBytes, static_cast<size_t>(count), budget);
-            if (!batch)
-                return;
-            std::unique_ptr<ThreadPool> pool;
-#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
-            if (workers > 1 && count > 64 && batch > 1)
-                pool = std::make_unique<ThreadPool>(std::min<size_t>(workers - 1, batch - 1), false, "perlin-atlas");
-#else
-            (void)workers;
-#endif
-            std::vector<gpu::TileMips> built;
-            for (size_t offset = 0; offset < static_cast<size_t>(count);) {
-                const size_t n = std::min(batch, static_cast<size_t>(count) - offset);
-                built.resize(n);
-                const auto build = [&](size_t i) {
-                    built[i] = BuildTileMips(tilePx, rgba + tileBytes * (static_cast<size_t>(first) + offset + i), stride);
-                };
-                if (pool) pool->ParallelFor(n, build);
-                else for (size_t i = 0; i < n; ++i) build(i);
-                for (size_t i = 0; i < n; ++i) {
-                    consume(first + static_cast<int>(offset + i), built[i]);
-                    // Release each chain as soon as WriteTexture has copied it.
-                    built[i].clear();
-                }
-                offset += n;
-            }
-        }
-    }
-
-    int RenderContext_rhi::MaxAtlasLayers(int tilePx) const {
-        const int limit =
-            initialized ? std::max<int>(
-                              1, static_cast<int>(const_cast<gpu::Gpu&>(gpu).Caps().limits.max_texture_layers))
-                        : kAtlasPageLayers;
-        const double perLayer =
-            static_cast<double>(std::max(1, tilePx)) * std::max(1, tilePx) * 4.0 * 4.0 / 3.0;
-        const double budget = 1.3e9;
-
-        const int total = limit >= kAtlasPageLayers ? kAtlasPageLayers * kAtlasMaxPages : limit;
-        return std::max(256, std::min(total, static_cast<int>(budget / perLayer)));
-    }
-
-    int RenderContext_rhi::AtlasLayersFor(int tiles, int tilePx) const {
-        (void)tilePx;
-        const int want = tiles + std::max(256, tiles / 4);
-        return std::min(atlasPageCap, (want + 255) / 256 * 256);
-    }
-
-    bool RenderContext_rhi::GrowAtlasPage(int page, int tiles) {
-        const int first = page * atlasPageCap;
-        const int have = std::clamp(atlasTiles - first, 0, atlasPageCap);
-        TexRec grown;
-        const int layers = AtlasLayersFor(tiles, tileSize);
-        const std::string name = "block atlas " + std::to_string(page);
-        if (!MakeTexture(grown, static_cast<uint32_t>(tileSize), static_cast<uint32_t>(tileSize),
-                         static_cast<uint32_t>(layers), static_cast<uint32_t>(MipCount(tileSize)),
-                         conduit::format::rgba8_unorm, gpu::SamplerKind::PointMipRepeat, name.c_str(),
-                         gpu.ScatterUsage()))
-            return false;
-        if (have > 0 && atlasSource.size() >= static_cast<size_t>(first + have) * tileSize * tileSize * 4) {
-            BuildMipsBounded(atlasSource.data(), tileSize, first, have, [&](int tile, const gpu::TileMips& mips) {
-                for (size_t l = 0; l < mips.size(); ++l) {
-                    const uint32_t w = static_cast<uint32_t>(std::max(1, tileSize >> static_cast<int>(l)));
-                    gpu.WriteTexture(grown.handle, static_cast<uint32_t>(tile - first), 0, 0, w, w,
-                                     mips[l].data(), 0, static_cast<uint32_t>(l));
-                }
-            });
-        }
-        AtlasPage(page) = std::move(grown);
-        uploadedAnimationKeys.clear();
-        Log("render", "atlas page {} grown to {} layers", page, layers);
-        return true;
-    }
-
-    bool RenderContext_rhi::MakeAtlasPage(int page, int tiles, int tilePx) {
-        const int layers = AtlasLayersFor(tiles, tilePx);
-        TexRec& rec = AtlasPage(page);
-        FreeTexture(rec);
-        const std::string name = "block atlas " + std::to_string(page);
-        if (!MakeTexture(rec, static_cast<uint32_t>(tilePx), static_cast<uint32_t>(tilePx),
-                         static_cast<uint32_t>(layers), static_cast<uint32_t>(MipCount(tilePx)),
-                         conduit::format::rgba8_unorm, gpu::SamplerKind::PointMipRepeat, name.c_str(),
-                         gpu.ScatterUsage())) {
-            Log("render", "atlas page {} failed ({} layers of {}px)", page, layers, tilePx);
-            return false;
-        }
-        return true;
-    }
-
-    void RenderContext_rhi::FreeAtlas() {
-        uploadedAnimationKeys.clear();
-        ++atlasShadowRevision;
-        for (int page = 0; page < kAtlasMaxPages; page++)
-            FreeTexture(AtlasPage(page));
-    }
-
-    void RenderContext_rhi::BindAtlas() {
-        const auto tile = static_cast<unsigned>(std::max(1, tileSize));
-        uni.Vec4("u_textureInfo", 1.0f / static_cast<float>(tile), frame.rgss ? 1.0f : 0.0f,
-                 atlas.used && std::has_single_bit(tile) ? static_cast<float>(std::bit_width(tile)) : 0.0f, 0.0f);
-        static constexpr const char* names[kAtlasMaxPages] = {"s_atlas", "s_atlas2", "s_atlas3", "s_atlas4"};
-        for (int page = 0; page < kAtlasMaxPages; page++) {
-            const TexRec& rec = AtlasPage(page);
-            BindTexture(names[page], rec.used ? rec.handle : gpu.WhiteArray(), gpu::SamplerKind::PointMipRepeat);
-        }
-    }
-
-
-    void RenderContext_rhi::UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) {
-        if (!initialized || !rgba || tilePx <= 0 || tiles <= 0)
-            return;
-        DropQueuedDraws();
-        animatedTiles.clear();
-        const int limit = std::max<int>(1, static_cast<int>(gpu.Caps().limits.max_texture_layers));
-        atlasPageCap = std::min(limit, kAtlasPageLayers);
-        const int capacity = limit >= kAtlasPageLayers ? kAtlasPageLayers * kAtlasMaxPages : limit;
-        const int count = std::min(tiles, capacity);
-        const int pages = (count + atlasPageCap - 1) / atlasPageCap;
-        const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
-        FreeAtlas();
-        tileSize = tilePx;
-        atlasTiles = 0;
-        for (int page = 0; page < pages; page++) {
-            const int first = page * atlasPageCap;
-            const int end = std::min(count, first + atlasPageCap);
-
-            if (!MakeAtlasPage(page, end - first, tilePx))
-                break;
-            const TexRec& rec = AtlasPage(page);
-            BuildMipsBounded(rgba, tilePx, first, end - first, [&](int tile, const gpu::TileMips& mips) {
-                for (size_t l = 0; l < mips.size(); l++) {
-                    const uint32_t w = static_cast<uint32_t>(std::max(1, tilePx >> static_cast<int>(l)));
-                    gpu.WriteTexture(rec.handle, static_cast<uint32_t>(tile - first), 0, 0, w, w, mips[l].data(),
-                                     0, static_cast<uint32_t>(l));
-                }
-            });
-            atlasTiles = end;
-        }
-        if (!atlas.used)
-            return;
-        atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
-        if (jpack)
-            jpack->SetAtlas(rgba, tilePx, atlasTiles);
-    }
-
-    bool RenderContext_rhi::AppendAtlasTiles(const uint8_t* rgba, int tilePx, int first, int tiles) {
-        const int capacity = atlasPageCap >= kAtlasPageLayers ? kAtlasPageLayers * kAtlasMaxPages : atlasPageCap;
-        if (!initialized || !atlas.used || !rgba || tilePx != tileSize || first != atlasTiles || tiles <= first ||
-            tiles > capacity)
-            return false;
-
-        ++atlasShadowRevision;
-        const int firstPage = first / atlasPageCap, lastPage = (tiles - 1) / atlasPageCap;
-        for (int page = firstPage; page <= lastPage; page++) {
-            const TexRec& rec = AtlasPage(page);
-            const int need = std::min(tiles - page * atlasPageCap, atlasPageCap);
-            if (rec.used && static_cast<int>(rec.layers) < need && !GrowAtlasPage(page, need))
-                return false;
-        }
-        for (int page = firstPage; page <= lastPage; page++)
-            if (!AtlasPage(page).used &&
-                !MakeAtlasPage(page, std::min(tiles - page * atlasPageCap, atlasPageCap), tilePx))
-                return false;
-        const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
-        BuildMipsBounded(rgba, tilePx, first, tiles - first, [&](int tile, const gpu::TileMips& mips) {
-            const TexRec& rec = AtlasPage(tile / atlasPageCap);
-            for (size_t l = 0; l < mips.size(); l++) {
-                const uint32_t w = static_cast<uint32_t>(std::max(1, tilePx >> static_cast<int>(l)));
-                gpu.WriteTexture(rec.handle, static_cast<uint32_t>(tile % atlasPageCap), 0, 0, w, w,
-                                 mips[l].data(), 0, static_cast<uint32_t>(l));
-            }
-        });
-        atlasSource.insert(atlasSource.end(), rgba + tileBytes * static_cast<size_t>(first),
-                           rgba + tileBytes * static_cast<size_t>(tiles));
-        atlasTiles = tiles;
-        if (jpack && !jpack->AppendTiles(atlasSource.data(), tilePx, first, tiles))
-            jpack->SetAtlas(atlasSource.data(), tilePx, tiles);
-        return true;
-    }
-
-    void RenderContext_rhi::UpdateAtlasRegion(int tile, const uint8_t* rgba) {
-        if (!initialized || !atlas.used || !rgba || tile < 0)
-            return;
-        const int pageIndex = tile / atlasPageCap;
-        if (pageIndex >= kAtlasMaxPages)
-            return;
-        const TexRec& page = AtlasPage(pageIndex);
-        if (!page.used || tile % atlasPageCap >= static_cast<int>(page.layers))
-            return;
-        const size_t tileBytes = static_cast<size_t>(tileSize) * tileSize * 4;
-        const uint64_t key = gpu::TileMipKey(rgba, tileBytes, static_cast<uint32_t>(tileSize));
-        const auto& mips = animatedTiles.Get(key, [&] { return BuildTileMips(tileSize, rgba, static_cast<size_t>(tileSize) * 4); });
-        if (mips.empty() || mips[0].size() != tileBytes)
-            return;
-        const size_t offset = static_cast<size_t>(tile) * tileBytes;
-        const bool backed = tile < atlasTiles && offset <= atlasSource.size() &&
-                            tileBytes <= atlasSource.size() - offset;
-        const gpu::TileMips* previous = nullptr;
-        if (backed) {
-            if (const auto it = uploadedAnimationKeys.find(tile); it != uploadedAnimationKeys.end()) {
-                const auto* old = animatedTiles.Find(it->second);
-                if (old && !old->empty() && old->front().size() == tileBytes &&
-                    std::memcmp(old->front().data(), atlasSource.data() + offset, tileBytes) == 0)
-                    previous = old;
-            }
-        }
-        // Cache eviction or a rebuilt page deliberately falls back to all uploads.
-        // Compare bytes, not fingerprints, before eliding any texture writes.
-        if (previous && *previous == mips)
-            return;
-        ++atlasShadowRevision;
-        if (backed) {
-            std::memcpy(atlasSource.data() + offset, mips[0].data(), tileBytes);
-            uploadedAnimationKeys[tile] = key;
-        }
-        if (jpack)
-            jpack->UpdateTile(tile, mips[0].data());
-        for (size_t l = 0; l < mips.size(); l++) {
-            const uint32_t w = static_cast<uint32_t>(std::max(1, tileSize >> static_cast<int>(l)));
-            const gpu::MipRect rect = previous && l < previous->size()
-                ? gpu::ChangedRgbaRect((*previous)[l], mips[l], w, w) : gpu::MipRect{0, 0, w, w};
-            if (!rect) continue;
-            const auto* pixels = mips[l].data() + (size_t{rect.y} * w + rect.x) * 4;
-            // One compute dispatch per mip for all animated tiles of a tick, instead
-            // of one copy per mip and layer. Falls back to a copy when unsupported.
-            gpu.ScatterTexture(page.handle, static_cast<uint32_t>(tile % atlasPageCap), rect.x, rect.y,
-                               rect.width, rect.height, pixels, w * 4, static_cast<uint32_t>(l));
-        }
-    }
-
-    void RenderContext_rhi::UploadSkyTextures(const Texture& sun, const Texture& moon,
-                                              const Texture& clouds) {
-        if (!initialized)
-            return;
-        DropQueuedDraws();
-        const auto create = [&](TexRec& rec, const Texture& texture, gpu::SamplerKind sampler,
-                                const char* name) {
-            FreeTexture(rec);
-            if (texture.width <= 0 || texture.height <= 0)
-                return;
-            if (MakeTexture(rec, static_cast<uint32_t>(texture.width), static_cast<uint32_t>(texture.height),
-                            1, 1, conduit::format::rgba8_unorm, sampler, name))
-                gpu.WriteTexture(rec.handle, 0, 0, 0, rec.w, rec.h, texture.pixels.data());
-        };
-        sunSource = sun;
-        moonSource = moon;
-        cloudSource = clouds;
-        create(sunTex, sun, gpu::SamplerKind::PointClamp, "sun");
-        create(moonTex, moon, gpu::SamplerKind::PointClamp, "moon");
-        create(cloudMapTex, clouds, gpu::SamplerKind::PointRepeat, "cloud map");
-        cloudTexture.width = clouds.width;
-        cloudTexture.height = clouds.height;
-        cloudTexture.solid.assign(static_cast<size_t>(std::max(0, clouds.width)) * std::max(0, clouds.height),
-                                  0);
-        if (clouds.pixels.size() >= cloudTexture.solid.size() * 4)
-            for (size_t i = 0; i < cloudTexture.solid.size(); i++)
-                cloudTexture.solid[i] = clouds.pixels[i * 4 + 3] >= 10 ? 1 : 0;
-        cloudBuilt = false;
-    }
-
-    void RenderContext_rhi::UploadEndSkyTexture(const Texture& endSky) {
-        if (!initialized)
-            return;
-        FreeTexture(endSkyTex);
-        endSkySource = endSky;
-        if (endSky.width <= 0 || endSky.height <= 0)
-            return;
-        if (MakeTexture(endSkyTex, static_cast<uint32_t>(endSky.width), static_cast<uint32_t>(endSky.height), 1, 1,
-                        conduit::format::rgba8_unorm, gpu::SamplerKind::PointRepeat, "end sky"))
-            gpu.WriteTexture(endSkyTex.handle, 0, 0, 0, endSkyTex.w, endSkyTex.h, endSky.pixels.data());
-    }
-
     void RenderContext_rhi::DropQueuedDraws() {
         for (ViewData& v : views)
             v.draws.clear();
@@ -431,199 +38,6 @@ namespace perlin {
         customSkyVb.clear();
     }
 
-    namespace {
-        Texture HalfSize(const Texture& in) {
-            Texture out;
-            out.width = std::max(1, in.width / 2);
-            out.height = std::max(1, in.height / 2);
-            out.pixels.resize(static_cast<size_t>(out.width) * out.height * 4);
-            for (int y = 0; y < out.height; y++)
-                for (int x = 0; x < out.width; x++)
-                    for (int c = 0; c < 4; c++) {
-                        int sum = 0;
-                        for (int dy = 0; dy < 2; dy++)
-                            for (int dx = 0; dx < 2; dx++) {
-                                const int sx = std::min(in.width - 1, x * 2 + dx), sy = std::min(in.height - 1, y * 2 + dy);
-                                sum += in.pixels[(static_cast<size_t>(sy) * in.width + sx) * 4 + c];
-                            }
-                        out.pixels[(static_cast<size_t>(y) * out.width + x) * 4 + c] = static_cast<uint8_t>((sum + 2) / 4);
-                    }
-            return out;
-        }
-
-        std::vector<TextureVertex> InsetSkyVertices(int w, int h) {
-            const float cu = 2.0f / static_cast<float>(w), cv = 2.0f / static_cast<float>(h);
-            std::vector<TextureVertex> box = BuildCustomSkyBox();
-            for (size_t i = 0; i < box.size(); i++) {
-                const int side = static_cast<int>(i / 4);
-                const float u0 = static_cast<float>(side % 3) / 3.0f, v0 = static_cast<float>(side / 3) / 2.0f;
-                const float u1 = u0 + 1.0f / 3.0f, v1 = v0 + 0.5f;
-                box[i].u = box[i].u <= u0 + 1e-6f ? u0 + cu : u1 - cu;
-                box[i].v = box[i].v <= v0 + 1e-6f ? v0 + cv : v1 - cv;
-            }
-            const float fu = 0.5f / static_cast<float>(w), fv = 0.5f / static_cast<float>(h);
-            for (TextureVertex v : BuildCustomSkyCube()) {
-                v.u = v.u < 0.5f ? fu : 1.0f - fu;
-                v.v = v.v < 0.5f ? fv : 1.0f - fv;
-                box.push_back(v);
-            }
-            return box;
-        }
-    }
-
-    void RenderContext_rhi::UploadCustomSkyTextures(const std::vector<Texture>& textures) {
-        if (!initialized)
-            return;
-        DropQueuedDraws();
-        for (TexRec& t : customSkyTex)
-            FreeTexture(t);
-        FreeCustomSkyVb();
-        customSkyTex.clear();
-        customSkyTex.resize(textures.size());
-        customSkyVb.resize(textures.size());
-        for (size_t i = 0; i < textures.size(); i++) {
-            const Texture& t = textures[i];
-            if (t.width <= 0 || t.height <= 0 || t.pixels.size() < static_cast<size_t>(t.width) * t.height * 4)
-                continue;
-            std::vector<Texture> chain;
-            chain.push_back(t);
-            while (chain.back().width > 1 || chain.back().height > 1) {
-                const Texture& last = chain.back();
-                const bool sheetSafe = (last.width / 3) % 2 == 0 && (last.height / 2) % 2 == 0;
-                if (!sheetSafe || chain.size() >= 12)
-                    break;
-                chain.push_back(HalfSize(last));
-            }
-            if (!MakeTexture(customSkyTex[i], static_cast<uint32_t>(t.width), static_cast<uint32_t>(t.height), 1,
-                             static_cast<uint32_t>(chain.size()), conduit::format::rgba8_unorm,
-                             gpu::SamplerKind::LinearMipClamp, "custom sky")) {
-                Log("sky", "texture {}: {}x{} with {} mip(s) could not be created", i, t.width, t.height, chain.size());
-                continue;
-            }
-            Log("sky", "texture {}: {}x{}, {} mip(s) uploaded", i, t.width, t.height, chain.size());
-            for (size_t l = 0; l < chain.size(); l++)
-                gpu.WriteTexture(customSkyTex[i].handle, 0, 0, 0, static_cast<uint32_t>(chain[l].width),
-                                 static_cast<uint32_t>(chain[l].height), chain[l].pixels.data(), 0,
-                                 static_cast<uint32_t>(l));
-            const std::vector<TextureVertex> verts = InsetSkyVertices(t.width, t.height);
-            customSkyVb[i] = gpu.CreateStatic(verts.data(), verts.size() * sizeof(TextureVertex),
-                                              conduit::buffer_usage::vertex, "custom sky vertices");
-        }
-    }
-
-    void RenderContext_rhi::ApplySkyBlend(DrawState& s, uint8_t blend, float b, float mod[4]) {
-            using F = conduit::blend_factor;
-            s.blend = true;
-            s.mask = conduit::color_mask::rgb;
-            s.srcAlpha = F::zero;
-            s.dstAlpha = F::one;
-            mod[0] = mod[1] = mod[2] = 1.0f;
-            mod[3] = b;
-            switch (static_cast<sky::Blend>(blend)) {
-            case sky::Blend::Alpha:
-                s.srcColor = F::src_alpha, s.dstColor = F::inv_src_alpha;
-                break;
-            case sky::Blend::Add:
-                s.srcColor = F::src_alpha, s.dstColor = F::one;
-                break;
-            case sky::Blend::Subtract:
-                s.srcColor = F::inv_dst_color, s.dstColor = F::zero;
-                mod[0] = mod[1] = mod[2] = b, mod[3] = 1.0f;
-                break;
-            case sky::Blend::Multiply:
-                s.srcColor = F::dst_color, s.dstColor = F::inv_src_alpha;
-                mod[0] = mod[1] = mod[2] = b;
-                break;
-            case sky::Blend::Dodge:
-                s.srcColor = F::one, s.dstColor = F::one;
-                mod[0] = mod[1] = mod[2] = b, mod[3] = 1.0f;
-                break;
-            case sky::Blend::Burn:
-                s.srcColor = F::zero, s.dstColor = F::inv_src_color;
-                mod[0] = mod[1] = mod[2] = b, mod[3] = 1.0f;
-                break;
-            case sky::Blend::Screen:
-                s.srcColor = F::one, s.dstColor = F::inv_src_color;
-                mod[0] = mod[1] = mod[2] = b, mod[3] = 1.0f;
-                break;
-            case sky::Blend::Overlay:
-                s.srcColor = F::dst_color, s.dstColor = F::src_color;
-                mod[0] = mod[1] = mod[2] = b, mod[3] = 1.0f;
-                break;
-            case sky::Blend::Replace:
-                s.blend = false;
-                break;
-            }
-    }
-
-    void RenderContext_rhi::DrawCustomSky(const glm::mat4& view, const glm::mat4& celestial) {
-        const SkyFrame& sky = frame.sky;
-        const Source quad{quadIdx, 0};
-        for (int i = 0; i < std::min(sky.customCount, SkyFrame::kMaxCustomLayers); i++) {
-            const SkyFrame::CustomLayer& layer = sky.custom[i];
-            DrawState s = Base(Program::Celestial, false, false, conduit::compare_op::less_equal);
-            s.layout = gpu::VertexLayout::Texture;
-            float mod[4];
-            ApplySkyBlend(s, layer.blend, layer.brightness, mod);
-            glm::mat4 rotation;
-            std::memcpy(&rotation[0][0], layer.rotation, sizeof(layer.rotation));
-            const size_t slot = static_cast<size_t>(layer.texture);
-            if (layer.cubemap) {
-                for (int face = 0; face < 6; face++) {
-                    const size_t faceSlot = slot + static_cast<size_t>(face);
-                    if (faceSlot >= customSkyTex.size() || !customSkyTex[faceSlot].used)
-                        continue;
-                    SetMatrix(glm::value_ptr(view));
-                    uni.Vec4("u_modulator", mod[0], mod[1], mod[2], mod[3]);
-                    BindTexture("s_sky", customSkyTex[faceSlot].handle, gpu::SamplerKind::LinearMipClamp);
-                    const bool inset = faceSlot < customSkyVb.size() && customSkyVb[faceSlot];
-                    Submit(View::World, s,
-                           {inset ? customSkyVb[faceSlot] : customSkyCube,
-                            static_cast<uint64_t>((inset ? 24 : 0) + face * 4) * sizeof(TextureVertex)},
-                           &quad, conduit::index_type::u16, 0, 6);
-                }
-                continue;
-            }
-            if (slot >= customSkyTex.size() || !customSkyTex[slot].used)
-                continue;
-            const glm::mat4 pose = celestial * rotation;
-            const conduit::buffer_handle box =
-                slot < customSkyVb.size() && customSkyVb[slot] ? customSkyVb[slot] : customSkyBox;
-            for (int side = 0; side < 6; side++) {
-                SetMatrix(glm::value_ptr(pose));
-                uni.Vec4("u_modulator", mod[0], mod[1], mod[2], mod[3]);
-                BindTexture("s_sky", customSkyTex[slot].handle, gpu::SamplerKind::LinearMipClamp);
-                Submit(View::World, s, {box, static_cast<uint64_t>(side) * 4 * sizeof(TextureVertex)}, &quad,
-                       conduit::index_type::u16, 0, 6);
-            }
-        }
-    }
-
-    void RenderContext_rhi::DrawEndSky(const glm::mat4& view) {
-        if (endSkyTex.used) {
-            SetMatrix(glm::value_ptr(view));
-            uni.Vec4("u_modulator", 40.0f / 255.0f, 40.0f / 255.0f, 40.0f / 255.0f, 1.0f);
-            BindTexture("s_sky", endSkyTex.handle, gpu::SamplerKind::PointRepeat);
-            DrawState s = Base(Program::Celestial, false, false, conduit::compare_op::less_equal);
-            s.layout = gpu::VertexLayout::Texture;
-            s.mask = kRgbA;
-            s.blend = true;
-            s.srcColor = conduit::blend_factor::src_alpha;
-            s.dstColor = conduit::blend_factor::inv_src_alpha;
-            s.srcAlpha = conduit::blend_factor::one;
-            s.dstAlpha = conduit::blend_factor::zero;
-            const Source quad{quadIdx, 0};
-            for (int face = 0; face < 6; face++)
-                Submit(View::World, s, {endSkyBox, static_cast<uint64_t>(face) * 4 * sizeof(TextureVertex)}, &quad,
-                       conduit::index_type::u16, 0, 6);
-        }
-        if (frame.sky.customCount > 0) {
-            constexpr float kHalfPi = 1.57079632679489661923f;
-            DrawCustomSky(view, glm::rotate(view, -kHalfPi, glm::vec3(0.0f, 1.0f, 0.0f)));
-        }
-        SetMatrix(mvp);
-    }
-
     void RenderContext_rhi::UploadTileFlags(const std::vector<uint8_t>& flags) {
         if (!initialized)
             return;
@@ -633,8 +47,8 @@ namespace perlin {
         for (size_t i = 0; i < flags.size() && i < static_cast<size_t>(kW) * kH; i++)
             rgba[i * 4] = flags[i];
         if (!tileFlagsTex.used)
-            MakeTexture(tileFlagsTex, kW, kH, 1, 1, conduit::format::rgba8_unorm, gpu::SamplerKind::PointClamp,
-                        "tile flags");
+            MakeTexture(tileFlagsTex, kW, kH, 1, 1, conduit::format::rgba8_unorm,
+                        gpu::SamplerKind::PointClamp, "tile flags");
         if (tileFlagsTex.used)
             gpu.WriteTexture(tileFlagsTex.handle, 0, 0, 0, kW, kH, rgba.data());
     }
@@ -645,10 +59,11 @@ namespace perlin {
             return;
 
         iconSource = image;
-        if (MakeTexture(crosshair, static_cast<uint32_t>(image.width), static_cast<uint32_t>(image.height), 1, 1,
-                        conduit::format::rgba8_unorm, gpu::SamplerKind::PointClamp, "crosshair")) {
+        if (MakeTexture(crosshair, static_cast<uint32_t>(image.width), static_cast<uint32_t>(image.height), 1,
+                        1, conduit::format::rgba8_unorm, gpu::SamplerKind::PointClamp, "crosshair")) {
             std::vector<unsigned char> px(image.pixels.begin(),
-                                          image.pixels.begin() + static_cast<size_t>(image.width) * image.height * 4);
+                                          image.pixels.begin() +
+                                              static_cast<size_t>(image.width) * image.height * 4);
             for (size_t i = 0; i + 3 < px.size(); i += 4) {
                 if (px[i + 3] < 26) {
                     px[i] = px[i + 1] = px[i + 2] = 0;
@@ -690,7 +105,8 @@ namespace perlin {
     }
 
     void RenderContext_rhi::TrimChunkCaches() {
-        if (!initialized) return;
+        if (!initialized)
+            return;
         meshes.RequestTrim();
         terrain.RequestTrim();
         fixedCull.RequestTrim();
@@ -714,16 +130,16 @@ namespace perlin {
         };
         switch (layer) {
         case RenderLayer::Solid:
-            s.mask = kRgbA;
+            s.mask = conduit::color_mask::all;
             s.cull = cullMode;
             break;
         case RenderLayer::Cutout:
             s.depthOp = conduit::compare_op::less_equal;
-            s.mask = kRgbA;
+            s.mask = conduit::color_mask::all;
             break;
         case RenderLayer::CutoutCull:
             s.depthOp = conduit::compare_op::less_equal;
-            s.mask = kRgbA;
+            s.mask = conduit::color_mask::all;
             s.cull = cullMode;
             break;
         case RenderLayer::TranslucentCull:
@@ -748,15 +164,18 @@ namespace perlin {
         std::span<const gpu::ChunkMeshStore::Run> runs;
         if (onFixed) {
             terrainDraws.clear();
-            if (late || fixedCull.Buckets(layer).empty()) return;
+            if (late || fixedCull.Buckets(layer).empty())
+                return;
         } else if (onGpu) {
             terrain.Draws(layer, late, terrainDraws);
         } else {
             terrainDraws.clear();
             if (late)
                 return;
-            const float* faceCamera = !ordered && features.On(gpu::GpuFeatures::FaceCull) &&
-                gpu::GpuTerrain::Handles(layer) ? frame.cameraPosition : nullptr;
+            const float* faceCamera =
+                !ordered && features.On(gpu::GpuFeatures::FaceCull) && gpu::GpuTerrain::Handles(layer)
+                    ? frame.cameraPosition
+                    : nullptr;
             runs = meshes.CollectRunsView(layer, ordered, runScratch, faceCamera);
         }
         if (javaActive && PERLIN_ENV("PERLIN_JAVA_DBG")) {
@@ -773,9 +192,10 @@ namespace perlin {
 
         SetMatrix(mvp);
         if (!javaActive) {
-            const glm::mat4 relative = frame.hasRelativeViewProjection
-                                           ? ReverseDepth(glm::make_mat4(frame.relativeViewProjection))
-                                           : glm::translate(glm::make_mat4(mvp), glm::make_vec3(frame.cameraPosition));
+            const glm::mat4 relative =
+                frame.hasRelativeViewProjection
+                    ? ReverseDepth(glm::make_mat4(frame.relativeViewProjection))
+                    : glm::translate(glm::make_mat4(mvp), glm::make_vec3(frame.cameraPosition));
             uni.Mat4("u_terrainClipFromRelative", glm::value_ptr(relative));
         }
         BindAtlas();
@@ -814,11 +234,14 @@ namespace perlin {
         bool attempted[3] = {}, valid[3] = {}, depthOk[3] = {};
         const auto templateFor = [&](uint32_t page) -> DrawCall* {
             const auto stride = meshes.VertexStride(page);
-            const unsigned packed = stride == gpu::kHalfPositionVertexBytes ? 2u : stride == gpu::kHalfUvVertexBytes ? 1u : 0u;
+            const unsigned packed = stride == gpu::kHalfPositionVertexBytes ? 2u
+                                    : stride == gpu::kHalfUvVertexBytes     ? 1u
+                                                                            : 0u;
             if (!attempted[packed]) {
                 attempted[packed] = true;
-                state.layout = packed == 2 ? gpu::VertexLayout::TerrainCompactHalfPosition :
-                               packed == 1 ? gpu::VertexLayout::TerrainCompactHalfUv : terrainLayout;
+                state.layout = packed == 2   ? gpu::VertexLayout::TerrainCompactHalfPosition
+                               : packed == 1 ? gpu::VertexLayout::TerrainCompactHalfUv
+                                             : terrainLayout;
                 DrawState colour = state;
                 if (prepass) {
                     DrawState depthOnly = state;
@@ -833,7 +256,8 @@ namespace perlin {
                     equal.depthOp = conduit::compare_op::less_equal;
                     // Both pipelines must be ready: a still-compiling depth
                     // pipeline would leave the no-write colour pass without depth.
-                    depthOk[packed] = Prepare(view, depthOnly, depthTemplates[packed]) && ready(depthTemplates[packed]) &&
+                    depthOk[packed] = Prepare(view, depthOnly, depthTemplates[packed]) &&
+                                      ready(depthTemplates[packed]) &&
                                       Prepare(view, equal, templates[packed]) && ready(templates[packed]);
                     if (depthOk[packed]) {
                         valid[packed] = true;
@@ -855,7 +279,8 @@ namespace perlin {
         if (onGpu) {
             for (const gpu::GpuTerrain::Draw& d : terrainDraws) {
                 const DrawCall* selected = templateFor(d.page);
-                if (!selected) continue;
+                if (!selected)
+                    continue;
                 DrawCall dc = *selected;
                 dc.vertices = meshes.Vertices(d.page);
                 dc.vertexOffset = 0;
@@ -873,7 +298,8 @@ namespace perlin {
         if (onFixed) {
             for (const auto& d : fixedCull.Buckets(layer)) {
                 const DrawCall* selected = templateFor(d.page);
-                if (!selected) continue;
+                if (!selected)
+                    continue;
                 DrawCall dc = *selected;
                 dc.vertices = meshes.Vertices(d.page);
                 dc.indices = meshes.Indices(d.page, layer);
@@ -890,12 +316,17 @@ namespace perlin {
                 j++;
             const uint32_t page = runs[i].page;
             const DrawCall* selected = templateFor(page);
-            if (!selected) { i = j; continue; }
-            if (!multi || !PushRuns(view, *selected, meshes.Vertices(page), meshes.Indices(page, layer), runs, i, j)) {
+            if (!selected) {
+                i = j;
+                continue;
+            }
+            if (!multi ||
+                !PushRuns(view, *selected, meshes.Vertices(page), meshes.Indices(page, layer), runs, i, j)) {
                 for (size_t k = i; k < j; k++) {
                     const Source vertices{meshes.Vertices(runs[k].page), 0};
                     const Source indices{meshes.Indices(runs[k].page, layer), 0};
-                    Push(view, *selected, vertices, &indices, conduit::index_type::u32, runs[k].first, runs[k].count);
+                    Push(view, *selected, vertices, &indices, conduit::index_type::u32, runs[k].first,
+                         runs[k].count);
                 }
             }
             i = j;
@@ -955,8 +386,9 @@ namespace perlin {
     uint64_t RenderContext_rhi::CpuOpaqueIndices() {
         uint64_t total = 0;
         std::vector<gpu::ChunkMeshStore::Run> list;
-        meshes.Select(Frustum::FromViewProjection(glm::make_mat4(frame.viewProjection)), frame.cameraPosition[0],
-                      frame.cameraPosition[1], frame.cameraPosition[2], chunkCullRadius, caveCulling, frame.timeSeconds);
+        meshes.Select(Frustum::FromViewProjection(glm::make_mat4(frame.viewProjection)),
+                      frame.cameraPosition[0], frame.cameraPosition[1], frame.cameraPosition[2],
+                      chunkCullRadius, caveCulling, frame.timeSeconds);
         for (RenderLayer layer : gpu::GpuTerrain::kLayers) {
             meshes.CollectRuns(layer, false, list);
             for (const auto& r : list)
@@ -1017,9 +449,9 @@ namespace perlin {
         // pixels hidden by the world. Do not defer custom/pack skies.
         uint32_t depthWidth = 0, depthHeight = 0;
         const bool skyLate = !javaActive && !pack && !packActive && frame.sky.enabled &&
-            frame.sky.customCount == 0 && !meshes.Empty() &&
-            (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
-            gpu::SafeModeLevel().load() == 0 && OcclusionTarget(depthWidth, depthHeight);
+                             frame.sky.customCount == 0 && !meshes.Empty() &&
+                             (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
+                             gpu::SafeModeLevel().load() == 0 && OcclusionTarget(depthWidth, depthHeight);
         if (!pack && !skyLate)
             DrawSky();
         meshes.ReleaseEmptyPages();
@@ -1066,7 +498,8 @@ namespace perlin {
                 for (const auto* map : {&meshes.ChunkMap(), &meshes.LodMap()}) {
                     for (const auto& entry : *map) {
                         count += entry.second.sections.size();
-                        if (count > limit) return limit + 1;
+                        if (count > limit)
+                            return limit + 1;
                     }
                 }
                 return count;
@@ -1075,32 +508,41 @@ namespace perlin {
         const bool baselineCpu = gpu::PreferCpuCull(sections, cpuLimit, forceGpu);
         cpuTerrainSelected = baselineCpu;
         const bool trialEligible = !forceGpu && !pack && !packActive && !javaActive && terrain.Ready() &&
-            UseMultiDraw() && features.On(gpu::GpuFeatures::GpuCull) && gpu.Caps().features.timestamp_queries &&
-            (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
-            gpu::SafeModeLevel().load() == 0 && !diagnostics::Profile().enabled &&
-            !PERLIN_ENV("PERLIN_NO_CULL_TUNING") && !frame.frameGenRequested && !plan.temporal && !plan.blur &&
-            !(shadow.building && shadow.gpuCasters) && sections >= gpu::TerrainCrossover::minSections && sections <= trialLimit;
+                                   UseMultiDraw() && features.On(gpu::GpuFeatures::GpuCull) &&
+                                   gpu.Caps().features.timestamp_queries &&
+                                   (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
+                                   gpu::SafeModeLevel().load() == 0 && !diagnostics::Profile().enabled &&
+                                   !PERLIN_ENV("PERLIN_NO_CULL_TUNING") && !frame.frameGenRequested &&
+                                   !plan.temporal && !plan.blur && !(shadow.building && shadow.gpuCasters) &&
+                                   sections >= gpu::TerrainCrossover::minSections && sections <= trialLimit;
         gpu::TerrainTimingKey key;
         if (trialEligible) {
             std::copy_n(frame.viewProjection, 16, key.projection.begin());
             std::copy_n(frame.cameraPosition, 3, key.camera.begin());
-            key.meshEpoch = meshes.MeshEpoch(); key.caveEpoch = meshes.CaveEpoch();
+            key.meshEpoch = meshes.MeshEpoch();
+            key.caveEpoch = meshes.CaveEpoch();
             key.sections = static_cast<uint32_t>(sections);
             key.width = post.worldW ? post.worldW : gpu.TargetWidth();
             key.height = post.worldH ? post.worldH : gpu.TargetHeight();
-            key.radius = chunkCullRadius; key.shadowQuality = frame.shadowQuality; key.shadowDistance = frame.shadowDistance;
-            key.faces = features.On(gpu::GpuFeatures::FaceCull); key.cave = caveCulling;
+            key.radius = chunkCullRadius;
+            key.shadowQuality = frame.shadowQuality;
+            key.shadowDistance = frame.shadowDistance;
+            key.faces = features.On(gpu::GpuFeatures::FaceCull);
+            key.cave = caveCulling;
             uint32_t dw = 0, dh = 0;
             key.occlusion = features.On(gpu::GpuFeatures::Occlusion) && OcclusionTarget(dw, dh);
             key.rgss = frame.rgss;
         }
         const bool cpuTerrain = terrainCrossover.Select(key, trialEligible, baselineCpu);
         terrainTimingSample = terrainCrossover.Sample();
-        const bool wantGpu = !cpuTerrain && !pack && terrain.Ready() && UseMultiDraw() && features.On(gpu::GpuFeatures::GpuCull);
-        const bool wantFixed = !cpuTerrain && !pack && !javaActive && !packActive && gpu::SafeModeLevel().load() == 0 &&
-                               fixedCull.Ready() && UseMultiDraw();
-        if (cpuTerrain && terrain.Ready()) terrain.SkipSelection();
-        else if (!wantGpu && terrain.Ready()) terrain.ResetOcclusionTiming();
+        const bool wantGpu = !cpuTerrain && !pack && terrain.Ready() && UseMultiDraw() &&
+                             features.On(gpu::GpuFeatures::GpuCull);
+        const bool wantFixed = !cpuTerrain && !pack && !javaActive && !packActive &&
+                               gpu::SafeModeLevel().load() == 0 && fixedCull.Ready() && UseMultiDraw();
+        if (cpuTerrain && terrain.Ready())
+            terrain.SkipSelection();
+        else if (!wantGpu && terrain.Ready())
+            terrain.ResetOcclusionTiming();
         meshes.Select(frustum, camX, frame.cameraPosition[1], camZ, chunkCullRadius, caveCulling,
                       frame.timeSeconds, wantGpu || wantFixed);
         if (pack) {
@@ -1126,11 +568,13 @@ namespace perlin {
             uint32_t dw = 0, dh = 0;
             in.occlusion = features.On(gpu::GpuFeatures::Occlusion) && OcclusionTarget(dw, dh);
             in.adaptiveOcclusion = (gpu.Caps().features.unified_memory ||
-                gpu.Caps().adapter.type == conduit::adapter_type::integrated) && !PERLIN_ENV("PERLIN_OCCLUSION");
+                                    gpu.Caps().adapter.type == conduit::adapter_type::integrated) &&
+                                   !PERLIN_ENV("PERLIN_OCCLUSION");
             in.measureOcclusion = !terrainCrossover.TrialActive() && gpu.Caps().features.timestamp_queries &&
-                (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
-                !PERLIN_ENV("PERLIN_OCCLUSION") && !PERLIN_ENV("PERLIN_NO_OCCLUSION_TUNING") &&
-                !frame.frameGenRequested && !packActive && !javaActive && !plan.temporal;
+                                  (gpu.Api() == conduit::api::d3d12 || gpu.Api() == conduit::api::vulkan) &&
+                                  !PERLIN_ENV("PERLIN_OCCLUSION") &&
+                                  !PERLIN_ENV("PERLIN_NO_OCCLUSION_TUNING") && !frame.frameGenRequested &&
+                                  !packActive && !javaActive && !plan.temporal;
             in.faceCull = features.On(gpu::GpuFeatures::FaceCull);
             in.depthWidth = dw;
             in.depthHeight = dh;
@@ -1147,7 +591,8 @@ namespace perlin {
         if (!gpuCullFrame && wantFixed)
             fixedCullFrame = fixedCull.Prepare(meshes, frustum, camX, camZ, chunkCullRadius, caveCulling);
         if (!gpuCullFrame && !fixedCullFrame && (wantGpu || wantFixed))
-            meshes.Select(frustum, camX, frame.cameraPosition[1], camZ, chunkCullRadius, caveCulling, frame.timeSeconds);
+            meshes.Select(frustum, camX, frame.cameraPosition[1], camZ, chunkCullRadius, caveCulling,
+                          frame.timeSeconds);
         {
             ViewData& early = views[static_cast<size_t>(View::World)];
             ViewData& lateView = views[static_cast<size_t>(View::WorldLate)];
@@ -1170,14 +615,14 @@ namespace perlin {
             const bool supported = gpu.Api() == conduit::api::vulkan && !javaActive && !packActive &&
                                    !PackRunning() && ProgramIndex(Program::TerrainDepth) >= 0 &&
                                    gpu::SafeModeLevel().load() == 0;
-            const bool canMeasure = supported && gpu.Caps().features.timestamp_queries &&
-                                    !terrainCrossover.TrialActive() &&
-                                    !(gpuCullFrame && terrain.OcclusionTrialBusy()) && !frame.frameGenRequested;
+            const bool canMeasure =
+                supported && gpu.Caps().features.timestamp_queries && !terrainCrossover.TrialActive() &&
+                !(gpuCullFrame && terrain.OcclusionTrialBusy()) && !frame.frameGenRequested;
             tuner.SetBucket(gpu::DeviceTuner::BucketFor(views[static_cast<size_t>(View::World)].w,
                                                         views[static_cast<size_t>(View::World)].h));
             tuner.BeginFrame(TunerSceneKey(), canMeasure);
-            terrainPrepass = tuner.Choose(gpu::Tunable::TerrainPrepass, supported,
-                                          !gpu::GpuFeatures::TileBased(profile));
+            terrainPrepass =
+                tuner.Choose(gpu::Tunable::TerrainPrepass, supported, !gpu::GpuFeatures::TileBased(profile));
             tunerSample = tuner.Sample();
         }
         DrawLayer(RenderLayer::Solid, Program::TerrainSolid, View::World);
@@ -1201,392 +646,9 @@ namespace perlin {
         DrawLayer(RenderLayer::TranslucentCull, Program::TerrainTranslucent, View::Late);
         DrawScreenTint();
         if (terrainTimingSample)
-            terrainPreparationMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cpuStart).count();
+            terrainPreparationMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cpuStart)
+                    .count();
     }
 
-    namespace {
-        glm::mat4 FromArray(const float m[16]) {
-            glm::mat4 out;
-            std::memcpy(&out[0][0], m, sizeof(float) * 16);
-            return out;
-        }
-    }
-
-    void RenderContext_rhi::DrawSky(bool afterTerrain) {
-        const SkyFrame& sky = frame.sky;
-        if (!sky.enabled) {
-            if (sky.endSky && !javaActive)
-                DrawEndSky(FromArray(frame.skyViewProjection));
-            return;
-        }
-        const glm::mat4 view = FromArray(frame.skyViewProjection);
-        constexpr float kHalfPi = 1.57079632679489661923f;
-        const auto matrix = [&](const glm::mat4& m) { SetMatrix(glm::value_ptr(m)); };
-        uni.Vec4("u_skyDepth", afterTerrain ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
-        const auto drawState = [&](Program program, gpu::VertexLayout layout) {
-            DrawState s = Base(program, afterTerrain, false,
-                               afterTerrain ? conduit::compare_op::equal : conduit::compare_op::less_equal);
-            s.layout = layout;
-            s.mask = kRgbA;
-            return s;
-        };
-
-        matrix(view);
-        uni.Vec4("u_modulator", sky.skyColor[0], sky.skyColor[1], sky.skyColor[2], 1.0f);
-        if (cloudMapTex.used)
-            BindTexture("s_clouds", cloudMapTex.handle, gpu::SamplerKind::PointRepeat);
-        if (javaActive) {
-            BindShadowSampling();
-            BindJavaExtras();
-            Submit(skyView, drawState(Program::Sky, gpu::VertexLayout::Position), {screenTri, 0}, nullptr,
-                   conduit::index_type::u32, 0, 3);
-            ResetBindings();
-            return;
-        }
-        {
-            const Source indices{fanIdx, 0};
-            Submit(skyView, drawState(Program::Sky, gpu::VertexLayout::Terrain), {topSky, 0}, &indices,
-                   conduit::index_type::u16, 0, skyFanIndexCount);
-        }
-
-        if (!javaActive && sky.sunrise[3] > 0.001f) {
-            glm::mat4 pose = glm::rotate(view, kHalfPi, glm::vec3(1.0f, 0.0f, 0.0f));
-            const float flip = std::sin(sky.sunAngle) < 0.0f ? 3.14159265358979323846f : 0.0f;
-            pose = glm::rotate(pose, flip + kHalfPi, glm::vec3(0.0f, 0.0f, 1.0f));
-            pose = glm::scale(pose, glm::vec3(1.0f, 1.0f, sky.sunrise[3]));
-            matrix(pose);
-            uni.Vec4("u_modulator", sky.sunrise[0], sky.sunrise[1], sky.sunrise[2], sky.sunrise[3]);
-            DrawState s = drawState(Program::Sunrise, gpu::VertexLayout::Color);
-            s.blend = true;
-            s.srcColor = conduit::blend_factor::src_alpha;
-            s.dstColor = conduit::blend_factor::inv_src_alpha;
-            s.srcAlpha = conduit::blend_factor::one;
-            s.dstAlpha = conduit::blend_factor::inv_src_alpha;
-            const Source indices{sunriseIdx, 0};
-            Submit(skyView, s, {sunriseVerts, 0}, &indices, conduit::index_type::u16, 0, sunriseIndexCount);
-        }
-
-        const glm::mat4 celestial = glm::rotate(view, -kHalfPi, glm::vec3(0.0f, 1.0f, 0.0f));
-        if (sky.customCount > 0)
-            DrawCustomSky(view, celestial);
-        const auto body = [&](float angle, float scale) {
-            glm::mat4 pose = glm::rotate(celestial, angle, glm::vec3(1.0f, 0.0f, 0.0f));
-            pose = glm::translate(pose, glm::vec3(0.0f, 100.0f, 0.0f));
-            return glm::scale(pose, glm::vec3(scale, 1.0f, scale));
-        };
-        const Source quad{quadIdx, 0};
-        const auto replaced = [&](int index, uint8_t blend, DrawState& s) {
-            if (index < 0 || static_cast<size_t>(index) >= customSkyTex.size() || !customSkyTex[index].used)
-                return false;
-            float mod[4];
-            ApplySkyBlend(s, blend, sky.rainBrightness, mod);
-            uni.Vec4("u_modulator", mod[0], mod[1], mod[2], mod[3]);
-            BindTexture("s_sky", customSkyTex[index].handle, gpu::SamplerKind::PointClamp);
-            return true;
-        };
-        if (!javaActive && (sunTex.used || sky.sunTexture >= 0)) {
-            matrix(body(sky.sunAngle, 30.0f));
-            DrawState s = drawState(Program::Celestial, gpu::VertexLayout::Texture);
-            if (!replaced(sky.sunTexture, sky.sunBlend, s)) {
-                uni.Vec4("u_modulator", 1.0f, 1.0f, 1.0f, sky.rainBrightness);
-                BindTexture("s_sky", sunTex.handle, gpu::SamplerKind::PointClamp);
-                ApplyMaterial(s, "sun_moon");
-            }
-            Submit(skyView, s, {sunVerts, 0}, &quad, conduit::index_type::u16, 0, 6);
-        }
-        if (!javaActive && (moonTex.used || sky.moonTexture >= 0)) {
-            matrix(body(sky.moonAngle, 20.0f));
-            DrawState s = drawState(Program::Celestial, gpu::VertexLayout::Texture);
-            if (!replaced(sky.moonTexture, sky.moonBlend, s)) {
-                uni.Vec4("u_modulator", 1.0f, 1.0f, 1.0f, sky.rainBrightness);
-                BindTexture("s_sky", moonTex.handle, gpu::SamplerKind::PointClamp);
-                ApplyMaterial(s, "sun_moon");
-            }
-            Submit(skyView, s,
-                   {moonVerts, static_cast<uint64_t>(sky.moonPhase) * 4 * sizeof(TextureVertex)}, &quad,
-                   conduit::index_type::u16, 0, 6);
-        }
-        if (!javaActive && sky.starBrightness > 0.0f) {
-            matrix(glm::rotate(celestial, sky.starAngle, glm::vec3(1.0f, 0.0f, 0.0f)));
-            uni.Vec4("u_modulator", sky.starBrightness, sky.starBrightness, sky.starBrightness,
-                     sky.starBrightness);
-            DrawState s = drawState(Program::Star, gpu::VertexLayout::Position);
-            ApplyMaterial(s, "stars");
-            const Source indices{starIdx, 0};
-            Submit(skyView, s, {starVerts, 0}, &indices, conduit::index_type::u16, 0, starIndexCount);
-        }
-        if (sky.darkDisc && sky.customCount == 0) {
-            matrix(glm::translate(view, glm::vec3(0.0f, 12.0f, 0.0f)));
-            uni.Vec4("u_modulator", 0.0f, 0.0f, 0.0f, 1.0f);
-            const Source indices{fanIdx, 0};
-            Submit(skyView, drawState(Program::Sky, gpu::VertexLayout::Terrain), {bottomSky, 0}, &indices,
-                   conduit::index_type::u16, 0, skyFanIndexCount);
-        }
-        uni.Vec4("u_skyDepth", 0.0f, 0.0f, 0.0f, 0.0f);
-        SetMatrix(mvp);
-    }
-
-    void RenderContext_rhi::DrawClouds() {
-        if (javaActive)
-            return;
-        const CloudDraw& cloudsIn = frame.cloud;
-        CloudDraw clouds = cloudsIn;
-        const bool pack = PackRunning();
-        if (pack) {
-
-            const std::string& mode = jpack->CloudSetting();
-            if (mode == "off")
-                return;
-            if (mode == "fast")
-                clouds.fancy = false;
-            else if (mode == "fancy")
-                clouds.fancy = true;
-            if (cloudCpu.vertices.empty() && cloudBuilt && cloudIndexCount > 0)
-                cloudBuilt = false;
-        }
-        material::Registry::Instance().Configure(clouds.fancy);
-        if (!clouds.enabled || cloudTexture.solid.empty())
-            return;
-
-        const CloudFrame now =
-            ComputeCloudFrame(frame.cameraPosition[0], frame.cameraPosition[1], frame.cameraPosition[2],
-                              clouds.height, clouds.gameTicks, cloudTexture);
-        const auto upload = [&](const CloudMesh& mesh, const CloudFrame& builtFor, bool fancy, int range) {
-            const uint32_t vertexCount = static_cast<uint32_t>(mesh.vertices.size());
-            const uint32_t indexCount = static_cast<uint32_t>(mesh.indices.size());
-            if (vertexCount > cloudVertexCapacity) {
-                cloudVb.Destroy(gpu.Dev());
-                cloudVertexCapacity = vertexCount + vertexCount / 4;
-                cloudVb.Create(gpu.Dev(), cloudVertexCapacity, sizeof(TextureVertex),
-                               conduit::buffer_usage::vertex, "cloud vertices");
-            }
-            if (indexCount > cloudIndexCapacity) {
-                cloudIb.Destroy(gpu.Dev());
-                cloudIndexCapacity = indexCount + indexCount / 4;
-                cloudIb.Create(gpu.Dev(), cloudIndexCapacity, sizeof(uint32_t), conduit::buffer_usage::index,
-                               "cloud indices");
-            }
-            if (vertexCount && indexCount) {
-                gpu.WriteBuffer(cloudVb, 0, mesh.vertices.data(),
-                                static_cast<uint64_t>(vertexCount) * sizeof(TextureVertex));
-                gpu.WriteBuffer(cloudIb, 0, mesh.indices.data(),
-                                static_cast<uint64_t>(indexCount) * sizeof(uint32_t));
-            }
-            cloudIndexCount = vertexCount && indexCount ? indexCount : 0;
-            // Culling regenerates indices from the cell ranges; use it only when
-            // they describe exactly this mesh.
-            cloudCells.clear();
-            if (!mesh.cells.empty() && indexCount == vertexCount / 4 * 6 &&
-                static_cast<uint64_t>(mesh.cells.back().firstFace) + mesh.cells.back().faceCount ==
-                    vertexCount / 4)
-                cloudCells = mesh.cells;
-            if (PackRunning())
-                cloudCpu = mesh;
-            else
-                cloudCpu = {};
-            cloudSerial++;
-            cloudMinY = cloudMaxY = 0.0f;
-            for (size_t i = 0; i < cloudCpu.vertices.size(); i++) {
-                const float y = cloudCpu.vertices[i].y;
-                cloudMinY = i ? std::min(cloudMinY, y) : y;
-                cloudMaxY = i ? std::max(cloudMaxY, y) : y;
-            }
-            cloudBuiltFrame = builtFor;
-            cloudBuiltFancy = fancy;
-            cloudBuiltRange = range;
-            cloudBuilt = true;
-        };
-        if (cloudJobRunning && cloudJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            const CloudMesh mesh = cloudJob.get();
-            cloudJobRunning = false;
-            upload(mesh, cloudJobFrame, clouds.fancy, clouds.rangeChunks);
-        }
-        const bool stale = !cloudBuilt || now.position != cloudBuiltFrame.position ||
-                           clouds.fancy != cloudBuiltFancy || clouds.rangeChunks != cloudBuiltRange;
-        const bool moved = now.cellX != cloudBuiltFrame.cellX || now.cellZ != cloudBuiltFrame.cellZ;
-        if (stale) {
-            if (cloudJobRunning) {
-                cloudJob.wait();
-                cloudJobRunning = false;
-            }
-            upload(BuildCloudMesh(cloudTexture, now, clouds.fancy, clouds.rangeChunks), now, clouds.fancy,
-                   clouds.rangeChunks);
-        } else if (moved && !cloudJobRunning) {
-            cloudJobFrame = now;
-            cloudJob = std::async(std::launch::async, [tex = cloudTexture, now, fancy = clouds.fancy,
-                                                       range = clouds.rangeChunks] {
-                return BuildCloudMesh(tex, now, fancy, range);
-            });
-            cloudJobRunning = true;
-        }
-        if (!cloudIndexCount || !cloudVb.Buffer() || !cloudIb.Buffer())
-            return;
-
-        const auto wrapDelta = [](int d, int w) {
-            if (w <= 0)
-                return d;
-            d %= w;
-            if (d > w / 2)
-                d -= w;
-            else if (d < -w / 2)
-                d += w;
-            return d;
-        };
-        const float cellDx =
-            static_cast<float>(wrapDelta(now.cellX - cloudBuiltFrame.cellX, cloudTexture.width)) *
-            kCloudCellSize;
-        const float cellDz =
-            static_cast<float>(wrapDelta(now.cellZ - cloudBuiltFrame.cellZ, cloudTexture.height)) *
-            kCloudCellSize;
-        if (pack) {
-            if (cloudCpu.vertices.empty())
-                return;
-
-            const float offset[3] = {-(now.xInCell + cellDx) + frame.cameraPosition[0],
-                                     now.relativeBottomY + frame.cameraPosition[1],
-                                     -(now.zInCell + cellDz) + frame.cameraPosition[2]};
-            const float local[3] = {frame.cameraPosition[0] - offset[0], frame.cameraPosition[1] - offset[1],
-                                    frame.cameraPosition[2] - offset[2]};
-            const std::array<int, 3> side = {static_cast<int>(std::floor(local[0] / kCloudCellSize)),
-                                             local[1] < cloudMinY ? 0 : local[1] <= cloudMaxY ? 1 : 2,
-                                             static_cast<int>(std::floor(local[2] / kCloudCellSize))};
-            const std::array<float, 4> color = {clouds.color[0], clouds.color[1], clouds.color[2], clouds.color[3]};
-            if (cloudPackSerial != cloudSerial || cloudPackSide != side || cloudPackColor != color ||
-                !cloudPackVb.Buffer()) {
-                static thread_local std::vector<UiVertex> verts;
-                static thread_local std::vector<uint8_t> packed;
-                verts.clear();
-                verts.reserve(cloudCpu.vertices.size());
-                const uint32_t a = static_cast<uint32_t>(std::clamp(color[3], 0.0f, 1.0f) * 255.0f + 0.5f);
-                for (const TextureVertex& v : cloudCpu.vertices) {
-                    const auto ch = [&](int i) {
-                        return static_cast<uint32_t>(std::clamp(color[i] * v.u, 0.0f, 1.0f) * 255.0f + 0.5f);
-                    };
-                    verts.push_back({v.x, v.y, v.z, ch(0) | (ch(1) << 8) | (ch(2) << 16) | (a << 24), 0.0f, 0.0f});
-                }
-                const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-                gpu::JavaPack::BuildVertices(verts.data(), verts.size(), cloudCpu.indices.data(),
-                                             cloudCpu.indices.size(), identity, 0, 15, packed, nullptr, local);
-                cloudPackCount = static_cast<uint32_t>(packed.size() / gpu::kPackVertexBytes);
-                if (cloudPackCount > cloudPackCapacity || !cloudPackVb.Buffer()) {
-                    cloudPackVb.Destroy(gpu.Dev());
-                    cloudPackCapacity = std::max(cloudPackCount + cloudPackCount / 4, 64u);
-                    cloudPackVb.Create(gpu.Dev(), cloudPackCapacity, gpu::kPackVertexBytes,
-                                       conduit::buffer_usage::vertex, "pack cloud vertices");
-                }
-                if (cloudPackCount && cloudPackVb.Buffer())
-                    gpu.WriteBuffer(cloudPackVb, 0, packed.data(), packed.size());
-                cloudPackSerial = cloudSerial;
-                cloudPackSide = side;
-                cloudPackColor = color;
-                // Face f is vertices [6f, 6f + 6) only when every index made a vertex
-                // and the cell ranges describe this mesh.
-                cloudPackFaceAligned =
-                    !cloudCells.empty() && cloudPackCount == cloudCpu.indices.size() &&
-                    (static_cast<uint64_t>(cloudCells.back().firstFace) + cloudCells.back().faceCount) * 6 ==
-                        cloudCpu.indices.size();
-            }
-            if (!cloudPackCount || !cloudPackVb.Buffer())
-                return;
-            // Same frustum and padded block test as the built-in clouds, in camera-relative space.
-            const Frustum cloudFrustum = Frustum::FromViewProjection(FromArray(frame.skyViewProjection));
-            const float rel[3] = {offset[0] - frame.cameraPosition[0], offset[1] - frame.cameraPosition[1],
-                                  offset[2] - frame.cameraPosition[2]};
-            if (!CloudMeshVisible(cloudFrustum, rel[0], rel[1], rel[2], cloudBuiltRange))
-                return;
-            std::vector<std::pair<uint32_t, uint32_t>> ranges;
-            if (cloudPackFaceAligned) {
-                const uint32_t kept =
-                    CloudCullBlocks(cloudCells, cloudFrustum, rel[0], rel[1], rel[2], cloudPackGrid);
-                if (!kept)
-                    return;
-                // Ranges share one binding; each costs only a draw call. Keep them
-                // when they skip at least a quarter of the faces.
-                constexpr size_t kMaxCloudRanges = 32;
-                const uint64_t totalFaces = cloudPackCount / 6;
-                const uint32_t covered =
-                    VisibleCloudFaceRanges(cloudCells, cloudPackGrid, kMaxCloudRanges, cloudPackFaceRanges);
-                if (static_cast<uint64_t>(covered) * 4 <= totalFaces * 3) {
-                    ranges.reserve(cloudPackFaceRanges.size());
-                    for (const CloudFaceRange& r : cloudPackFaceRanges)
-                        ranges.emplace_back(r.first * 6, r.count * 6);
-                }
-            }
-            gpu::JavaPack::ExternalDraw d;
-            d.kind = gpu::JavaPack::ExternalDraw::Kind::Clouds;
-            d.alphaRef = 0.1f;
-            d.buffer = cloudPackVb.Buffer();
-            d.count = cloudPackCount;
-            d.ranges = std::move(ranges);
-            d.hasOffset = true;
-            std::copy_n(offset, 3, d.offset);
-            d.depthTest = true;
-            d.depthWrite = clouds.fancy;
-            d.blend = true;
-            jpack->QueueDraw(std::move(d));
-            return;
-        }
-        const float offsetX = -(now.xInCell + cellDx);
-        const float offsetZ = -(now.zInCell + cellDz);
-        Source indices{cloudIb.Buffer(), 0};
-        uint32_t indexCount = cloudIndexCount;
-        if (!packActive) {
-            const Frustum cloudFrustum = Frustum::FromViewProjection(FromArray(frame.skyViewProjection));
-            if (!CloudMeshVisible(cloudFrustum, offsetX, now.relativeBottomY, offsetZ, cloudBuiltRange))
-                return;
-            if (!cloudCells.empty()) {
-                const uint32_t kept = CloudCullBlocks(cloudCells, cloudFrustum, offsetX, now.relativeBottomY,
-                                                      offsetZ, cloudCullGrid);
-                if (!kept)
-                    return;
-                // Compaction costs an index upload whenever the visible block set
-                // changes, so use it only when it removes at least a quarter.
-                const uint64_t keptIndices = static_cast<uint64_t>(kept) * 6;
-                if (keptIndices * 4 <= static_cast<uint64_t>(cloudIndexCount) * 3) {
-                    if (cloudCulledSerial != cloudSerial || cloudCulledState != cloudCullGrid.state) {
-                        cloudCulledScratch.clear();
-                        cloudCulledScratch.reserve(static_cast<size_t>(keptIndices));
-                        AppendVisibleCloudIndices(cloudCells, cloudCullGrid, cloudCulledScratch);
-                        const auto count = static_cast<uint32_t>(cloudCulledScratch.size());
-                        if (count > cloudCulledCapacity || !cloudCulledIb.Buffer()) {
-                            if (cloudCulledIb.Buffer())
-                                gpu.ForgetBuffer(cloudCulledIb.Buffer());
-                            cloudCulledIb.Destroy(gpu.Dev());
-                            cloudCulledCapacity = std::min(cloudIndexCount, count + count / 4);
-                            if (!cloudCulledIb.Create(gpu.Dev(), cloudCulledCapacity, sizeof(uint32_t),
-                                                      conduit::buffer_usage::index, "cloud visible indices"))
-                                cloudCulledCapacity = 0;
-                        }
-                        cloudCulledCount = 0;
-                        cloudCulledSerial = ~0u;
-                        if (count && count <= cloudCulledCapacity && cloudCulledIb.Buffer()) {
-                            gpu.WriteBuffer(cloudCulledIb, 0, cloudCulledScratch.data(),
-                                            static_cast<uint64_t>(count) * sizeof(uint32_t));
-                            cloudCulledCount = count;
-                            cloudCulledSerial = cloudSerial;
-                            cloudCulledState = cloudCullGrid.state;
-                        }
-                    }
-                    if (cloudCulledCount && cloudCulledSerial == cloudSerial) {
-                        indices = {cloudCulledIb.Buffer(), 0};
-                        indexCount = cloudCulledCount;
-                    }
-                }
-            }
-        }
-
-        uni.Vec4("u_cloudOffset", offsetX, now.relativeBottomY, offsetZ, 0.0f);
-        uni.Set("u_cloudColor", clouds.color, 4);
-        SetMatrix(skyMvp);
-        DrawState s = Base(Program::Cloud, true, true, conduit::compare_op::less_equal);
-        s.layout = gpu::VertexLayout::Texture;
-        s.mask = conduit::color_mask::rgb;
-        ApplyMaterial(s, "clouds");
-        if (clouds.fancy)
-            s.cull = cullMode == conduit::cull_mode::back    ? conduit::cull_mode::front
-                     : cullMode == conduit::cull_mode::front ? conduit::cull_mode::back
-                                                        : conduit::cull_mode::none;
-        Submit(View::Late, s, {cloudVb.Buffer(), 0}, &indices, conduit::index_type::u32, 0, indexCount);
-        SetMatrix(mvp);
-    }
 }

@@ -38,12 +38,11 @@ namespace perlin {
         if (!jpack)
             return false;
         jpack->SetFluidTiles(static_cast<int>(frame.waterTile), static_cast<int>(frame.waterFlowTile),
-                            static_cast<int>(frame.lavaTile), static_cast<int>(frame.lavaFlowTile));
+                             static_cast<int>(frame.lavaTile), static_cast<int>(frame.lavaFlowTile));
 
         jpackStamp++;
         meshes.SetExtension(
             gpu::kPackVertexBytes, [this](const Tessellator& tess, std::vector<uint8_t>& out) {
-
                 if (tess.packStamp == jpackStamp.load() &&
                     tess.packVertices.size() == tess.Vertices().size() * gpu::kPackVertexBytes) {
                     out = tess.packVertices;

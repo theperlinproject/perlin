@@ -104,7 +104,9 @@ int main() {
         for (int z : {-3, -1, 0, 3}) {
             using Column = std::pair<int, int>;
             std::set<Column> ready{{x, z}};
-            const auto hasColumn = [&](int cx, int cz) { return ready.contains({cx, cz}); };
+            const auto hasColumn = [&](int cx, int cz) {
+                return ready.contains({cx, cz});
+            };
             const double blockX = x * 16.0, blockZ = z * 16.0;
             CHECK(TerrainFootprintReady(blockX + 8.0, blockZ + 8.0, 0.5, hasColumn));
             CHECK(!TerrainFootprintReady(blockX, blockZ, 0.5, hasColumn));
@@ -116,21 +118,26 @@ int main() {
             CHECK(!TerrainFootprintReady(blockX + 8.0, blockZ + 8.0, 16, hasColumn));
         }
 
-    const auto anyColumn = [](int, int) { return true; };
+    const auto anyColumn = [](int, int) {
+        return true;
+    };
     CHECK(!TerrainFootprintReady(std::numeric_limits<double>::quiet_NaN(), 0, 0.5, anyColumn));
     CHECK(!TerrainFootprintReady(0, std::numeric_limits<double>::infinity(), 16, anyColumn));
     CHECK(!TerrainFootprintReady(1e20, 0, 0.5, anyColumn));
 
     // Swim StartGame used (0.5, 0.5), while its publisher sent (46,-6).
-    std::set<std::pair<int,int>> spawnColumns;
+    std::set<std::pair<int, int>> spawnColumns;
     for (int x = 45; x <= 47; ++x)
-        for (int z = -7; z <= -5; ++z) spawnColumns.emplace(x,z);
-    auto spawnReady = [&](int x, int z) { return spawnColumns.contains({x,z}); };
+        for (int z = -7; z <= -5; ++z)
+            spawnColumns.emplace(x, z);
+    auto spawnReady = [&](int x, int z) {
+        return spawnColumns.contains({x, z});
+    };
     CHECK(SelectSpawnTerrain(0.5, 0.5, true, true, 46, -6, 8, spawnReady) == SpawnTerrain::Publisher);
     CHECK(SelectSpawnTerrain(0.5, 0.5, true, false, 46, -6, 8, spawnReady) == SpawnTerrain::Wait);
     CHECK(SelectSpawnTerrain(741.0, -95.0, true, false, 46, -6, 8, spawnReady) == SpawnTerrain::Player);
     CHECK(SelectSpawnTerrain(700.0, -95.0, true, true, 46, -6, 8, spawnReady) == SpawnTerrain::Wait);
-    spawnColumns.erase({45,-7});
+    spawnColumns.erase({45, -7});
     CHECK(SelectSpawnTerrain(0.5, 0.5, true, true, 46, -6, 8, spawnReady) == SpawnTerrain::Wait);
     CHECK(SelectSpawnTerrain(0.5, 0.5, false, true, 46, -6, 8, spawnReady) == SpawnTerrain::Wait);
 
@@ -280,8 +287,8 @@ int main() {
         "server disconnect, reason=44 message='x' (ServerIdConflict"));
     CHECK(DescribeDisconnect(35, "") ==
           DescribeDisconnect(8, "").replace(DescribeDisconnect(8, "").find("reason=8"), 8, "reason=35"));
-    CHECK(DescribeDisconnect(8, "").ends_with(
-        std::string("(version mismatch with Perlin's ") + perlin::kBedrockVersion + ")"));
+    CHECK(DescribeDisconnect(8, "").ends_with(std::string("(version mismatch with Perlin's ") +
+                                              perlin::kBedrockVersion + ")"));
     CHECK(DescribeDisconnect(46, "").ends_with("(the server wants an Xbox login: use --login)"));
     CHECK(DescribeDisconnect(45, "").find('(') == std::string::npos);
 

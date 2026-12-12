@@ -1,8 +1,8 @@
-#include "client/screen/screens/TitleController.hpp"
+#include "client/screen/screens/title/TitleController.hpp"
 #include <filesystem>
 #include <fstream>
 #include "client/systems/storage/LegacyWorld.hpp"
-#include "client/screen/screens/TitleSupport.hpp"
+#include "client/screen/screens/title/TitleSupport.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -29,60 +29,118 @@ namespace {
         long long joinedRealm = -1;
         std::string lastMessage = "unset";
 
-        void Note(const std::string& s) { calls.push_back(s); }
-        int Count(const std::string& s) const { return static_cast<int>(std::count(calls.begin(), calls.end(), s)); }
+        void Note(const std::string& s) {
+            calls.push_back(s);
+        }
+        int Count(const std::string& s) const {
+            return static_cast<int>(std::count(calls.begin(), calls.end(), s));
+        }
 
-        bool PollAccounts() override { return pollAccounts; }
-        SignInInfo SignInProgress() override { return {"https://sign.in", "CODE", "waiting"}; }
-        AccountSnapshot Accounts() override { return snapshot; }
-        bool AccountsEmpty() override { return snapshot.entries.empty(); }
-        void AddPreviewAccounts() override { Note("AddPreviewAccounts"); }
-        void BackfillGamertags(std::chrono::steady_clock::time_point) override { Note("BackfillGamertags"); }
-        void BeginSignIn() override { Note("BeginSignIn"); }
-        void CancelSignIn() override { Note("CancelSignIn"); }
-        void RemoveAccount(const std::string& id) override { Note("RemoveAccount:" + id); }
+        bool PollAccounts() override {
+            return pollAccounts;
+        }
+        SignInInfo SignInProgress() override {
+            return {"https://sign.in", "CODE", "waiting"};
+        }
+        AccountSnapshot Accounts() override {
+            return snapshot;
+        }
+        bool AccountsEmpty() override {
+            return snapshot.entries.empty();
+        }
+        void AddPreviewAccounts() override {
+            Note("AddPreviewAccounts");
+        }
+        void BackfillGamertags(std::chrono::steady_clock::time_point) override {
+            Note("BackfillGamertags");
+        }
+        void BeginSignIn() override {
+            Note("BeginSignIn");
+        }
+        void CancelSignIn() override {
+            Note("CancelSignIn");
+        }
+        void RemoveAccount(const std::string& id) override {
+            Note("RemoveAccount:" + id);
+        }
         bool SetActiveAccount(const std::string& id) override {
             Note("SetActiveAccount:" + id);
             return setActiveResult;
         }
-        void AddOfflineAccount(const std::string& name) override { Note("AddOfflineAccount:" + name); }
-        void ApplyActiveAccount() override { Note("ApplyActiveAccount"); }
+        void AddOfflineAccount(const std::string& name) override {
+            Note("AddOfflineAccount:" + name);
+        }
+        void ApplyActiveAccount() override {
+            Note("ApplyActiveAccount");
+        }
         void JoinServer(const std::string& address) override {
             joinedAddress = address;
             Note("JoinServer:" + address);
         }
-        void AddRealm(const std::string& code) override { Note("AddRealm:" + code); }
+        void AddRealm(const std::string& code) override {
+            Note("AddRealm:" + code);
+        }
         void JoinRealm(long long id) override {
             joinedRealm = id;
             Note("JoinRealm");
         }
-        void JoinFriend(const ui::ServerEntry& e) override { Note("JoinFriend:" + e.name); }
-        void JoinLanGame(const ui::ServerEntry& e) override { Note("JoinLanGame:" + e.name); }
-        void ForgetPing(const std::string& address) override { Note("ForgetPing:" + address); }
+        void JoinFriend(const ui::ServerEntry& e) override {
+            Note("JoinFriend:" + e.name);
+        }
+        void JoinLanGame(const ui::ServerEntry& e) override {
+            Note("JoinLanGame:" + e.name);
+        }
+        void ForgetPing(const std::string& address) override {
+            Note("ForgetPing:" + address);
+        }
         void Ping(const std::vector<std::string>& addresses) override {
             pinged = addresses;
             Note("Ping");
         }
-        void RefreshFeatured(bool force) override { Note(force ? "RefreshFeatured:force" : "RefreshFeatured"); }
-        void RefreshTab(ui::ServerTab tab) override { Note("RefreshTab:" + std::to_string(static_cast<int>(tab))); }
-        void PollServers(ui::TitleModel&) override { Note("PollServers"); }
-        bool TakeFeaturedPing() override { return false; }
-        ui::ServerEntry PingResult(const std::string&) override { return {}; }
+        void RefreshFeatured(bool force) override {
+            Note(force ? "RefreshFeatured:force" : "RefreshFeatured");
+        }
+        void RefreshTab(ui::ServerTab tab) override {
+            Note("RefreshTab:" + std::to_string(static_cast<int>(tab)));
+        }
+        void PollServers(ui::TitleModel&) override {
+            Note("PollServers");
+        }
+        bool TakeFeaturedPing() override {
+            return false;
+        }
+        ui::ServerEntry PingResult(const std::string&) override {
+            return {};
+        }
         void SetJoinMessage(const std::string& m) override {
             lastMessage = m;
             Note("SetJoinMessage");
         }
-        void JoinSingleplayer() override { Note("JoinSingleplayer"); }
-        void ReleaseIdleServerPacks() override { Note("ReleaseIdleServerPacks"); }
-        bool UpdateAssetScreen(ui::Hud&, int, int) override { return false; }
-        std::vector<std::string> ServerPackDirectories() override { return {}; }
-        std::string BuildLabel() override { return "test"; }
-        UpdateInfo UpdateStatus() override { return {updateAvailable, "update"}; }
+        void JoinSingleplayer() override {
+            Note("JoinSingleplayer");
+        }
+        void ReleaseIdleServerPacks() override {
+            Note("ReleaseIdleServerPacks");
+        }
+        bool UpdateAssetScreen(ui::Hud&, int, int) override {
+            return false;
+        }
+        std::vector<std::string> ServerPackDirectories() override {
+            return {};
+        }
+        std::string BuildLabel() override {
+            return "test";
+        }
+        UpdateInfo UpdateStatus() override {
+            return {updateAvailable, "update"};
+        }
         bool ActOnUpdate() override {
             Note("ActOnUpdate");
             return updateAvailable;
         }
-        void Quit() override { Note("Quit"); }
+        void Quit() override {
+            Note("Quit");
+        }
     };
 
     struct Rig {
@@ -95,21 +153,31 @@ namespace {
         screen::Manager screens;
         ui::ChatLog chat;
         ui::TitleModel title;
-        screen::TitleScreen& titleScreen = screens.Emplace<screen::TitleScreen>(screen::Id::Title, screen::Traits{true});
+        screen::TitleScreen& titleScreen =
+            screens.Emplace<screen::TitleScreen>(screen::Id::Title, screen::Traits{true});
         screen::ReplayLibrary replayLibrary{screen::ReplayLibrary::Deps{
             title, [] {}, [](const std::string&) {}, [](const std::string&) {}, [](const std::string&) {}}};
         std::vector<screen::WorldLaunch> launched;
-        screen::WorldLibrary worldLibrary{screen::WorldLibrary::Deps{
-            title, [] {}, [](const std::string&) {},
-            [this](const screen::WorldLaunch& w) { launched.push_back(w); },
-            [] { return paths::DataDir() + "/singleplayer/worlds"; }, [] { return paths::DataDir() + "/backups"; }}};
+        screen::WorldLibrary worldLibrary{screen::WorldLibrary::Deps{title, [] {}, [](const std::string&) {},
+                                                                     [this](const screen::WorldLaunch& w) {
+                                                                         launched.push_back(w);
+                                                                     },
+                                                                     [] {
+                                                                         return paths::DataDir() +
+                                                                                "/singleplayer/worlds";
+                                                                     },
+                                                                     [] {
+                                                                         return paths::DataDir() + "/backups";
+                                                                     }}};
         FakePorts ports;
         screen::TitleController controller{screen::TitleController::Deps{
-            titleScreen, title, options, input, inputManager, panorama, screens, chat, replayLibrary, worldLibrary,
-            selftest::G().uiAssets, selftest::G().jsonScreens, ports}};
+            titleScreen, title, options, input, inputManager, panorama, screens, chat, replayLibrary,
+            worldLibrary, selftest::G().uiAssets, selftest::G().jsonScreens, ports}};
         std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
 
-        void Click(const std::string& element) { controller.Activate(element, now); }
+        void Click(const std::string& element) {
+            controller.Activate(element, now);
+        }
     };
 }
 
@@ -128,7 +196,8 @@ namespace perlin::selftest {
         {
             Rig r;
             r.Click(ui::kTitleSingle);
-            t.Check(r.title.page == ui::TitlePage::CreateWorld, "singleplayer with no worlds opens Create New World");
+            t.Check(r.title.page == ui::TitlePage::CreateWorld,
+                    "singleplayer with no worlds opens Create New World");
             r.Click(ui::kCreateMode); // Hardcore
             r.Click(ui::kCreateMode); // Creative
             t.Check(r.title.createMode == 1 && r.title.createCheats, "creative starts with cheats");
@@ -183,7 +252,8 @@ namespace perlin::selftest {
             r.Click(ui::kTitleMulti);
             r.Click(std::string(ui::kServerTabPrefix) + "0");
             t.Check(r.title.tab == ui::ServerTab::Saved, "saved tab selected");
-            r.title.servers = {{.name = "A", .address = "a.example:1"}, {.name = "B", .address = "b.example:2"}};
+            r.title.servers = {{.name = "A", .address = "a.example:1"},
+                               {.name = "B", .address = "b.example:2"}};
             r.Click(ui::kServerRefresh);
             t.Equal(r.ports.Count("RefreshFeatured:force"), 1, "saved refresh forces featured refresh");
             t.Equal(r.title.servers.size(), size_t{1}, "saved refresh reloads the persisted list");
@@ -198,7 +268,8 @@ namespace perlin::selftest {
             r.title.selected = 0;
             r.Click(ui::kServerEdit);
             t.Check(r.title.page == ui::TitlePage::Edit && !r.title.adding, "edit opens the edit page");
-            t.Check(r.title.name == "A" && r.title.address == "a.example:1", "edit page preloads the selection");
+            t.Check(r.title.name == "A" && r.title.address == "a.example:1",
+                    "edit page preloads the selection");
             r.title.name = "Renamed";
             r.title.address = "c.example:3";
             r.Click(ui::kEditDone);
@@ -225,7 +296,8 @@ namespace perlin::selftest {
             ui::TitleModel reread;
             std::vector<ui::ServerEntry> persisted;
             screen::title::LoadServers(persisted, "");
-            t.Check(persisted.size() == 1 && persisted[0].address == "c.example:3", "changes persisted to disk");
+            t.Check(persisted.size() == 1 && persisted[0].address == "c.example:3",
+                    "changes persisted to disk");
         }
         {
             Rig r;
@@ -239,10 +311,12 @@ namespace perlin::selftest {
             r.Click(ui::kProtocolJava1122);
             r.Click(ui::kEditDone);
             t.Check(r.title.servers.size() == 2 && r.title.servers[0].address == "java://old.example:25565" &&
-                    r.title.servers[1].address == "java+340://new.example:25565", "version saved per server");
+                        r.title.servers[1].address == "java+340://new.example:25565",
+                    "version saved per server");
             std::vector<ui::ServerEntry> persisted;
             screen::title::LoadServers(persisted, "");
-            t.Check(persisted.size() == 2 && persisted[1].address == "java+340://new.example:25565", "version persists");
+            t.Check(persisted.size() == 2 && persisted[1].address == "java+340://new.example:25565",
+                    "version persists");
             r.Click(ui::kServerEdit);
             t.Check(r.title.serverProtocol == java::TargetProtocol::Java1122, "edit restores protocol 340");
         }
@@ -262,12 +336,14 @@ namespace perlin::selftest {
             t.Check(r.title.address == "keep.example:19132", "direct connect preloads the last server");
             r.title.address = "direct.example:19132";
             r.Click(ui::kEditDone);
-            t.Equal(r.ports.joinedAddress, std::string("direct.example:19132"), "direct commit joins the address");
+            t.Equal(r.ports.joinedAddress, std::string("direct.example:19132"),
+                    "direct commit joins the address");
         }
         {
             Rig r;
             r.Click(ui::kServerAddRealm);
-            t.Check(r.title.page == ui::TitlePage::AddRealm && r.title.address.empty(), "add realm page opened");
+            t.Check(r.title.page == ui::TitlePage::AddRealm && r.title.address.empty(),
+                    "add realm page opened");
             r.title.address = "REALMCODE";
             r.Click(ui::kEditDone);
             t.Equal(r.ports.Count("AddRealm:REALMCODE"), 1, "realm commit submits the invite code");
@@ -276,11 +352,13 @@ namespace perlin::selftest {
             Rig r;
             r.title.page = ui::TitlePage::Servers;
             r.title.tab = ui::ServerTab::Lan;
-            ui::ServerEntry lan{.name = "Lan", .address = "1.2.3.4:19132", .kind = ui::ServerEntry::Kind::Lan};
+            ui::ServerEntry lan{
+                .name = "Lan", .address = "1.2.3.4:19132", .kind = ui::ServerEntry::Kind::Lan};
             lan.xuid = "lan:abc";
             ui::ServerEntry bds{
                 .name = "BDS", .address = "http://192.168.1.2:19132", .kind = ui::ServerEntry::Kind::Lan};
-            ui::ServerEntry realm{.name = "Realm", .address = "", .kind = ui::ServerEntry::Kind::Realm, .realmId = 42};
+            ui::ServerEntry realm{
+                .name = "Realm", .address = "", .kind = ui::ServerEntry::Kind::Realm, .realmId = 42};
             ui::ServerEntry header{.name = "Header", .kind = ui::ServerEntry::Kind::Header};
             header.realmId = 2;
             r.title.lan = {lan, bds, realm, header};
@@ -353,7 +431,8 @@ namespace perlin::selftest {
             const int applied = r.ports.Count("ApplyActiveAccount");
             r.ports.setActiveResult = false;
             r.Click(std::string(ui::kAccountRowPrefix) + "0");
-            t.Equal(r.ports.Count("ApplyActiveAccount"), applied, "failed activation does not apply the account");
+            t.Equal(r.ports.Count("ApplyActiveAccount"), applied,
+                    "failed activation does not apply the account");
             r.Click(std::string(ui::kAccountRemovePrefix) + "0");
             t.Equal(r.ports.Count("RemoveAccount:id0"), 1, "remove button removes the account");
             r.Click(std::string(ui::kAccountRemovePrefix) + "7");
@@ -364,7 +443,8 @@ namespace perlin::selftest {
         {
             Rig r;
             r.Click(ui::kTitleOptions);
-            t.Check(r.titleScreen.options && r.titleScreen.openView == 1, "options button opens options view 1");
+            t.Check(r.titleScreen.options && r.titleScreen.openView == 1,
+                    "options button opens options view 1");
             r.Click(ui::kTitleMods);
             t.Check(r.titleScreen.openView == 4, "mods button opens view 4");
             r.Click(ui::kTitleWardrobe);

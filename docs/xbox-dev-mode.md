@@ -35,7 +35,7 @@ including C++/WinRT, MakeAppx and SignTool, Ninja, Python, Git and bootstrapped
 vcpkg (for OpenSSL), Python 3.10 or later and MSYS2 (with `make`, `diffutils`, and optionally NASM in `mingw64/bin`). Set `PERLIN_MSYS2_ROOT` if MSYS2 is not installed in `C:\msys64`. The script builds the pinned, small FFmpeg SDK with the selected WindowsStore MSVC toolchain and caches it in `.ffmpeg-cache/uwp`. From the repository root:
 
 ```powershell
-.\packaging\xbox\Build-Uwp.ps1 -PackageVersion 1.0.0.1
+.\platforms\xbox\Build-Uwp.ps1 -PackageVersion 1.0.0.1
 ```
 
 Use `-SdkVersion` to select an installed SDK, `-ConduitRef` for a source revision,

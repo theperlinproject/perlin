@@ -34,8 +34,12 @@ namespace perlin::itemdisplay {
         bool frontLight = false;
         bool found = false;
 
-        const Transform& FirstPerson(bool leftHand) const { return leftHand ? firstLeft : firstRight; }
-        const Transform& ThirdPerson(bool leftHand) const { return leftHand ? thirdLeft : thirdRight; }
+        const Transform& FirstPerson(bool leftHand) const {
+            return leftHand ? firstLeft : firstRight;
+        }
+        const Transform& ThirdPerson(bool leftHand) const {
+            return leftHand ? thirdLeft : thirdRight;
+        }
         std::string Arg(const std::string& key, const std::string& fallback = {}) const {
             const auto it = args.find(key);
             return it == args.end() ? fallback : it->second;
@@ -49,7 +53,9 @@ namespace perlin::itemdisplay {
 
     // `name` may be a Bedrock id, with or without namespace; it goes through JavaItemName.
     const Entry& Lookup(const std::string& name, int aux, Context context);
-    inline const Entry& Lookup(const std::string& name, Context context) { return Lookup(name, -1, context); }
+    inline const Entry& Lookup(const std::string& name, Context context) {
+        return Lookup(name, -1, context);
+    }
     // For a name that is already a Java item id (JavaItemName is not idempotent: Java's "snow" is the
     // layer, Bedrock's the block).
     const Entry& LookupJava(const std::string& javaName, Context context);

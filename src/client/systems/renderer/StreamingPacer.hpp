@@ -23,13 +23,15 @@ namespace perlin {
         // `frameMs`: duration of the frame that just finished. `uploaded`:
         // whether that frame uploaded meshes. `backlog`: uploads still waiting.
         void Observe(double frameMs, bool uploaded, bool backlog) {
-            if (!(frameMs > 0.0) || frameMs > 250.0) return; // pauses, loading screens
+            if (!(frameMs > 0.0) || frameMs > 250.0)
+                return; // pauses, loading screens
             if (!uploaded) {
                 baseline = baselineValid ? baseline * 0.95 + frameMs * 0.05 : frameMs;
                 baselineValid = true;
                 return;
             }
-            if (!baselineValid) return;
+            if (!baselineValid)
+                return;
             const bool spike = frameMs > baseline * 1.25 && frameMs - baseline > 1.0;
             if (spike) {
                 scale = std::max(kMin, scale * 0.7);
@@ -42,10 +44,18 @@ namespace perlin {
                 smooth = 0;
             }
         }
-        double Scale() const { return scale; }
-        double BaselineMs() const { return baselineValid ? baseline : 0.0; }
-        uint32_t Spikes() const { return spikes; }
-        void Reset() { *this = StreamingPacer{}; }
+        double Scale() const {
+            return scale;
+        }
+        double BaselineMs() const {
+            return baselineValid ? baseline : 0.0;
+        }
+        uint32_t Spikes() const {
+            return spikes;
+        }
+        void Reset() {
+            *this = StreamingPacer{};
+        }
 
     private:
         double scale = 1.0, baseline = 0.0;

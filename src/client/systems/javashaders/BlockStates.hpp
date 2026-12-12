@@ -27,11 +27,12 @@ namespace perlin::jshader {
 
     class BlockIdMatcher {
     public:
-
         void Build(const std::vector<std::pair<int, std::vector<std::string>>>& ordered);
         int Match(const JavaBlock& block) const;
         int MatchName(std::string_view javaName) const;
-        bool Empty() const { return byName.empty() && tags.empty(); }
+        bool Empty() const {
+            return byName.empty() && tags.empty();
+        }
 
     private:
         struct Rule {

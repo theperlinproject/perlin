@@ -65,7 +65,8 @@ namespace perlin {
         fgPacer.ClearShownIntervals();
         const bench::Driver::Action action = benchmark->Step(seen);
         if (action.join)
-            JoinSingleplayer(paths::DataDir() + "/benchmark-world", action.join->seed, action.join->mode, false);
+            JoinSingleplayer(paths::DataDir() + "/benchmark-world", action.join->seed, action.join->mode,
+                             false);
         for (const std::string& command : action.commands)
             session->SendCommand(command);
         if (action.log)
@@ -81,8 +82,7 @@ namespace perlin {
         if (action.ended) {
             benchmark.reset();
             fgPacer.TrackPacing(false);
-        }
-        else if (action.finished)
+        } else if (action.finished)
             FinishBenchmark();
     }
 
@@ -91,8 +91,9 @@ namespace perlin {
             return;
         bench::Report report;
         report.settings = benchmark->Current().Config();
-        report.stats = bench::Compute(benchmark->Current().FrameTimes(), benchmark->Current().GeneratedFrames(),
-                                      benchmark->Current().ShownIntervals());
+        report.stats =
+            bench::Compute(benchmark->Current().FrameTimes(), benchmark->Current().GeneratedFrames(),
+                           benchmark->Current().ShownIntervals());
         report.telemetry = benchmarkTelemetry;
         report.frameTimesMs = benchmark->Current().FrameTimes();
         report.renderScale = benchmarkTelemetry.samples ? benchmarkTelemetry.minScale : 1.0f;

@@ -40,7 +40,8 @@ namespace perlin::entity::java {
             float target = current;
             if (dx * dx + dz * dz > 0.0025000002) {
                 const float direction = static_cast<float>(std::atan2(dz, dx) * 180.0 / 3.1415927 - 90.0);
-                target = std::abs(math::WrapDegrees(facing - direction)) > 95.0f ? direction - 180.0f : direction;
+                target =
+                    std::abs(math::WrapDegrees(facing - direction)) > 95.0f ? direction - 180.0f : direction;
             }
             if (swinging)
                 target = facing;
@@ -68,7 +69,9 @@ namespace perlin::entity::java {
             }
             previous = current - math::WrapDegrees(current - previous);
         }
-        float Sample(float partial) const { return Turn(previous, current, partial); }
+        float Sample(float partial) const {
+            return Turn(previous, current, partial);
+        }
     };
 
     struct PlayerBodyClock {
@@ -99,8 +102,8 @@ namespace perlin::entity::java {
                     rotation.previous = rotation.current;
                     rotation.current = Turn(rotation.current, facing, 0.3f);
                 } else if (classic)
-                    rotation.ClassicPlayerTick(tx - tickX, tz - tickZ, Turn(lastHead, head, static_cast<float>(f)),
-                                               swinging);
+                    rotation.ClassicPlayerTick(tx - tickX, tz - tickZ,
+                                               Turn(lastHead, head, static_cast<float>(f)), swinging);
                 else
                     rotation.PlayerTick(tx - tickX, tz - tickZ, Turn(lastHead, head, static_cast<float>(f)),
                                         swinging);
@@ -127,7 +130,9 @@ namespace perlin::entity::java {
     };
     struct WalkAnimation {
         float previousSpeed = 0, speed = 0, position = 0;
-        void Reset() { previousSpeed = speed = position = 0; }
+        void Reset() {
+            previousSpeed = speed = position = 0;
+        }
         void Tick(float distance, bool stopped) {
             if (stopped) {
                 Reset();
@@ -137,7 +142,9 @@ namespace perlin::entity::java {
             speed += (std::min(distance * 4.0f, 1.0f) - speed) * 0.4f;
             position += speed;
         }
-        float Speed(float p) const { return previousSpeed + (speed - previousSpeed) * p; }
+        float Speed(float p) const {
+            return previousSpeed + (speed - previousSpeed) * p;
+        }
         float Position(float p, bool baby = false) const {
             return (position - speed * (1.0f - p)) * (baby ? 3.0f : 1.0f);
         }
@@ -151,7 +158,9 @@ namespace perlin::entity::java {
             previous = current;
             current = std::clamp(current + (active ? step : -step), 0.0f, 1.0f);
         }
-        float Sample(float partial) const { return previous + (current - previous) * partial; }
+        float Sample(float partial) const {
+            return previous + (current - previous) * partial;
+        }
     };
     inline float AdvanceAttack(float progress, float dt, float duration, bool started) {
         if (started)

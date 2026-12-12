@@ -22,7 +22,8 @@ namespace perlin::ui {
 
     inline Texture PerlinBadge(int size) {
         const Texture& src = PerlinBadgeSource();
-        if (src.width <= 0 || size <= 0 || src.pixels.size() < static_cast<size_t>(src.width) * src.height * 4)
+        if (src.width <= 0 || size <= 0 ||
+            src.pixels.size() < static_cast<size_t>(src.width) * src.height * 4)
             return {};
         if (size >= src.width && src.width == src.height)
             return src;
@@ -34,7 +35,8 @@ namespace perlin::ui {
             for (int ox = 0; ox < size; ox++) {
                 const double x0 = ox * sx, x1 = x0 + sx, y0 = oy * sy, y1 = y0 + sy;
                 double acc[4] = {}, area = 0.0;
-                for (int y = static_cast<int>(y0); y < std::min(src.height, static_cast<int>(y1 + 0.999)); y++) {
+                for (int y = static_cast<int>(y0); y < std::min(src.height, static_cast<int>(y1 + 0.999));
+                     y++) {
                     const double wy = std::min<double>(y + 1, y1) - std::max<double>(y, y0);
                     if (wy <= 0.0)
                         continue;
@@ -56,7 +58,8 @@ namespace perlin::ui {
                 if (acc[3] > 0.0)
                     for (int c = 0; c < 3; c++)
                         o[c] = static_cast<unsigned char>(std::clamp(acc[c] / acc[3] + 0.5, 0.0, 255.0));
-                o[3] = static_cast<unsigned char>(std::clamp(acc[3] / std::max(area, 1e-9) * 255.0 + 0.5, 0.0, 255.0));
+                o[3] = static_cast<unsigned char>(
+                    std::clamp(acc[3] / std::max(area, 1e-9) * 255.0 + 0.5, 0.0, 255.0));
             }
         return out;
     }

@@ -128,18 +128,21 @@ static int CheckLiquidRendering(BlockLibrary& lib, const std::string& vanillaRoo
 
     const auto pixels = [&](int tile, uint8_t red) {
         std::vector<uint8_t> rgba;
-        return lib.TilePixels(tile, rgba) && rgba.size() >= 4 && rgba[0] == red &&
-               rgba[1] == red + 10 && rgba[2] == 30 && rgba[3] == 240;
+        return lib.TilePixels(tile, rgba) && rgba.size() >= 4 && rgba[0] == red && rgba[1] == red + 10 &&
+               rgba[2] == 30 && rgba[3] == 240;
     };
     const auto animate = [&](uint64_t tick) {
         std::set<int> updated;
-        lib.PollAnimation(tick, [&](int tile, const uint8_t*) { updated.insert(tile); });
+        lib.PollAnimation(tick, [&](int tile, const uint8_t*) {
+            updated.insert(tile);
+        });
         return updated;
     };
     check(water->top != water->side && lava->top != lava->side, "liquids use separate still and flow tiles");
     check(pixels(water->top, 10), "water texture keeps its source RGB and alpha");
     check(fire->top != fire->side, "flipbooks sharing a source need independent tiles");
-    check(pixels(fire->top, 50) && pixels(fire->side, 10), "initial flipbook frame comes from its own sequence");
+    check(pixels(fire->top, 50) && pixels(fire->side, 10),
+          "initial flipbook frame comes from its own sequence");
     const auto first = animate(1);
     check(first.contains(water->top) && pixels(water->top, 20), "still water blends over two ticks");
     std::vector<uint8_t> blended;

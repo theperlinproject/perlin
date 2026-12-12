@@ -124,7 +124,9 @@ namespace perlin::audio {
             return;
         }
         struct Apartment {
-            ~Apartment() { RoUninitialize(); }
+            ~Apartment() {
+                RoUninitialize();
+            }
         } apartmentScope;
         // XAudio2 retains the PCM data until consumed. Keep three fixed buffers
         // alive until after DestroyVoice; the worker is their sole producer.
@@ -299,7 +301,9 @@ namespace perlin::audio {
             }
         }
         if (voices.size() >= kMaxVoices) {
-            auto it = std::ranges::find_if(voices, [](const Voice& v) { return !v.loop; });
+            auto it = std::ranges::find_if(voices, [](const Voice& v) {
+                return !v.loop;
+            });
             if (it == voices.end())
                 return 0;
             voices.erase(it);
@@ -332,7 +336,9 @@ namespace perlin::audio {
 
     bool AudioEngine::Active(uint64_t id) const {
         std::lock_guard lock(mutex);
-        return std::ranges::any_of(voices, [id](const Voice& v) { return v.id == id && !v.stopping; });
+        return std::ranges::any_of(voices, [id](const Voice& v) {
+            return v.id == id && !v.stopping;
+        });
     }
 
     void AudioEngine::SetVolume(uint64_t id, float volume) {
@@ -394,7 +400,9 @@ namespace perlin::audio {
 
     bool AudioEngine::Playing(const std::string& name) const {
         std::lock_guard lock(mutex);
-        return std::ranges::any_of(voices, [&](const Voice& v) { return v.name == name && !v.stopping; });
+        return std::ranges::any_of(voices, [&](const Voice& v) {
+            return v.name == name && !v.stopping;
+        });
     }
 
     float AudioEngine::Attenuation(float distance, float range, float minDistance) {
@@ -492,9 +500,11 @@ namespace perlin::audio {
                 v.cursor += step;
             }
         }
-        voices.erase(
-            std::remove_if(voices.begin(), voices.end(), [](const Voice& v) { return v.fade <= 0.0f; }),
-            voices.end());
+        voices.erase(std::remove_if(voices.begin(), voices.end(),
+                                    [](const Voice& v) {
+                                        return v.fade <= 0.0f;
+                                    }),
+                     voices.end());
         for (Stream& st : streams) {
             const int ch = st.params.channels;
             const size_t total = (st.buffer.size() - st.head) / static_cast<size_t>(ch);
@@ -618,6 +628,8 @@ namespace perlin::audio {
 
     void AudioEngine::StreamClose(uint32_t id) {
         std::lock_guard lock(mutex);
-        std::erase_if(streams, [&](const Stream& st) { return st.id == id; });
+        std::erase_if(streams, [&](const Stream& st) {
+            return st.id == id;
+        });
     }
 }

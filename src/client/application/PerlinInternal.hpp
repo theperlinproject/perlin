@@ -37,19 +37,19 @@
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/resources/TexturePack.hpp"
 #include "client/screen/screens/BedScreen.hpp"
-#include "client/screen/screens/CreativeScreen.hpp"
+#include "client/screen/screens/inventory/CreativeScreen.hpp"
 #include "client/screen/screens/CreditsScreen.hpp"
 #include "client/screen/screens/DeathScreen.hpp"
 #include "client/ui/DebugOverlay.hpp"
-#include "client/screen/screens/DisconnectScreen.hpp"
+#include "client/screen/screens/connection/DisconnectScreen.hpp"
 #include "client/ui/GuiScale.hpp"
 #include "client/ui/HudRenderers.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/ui/ItemTooltip.hpp"
 #include "client/ui/JsonScreen.hpp"
-#include "client/screen/screens/LoadingScreen.hpp"
+#include "client/screen/screens/connection/LoadingScreen.hpp"
 #include "client/systems/text/McFont.hpp"
-#include "client/screen/screens/PauseScreen.hpp"
+#include "client/screen/screens/pause/PauseScreen.hpp"
 #include "client/screen/screens/ScreenModels.hpp"
 #include "client/ui/ServerLayer.hpp"
 #include "client/ui/SettingInfo.hpp"
@@ -104,7 +104,6 @@
 #undef MoveFile
 #undef PlaySound
 #endif
-
 
 #include "client/systems/player/AmmoRules.hpp"
 #include "util/Clock.hpp"

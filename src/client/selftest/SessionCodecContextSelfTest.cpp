@@ -12,8 +12,7 @@
 namespace {
     using namespace perlin;
 
-    template<class Packet>
-    std::vector<uint8_t> Wire(const Packet& packet, int protocol, int shield = -1) {
+    template <class Packet> std::vector<uint8_t> Wire(const Packet& packet, int protocol, int shield = -1) {
         const net::context::ScopedSettings context({protocol, shield});
         return net::Encode(packet);
     }
@@ -86,8 +85,8 @@ namespace perlin::selftest {
         net::context::SetProtocol(kBedrockProtocol);
         older.InjectIncoming(play.kId, oldWire);
         auto oldSounds = older.TakeSounds();
-        t.Check(oldSounds.size() == 1 && oldSounds[0].name == play.name &&
-                    oldSounds[0].loopCount == 0 && !oldSounds[0].handle,
+        t.Check(oldSounds.size() == 1 && oldSounds[0].name == play.name && oldSounds[0].loopCount == 0 &&
+                    !oldSounds[0].handle,
                 "older session decoding ignores another session's current global profile");
         net::context::SetProtocol(oldProtocol);
         current.InjectIncoming(play.kId, currentWire);
@@ -163,9 +162,11 @@ namespace perlin::selftest {
             sent = body;
             tapProtocol = net::context::Protocol();
         });
-        t.Check(older.Send(ResetWhileWriting{play, [&] {
-                    older.BeginReplayMode("replacement", 7, kBedrockProtocol);
-                }}) && sent == oldWire && tapProtocol == oldProtocol,
+        t.Check(older.Send(ResetWhileWriting{play,
+                                             [&] {
+                                                 older.BeginReplayMode("replacement", 7, kBedrockProtocol);
+                                             }}) &&
+                    sent == oldWire && tapProtocol == oldProtocol,
                 "transport callbacks retain the encoding snapshot if the session profile changes");
         older.BeginReplayMode("older", 7, oldProtocol);
         older.SetSentTap({});
@@ -245,7 +246,8 @@ namespace perlin::selftest {
         proto::ClientCacheMissResponsePacket emptyCache;
         const auto cacheWire = Wire(emptyCache, oldProtocol, 17);
         older.InjectIncoming(emptyCache.kId, cacheWire);
-        const bool enteredWorker = enteredFuture.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+        const bool enteredWorker =
+            enteredFuture.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
         t.Check(enteredWorker, "deferred packet reaches its worker");
         if (enteredWorker) {
             older.InjectIncoming(emptyCache.kId, cacheWire);
@@ -253,7 +255,8 @@ namespace perlin::selftest {
         }
         deferred->release.set_value();
         if (enteredWorker) {
-            const bool completed = observedFuture.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+            const bool completed =
+                observedFuture.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
             t.Check(completed, "queued packet completes after the profile changes");
             if (completed) {
                 const auto settings = observedFuture.get();

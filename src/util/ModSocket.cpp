@@ -41,7 +41,9 @@ namespace perlin::util {
 #ifdef _WIN32
         using Handle = SOCKET;
         constexpr Handle kBad = INVALID_SOCKET;
-        void CloseHandle_(Handle h) { closesocket(h); }
+        void CloseHandle_(Handle h) {
+            closesocket(h);
+        }
         bool WouldBlock() {
             const int e = WSAGetLastError();
             return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS || e == WSAEINTR;
@@ -66,8 +68,12 @@ namespace perlin::util {
 #else
         using Handle = int;
         constexpr Handle kBad = -1;
-        void CloseHandle_(Handle h) { ::close(h); }
-        bool WouldBlock() { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS || errno == EINTR; }
+        void CloseHandle_(Handle h) {
+            ::close(h);
+        }
+        bool WouldBlock() {
+            return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINPROGRESS || errno == EINTR;
+        }
         void SetNonBlocking(Handle h) {
             const int flags = fcntl(h, F_GETFL, 0);
             fcntl(h, F_SETFL, flags | O_NONBLOCK);
@@ -89,7 +95,9 @@ namespace perlin::util {
 #endif
         }
 
-        bool Clean(const std::string& s) { return s.find_first_of("\r\n") == std::string::npos; }
+        bool Clean(const std::string& s) {
+            return s.find_first_of("\r\n") == std::string::npos;
+        }
 
         uint32_t RandomWord() {
             thread_local std::mt19937 rng{std::random_device{}()};
@@ -117,7 +125,8 @@ namespace perlin::util {
                     CloseHandle_(fd);
             }
 
-            bool Connect(const std::string& host, int port, int timeoutMs, const std::atomic<bool>& stop, std::string& err) {
+            bool Connect(const std::string& host, int port, int timeoutMs, const std::atomic<bool>& stop,
+                         std::string& err) {
                 InitNetwork();
                 addrinfo hints{};
                 hints.ai_family = AF_UNSPEC;
@@ -154,9 +163,11 @@ namespace perlin::util {
                     }
                     if (ok) {
                         int one = 1;
-                        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
+                        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one),
+                                   sizeof(one));
 #ifdef SO_NOSIGPIPE
-                        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, reinterpret_cast<const char*>(&one), sizeof(one));
+                        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, reinterpret_cast<const char*>(&one),
+                                   sizeof(one));
 #endif
                         fd = s;
                         freeaddrinfo(list);
@@ -169,7 +180,8 @@ namespace perlin::util {
                 return false;
             }
 
-            bool Tls(const std::string& host, int timeoutMs, const std::atomic<bool>& stop, std::string& err) {
+            bool Tls(const std::string& host, int timeoutMs, const std::atomic<bool>& stop,
+                     std::string& err) {
 #ifdef PERLIN_MODSOCKET_TLS
                 ctx = SSL_CTX_new(TLS_client_method());
                 if (!ctx) {
@@ -199,8 +211,9 @@ namespace perlin::util {
                         PollOne(fd, true, 50);
                     else {
                         const long verify = SSL_get_verify_result(ssl);
-                        err = verify != X509_V_OK ? std::string("tls certificate: ") + X509_verify_cert_error_string(verify)
-                                                  : "tls handshake failed";
+                        err = verify != X509_V_OK
+                                  ? std::string("tls certificate: ") + X509_verify_cert_error_string(verify)
+                                  : "tls handshake failed";
                         return false;
                     }
                 }
@@ -253,7 +266,8 @@ namespace perlin::util {
                     }
 #ifdef PERLIN_MODSOCKET_TLS
                     if (ssl) {
-                        const int rc = SSL_write(ssl, p + sent, static_cast<int>(std::min<size_t>(n - sent, 1u << 20)));
+                        const int rc =
+                            SSL_write(ssl, p + sent, static_cast<int>(std::min<size_t>(n - sent, 1u << 20)));
                         if (rc > 0) {
                             sent += static_cast<size_t>(rc);
                             continue;
@@ -275,7 +289,8 @@ namespace perlin::util {
 #ifdef MSG_NOSIGNAL
                     flags = MSG_NOSIGNAL;
 #endif
-                    const auto rc = ::send(fd, reinterpret_cast<const char*>(p + sent), static_cast<int>(std::min<size_t>(n - sent, 1u << 20)), flags);
+                    const auto rc = ::send(fd, reinterpret_cast<const char*>(p + sent),
+                                           static_cast<int>(std::min<size_t>(n - sent, 1u << 20)), flags);
                     if (rc > 0) {
                         sent += static_cast<size_t>(rc);
                         continue;
@@ -291,7 +306,9 @@ namespace perlin::util {
             }
         };
 
-        bool ValidCloseCode(uint32_t c) { return c == 1000 || c == 1001 || c == 1008 || c == 1011 || (c >= 3000 && c <= 4999); }
+        bool ValidCloseCode(uint32_t c) {
+            return c == 1000 || c == 1001 || c == 1008 || c == 1011 || (c >= 3000 && c <= 4999);
+        }
     }
 
     struct SocketSet::Socket {
@@ -314,7 +331,9 @@ namespace perlin::util {
 
     SocketSet::SocketSet() = default;
 
-    SocketSet::~SocketSet() { CloseAll(); }
+    SocketSet::~SocketSet() {
+        CloseAll();
+    }
 
     bool SocketSet::TlsAvailable() {
 #ifdef PERLIN_MODSOCKET_TLS
@@ -391,7 +410,9 @@ namespace perlin::util {
                     return SocketResult::BadArguments;
             sockets.push_back(socket);
         }
-        socket->thread = std::thread([this, socket] { Run(socket); });
+        socket->thread = std::thread([this, socket] {
+            Run(socket);
+        });
         return SocketResult::Ok;
     }
 
@@ -482,8 +503,10 @@ namespace perlin::util {
             for (uint8_t& b : raw)
                 b = static_cast<uint8_t>(RandomWord());
             const std::string key = ws::Base64(raw, sizeof(raw));
-            const std::string request = ws::BuildHandshakeRequest(url, key, options.protocols, options.headers);
-            if (!conn.WriteAll(reinterpret_cast<const uint8_t*>(request.data()), request.size(), socket->stop, error))
+            const std::string request =
+                ws::BuildHandshakeRequest(url, key, options.protocols, options.headers);
+            if (!conn.WriteAll(reinterpret_cast<const uint8_t*>(request.data()), request.size(), socket->stop,
+                               error))
                 return false;
             std::string head;
             if (!ReadHandshakeHead(head))
@@ -521,7 +544,8 @@ namespace perlin::util {
                 head.append(reinterpret_cast<char*>(buf), static_cast<size_t>(n));
                 headEnd = head.find("\r\n\r\n");
             }
-            decoder.Feed(reinterpret_cast<const uint8_t*>(head.data()) + headEnd + 4, head.size() - headEnd - 4);
+            decoder.Feed(reinterpret_cast<const uint8_t*>(head.data()) + headEnd + 4,
+                         head.size() - headEnd - 4);
             head.resize(headEnd);
             return true;
         }
@@ -666,5 +690,7 @@ namespace perlin::util {
         uint32_t closeCode = 0;
     };
 
-    void SocketSet::Run(std::shared_ptr<Socket> socket) { Session(*this, std::move(socket)).Run(); }
+    void SocketSet::Run(std::shared_ptr<Socket> socket) {
+        Session(*this, std::move(socket)).Run();
+    }
 }

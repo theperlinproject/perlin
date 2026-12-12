@@ -23,7 +23,9 @@ namespace perlin::clientassets {
         struct Image {
             int w = 0, h = 0;
             std::vector<uint8_t> px;
-            bool Valid() const { return w > 0 && h > 0; }
+            bool Valid() const {
+                return w > 0 && h > 0;
+            }
         };
 
         Image Blank(int w, int h) {
@@ -157,7 +159,9 @@ namespace perlin::clientassets {
             Log("assets", "missing source for {}", name);
             return false;
         };
-        const auto gui = [&](const std::string& rel) { return jar.Load(kBase + "gui/" + rel); };
+        const auto gui = [&](const std::string& rel) {
+            return jar.Load(kBase + "gui/" + rel);
+        };
         // Extract the complete Java precipitation tiles, with original RGBA and
         // dimensions. Bedrock's short weather atlas regions are not these tiles.
         const bool rainSaved = emit("weather_rain.png", jar.Load(kBase + "environment/rain.png"));
@@ -248,8 +252,13 @@ namespace perlin::clientassets {
             emit("ui_ench_slots.png", slots);
             Image levels = Blank(96, 16);
             for (int k = 0; k < 3; k++) {
-                Paste(levels, gui("sprites/container/enchanting_table/level_" + std::to_string(k + 1) + ".png"), 16 * k, 0);
-                Paste(levels, gui("sprites/container/enchanting_table/level_" + std::to_string(k + 1) + "_disabled.png"), 48 + 16 * k, 0);
+                Paste(levels,
+                      gui("sprites/container/enchanting_table/level_" + std::to_string(k + 1) + ".png"),
+                      16 * k, 0);
+                Paste(levels,
+                      gui("sprites/container/enchanting_table/level_" + std::to_string(k + 1) +
+                          "_disabled.png"),
+                      48 + 16 * k, 0);
             }
             emit("ui_ench_levels.png", levels);
         }
@@ -287,8 +296,10 @@ namespace perlin::clientassets {
                 const std::string direction = forward ? "forward" : "backward";
                 const std::string name = forward ? "ui_book_next" : "ui_book_prev";
                 for (const bool hover : {false, true}) {
-                    Image arrow = gui("sprites/widget/page_" + direction + (hover ? "_highlighted.png" : ".png"));
-                    if (!arrow.Valid()) arrow = Crop(bookSheet, hover ? 23 : 0, forward ? 192 : 205, 23, 13);
+                    Image arrow =
+                        gui("sprites/widget/page_" + direction + (hover ? "_highlighted.png" : ".png"));
+                    if (!arrow.Valid())
+                        arrow = Crop(bookSheet, hover ? 23 : 0, forward ? 192 : 205, 23, 13);
                     emit(name + (hover ? "_hi.png" : ".png"), arrow);
                 }
             }

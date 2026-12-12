@@ -110,8 +110,8 @@ namespace perlin::audio {
                 if (entry.file.starts_with("minecraft:"))
                     entry.file.erase(0, 10);
                 if (entry.file.empty() || entry.file.find(':') != std::string::npos ||
-                    !std::isfinite(entry.volume) || entry.volume < 0 ||
-                    !std::isfinite(entry.weight) || entry.weight <= 0)
+                    !std::isfinite(entry.volume) || entry.volume < 0 || !std::isfinite(entry.weight) ||
+                    entry.weight <= 0)
                     continue;
                 if (!entry.eventReference)
                     entry.file = "sounds/" + entry.file;
@@ -163,19 +163,23 @@ namespace perlin::audio {
                 LoadBlocksText(text);
         };
         const auto loadDirectory = [&](const std::string& directory) {
-            load([&](const char* path, std::string& text) { return file::Read(fs::path(directory) / path, text); });
+            load([&](const char* path, std::string& text) {
+                return file::Read(fs::path(directory) / path, text);
+            });
         };
         if (!root.empty())
             loadDirectory(root);
         if (localAssets.read)
             for (uint32_t i = localAssets.layerCount; i > 0; --i) {
-                load([&](const char* path, std::string& text) {
-                    std::vector<uint8_t> bytes;
-                    if (!localAssets.read(i - 1, path, bytes))
-                        return false;
-                    text.assign(bytes.begin(), bytes.end());
-                    return true;
-                }, localAssets.javaLayer && localAssets.javaLayer(i - 1));
+                load(
+                    [&](const char* path, std::string& text) {
+                        std::vector<uint8_t> bytes;
+                        if (!localAssets.read(i - 1, path, bytes))
+                            return false;
+                        text.assign(bytes.begin(), bytes.end());
+                        return true;
+                    },
+                    localAssets.javaLayer && localAssets.javaLayer(i - 1));
             }
         for (auto it = packRoots.rbegin(); it != packRoots.rend(); ++it)
             loadDirectory(*it);
@@ -219,7 +223,9 @@ namespace perlin::audio {
         PcmPtr result;
         const fs::path relative(file);
         if (file.empty() || relative.has_root_path() || file.find_first_of("\\:") != std::string::npos ||
-            std::ranges::any_of(relative, [](const fs::path& segment) { return segment == ".."; }))
+            std::ranges::any_of(relative, [](const fs::path& segment) {
+                return segment == "..";
+            }))
             return {};
         // Search all formats in the current layer before falling back to the next layer.
         bool undecodable = false;
@@ -258,9 +264,10 @@ namespace perlin::audio {
                 const bool javaLayer = localAssets.javaLayer && localAssets.javaLayer(i);
                 if (javaFile && !javaLayer)
                     continue;
-                trySource("resource pack " + std::to_string(i + 1), [&](const std::string& path, auto& bytes) {
-                    return localAssets.read(i, path, bytes);
-                });
+                trySource("resource pack " + std::to_string(i + 1),
+                          [&](const std::string& path, auto& bytes) {
+                              return localAssets.read(i, path, bytes);
+                          });
             }
         if (!result && !root.empty())
             tryDirectory(root);
@@ -280,7 +287,8 @@ namespace perlin::audio {
             cacheOrder.pop_front();
             if (old == cache.end() || old->first == cacheKey)
                 continue;
-            cacheBytes -= old->second ? std::min(cacheBytes, old->second->samples.size() * sizeof(int16_t)) : 0;
+            cacheBytes -=
+                old->second ? std::min(cacheBytes, old->second->samples.size() * sizeof(int16_t)) : 0;
             cache.erase(old);
         }
         return result;
@@ -289,7 +297,8 @@ namespace perlin::audio {
     uint64_t SoundSystem::Play(const std::string& definition, float volume, float pitch,
                                const glm::dvec3& position, bool positional, const EventSound* event,
                                const PlaybackOptions& playback) {
-        const std::string javaName = definition.starts_with("minecraft:") ? ShortName(definition) : definition;
+        const std::string javaName =
+            definition.starts_with("minecraft:") ? ShortName(definition) : definition;
         const auto java = javaDefinitions.find(javaName);
         const bool javaFile = javaMode && java != javaDefinitions.end();
         const auto& catalog = javaFile ? javaDefinitions : definitions;
@@ -349,13 +358,13 @@ namespace perlin::audio {
         voice.volume = std::max(0.0f, volume * eventVolume * entryVolume);
         voice.pitch = std::clamp(pitch * eventPitch * entryPitch, 0.1f, 4.0f);
         voice.category = CategoryFor(def.category, definition);
-        voice.positional =
-            positional && chosen->positional && def.category != "ui" &&
-            voice.category != Category::Music && voice.category != Category::Record &&
-            (!javaFile || voice.pcm->channels == 1);
+        voice.positional = positional && chosen->positional && def.category != "ui" &&
+                           voice.category != Category::Music && voice.category != Category::Record &&
+                           (!javaFile || voice.pcm->channels == 1);
         voice.position = position;
         voice.range = (chosen->attenuationDistance > 0 && std::isfinite(chosen->attenuationDistance)
-                           ? chosen->attenuationDistance : 16.0f) *
+                           ? chosen->attenuationDistance
+                           : 16.0f) *
                       std::max(volume * eventVolume * (javaFile ? entryVolume : 1.0f), 1.0f);
         if (def.maxDistance > 0 && std::isfinite(def.maxDistance))
             voice.range = def.maxDistance;
@@ -365,7 +374,8 @@ namespace perlin::audio {
         voice.repeats = voice.loop ? 0 : playback.loopCount;
         voice.bypassRangeCheck = playback.bypassRangeCheck;
         voice.allowMerge = !playback.distinct;
-        if (playback.positionSeconds && std::isfinite(*playback.positionSeconds) && *playback.positionSeconds > 0)
+        if (playback.positionSeconds && std::isfinite(*playback.positionSeconds) &&
+            *playback.positionSeconds > 0)
             voice.cursor = std::min(static_cast<double>(*playback.positionSeconds) * voice.pcm->rate,
                                     static_cast<double>(voice.pcm->Frames()));
         voice.name = definition;
@@ -386,7 +396,9 @@ namespace perlin::audio {
             return Play(name, volume, pitch, position, positional, nullptr, playback);
         if (!javaMode)
             if (const auto* event = events.FindNamed(name))
-                return event->Valid() ? Play(event->sound, volume, pitch, position, positional, event, playback) : 0;
+                return event->Valid()
+                           ? Play(event->sound, volume, pitch, position, positional, event, playback)
+                           : 0;
         return Play(name, volume, pitch, position, positional, nullptr, playback);
     }
 
@@ -461,10 +473,13 @@ namespace perlin::audio {
         if (!entityType.empty() && entityType != "minecraft:") {
             if (key == "step" || key == "land" || key == "jump" || key == "fall" || key == "heavystep") {
                 EventSound own;
-                const std::string material = extra != 0 && blockNamer ? BlockSoundType(blockNamer(extra)) : "";
+                const std::string material =
+                    extra != 0 && blockNamer ? BlockSoundType(blockNamer(extra)) : "";
                 if (events.FindEntity(entityType, "step", own, baby, material) && key == "step" &&
                     entityType != "minecraft:player")
-                    return !own.Valid() || own.volumeHi == 0.0f || Play(own.sound, 1.0f, baby && !own.babyVariant ? 1.3f : 1.0f, position, positional, &own) != 0;
+                    return !own.Valid() || own.volumeHi == 0.0f ||
+                           Play(own.sound, 1.0f, baby && !own.babyVariant ? 1.3f : 1.0f, position, positional,
+                                &own) != 0;
                 if (extra != 0 && blockNamer)
                     return PlayBlockEvent(blockNamer(extra), key == "heavystep" ? "step" : key, position);
             }
@@ -480,7 +495,8 @@ namespace perlin::audio {
                 return true;
         }
         if (const auto* mapped = events.FindIndividual(eventId))
-            return !mapped->Valid() || mapped->volumeHi == 0.0f || Play(mapped->sound, 1.0f, 1.0f, position, positional, mapped) != 0;
+            return !mapped->Valid() || mapped->volumeHi == 0.0f ||
+                   Play(mapped->sound, 1.0f, 1.0f, position, positional, mapped) != 0;
         if (const auto it = kDirect.find(key); it != kDirect.end())
             return Play(it->second, 1.0f, 1.0f, position, positional);
         return Play(eventId, 1.0f, 1.0f, position, positional);

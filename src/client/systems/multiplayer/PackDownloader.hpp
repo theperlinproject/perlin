@@ -13,7 +13,9 @@ namespace perlin {
 
     class PackDownloader {
     public:
-        void SetDirectory(std::string dir) { directory = std::move(dir); }
+        void SetDirectory(std::string dir) {
+            directory = std::move(dir);
+        }
         void Reset();
 
         std::vector<std::string> Plan(const std::vector<proto::TexturePackInfosEntry>& offered);
@@ -36,8 +38,12 @@ namespace perlin {
             std::string path, fileName, uuid, key;
         };
         std::vector<PackFile> Files() const;
-        bool AllReceived() const { return awaiting.empty() && active.empty(); }
-        size_t Downloaded() const { return downloaded; }
+        bool AllReceived() const {
+            return awaiting.empty() && active.empty();
+        }
+        size_t Downloaded() const {
+            return downloaded;
+        }
         struct Progress {
             size_t total = 0, done = 0;
             uint64_t bytes = 0, bytesTotal = 0;
@@ -45,7 +51,9 @@ namespace perlin {
         Progress GetProgress() const {
             return {totalPacks.load(), donePacks.load(), receivedBytes.load(), expectedBytes.load()};
         }
-        size_t Cached() const { return cached; }
+        size_t Cached() const {
+            return cached;
+        }
 
         static std::string UuidString(const net::Uuid& id);
 

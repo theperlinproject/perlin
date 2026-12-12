@@ -9,22 +9,29 @@
 
 namespace perlin::itemvisual {
     inline std::string IconKey(const json::Value* icon, int depth = 0) {
-        if (!icon || depth > 5) return {};
-        if (icon->IsString()) return icon->string;
-        if (!icon->IsObject()) return {};
+        if (!icon || depth > 5)
+            return {};
+        if (icon->IsString())
+            return icon->string;
+        if (!icon->IsObject())
+            return {};
         for (const char* key : {"textures", "default", "texture", "value", "path"}) {
             std::string result = IconKey(icon->Find(key), depth + 1);
-            if (!result.empty()) return result;
+            if (!result.empty())
+                return result;
         }
         return {};
     }
 
     inline std::string BlockIcon(const json::Value* placer) {
-        if (!placer) return {};
+        if (!placer)
+            return {};
         const auto* block = placer->Find("block");
-        if (!block) return {};
+        if (!block)
+            return {};
         std::string result;
-        if (block->IsString()) result = block->string;
+        if (block->IsString())
+            result = block->string;
         else if (block->IsObject()) {
             for (const char* key : {"name", "identifier"}) {
                 const auto* value = block->Find(key);
@@ -34,7 +41,8 @@ namespace perlin::itemvisual {
                 }
             }
         }
-        if (!result.empty() && !result.contains(':')) result = "minecraft:" + result;
+        if (!result.empty() && !result.contains(':'))
+            result = "minecraft:" + result;
         return result;
     }
 
@@ -60,10 +68,12 @@ namespace perlin::itemvisual {
     }
 
     inline std::string FallbackBlock(std::string_view id, std::string_view placedBlock) {
-        if (!placedBlock.empty()) return std::string(placedBlock);
+        if (!placedBlock.empty())
+            return std::string(placedBlock);
         // Swim's throwing TNT is a server item, not the vanilla TNT block. This
         // is only a visual fallback when its resource pack provides no usable icon.
-        if (id == "swimcore.pvp:throwing_tnt") return "minecraft:tnt";
+        if (id == "swimcore.pvp:throwing_tnt")
+            return "minecraft:tnt";
         return {};
     }
 }

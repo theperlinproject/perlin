@@ -29,13 +29,27 @@ namespace perlin::ui {
     public:
         using Row = std::unordered_map<std::string, json::Value>;
 
-        void Set(const std::string& name, json::Value value) { globals[name] = std::move(value); }
-        void Set(const std::string& name, bool value) { globals[name] = json::Value(value); }
-        void Set(const std::string& name, const char* value) { globals[name] = json::Value(std::string(value)); }
-        void Set(const std::string& name, const std::string& value) { globals[name] = json::Value(value); }
-        void Set(const std::string& name, double value) { globals[name] = json::Value(value); }
-        std::vector<Row>& Collection(const std::string& name) { return collections[name]; }
-        std::vector<FactoryItem>& FactoryItems(const std::string& name) { return factories[name]; }
+        void Set(const std::string& name, json::Value value) {
+            globals[name] = std::move(value);
+        }
+        void Set(const std::string& name, bool value) {
+            globals[name] = json::Value(value);
+        }
+        void Set(const std::string& name, const char* value) {
+            globals[name] = json::Value(std::string(value));
+        }
+        void Set(const std::string& name, const std::string& value) {
+            globals[name] = json::Value(value);
+        }
+        void Set(const std::string& name, double value) {
+            globals[name] = json::Value(value);
+        }
+        std::vector<Row>& Collection(const std::string& name) {
+            return collections[name];
+        }
+        std::vector<FactoryItem>& FactoryItems(const std::string& name) {
+            return factories[name];
+        }
 
         std::function<bool(const std::string& name, json::Value& out)> fallback;
 
@@ -60,7 +74,9 @@ namespace perlin::ui {
         void Reset();
 
         void Warm(const std::vector<std::string>& serverPackDirs);
-        bool Ready() const { return state.load() == 2; }
+        bool Ready() const {
+            return state.load() == 2;
+        }
         bool WaitReady(int timeoutMs);
 
         uint64_t Generation() const;
@@ -73,13 +89,23 @@ namespace perlin::ui {
         }
 
         bool Overridden(const std::string& ns) const;
-        float ContentHeight() const { return emitter.ContentHeight(); }
-        float ViewportHeight() const { return emitter.ViewportHeight(); }
+        float ContentHeight() const {
+            return emitter.ContentHeight();
+        }
+        float ViewportHeight() const {
+            return emitter.ViewportHeight();
+        }
 
-        bool Animating() const { return anim.animating; }
-        SceneEmitter& Emitter() { return emitter; }
+        bool Animating() const {
+            return anim.animating;
+        }
+        SceneEmitter& Emitter() {
+            return emitter;
+        }
 
-        void SetPaperDoll(std::string key) { paperDoll = std::move(key); }
+        void SetPaperDoll(std::string key) {
+            paperDoll = std::move(key);
+        }
 
         bool PaperDollRect(float& x, float& y, float& w, float& h) const {
             x = dollX;
@@ -88,7 +114,9 @@ namespace perlin::ui {
             h = dollH;
             return dollW > 0;
         }
-        UiServices& Services() { return services; }
+        UiServices& Services() {
+            return services;
+        }
 
     private:
         JsonScreens();

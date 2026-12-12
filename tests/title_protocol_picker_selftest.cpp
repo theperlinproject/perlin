@@ -37,13 +37,15 @@ int main() {
         for (int width : {240, 320, 426, 640, 1280})
             for (int height : {200, 240, 360, 720}) {
                 auto a = ServerProtocolLayout(width, height, page == TitlePage::Edit);
-                Check(a.x >= 0 && a.x + a.width <= width && a.picker + 20 < a.action && a.cancel + 20 <= height);
+                Check(a.x >= 0 && a.x + a.width <= width && a.picker + 20 < a.action &&
+                      a.cancel + 20 <= height);
                 Check(a.popup >= 0 && a.popup + kProtocolPopupHeight <= height);
                 for (const auto& choice : kServerProtocols) {
                     SelectProtocol(m, choice.protocol);
                     auto closed = Build(m, a);
                     Check(SceneHasId(closed, kProtocolDropdown) && SceneHasText(closed, choice.name));
-                    for (const auto& c : kServerProtocols) Check(!SceneHasId(closed, c.button));
+                    for (const auto& c : kServerProtocols)
+                        Check(!SceneHasId(closed, c.button));
                     OpenProtocolPicker(m);
                     auto open = Build(m, a);
                     Check(m.protocolOpen && m.protocolHighlight == choice.protocol);
@@ -51,7 +53,8 @@ int main() {
                         Check(SceneHasId(open, c.button) && SceneHasText(open, c.name));
                     const auto* node = Find(open.scene.nodes, kProtocolDropdown);
                     Check(node && node->y == a.picker && node->h == 20);
-                    Check(open.scene.nodes.size() == 2 && open.scene.nodes.back().z == "30" && open.scene.nodes.back().y == a.popup);
+                    Check(open.scene.nodes.size() == 2 && open.scene.nodes.back().z == "30" &&
+                          open.scene.nodes.back().y == a.popup);
                     MoveProtocolHighlight(m, 1);
                     Check(m.protocolOpen && m.serverProtocol == choice.protocol);
                     SelectProtocol(m, m.protocolHighlight);
@@ -74,8 +77,10 @@ int main() {
         Check(j::Address(address) == "[::1]:25566");
         Check(j::Target(address, choice.protocol) == address);
         if (choice.protocol != TargetProtocol::Bedrock) {
-            Check(j::IsTarget(address) && j::ParseTarget(address, host, port) && host == "::1" && port == 25566);
-            Check(static_cast<uint32_t>(j::VersionForTarget(address)) == static_cast<uint32_t>(choice.protocol));
+            Check(j::IsTarget(address) && j::ParseTarget(address, host, port) && host == "::1" &&
+                  port == 25566);
+            Check(static_cast<uint32_t>(j::VersionForTarget(address)) ==
+                  static_cast<uint32_t>(choice.protocol));
         }
     }
     Check(j::Target("example.org", TargetProtocol::Java1122) == "java+340://example.org");

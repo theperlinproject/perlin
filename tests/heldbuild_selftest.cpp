@@ -31,8 +31,8 @@ int main() {
         CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 3) == 10);
         CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 5) == 0);
         CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, 6) == -5);
-        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false,
-                                       std::numeric_limits<int32_t>::max()) == -2147483618);
+        CHECK(blockuse::VanillaUseTicks("minecraft:crossbow", false, std::numeric_limits<int32_t>::max()) ==
+              -2147483618);
         CHECK(blockuse::VanillaUseTicks("minecraft:bow", false, 3) == 72000);
         CHECK(blockuse::VanillaUseTicks("minecraft:apple", true, 3) == 32);
     }
@@ -40,7 +40,9 @@ int main() {
         constexpr int64_t ms = 1000000;
         heldbuild::HeldBuild build;
         heldbuild::Hit hit{true, {{0, 0, 0}, 5}, {1, 0.5f, 0.5f}};
-        const auto solid = [](glm::ivec3) { return false; };
+        const auto solid = [](glm::ivec3) {
+            return false;
+        };
         const glm::vec3 eye{0.5f, 2, 0.5f}, movement{0.2f, 0, 0};
         build.Start(20, true);
         build.Built(hit.target, {1, 0, 0}, true, false, 1000 * ms, false);
@@ -50,7 +52,8 @@ int main() {
         CHECK(!build.Next(hit, eye, movement, movement, false, 1350 * ms, 26, solid));
         const auto repeat = build.Next(hit, eye, movement, movement, false, 1350 * ms + 1, 27, solid);
         CHECK(repeat && repeat->support == glm::ivec3(1, 0, 0) && repeat->face == 5);
-        if (repeat) build.Built(*repeat, {2, 0, 0}, true, false, 1350 * ms + 1, true);
+        if (repeat)
+            build.Built(*repeat, {2, 0, 0}, true, false, 1350 * ms + 1, true);
 
         CHECK(!build.Next(hit, eye, movement, movement, false, 1550 * ms, 27, solid));
 
@@ -58,7 +61,8 @@ int main() {
         CHECK(!build.Next(hit, eye, movement, movement, false, 1530 * ms, 28, solid));
         const auto line = build.Next(hit, eye, movement, movement, false, 1531 * ms, 29, solid);
         CHECK(line && line->support == glm::ivec3(2, 0, 0) && line->face == 5);
-        if (line) build.Built(*line, {3, 0, 0}, true, false, 1531 * ms, true);
+        if (line)
+            build.Built(*line, {3, 0, 0}, true, false, 1531 * ms, true);
         hit.point = {1, 0.5f, 0.5f};
         CHECK(!build.Next(hit, eye, movement, movement, false, 2050 * ms, 30, solid));
         build.Stop();
@@ -69,20 +73,25 @@ int main() {
         CHECK(!build.Next(hit, eye, {}, {}, false, 2000 * ms, 40, solid));
         const auto retry = build.Next(hit, eye, {}, {}, false, 2000 * ms, 41, solid);
         CHECK(retry && retry->support == hit.target.support && retry->face == 1);
-        if (retry) build.Built(*retry, {10, 1, 0}, true, false, 2000 * ms, true);
+        if (retry)
+            build.Built(*retry, {10, 1, 0}, true, false, 2000 * ms, true);
 
         hit.target = {{20, 0, 0}, 1};
         CHECK(!build.Next(hit, eye, {}, {}, false, 2300 * ms, 42, solid));
         const auto apart = build.Next(hit, eye, {}, {}, false, 2300 * ms + 1, 43, solid);
         CHECK(apart && apart->support == glm::ivec3(20, 0, 0) && apart->face == 1);
-        if (apart) build.Built(*apart, {20, 1, 0}, false, false, 2300 * ms + 1, true);
+        if (apart)
+            build.Built(*apart, {20, 1, 0}, false, false, 2300 * ms + 1, true);
 
-        const auto grass = [](glm::ivec3 p) { return p == glm::ivec3(30, 0, 0); };
+        const auto grass = [](glm::ivec3 p) {
+            return p == glm::ivec3(30, 0, 0);
+        };
         hit.target = {{30, 0, 0}, 4};
         CHECK(!build.Next(hit, eye, {}, {}, false, 2500 * ms + 1, 44, grass));
         const auto over = build.Next(hit, eye, {}, {}, false, 2500 * ms + 2, 45, grass);
         CHECK(over && over->support == glm::ivec3(30, 0, 0) && over->face == 1);
-        if (over) build.Built(*over, {30, 0, 0}, true, false, 2500 * ms + 2, true);
+        if (over)
+            build.Built(*over, {30, 0, 0}, true, false, 2500 * ms + 2, true);
 
         hit.target = {{40, 0, 0}, 1};
         CHECK(!build.Next(hit, eye, {0, 0, 0.2f}, {}, true, 2800 * ms + 2, 46, solid));

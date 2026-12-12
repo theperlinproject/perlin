@@ -248,8 +248,9 @@ namespace perlin::ui {
                             {b - r.begin + r.carry, e - r.begin + r.carry, action.command});
                 }
                 std::erase_if(line.urls, [&](const auto& u) {
-                    return std::ranges::any_of(
-                        line.actions, [&](const auto& a) { return a.begin < u.end && a.end > u.begin; });
+                    return std::ranges::any_of(line.actions, [&](const auto& a) {
+                        return a.begin < u.end && a.end > u.begin;
+                    });
                 });
             }
             lines.push_back(std::move(line));
@@ -665,7 +666,9 @@ namespace perlin::ui {
             {
                 TextLimits limits;
                 limits.maxChars = kMaxInput;
-                limits.accept = [](uint32_t cp) { return cp != 0xA7; };
+                limits.accept = [](uint32_t cp) {
+                    return cp != 0xA7;
+                };
                 if (TextEdit::Focused().Apply(t, input, caret, limits)) {
                     Recompute();
                     continue;

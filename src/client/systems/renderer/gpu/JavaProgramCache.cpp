@@ -73,7 +73,7 @@ namespace perlin::gpu::program_cache {
     }
 
     std::filesystem::path PathFor(const jshader::ExpandedSource& vs, const jshader::ExpandedSource& fs,
-                                      const jshader::TransformOptions& o, int kind) {
+                                  const jshader::TransformOptions& o, int kind) {
         uint64_t h = 1469598103934665603ull;
         h = HashString(h, vs.text);
         h = HashString(h, fs.text);
@@ -81,10 +81,15 @@ namespace perlin::gpu::program_cache {
             h = HashString(h, m.first);
             h = HashString(h, m.second);
         }
-        const int flags[] = {kCacheVersion,    kind,
-                             o.flipVertexY,    o.flipFragCoordY,
-                             o.zeroToOneDepth, o.splitSamplers,
-                             o.explicitLod, o.dynamicLights, static_cast<int>(o.availableAttribs)};
+        const int flags[] = {kCacheVersion,
+                             kind,
+                             o.flipVertexY,
+                             o.flipFragCoordY,
+                             o.zeroToOneDepth,
+                             o.splitSamplers,
+                             o.explicitLod,
+                             o.dynamicLights,
+                             static_cast<int>(o.availableAttribs)};
         h = HashBytes(h, flags, sizeof(flags));
         h = HashString(h, o.alphaTest);
         for (const auto& [img, slot] : o.imageSlots) {
@@ -95,8 +100,7 @@ namespace perlin::gpu::program_cache {
             h = HashString(h, img + "=" + fmt);
         h = HashString(h, __DATE__ " " __TIME__);
         std::error_code ec;
-        const std::filesystem::path dir =
-            std::filesystem::temp_directory_path(ec) / "perlin_javapack_cache";
+        const std::filesystem::path dir = std::filesystem::temp_directory_path(ec) / "perlin_javapack_cache";
         if (ec)
             return {};
         std::filesystem::create_directories(dir, ec);
@@ -107,7 +111,7 @@ namespace perlin::gpu::program_cache {
         return dir / file;
     }
 
-void Store(const std::filesystem::path& file, const Program& c) {
+    void Store(const std::filesystem::path& file, const Program& c) {
         if (file.empty())
             return;
         std::string out;
@@ -148,7 +152,8 @@ void Store(const std::filesystem::path& file, const Program& c) {
         PutString(out, std::string(c.vertex.begin(), c.vertex.end()));
         PutString(out, std::string(c.fragment.begin(), c.fragment.end()));
         const std::filesystem::path tmp =
-            file.string() + "." + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + ".tmp";
+            file.string() + "." + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) +
+            ".tmp";
         {
             std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
             f.write(out.data(), static_cast<std::streamsize>(out.size()));

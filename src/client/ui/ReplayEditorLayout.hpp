@@ -23,23 +23,30 @@ namespace perlin::ui {
         float previewX = 0, previewY = 0, previewW = 0, previewH = 0;
         float previewAreaX = 0, previewAreaY = 0, previewAreaW = 0, previewAreaH = 0;
         int sideVisibleRows = 0, trackCount = 0;
-        std::array<int, 7> trackRows{-1,-1,-1,-1,-1,-1,-1};
+        std::array<int, 7> trackRows{-1, -1, -1, -1, -1, -1, -1};
         bool compact = false;
-        float TrackY(int track) const { return tracksY + trackRows[track] * trackH; }
-        float TracksEnd() const { return tracksY + trackCount * trackH; }
+        float TrackY(int track) const {
+            return tracksY + trackRows[track] * trackH;
+        }
+        float TracksEnd() const {
+            return tracksY + trackCount * trackH;
+        }
     };
     inline constexpr uint8_t kBasicEditorTracks = 0x09; // camera and markers; other tracks appear as needed
     inline constexpr uint8_t kAllEditorTracks = 0x7f;
     inline EditorLayout ComputeEditorLayout(int guiW, int guiH, const EditorLayoutPrefs& prefs = {},
-                                           uint8_t tracks = kBasicEditorTracks) {
+                                            uint8_t tracks = kBasicEditorTracks) {
         EditorLayout l;
         l.guiW = static_cast<float>(std::max(1, guiW));
         l.guiH = static_cast<float>(std::max(1, guiH));
         l.compact = guiW < 600 || guiH < 340;
         l.menuH = guiW < 560 ? 48.0f : 27.0f;
-        if (prefs.advancedTracks) tracks = kAllEditorTracks;
+        if (prefs.advancedTracks)
+            tracks = kAllEditorTracks;
         tracks |= 1;
-        for (int i = 0; i < 7; ++i) if (tracks & (1 << i)) l.trackRows[i] = l.trackCount++;
+        for (int i = 0; i < 7; ++i)
+            if (tracks & (1 << i))
+                l.trackRows[i] = l.trackCount++;
         // Keep every visible track and scrollbar within the window, even on small displays.
         const float controls = 62.0f;
         const float minPreview = std::min(100.0f, l.guiH * 0.25f);
@@ -60,16 +67,20 @@ namespace perlin::ui {
         l.sideBottom = l.dockY;
         const bool showSide = prefs.inspector && guiW >= 320 && l.sideBottom - l.sideTop >= 54;
         l.sideW = showSide ? std::clamp(l.guiW * std::clamp(prefs.inspectorFraction, .19f, .48f),
-                                        std::min(136.0f, l.guiW * .44f), l.guiW * .48f) : 0;
+                                        std::min(136.0f, l.guiW * .44f), l.guiW * .48f)
+                           : 0;
         l.sideX = l.guiW - l.sideW;
         l.rowsTop = l.sideTop + 28;
-        l.sideVisibleRows = showSide ? std::max(0, static_cast<int>((l.sideBottom - l.rowsTop - 5) / l.rowH)) : 0;
+        l.sideVisibleRows =
+            showSide ? std::max(0, static_cast<int>((l.sideBottom - l.rowsTop - 5) / l.rowH)) : 0;
         l.previewAreaX = 4;
         l.previewAreaY = std::min(l.dockY, l.menuH + 22);
         l.previewAreaW = std::max(0.0f, l.sideX - 8);
         l.previewAreaH = std::max(0.0f, l.dockY - l.previewAreaY - 4);
-        l.previewX = l.previewAreaX; l.previewY = l.previewAreaY;
-        l.previewW = l.previewAreaW; l.previewH = l.previewAreaH;
+        l.previewX = l.previewAreaX;
+        l.previewY = l.previewAreaY;
+        l.previewW = l.previewAreaW;
+        l.previewH = l.previewAreaH;
         if (prefs.fitPreview && l.previewW > 0 && l.previewH > 0) {
             const float aspect = l.guiW / l.guiH;
             l.previewW = std::min(l.previewAreaW, l.previewAreaH * aspect);

@@ -28,20 +28,25 @@ namespace perlin::gpu {
         void BeginFrame(uint32_t screenWidth, uint32_t screenHeight);
         void Record(conduit::command_list& list, ModStage stage, const Screen* screen);
         void EndFrame();
-        bool Active() const { return started; }
+        bool Active() const {
+            return started;
+        }
 
     private:
-        static constexpr uint32_t kProfileLayers=128;
-        struct ProfileMark { std::string plugin; uint64_t epoch; };
+        static constexpr uint32_t kProfileLayers = 128;
+        struct ProfileMark {
+            std::string plugin;
+            uint64_t epoch;
+        };
         struct ProfileSlot {
             conduit::query_set_handle queries{};
             conduit::buffer_handle readback{};
             std::vector<ProfileMark> marks;
-            bool pending=false;
+            bool pending = false;
         };
         std::vector<ProfileSlot> profileSlots;
-        bool profileActive=false;
-        ProfileSlot* profileSlot=nullptr;
+        bool profileActive = false;
+        ProfileSlot* profileSlot = nullptr;
         void BeginProfile();
         void ResolveProfile(conduit::command_list& list);
         struct Program {
@@ -107,7 +112,9 @@ namespace perlin::gpu {
         };
         struct GroupKey {
             std::vector<uint32_t> values;
-            bool operator==(const GroupKey& o) const { return values == o.values; }
+            bool operator==(const GroupKey& o) const {
+                return values == o.values;
+            }
         };
         struct GroupKeyHash {
             size_t operator()(const GroupKey& k) const;
@@ -120,9 +127,11 @@ namespace perlin::gpu {
         void CreatePack(PluginResources& res, ModOp& op);
         void CreateBuffer(PluginResources& res, ModOp& op);
         void CreateTexture(PluginResources& res, uint32_t id, ModTextureDesc desc, const std::string& plugin);
-        bool BuildTexture(Texture& t, uint32_t width, uint32_t height, const std::string& plugin, uint32_t id);
+        bool BuildTexture(Texture& t, uint32_t width, uint32_t height, const std::string& plugin,
+                          uint32_t id);
         void CreateSampler(PluginResources& res, ModOp& op);
-        void CreatePipeline(PluginResources& res, uint32_t id, const ModPipelineDesc& desc, const std::string& plugin);
+        void CreatePipeline(PluginResources& res, uint32_t id, const ModPipelineDesc& desc,
+                            const std::string& plugin);
         bool BuildPipeline(PluginResources& res, Pipeline& p, const std::string& plugin);
         void DestroyPipeline(Pipeline& p);
         void DestroyTexture(PluginResources& res, Texture& t);

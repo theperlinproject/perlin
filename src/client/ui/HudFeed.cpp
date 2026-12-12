@@ -20,7 +20,9 @@ namespace perlin::ui {
         constexpr std::array<const char*, 4> kRarityCode = {"f", "e", "b", "d"};
 
         template <size_t N> bool OneOf(std::string_view name, const std::array<const char*, N>& names) {
-            return std::ranges::any_of(names, [&](const char* n) { return name == n; });
+            return std::ranges::any_of(names, [&](const char* n) {
+                return name == n;
+            });
         }
     }
 
@@ -67,7 +69,7 @@ namespace perlin::ui {
         LocatorMarker m;
         m.angle = static_cast<float>(angle);
         m.distance = static_cast<float>(std::min(std::sqrt(dx * dx + dy * dy + dz * dz),
-                                                static_cast<double>(std::numeric_limits<float>::max())));
+                                                 static_cast<double>(std::numeric_limits<float>::max())));
         const double elevation = std::atan2(dy, std::max(horizontal, 1e-6)) * 180.0 / kPi;
         const double rel = elevation - static_cast<double>(view.pitch);
         const double halfFov = static_cast<double>(view.fov) * 0.5;

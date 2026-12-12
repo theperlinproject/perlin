@@ -78,7 +78,9 @@ namespace perlin::replay::http {
                 return false;
             Read r{j};
             r.Bool("freezeTimeOfDay", t.freezeTimeOfDay);
-            auto scalar = [](Read& a, auto& k) { a.Number("value", k.value); };
+            auto scalar = [](Read& a, auto& k) {
+                a.Number("value", k.value);
+            };
             return r.ok &&
                    ReadTrack(j, "camera", t.camera,
                              [](Read& a, auto& k) {

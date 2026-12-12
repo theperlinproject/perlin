@@ -138,7 +138,9 @@ namespace perlin::jshader {
         bool Known(const std::string& name) const;
         bool Scalar(const std::string& name, const Context& ctx, double& out) const;
 
-        void SetCustom(const CustomUniforms* custom) { this->custom = custom; }
+        void SetCustom(const CustomUniforms* custom) {
+            this->custom = custom;
+        }
 
     private:
         using Fn = std::function<void(const Context&, float*)>;

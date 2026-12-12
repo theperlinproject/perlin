@@ -13,8 +13,12 @@ namespace perlin::replay {
         bool AddFrameBgra(const uint8_t* bgra);
         bool Close(std::string& error);
         void Abort();
-        int Width() const { return w; }
-        int Height() const { return h; }
+        int Width() const {
+            return w;
+        }
+        int Height() const {
+            return h;
+        }
 
     private:
         struct Index {

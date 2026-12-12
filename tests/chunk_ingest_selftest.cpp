@@ -275,7 +275,8 @@ int main() {
                     const unsigned shift = (cell % perWord) * static_cast<unsigned>(bits);
                     const uint32_t saved = storage.words[wordIndex];
                     storage.words[wordIndex] = (saved & ~(mask << shift)) | (mask << shift);
-                    Compare(storage, "invalid palette index rejects at the same cell with the same output prefix");
+                    Compare(storage,
+                            "invalid palette index rejects at the same cell with the same output prefix");
                     storage.words[wordIndex] = saved;
                 }
             }
@@ -283,8 +284,8 @@ int main() {
             Compare(storage, "truncated packed words reject before output writes");
         }
     }
-    for (const int bits : {-1, 7, 9, 15, 17, 31, 32, 33,
-                           std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}) {
+    for (const int bits :
+         {-1, 7, 9, 15, 17, 31, 32, 33, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}) {
         PaletteStorage storage;
         storage.bitsPerBlock = bits;
         storage.palette = {1};

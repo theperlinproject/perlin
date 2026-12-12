@@ -21,8 +21,7 @@ namespace perlin {
             Clock::time_point at{};
         };
 
-        void Pick(std::string name, std::string effects, int32_t slot,
-                  Clock::time_point now = Clock::now()) {
+        void Pick(std::string name, std::string effects, int32_t slot, Clock::time_point now = Clock::now()) {
             popup.name = std::move(name);
             popup.effects = std::move(effects);
             ++popup.serial;
@@ -46,8 +45,12 @@ namespace perlin {
             return true;
         }
 
-        Flash GetFlash() const { return flash; }
-        void Clear() { *this = GuiDataState{}; }
+        Flash GetFlash() const {
+            return flash;
+        }
+        void Clear() {
+            *this = GuiDataState{};
+        }
 
     private:
         Notice popup;

@@ -213,9 +213,15 @@ namespace perlin::wire {
             return ReadBytes(out, len);
         }
 
-        size_t Remaining() const { return static_cast<size_t>(end - p); }
-        const uint8_t* Cursor() const { return p; }
-        void Skip(size_t n) { p += n > Remaining() ? Remaining() : n; }
+        size_t Remaining() const {
+            return static_cast<size_t>(end - p);
+        }
+        const uint8_t* Cursor() const {
+            return p;
+        }
+        void Skip(size_t n) {
+            p += n > Remaining() ? Remaining() : n;
+        }
 
     private:
         const uint8_t* p;

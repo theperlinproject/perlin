@@ -2,7 +2,9 @@
 #include "client/platform/AppPlatform.hpp"
 
 namespace perlin {
-    bool ModWindow::Available() const { return platform != nullptr; }
+    bool ModWindow::Available() const {
+        return platform != nullptr;
+    }
 
     void ModWindow::Quit() {
         if (platform)
@@ -14,7 +16,9 @@ namespace perlin {
             platform->SetClipboard(text);
     }
 
-    std::string ModWindow::GetClipboard() { return platform ? platform->GetClipboard() : std::string{}; }
+    std::string ModWindow::GetClipboard() {
+        return platform ? platform->GetClipboard() : std::string{};
+    }
 
     void ModWindow::OpenUrl(const std::string& url) {
         if (platform)
@@ -31,7 +35,11 @@ namespace perlin {
             platform->SetCursorCaptured(false);
     }
 
-    bool ModWindow::Focused() { return platform ? platform->WindowFocused() : true; }
+    bool ModWindow::Focused() {
+        return platform ? platform->WindowFocused() : true;
+    }
 
-    bool ModWindow::Minimized() { return platform ? platform->WindowMinimized() : false; }
+    bool ModWindow::Minimized() {
+        return platform ? platform->WindowMinimized() : false;
+    }
 }

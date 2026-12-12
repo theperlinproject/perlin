@@ -70,7 +70,9 @@ namespace perlin {
 
         void SetCollision(const std::string& name, CustomBlockCollision collision);
         bool Collision(const std::string& name, CustomBlockCollision& out) const;
-        uint64_t CollisionRevision() const { return collisionRevision.load(std::memory_order_acquire); }
+        uint64_t CollisionRevision() const {
+            return collisionRevision.load(std::memory_order_acquire);
+        }
 
         void SetItem(CustomItemDef item);
         bool Item(const std::string& name, CustomItemDef& out) const;

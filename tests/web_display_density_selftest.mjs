@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const loader = fs.readFileSync(new URL('../web/static/perlin-loader.js', import.meta.url), 'utf8');
+const loader = fs.readFileSync(new URL('../platforms/web/static/perlin-loader.js', import.meta.url), 'utf8');
 const source = loader.slice(loader.indexOf('  function canvasViewport('), loader.indexOf('  // Downloads may be blocked'));
 const measure = vm.runInNewContext(source + '\ncanvasViewport');
 let bounds = {width:1083,height:776};

@@ -2,12 +2,21 @@
 #include <cstdio>
 
 using perlin::platform::AndroidSurfaceState;
-#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (false)
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x);                                        \
+            return 1;                                                                                        \
+        }                                                                                                    \
+    } while (false)
 
 int main() {
     AndroidSurfaceState state;
     int firstWindow = 1, secondWindow = 2, prepared = 0;
-    auto prepare = [&] { if (!state.Ready()) ++prepared; };
+    auto prepare = [&] {
+        if (!state.Ready())
+            ++prepared;
+    };
     CHECK(!state.Ready());
     AndroidSurfaceState delayed;
     delayed.Initialize(nullptr);

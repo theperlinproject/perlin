@@ -10,7 +10,8 @@ namespace perlin::themefonts {
     bool Cached(const fs::path& path) {
         std::error_code ec;
         const auto size = fs::file_size(path, ec);
-        if (ec || size < 64 || size > kMaxFontBytes) return false;
+        if (ec || size < 64 || size > kMaxFontBytes)
+            return false;
         std::string bytes;
         return file::Read(path, bytes) && ValidTrueType(bytes);
     }
@@ -19,13 +20,16 @@ namespace perlin::themefonts {
         // The asset-download retry button can submit another job before the first finishes.
         static std::mutex mutex;
         std::unique_lock lock(mutex, std::try_to_lock);
-        if (!lock.owns_lock()) return;
+        if (!lock.owns_lock())
+            return;
         for (const ui::FontKind kind : ui::kThemeFonts) {
             const auto target = CachePath(data, kind);
-            if (Cached(target)) continue;
+            if (Cached(target))
+                continue;
             const auto response = http::GetUrl(std::string(kSource) + ui::ThemeFontFile(kind), {}, 10);
             if (response.status != 200 || !ValidTrueType(response.body)) {
-                Log("fonts", "{} unavailable from Mojang (HTTP {}); retaining local/bitmap fallback", ui::ThemeFontFile(kind), response.status);
+                Log("fonts", "{} unavailable from Mojang (HTTP {}); retaining local/bitmap fallback",
+                    ui::ThemeFontFile(kind), response.status);
                 continue;
             }
             const auto part = fs::path(target.string() + ".part");
@@ -38,7 +42,8 @@ namespace perlin::themefonts {
                     fs::rename(part, target, ec);
                     if (!ec) {
                         Log("fonts", "cached {} from Mojang web-theme-bootstrap", ui::ThemeFontFile(kind));
-                        if (onReady) onReady();
+                        if (onReady)
+                            onReady();
                         continue;
                     }
                 }

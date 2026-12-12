@@ -19,7 +19,9 @@ namespace perlin {
         std::array<float, kSegments> pitch{};
         std::array<float, kSegments> roll{};
 
-        CapeChain() { Reset(); }
+        CapeChain() {
+            Reset();
+        }
 
         void Reset() {
             for (int i = 0; i < kSegments; i++) {

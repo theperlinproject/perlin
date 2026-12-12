@@ -25,7 +25,19 @@ namespace perlin::gpu {
         return handler;
     }
 
-    enum class VertexLayout : uint8_t { Terrain, Position, Color, Texture, Ui, UiInstanced, TerrainCompact, TerrainCompactHalfUv, ParticleInstanced, TerrainCompactHalfPosition, Count };
+    enum class VertexLayout : uint8_t {
+        Terrain,
+        Position,
+        Color,
+        Texture,
+        Ui,
+        UiInstanced,
+        TerrainCompact,
+        TerrainCompactHalfUv,
+        ParticleInstanced,
+        TerrainCompactHalfPosition,
+        Count
+    };
     constexpr uint32_t kCompactVertexBytes = 28;
     constexpr uint32_t kHalfUvVertexBytes = 24;
     constexpr uint32_t kHalfPositionVertexBytes = 20;
@@ -73,7 +85,9 @@ namespace perlin::gpu {
         int16_t biasSlope = 0;
 
         std::array<uint64_t, 4> Pack() const;
-        bool operator==(const PipelineKey& o) const { return Pack() == o.Pack(); }
+        bool operator==(const PipelineKey& o) const {
+            return Pack() == o.Pack();
+        }
     };
 
     struct PipelineKeyHash {
@@ -117,20 +131,46 @@ namespace perlin::gpu {
         bool Create(conduit::device& device, uint32_t elements, uint32_t elementBytes,
                     conduit::buffer_usage usage, const char* name);
         void Destroy(conduit::device& device);
-        bool Alloc(uint32_t count, uint32_t& first) { return ranges.Alloc(count, first); }
-        void Free(uint32_t first, uint32_t count) { ranges.Free(first, count); }
-        bool Unused() const { return ranges.Unused(); }
-        void Reset() { ranges.Reset(ranges.Capacity()); }
-        uint32_t Capacity() const { return ranges.Capacity(); }
-        uint32_t FreeTotal() const { return ranges.FreeTotal(); }
-        uint32_t LargestFree() const { return ranges.LargestFree(); }
-        uint32_t BestFitSize(uint32_t n) const { return ranges.BestFitSize(n); }
-        conduit::buffer_handle Buffer() const { return buffer; }
-        uint32_t ElementBytes() const { return elementBytes; }
-        conduit::state BarrierState() const { return state; }
-        uint64_t Bytes() const { return static_cast<uint64_t>(ranges.Capacity()) * elementBytes; }
+        bool Alloc(uint32_t count, uint32_t& first) {
+            return ranges.Alloc(count, first);
+        }
+        void Free(uint32_t first, uint32_t count) {
+            ranges.Free(first, count);
+        }
+        bool Unused() const {
+            return ranges.Unused();
+        }
+        void Reset() {
+            ranges.Reset(ranges.Capacity());
+        }
+        uint32_t Capacity() const {
+            return ranges.Capacity();
+        }
+        uint32_t FreeTotal() const {
+            return ranges.FreeTotal();
+        }
+        uint32_t LargestFree() const {
+            return ranges.LargestFree();
+        }
+        uint32_t BestFitSize(uint32_t n) const {
+            return ranges.BestFitSize(n);
+        }
+        conduit::buffer_handle Buffer() const {
+            return buffer;
+        }
+        uint32_t ElementBytes() const {
+            return elementBytes;
+        }
+        conduit::state BarrierState() const {
+            return state;
+        }
+        uint64_t Bytes() const {
+            return static_cast<uint64_t>(ranges.Capacity()) * elementBytes;
+        }
 
-        void Detach() { buffer = {}; }
+        void Detach() {
+            buffer = {};
+        }
 
         bool Rebuild(conduit::device& device);
 
@@ -178,18 +218,36 @@ namespace perlin::gpu {
         bool Init(const GpuSettings& settings, std::span<const uint8_t> shaderPack, std::string* error);
         void Shutdown();
 
-        conduit::device& Dev() { return *device; }
-        const conduit::device_caps& Caps() const { return device->caps(); }
-        conduit::api Api() const { return settings.api; }
-        const GpuSettings& Settings() const { return settings; }
-        conduit::swapchain* Chain() { return swapchain.get(); }
-        const conduit::shader_library& Library() const { return library; }
-        conduit::shader_target ShaderTarget() const { return target; }
-        uint32_t Frames() const { return settings.framesInFlight; }
+        conduit::device& Dev() {
+            return *device;
+        }
+        const conduit::device_caps& Caps() const {
+            return device->caps();
+        }
+        conduit::api Api() const {
+            return settings.api;
+        }
+        const GpuSettings& Settings() const {
+            return settings;
+        }
+        conduit::swapchain* Chain() {
+            return swapchain.get();
+        }
+        const conduit::shader_library& Library() const {
+            return library;
+        }
+        conduit::shader_target ShaderTarget() const {
+            return target;
+        }
+        uint32_t Frames() const {
+            return settings.framesInFlight;
+        }
 
         int Program(std::string_view name) const;
         int IndexedAtlasProgram(int base) const {
-            return indexedAtlasEnabled && base >= 0 && static_cast<size_t>(base) < indexedVariants.size() ? indexedVariants[base] : -1;
+            return indexedAtlasEnabled && base >= 0 && static_cast<size_t>(base) < indexedVariants.size()
+                       ? indexedVariants[base]
+                       : -1;
         }
         void SetIndexedAtlasEnabled(bool enabled) {
             indexedAtlasEnabled = enabled && indexedAtlasTable && !indexedVariants.empty();
@@ -217,21 +275,37 @@ namespace perlin::gpu {
         bool SetExportTarget(bool enabled, uint32_t width, uint32_t height);
 
         bool PrepareSurface(uint32_t width, uint32_t height, bool drawable, bool nativeChanged);
-        bool SurfaceReadyFor(uint32_t w, uint32_t h) const { return surfaceResize.ReadyFor({w, h}); }
-        void InvalidateSurface() { surfaceResize.RequireRecreate(); }
+        bool SurfaceReadyFor(uint32_t w, uint32_t h) const {
+            return surfaceResize.ReadyFor({w, h});
+        }
+        void InvalidateSurface() {
+            surfaceResize.RequireRecreate();
+        }
         void SetWindow(const conduit::native_window& window, std::shared_ptr<void> lifetime = {}) {
             settings.window = window;
             settings.windowLifetime = std::move(lifetime);
         }
         void SetPresentMode(conduit::present_mode mode);
-        conduit::format TargetFormat() const { return targetFormat; }
-        uint32_t TargetWidth() const { return targetWidth; }
+        conduit::format TargetFormat() const {
+            return targetFormat;
+        }
+        uint32_t TargetWidth() const {
+            return targetWidth;
+        }
 
-        uint32_t AcquireFailures() const { return surfaceResize.Failures(); }
-        uint32_t TargetHeight() const { return targetHeight; }
-        conduit::texture_handle OffscreenTexture() const { return offscreen; }
+        uint32_t AcquireFailures() const {
+            return surfaceResize.Failures();
+        }
+        uint32_t TargetHeight() const {
+            return targetHeight;
+        }
+        conduit::texture_handle OffscreenTexture() const {
+            return offscreen;
+        }
 
-        uint32_t FrameSlot() const { return device->frame_slot(); }
+        uint32_t FrameSlot() const {
+            return device->frame_slot();
+        }
 
         RingSlice Ring(uint64_t bytes, uint64_t align);
         RingSlice IndexRing(uint64_t bytes, uint64_t align);
@@ -245,21 +319,37 @@ namespace perlin::gpu {
         conduit::bind_group_handle UniformGroup(uint32_t chunk) const {
             return ringGroups[FrameSlot()][chunk];
         }
-        conduit::buffer_handle RingBuffer(uint32_t chunk) const { return rings[FrameSlot()][chunk].buffer; }
-        uint32_t uniformRange() const { return uniformRangeBytes; }
-        bool RingStorage() const { return ringStorage; }
+        conduit::buffer_handle RingBuffer(uint32_t chunk) const {
+            return rings[FrameSlot()][chunk].buffer;
+        }
+        uint32_t uniformRange() const {
+            return uniformRangeBytes;
+        }
+        bool RingStorage() const {
+            return ringStorage;
+        }
 
         conduit::bind_group_handle TextureGroup(const TextureSet& set);
         void ForgetTexture(conduit::texture_handle texture);
         // Conservatively invalidate persistent bindings when textures are retired.
-        uint64_t TextureLifetimeEpoch() const { return textureLifetimeEpoch; }
+        uint64_t TextureLifetimeEpoch() const {
+            return textureLifetimeEpoch;
+        }
         conduit::sampler_handle Sampler(SamplerKind kind) const {
             return samplers[static_cast<size_t>(kind)];
         }
-        conduit::pipeline_layout_handle Layout() const { return pipelineLayout; }
-        conduit::bind_layout_handle UniformLayout() const { return uniformLayout; }
-        conduit::texture_handle White2D() const { return white2d; }
-        conduit::texture_handle WhiteArray() const { return whiteArray; }
+        conduit::pipeline_layout_handle Layout() const {
+            return pipelineLayout;
+        }
+        conduit::bind_layout_handle UniformLayout() const {
+            return uniformLayout;
+        }
+        conduit::texture_handle White2D() const {
+            return white2d;
+        }
+        conduit::texture_handle WhiteArray() const {
+            return whiteArray;
+        }
 
         void WriteBuffer(const Arena& arena, uint64_t byteOffset, const void* data, uint64_t bytes) {
             WriteBuffer(arena.Buffer(), arena.BarrierState(), byteOffset, data, bytes);
@@ -291,7 +381,9 @@ namespace perlin::gpu {
             uint64_t source = 0;
             uint32_t rowBytes = 0, blockRows = 0;
             conduit::buffer_handle staged{};
-            uint64_t ByteSize() const { return uint64_t{rowBytes} * blockRows; }
+            uint64_t ByteSize() const {
+                return uint64_t{rowBytes} * blockRows;
+            }
         };
 
         void WriteTexture(conduit::texture_handle texture, uint32_t layer, uint32_t x, uint32_t y,
@@ -325,27 +417,39 @@ namespace perlin::gpu {
         void SubmitFrameGraphics(std::span<conduit::command_list* const> lists, conduit::fence_op copy = {});
         // Independent prefix must not consume terrain compute outputs. This
         // submission leaves the compute dependency pending for the later join.
-        bool SubmitIndependentGraphics(std::span<conduit::command_list* const> lists, conduit::fence_op copy = {});
+        bool SubmitIndependentGraphics(std::span<conduit::command_list* const> lists,
+                                       conduit::fence_op copy = {});
         // All shared terrain buffer consumers must precede this boundary.
-        bool SubmitTerrainReleaseGraphics(std::span<conduit::command_list* const> lists, conduit::fence_op copy = {});
-        std::span<conduit::command_list* const> RecordGraphicsJobs(std::span<const conduit::recording_job> jobs);
+        bool SubmitTerrainReleaseGraphics(std::span<conduit::command_list* const> lists,
+                                          conduit::fence_op copy = {});
+        std::span<conduit::command_list* const>
+        RecordGraphicsJobs(std::span<const conduit::recording_job> jobs);
         void FlushRingWrites();
 
         void FlushRings();
-        bool HasPendingWrites() const { return !bufferWrites.empty() || !imageWrites.empty(); }
+        bool HasPendingWrites() const {
+            return !bufferWrites.empty() || !imageWrites.empty();
+        }
 
         conduit::state StateOf(conduit::texture_handle texture) const;
         void Transition(conduit::command_list& list, conduit::texture_handle texture, conduit::state to);
-        struct TextureTransition { conduit::texture_handle texture; conduit::state to; bool force = false; };
+        struct TextureTransition {
+            conduit::texture_handle texture;
+            conduit::state to;
+            bool force = false;
+        };
         // Coalesce distinct resources into a single backend barrier call. Repeated
         // conflicting transitions are split so the original ordering is preserved.
         void TransitionBatch(conduit::command_list& list, std::span<const TextureTransition> transitions);
         // Plan a non-conflicting batch on the submission thread. Workers only
         // record the returned barriers; no access to the mutable texture map.
-        void PlanTransitions(std::span<const TextureTransition> transitions, std::vector<conduit::texture_barrier>& barriers);
+        void PlanTransitions(std::span<const TextureTransition> transitions,
+                             std::vector<conduit::texture_barrier>& barriers);
         void SetState(conduit::texture_handle texture, conduit::state state);
 
-        uint64_t FrameNumber() const { return device->frame_number(); }
+        uint64_t FrameNumber() const {
+            return device->frame_number();
+        }
 
         struct BufferSource {
             conduit::buffer_handle buffer;
@@ -424,7 +528,9 @@ namespace perlin::gpu {
         uint64_t pendingPeak = 0;
         uint32_t pendingLowFrames = 0;
         void ReclaimUploadMemory();
-        void TrackPendingPeak() { pendingPeak = std::max<uint64_t>(pendingPeak, pendingBytes.size()); }
+        void TrackPendingPeak() {
+            pendingPeak = std::max<uint64_t>(pendingPeak, pendingBytes.size());
+        }
         bool frameOpen = false;
         bool liveUploadWindow = false;
         std::vector<BufferWrite> bufferWrites;

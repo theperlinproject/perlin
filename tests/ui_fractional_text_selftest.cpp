@@ -7,8 +7,12 @@ using namespace perlin::ui;
 using namespace perlin::ui::draw;
 struct Textures : TextureSource {
     int scale = 1;
-    TexInfo Get(const std::string&) override { return {1, 256, 256}; }
-    int Device() const override { return scale; }
+    TexInfo Get(const std::string&) override {
+        return {1, 256, 256};
+    }
+    int Device() const override {
+        return scale;
+    }
 };
 static bool approxEqual(float a, float b) {
     return std::abs(a - b) < .0002f;

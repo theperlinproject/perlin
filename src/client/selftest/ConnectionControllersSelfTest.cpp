@@ -1,5 +1,5 @@
-#include "client/screen/screens/DisconnectController.hpp"
-#include "client/screen/screens/LoadingController.hpp"
+#include "client/screen/screens/connection/DisconnectController.hpp"
+#include "client/screen/screens/connection/LoadingController.hpp"
 #include "client/selftest/Check.hpp"
 #include "client/selftest/SelfTestGlobals.hpp"
 #include "client/selftest/SelfTests.hpp"
@@ -24,28 +24,62 @@ namespace {
         bool online = false;
         GameSession* session = nullptr;
 
-        int Count(const std::string& s) const { return static_cast<int>(std::count(calls.begin(), calls.end(), s)); }
+        int Count(const std::string& s) const {
+            return static_cast<int>(std::count(calls.begin(), calls.end(), s));
+        }
 
-        GameSession* Session() override { return session; }
-        LevelRenderer* Level() override { return nullptr; }
-        bool SessionReady() override { return ready; }
+        GameSession* Session() override {
+            return session;
+        }
+        LevelRenderer* Level() override {
+            return nullptr;
+        }
+        bool SessionReady() override {
+            return ready;
+        }
         void SetSessionReady(bool value) override {
             ready = value;
             calls.push_back("SetSessionReady");
         }
-        std::string StatusHint() override { return hint; }
-        bool OnlineThisRun() override { return online; }
-        bool InSingleplayer() override { return local; }
-        bool ReplayPlaying() override { return false; }
-        bool ModHidesLoading() override { return modHides; }
-        bool TakeLeaseJoinFailed() override { return false; }
-        void PollLeaseJoin() override { calls.push_back("PollLeaseJoin"); }
-        VersionOverride& Override() override { return override; }
-        void Connect() override { calls.push_back("Connect"); }
-        void LeaveToServerList(ui::Hud&) override { calls.push_back("LeaveToServerList"); }
-        void StartAssetDownloads() override { calls.push_back("StartAssetDownloads"); }
-        std::array<assets::Job*, 2> AssetJobs() override { return {nullptr, nullptr}; }
-        void CloseGameplayScreens() override { calls.push_back("CloseGameplayScreens"); }
+        std::string StatusHint() override {
+            return hint;
+        }
+        bool OnlineThisRun() override {
+            return online;
+        }
+        bool InSingleplayer() override {
+            return local;
+        }
+        bool ReplayPlaying() override {
+            return false;
+        }
+        bool ModHidesLoading() override {
+            return modHides;
+        }
+        bool TakeLeaseJoinFailed() override {
+            return false;
+        }
+        void PollLeaseJoin() override {
+            calls.push_back("PollLeaseJoin");
+        }
+        VersionOverride& Override() override {
+            return override;
+        }
+        void Connect() override {
+            calls.push_back("Connect");
+        }
+        void LeaveToServerList(ui::Hud&) override {
+            calls.push_back("LeaveToServerList");
+        }
+        void StartAssetDownloads() override {
+            calls.push_back("StartAssetDownloads");
+        }
+        std::array<assets::Job*, 2> AssetJobs() override {
+            return {nullptr, nullptr};
+        }
+        void CloseGameplayScreens() override {
+            calls.push_back("CloseGameplayScreens");
+        }
     };
 
     struct Rig {
@@ -56,15 +90,17 @@ namespace {
                                       selftest::G().serverPacks};
         screen::Manager screens;
         ui::ChatLog chat;
-        screen::TitleScreen& titleScreen = screens.Emplace<screen::TitleScreen>(screen::Id::Title, screen::Traits{true});
-        screen::LoadingScreen& loading = screens.Emplace<screen::LoadingScreen>(screen::Id::Loading, screen::Traits{true});
+        screen::TitleScreen& titleScreen =
+            screens.Emplace<screen::TitleScreen>(screen::Id::Title, screen::Traits{true});
+        screen::LoadingScreen& loading =
+            screens.Emplace<screen::LoadingScreen>(screen::Id::Loading, screen::Traits{true});
         screen::DisconnectScreen& disconnect =
             screens.Emplace<screen::DisconnectScreen>(screen::Id::Disconnect, screen::Traits{true});
         FakeConnection ports;
         screen::LoadingController loadingController{screen::LoadingController::Deps{
             loading, titleScreen, screens, input, options, chat, panorama, ports}};
-        screen::DisconnectController disconnectController{screen::DisconnectController::Deps{
-            disconnect, screens, input, options, chat, panorama, ports}};
+        screen::DisconnectController disconnectController{
+            screen::DisconnectController::Deps{disconnect, screens, input, options, chat, panorama, ports}};
         ui::Hud hud;
     };
 }
@@ -79,13 +115,16 @@ namespace perlin::selftest {
                 Rig r;
                 r.titleScreen.active = true;
                 t.Check(!r.loadingController.Update(r.hud, 800, 600), "loading yields to the title screen");
-                t.Check(!r.screens.IsOpen(screen::Id::Loading), "loading stays closed behind the title screen");
-                t.Equal(r.ports.Count("CloseGameplayScreens"), 0, "no gameplay screens closed while title is up");
+                t.Check(!r.screens.IsOpen(screen::Id::Loading),
+                        "loading stays closed behind the title screen");
+                t.Equal(r.ports.Count("CloseGameplayScreens"), 0,
+                        "no gameplay screens closed while title is up");
             }
             {
                 Rig r;
                 r.titleScreen.active = false;
-                t.Check(r.loadingController.Update(r.hud, 800, 600), "loading takes the frame without a session");
+                t.Check(r.loadingController.Update(r.hud, 800, 600),
+                        "loading takes the frame without a session");
                 t.Check(r.screens.IsOpen(screen::Id::Loading), "loading screen opens");
                 t.Check(r.loading.textMode && r.input.TextMode(), "loading enters text mode");
                 t.Equal(r.ports.Count("CloseGameplayScreens"), 1, "gameplay screens closed once on open");
@@ -98,7 +137,8 @@ namespace perlin::selftest {
                 r.titleScreen.active = false;
                 r.ports.hint = "hint-for-test";
                 r.loadingController.Update(r.hud, 800, 600);
-                t.Check(r.loading.signature.contains("hint-for-test"), "status hint reaches the loading text");
+                t.Check(r.loading.signature.contains("hint-for-test"),
+                        "status hint reaches the loading text");
                 r.ports.hint.clear();
                 const std::string before = r.loading.signature;
                 r.loadingController.Update(r.hud, 800, 600);
@@ -115,23 +155,27 @@ namespace perlin::selftest {
                 r.ports.session = &session;
                 t.Check(r.loadingController.Update(r.hud, 800, 600), "local setup opens loading");
                 t.Check(r.loading.signature.contains("local setup"), "local setup retains its status");
-                t.Check(!r.loading.signature.contains("Logging in") && !r.loading.signature.contains("connect.authorizing"),
+                t.Check(!r.loading.signature.contains("Logging in") &&
+                            !r.loading.signature.contains("connect.authorizing"),
                         "local setup never advertises Microsoft login");
                 session.FailConnect("sign-in failed: stale diagnostic");
                 t.Check(r.disconnectController.Update(r.hud, 800, 600), "local failure opens disconnect");
                 t.Check(!r.disconnect.signature.contains("Couldn't sign in") &&
-                        !r.disconnect.signature.contains("Check your internet connection"), "local failure has local recovery text");
+                            !r.disconnect.signature.contains("Check your internet connection"),
+                        "local failure has local recovery text");
             }
             {
                 Rig r;
                 r.titleScreen.active = false;
                 r.ports.modHides = true;
-                t.Check(r.loadingController.Update(r.hud, 800, 600), "mod-hidden loading still owns the frame");
+                t.Check(r.loadingController.Update(r.hud, 800, 600),
+                        "mod-hidden loading still owns the frame");
                 t.Check(r.loading.modHidden, "mod hiding is recorded");
                 t.Check(r.loading.signature.empty(), "mod-hidden loading keeps no signature");
                 r.ports.modHides = false;
                 r.loadingController.Update(r.hud, 800, 600);
-                t.Check(!r.loading.modHidden && !r.loading.signature.empty(), "loading returns when the mod stops hiding it");
+                t.Check(!r.loading.modHidden && !r.loading.signature.empty(),
+                        "loading returns when the mod stops hiding it");
             }
             {
                 GameSession session;
@@ -140,18 +184,24 @@ namespace perlin::selftest {
                 r.ports.session = &session;
                 r.ports.hint = "enter the sign-in code";
                 t.Check(r.loadingController.Update(r.hud, 800, 600), "sign-in opens the loading screen");
-                session.FailConnect("sign-in failed: cannot reach Microsoft sign-in (Could not establish connection)");
+                session.FailConnect(
+                    "sign-in failed: cannot reach Microsoft sign-in (Could not establish connection)");
                 t.Check(!r.loadingController.Update(r.hud, 800, 600), "failed sign-in ends loading");
-                t.Check(r.disconnectController.Update(r.hud, 800, 600), "failed sign-in opens the disconnect screen");
-                t.Check(r.disconnect.signature.contains("Check your internet connection"), "disconnect shows recovery steps");
-                t.Check(!r.disconnect.signature.contains("Could not establish connection"), "disconnect hides the raw diagnostic");
+                t.Check(r.disconnectController.Update(r.hud, 800, 600),
+                        "failed sign-in opens the disconnect screen");
+                t.Check(r.disconnect.signature.contains("Check your internet connection"),
+                        "disconnect shows recovery steps");
+                t.Check(!r.disconnect.signature.contains("Could not establish connection"),
+                        "disconnect hides the raw diagnostic");
             }
             {
                 Rig r;
-                t.Check(!r.disconnectController.Update(r.hud, 800, 600), "no failure means no disconnect screen");
+                t.Check(!r.disconnectController.Update(r.hud, 800, 600),
+                        "no failure means no disconnect screen");
                 t.Check(!r.screens.IsOpen(screen::Id::Disconnect), "disconnect stays closed");
                 t.Check(!r.disconnect.textMode, "disconnect leaves text mode alone");
-                t.Equal(r.ports.Count("CloseGameplayScreens"), 0, "no gameplay screens closed without a failure");
+                t.Equal(r.ports.Count("CloseGameplayScreens"), 0,
+                        "no gameplay screens closed without a failure");
             }
         } else {
             {
@@ -160,22 +210,27 @@ namespace perlin::selftest {
                 t.Check(r.loadingController.Update(r.hud, 800, 600), "preview loading takes the frame");
                 t.Check(r.screens.IsOpen(screen::Id::Loading), "preview loading opens");
                 t.Check(r.loading.signature.contains("40%"), "preview progress is in the loading text");
-                t.Check(r.loading.signature.contains("Downloading packs 3/25"), "preview pack count is in the loading text");
+                t.Check(r.loading.signature.contains("Downloading packs 3/25"),
+                        "preview pack count is in the loading text");
             }
             {
                 Rig r;
                 t.Check(r.disconnectController.Update(r.hud, 800, 600), "preview disconnect takes the frame");
                 t.Check(r.screens.IsOpen(screen::Id::Disconnect), "preview disconnect opens");
                 t.Check(r.disconnect.textMode && r.input.TextMode(), "disconnect enters text mode");
-                t.Equal(r.ports.Count("CloseGameplayScreens"), 1, "gameplay screens closed once on disconnect");
-                t.Check(r.disconnect.signature.contains("banned") || r.disconnect.signature.contains("Banned") ||
+                t.Equal(r.ports.Count("CloseGameplayScreens"), 1,
+                        "gameplay screens closed once on disconnect");
+                t.Check(r.disconnect.signature.contains("banned") ||
+                            r.disconnect.signature.contains("Banned") ||
                             r.disconnect.signature.contains("You are banned"),
                         "ban message selects the banned presentation");
-                t.Check(r.disconnect.signature.contains("55") || r.disconnect.signature.contains("disconnect.code"),
+                t.Check(r.disconnect.signature.contains("55") ||
+                            r.disconnect.signature.contains("disconnect.code"),
                         "disconnect reason code is shown");
                 t.Equal(r.ports.Count("Connect"), 0, "preview never reconnects");
                 t.Check(r.disconnectController.Update(r.hud, 800, 600), "second preview frame");
-                t.Equal(r.ports.Count("CloseGameplayScreens"), 1, "second frame does not close screens again");
+                t.Equal(r.ports.Count("CloseGameplayScreens"), 1,
+                        "second frame does not close screens again");
             }
         }
         return t.Finish();

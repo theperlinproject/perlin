@@ -50,8 +50,10 @@ namespace perlin::replay {
         double inMs = -1, outMs = -1;
         bool operator==(const Timeline&) const = default;
 
-        bool Empty() const { return camera.empty() && speed.empty() && timeOfDay.empty() && media.empty() &&
-                                    scene == SceneSettings{} && !freezeTimeOfDay && inMs < 0 && outMs < 0; }
+        bool Empty() const {
+            return camera.empty() && speed.empty() && timeOfDay.empty() && media.empty() &&
+                   scene == SceneSettings{} && !freezeTimeOfDay && inMs < 0 && outMs < 0;
+        }
         bool EvaluateCamera(double tMs, CamPose& out) const;
         float SpeedAt(double tMs, float fallback = 1.0f) const;
         bool TimeOfDayAt(double tMs, float& ticks) const;

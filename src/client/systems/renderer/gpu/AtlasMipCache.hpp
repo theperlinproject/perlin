@@ -22,8 +22,9 @@ namespace perlin::gpu {
             : budget_(budget), maxEntries_(maxEntries) {}
         AnimatedMipCache(const AnimatedMipCache&) = delete;
         AnimatedMipCache& operator=(const AnimatedMipCache&) = delete;
-        template<class Build> const TileMips& Get(uint64_t key, Build&& build) {
-            if (!scratch_.empty()) TileMips{}.swap(scratch_);
+        template <class Build> const TileMips& Get(uint64_t key, Build&& build) {
+            if (!scratch_.empty())
+                TileMips{}.swap(scratch_);
             const auto hit = entries_.find(key);
             if (hit != entries_.end()) {
                 order_.splice(order_.begin(), order_, hit->second.position);
@@ -51,17 +52,30 @@ namespace perlin::gpu {
             return it == entries_.end() ? nullptr : &it->second.mips;
         }
         void clear() {
-            entries_.clear(); order_.clear(); TileMips{}.swap(scratch_); used_ = 0;
+            entries_.clear();
+            order_.clear();
+            TileMips{}.swap(scratch_);
+            used_ = 0;
         }
-        size_t bytes() const { return used_; }
-        size_t size() const { return entries_.size(); }
+        size_t bytes() const {
+            return used_;
+        }
+        size_t size() const {
+            return entries_.size();
+        }
         static size_t Payload(const TileMips& mips) {
             size_t total = mips.capacity() * sizeof(TileMips::value_type);
-            for (const auto& mip : mips) total += mip.capacity();
+            for (const auto& mip : mips)
+                total += mip.capacity();
             return total;
         }
+
     private:
-        struct Entry { TileMips mips; size_t bytes; std::list<uint64_t>::iterator position; };
+        struct Entry {
+            TileMips mips;
+            size_t bytes;
+            std::list<uint64_t>::iterator position;
+        };
         size_t budget_, maxEntries_, used_ = 0;
         std::list<uint64_t> order_;
         std::unordered_map<uint64_t, Entry> entries_;
@@ -79,13 +93,16 @@ namespace perlin::gpu {
             key = (key ^ word) * 1099511628211ull;
             key ^= key >> 29;
         }
-        for (; i < bytes; ++i) key = (key ^ rgba[i]) * 1099511628211ull;
+        for (; i < bytes; ++i)
+            key = (key ^ rgba[i]) * 1099511628211ull;
         return key;
     }
 
     struct MipRect {
         uint32_t x, y, width, height;
-        explicit operator bool() const { return width && height; }
+        explicit operator bool() const {
+            return width && height;
+        }
     };
 
     // A single rectangular upload is sufficient to reproduce the new mip.
@@ -96,13 +113,17 @@ namespace perlin::gpu {
         const size_t pitch = size_t{width} * 4;
         if (!width || !height || before.size() != after.size() || after.size() != pitch * height)
             return {0, 0, width, height};
-        if (std::memcmp(before.data(), after.data(), after.size()) == 0) return {};
+        if (std::memcmp(before.data(), after.data(), after.size()) == 0)
+            return {};
         const auto sameRow = [&](uint32_t y) {
-            return std::memcmp(before.data() + size_t{y} * pitch, after.data() + size_t{y} * pitch, pitch) == 0;
+            return std::memcmp(before.data() + size_t{y} * pitch, after.data() + size_t{y} * pitch, pitch) ==
+                   0;
         };
         uint32_t top = 0, bottom = height;
-        while (top < bottom && sameRow(top)) ++top;
-        while (bottom > top && sameRow(bottom - 1)) --bottom;
+        while (top < bottom && sameRow(top))
+            ++top;
+        while (bottom > top && sameRow(bottom - 1))
+            --bottom;
         uint32_t left = width, right = 0;
         for (uint32_t y = top; y < bottom && (left || right < width); ++y) {
             const auto* a = before.data() + size_t{y} * pitch;
@@ -126,7 +147,8 @@ namespace perlin::gpu {
     // Bound temporary mip chains (not the GPU atlas or upload staging).
     // 2x base size is a conservative upper bound for a complete mip chain.
     inline size_t MipBatchSize(size_t tileBytes, size_t count, size_t budget = 8u << 20) {
-        if (!tileBytes || !count) return 0;
+        if (!tileBytes || !count)
+            return 0;
         return std::min(count, std::max<size_t>(1, budget / 2 / tileBytes));
     }
 }

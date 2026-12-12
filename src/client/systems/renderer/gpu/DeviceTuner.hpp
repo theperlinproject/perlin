@@ -33,40 +33,55 @@ namespace perlin::gpu {
 
     inline const char* TunableName(Tunable t) {
         switch (t) {
-        case Tunable::TerrainPrepass: return "terrain-prepass";
-        default: return "?";
+        case Tunable::TerrainPrepass:
+            return "terrain-prepass";
+        default:
+            return "?";
         }
     }
 
     struct TunerSample {
         uint64_t generation = 0;
         uint32_t index = 0;
-        explicit operator bool() const { return generation != 0; }
+        explicit operator bool() const {
+            return generation != 0;
+        }
     };
 
     class DeviceTuner {
     public:
         static constexpr uint32_t kTunables = static_cast<uint32_t>(Tunable::Count);
         static constexpr uint32_t kWarmup = 2, kMeasured = 3, kBlock = kWarmup + kMeasured, kBlocks = 4;
-        static constexpr uint32_t kStableFrames = 30;   // stable view before a trial starts
-        static constexpr uint32_t kRetryFrames = 240;   // after an aborted/inconclusive trial
+        static constexpr uint32_t kStableFrames = 30;    // stable view before a trial starts
+        static constexpr uint32_t kRetryFrames = 240;    // after an aborted/inconclusive trial
         static constexpr uint32_t kRecheckFrames = 7200; // re-validate a stored result once per session
-        static constexpr uint32_t kMaxLateFrames = 120; // abandon a trial whose readbacks never arrive
+        static constexpr uint32_t kMaxLateFrames = 120;  // abandon a trial whose readbacks never arrive
 
         // `device` identifies the GPU+API+driver; `bucket` the resolution class.
         void SetDevice(std::string device) {
-            if (device == deviceKey) return;
+            if (device == deviceKey)
+                return;
             deviceKey = std::move(device);
-            for (auto& k : knobs) k = Knob{};
+            for (auto& k : knobs)
+                k = Knob{};
             AbortTrial();
         }
         void SetBucket(uint32_t bucket) {
-            if (bucket == resolutionBucket) return;
+            if (bucket == resolutionBucket)
+                return;
             // Persist this class in the in-memory cache before switching views.
-            if (dirty) { Save(); dirty = true; }
+            if (dirty) {
+                Save();
+                dirty = true;
+            }
             resolutionBucket = bucket;
             stable = 0;
-            for (auto& k : knobs) { k.decided = false; k.wins = 0; k.losses = 0; k.checked = false; }
+            for (auto& k : knobs) {
+                k.decided = false;
+                k.wins = 0;
+                k.losses = 0;
+                k.checked = false;
+            }
             ApplyStored();
             AbortTrial();
         }
@@ -80,12 +95,15 @@ namespace perlin::gpu {
             if (sceneKey != scene || !canMeasure) {
                 scene = sceneKey;
                 stable = 0;
-                if (trial >= 0) AbortTrial();
-                if (!canMeasure) return;
+                if (trial >= 0)
+                    AbortTrial();
+                if (!canMeasure)
+                    return;
             } else {
                 ++stable;
             }
-            if (trial >= 0 && frame - trialStart > kBlocks * kBlock + kMaxLateFrames) AbortTrial();
+            if (trial >= 0 && frame - trialStart > kBlocks * kBlock + kMaxLateFrames)
+                AbortTrial();
         }
 
         // Path for `t` on this frame. An unsupported alternative is always off,
@@ -105,7 +123,8 @@ namespace perlin::gpu {
                 if (step < kBlocks * kBlock) {
                     const uint32_t n = step++;
                     const uint32_t block = n / kBlock, within = n % kBlock;
-                    if (within >= kWarmup) sample = {generation, block * kMeasured + (within - kWarmup)};
+                    if (within >= kWarmup)
+                        sample = {generation, block * kMeasured + (within - kWarmup)};
                     // ABBA: blocks 0 and 3 run the current choice, 1 and 2 the other.
                     const bool current = Current(k);
                     return (block == 0 || block == 3) ? current : !current;
@@ -118,14 +137,19 @@ namespace perlin::gpu {
                 step = 0;
                 received = 0;
                 ++generation;
-                if (!generation) ++generation;
+                if (!generation)
+                    ++generation;
                 return Choose(t, supported, fallback);
             }
             return Current(k);
         }
 
-        TunerSample Sample() const { return sample; }
-        bool TrialActive() const { return trial >= 0; }
+        TunerSample Sample() const {
+            return sample;
+        }
+        bool TrialActive() const {
+            return trial >= 0;
+        }
 
         // Returns true when this observation completed a decision (for logging).
         bool Observe(TunerSample s, double ms) {
@@ -134,7 +158,8 @@ namespace perlin::gpu {
                 return false;
             times[s.index] = ms;
             received |= 1u << s.index;
-            if (received != (1u << times.size()) - 1u) return false;
+            if (received != (1u << times.size()) - 1u)
+                return false;
             Knob& k = knobs[static_cast<size_t>(trial)];
             const double a0 = Median(0), b0 = Median(1), b1 = Median(2), a1 = Median(3);
             const double a = (a0 + a1) / 2, b = (b0 + b1) / 2;
@@ -155,12 +180,17 @@ namespace perlin::gpu {
                 }
             } else if (currentWins) {
                 if (++k.losses >= 2 || k.decided) {
-                    if (!k.decided) { k.value = Current(k); k.decided = true; dirty = true; }
+                    if (!k.decided) {
+                        k.value = Current(k);
+                        k.decided = true;
+                        dirty = true;
+                    }
                     k.wins = k.losses = 0;
                     decided = true;
                 }
             }
-            if (decided) k.checked = true;
+            if (decided)
+                k.checked = true;
             trial = -1;
             nextTrial = frame + (decided ? kRetryFrames : kRetryFrames / 4);
             return decided;
@@ -170,10 +200,18 @@ namespace perlin::gpu {
             const auto& k = knobs[static_cast<size_t>(t)];
             return k.supported && Current(k);
         }
-        bool Decided(Tunable t) const { return knobs[static_cast<size_t>(t)].decided; }
-        double LastCurrentMs() const { return lastA; }
-        double LastOtherMs() const { return lastB; }
-        Tunable LastKnob() const { return lastKnob; }
+        bool Decided(Tunable t) const {
+            return knobs[static_cast<size_t>(t)].decided;
+        }
+        double LastCurrentMs() const {
+            return lastA;
+        }
+        double LastOtherMs() const {
+            return lastB;
+        }
+        Tunable LastKnob() const {
+            return lastKnob;
+        }
 
         // Persistence: one line per decision, "device|bucket|knob=0/1".
         // Decisions for other devices in the same file are preserved.
@@ -188,24 +226,31 @@ namespace perlin::gpu {
             std::string line;
             const std::string own = deviceKey + "|" + std::to_string(resolutionBucket) + "|";
             while (std::getline(in, line))
-                if (!line.empty() && line.rfind(own, 0) != 0) out << line << '\n';
+                if (!line.empty() && line.rfind(own, 0) != 0)
+                    out << line << '\n';
             for (uint32_t i = 0; i < kTunables; i++)
                 if (knobs[i].decided)
-                    out << own << TunableName(static_cast<Tunable>(i)) << '=' << (knobs[i].value ? 1 : 0) << '\n';
+                    out << own << TunableName(static_cast<Tunable>(i)) << '=' << (knobs[i].value ? 1 : 0)
+                        << '\n';
             stored = out.str();
             return stored;
         }
-        bool Dirty() const { return dirty; }
+        bool Dirty() const {
+            return dirty;
+        }
 
         static uint32_t BucketFor(uint32_t w, uint32_t h) {
             // Pixel-count classes: costs that depend on overdraw scale with area.
             const uint64_t px = uint64_t{w} * h;
             uint32_t b = 0;
-            for (uint64_t edge = 640ull * 360; px > edge && b < 15; edge *= 2) ++b;
+            for (uint64_t edge = 640ull * 360; px > edge && b < 15; edge *= 2)
+                ++b;
             // Similar pixel counts can expose very different geometry/overdraw on
             // 21:9 and 32:9 displays. Keep independent measured choices.
-            if (h && uint64_t{w} >= uint64_t{h} * 3) b |= 32u;
-            else if (h && uint64_t{w} * 10 >= uint64_t{h} * 21) b |= 16u;
+            if (h && uint64_t{w} >= uint64_t{h} * 3)
+                b |= 32u;
+            else if (h && uint64_t{w} * 10 >= uint64_t{h} * 21)
+                b |= 16u;
             return b;
         }
 
@@ -214,19 +259,24 @@ namespace perlin::gpu {
             bool supported = false, fallback = false, decided = false, value = false, checked = false;
             uint32_t wins = 0, losses = 0;
         };
-        static bool Current(const Knob& k) { return k.decided ? k.value : k.fallback; }
+        static bool Current(const Knob& k) {
+            return k.decided ? k.value : k.fallback;
+        }
         bool Wants(const Knob& k) const {
-            if (!k.decided) return true;
+            if (!k.decided)
+                return true;
             return !k.checked && frame >= kRecheckFrames; // stored result: check once per session
         }
         double Median(uint32_t block) const {
             std::array<double, kMeasured> v{};
-            for (uint32_t i = 0; i < kMeasured; i++) v[i] = times[block * kMeasured + i];
+            for (uint32_t i = 0; i < kMeasured; i++)
+                v[i] = times[block * kMeasured + i];
             std::sort(v.begin(), v.end());
             return v[kMeasured / 2];
         }
         void AbortTrial() {
-            if (trial >= 0) nextTrial = frame + kRetryFrames / 4;
+            if (trial >= 0)
+                nextTrial = frame + kRetryFrames / 4;
             trial = -1;
             step = 0;
             received = 0;
@@ -237,9 +287,11 @@ namespace perlin::gpu {
             std::string line;
             const std::string own = deviceKey + "|" + std::to_string(resolutionBucket) + "|";
             while (std::getline(in, line)) {
-                if (line.rfind(own, 0) != 0) continue;
+                if (line.rfind(own, 0) != 0)
+                    continue;
                 const auto eq = line.find('=');
-                if (eq == std::string::npos) continue;
+                if (eq == std::string::npos)
+                    continue;
                 const std::string name = line.substr(own.size(), eq - own.size());
                 for (uint32_t i = 0; i < kTunables; i++)
                     if (name == TunableName(static_cast<Tunable>(i))) {

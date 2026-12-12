@@ -27,8 +27,12 @@ namespace perlin {
             }
 
             static constexpr uint8_t kSkyOnly = kMaxLight << 4;
-            static int Sky(uint8_t light) { return light >> 4; }
-            static int Block(uint8_t light) { return light & 15; }
+            static int Sky(uint8_t light) {
+                return light >> 4;
+            }
+            static int Block(uint8_t light) {
+                return light & 15;
+            }
         };
 
         static bool Compute(Level& level, const ChunkPos& pos, int yLo, int yHi, Result& out,

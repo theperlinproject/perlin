@@ -15,7 +15,7 @@
 namespace perlin {
     namespace {
         conduit::texture_handle MakeShadowTarget(gpu::Gpu& gpu, uint32_t size, conduit::format format,
-                                            conduit::texture_usage usage, const char* name) {
+                                                 conduit::texture_usage usage, const char* name) {
             conduit::texture_desc td;
             td.format = format;
             td.width = td.height = std::max(1u, size);
@@ -71,8 +71,8 @@ namespace perlin {
         shadow.distance = std::clamp(distance > 0 ? static_cast<float>(distance) : 80.0f, 24.0f, 256.0f);
 
         const uint32_t s = static_cast<uint32_t>(size);
-        shadow.buildDepth =
-            MakeShadowTarget(gpu, s, conduit::format::d32_float, conduit::texture_usage::depth_target, "shadow depth");
+        shadow.buildDepth = MakeShadowTarget(gpu, s, conduit::format::d32_float,
+                                             conduit::texture_usage::depth_target, "shadow depth");
         bool ok = static_cast<bool>(shadow.buildDepth);
         for (ShadowMap& m : shadow.maps) {
             if (!ok)
@@ -89,8 +89,8 @@ namespace perlin {
         if (ProgramIndex(Program::ShadowGlass) >= 0) {
             bool tintOk = true;
             for (ShadowMap& m : shadow.maps) {
-                m.tint = MakeShadowTarget(gpu, std::max(1u, s / 2), conduit::format::rgba16_float, kSampledTarget,
-                                          "shadow tint");
+                m.tint = MakeShadowTarget(gpu, std::max(1u, s / 2), conduit::format::rgba16_float,
+                                          kSampledTarget, "shadow tint");
                 tintOk = tintOk && m.tint;
             }
             if (!tintOk)
@@ -111,7 +111,8 @@ namespace perlin {
             return false;
         const uint32_t s = static_cast<uint32_t>(shadow.size);
         if (!shadow.entityColor) {
-            shadow.entityColor = MakeShadowTarget(gpu, s, conduit::format::r32_float, kSampledTarget, "mob shadow map");
+            shadow.entityColor =
+                MakeShadowTarget(gpu, s, conduit::format::r32_float, kSampledTarget, "mob shadow map");
             if (!shadow.entityColor) {
                 shadow.entityFailed = true;
                 Log("shadows", "could not create the mob shadow map; mobs and players cast no shadows");
@@ -236,11 +237,15 @@ namespace perlin {
 
     bool RenderContext_rhi::PrimeShadowPass(int pass, const ShadowMap& m, DrawCall& templ, uint32_t page) {
         const bool glass = pass >= 3;
-        const Program program = glass ? Program::ShadowGlass : (pass == 0 ? Program::Shadow : Program::ShadowCutout);
+        const Program program =
+            glass ? Program::ShadowGlass : (pass == 0 ? Program::Shadow : Program::ShadowCutout);
         DrawState state = Base(program, !glass, !glass, conduit::compare_op::less);
-        state.layout = meshes.VertexStride(page) == gpu::kHalfPositionVertexBytes ? gpu::VertexLayout::TerrainCompactHalfPosition
-            : meshes.VertexStride(page) == gpu::kHalfUvVertexBytes ? gpu::VertexLayout::TerrainCompactHalfUv
-            : meshes.VertexStride(page) == gpu::kCompactVertexBytes ? gpu::VertexLayout::TerrainCompact : gpu::VertexLayout::Terrain;
+        state.layout =
+            meshes.VertexStride(page) == gpu::kHalfPositionVertexBytes
+                ? gpu::VertexLayout::TerrainCompactHalfPosition
+            : meshes.VertexStride(page) == gpu::kHalfUvVertexBytes  ? gpu::VertexLayout::TerrainCompactHalfUv
+            : meshes.VertexStride(page) == gpu::kCompactVertexBytes ? gpu::VertexLayout::TerrainCompact
+                                                                    : gpu::VertexLayout::Terrain;
         state.cull = conduit::cull_mode::none;
         state.mask = conduit::color_mask::all;
         if (glass) {
@@ -298,7 +303,8 @@ namespace perlin {
                 continue;
             if (primedPass != pass || batch.page != static_cast<uint32_t>(g.page)) {
                 FlushShadowBatch(batch, templ);
-                if (primedPass != pass || !primedOk || meshes.VertexStride(batch.page) != meshes.VertexStride(static_cast<uint32_t>(g.page))) {
+                if (primedPass != pass || !primedOk ||
+                    meshes.VertexStride(batch.page) != meshes.VertexStride(static_cast<uint32_t>(g.page))) {
                     primedOk = PrimeShadowPass(pass, m, templ, static_cast<uint32_t>(g.page));
                     primedPass = pass;
                 }
@@ -325,7 +331,8 @@ namespace perlin {
         for (int pass = 0; pass < 3; pass++) {
             const RenderLayer layer = kShadowLayers[pass];
             terrain.ShadowDraws(layer, terrainDraws);
-            if (terrainDraws.empty()) continue;
+            if (terrainDraws.empty())
+                continue;
             uint32_t stride = 0;
             bool valid = false;
             for (const gpu::GpuTerrain::Draw& d : terrainDraws) {
@@ -333,7 +340,8 @@ namespace perlin {
                     stride = meshes.VertexStride(d.page);
                     valid = PrimeShadowPass(pass, m, templ, d.page);
                 }
-                if (!valid) continue;
+                if (!valid)
+                    continue;
                 DrawCall dc = templ;
                 dc.vertices = meshes.Vertices(d.page);
                 dc.indices = terrain.LocalIndices() ? meshes.LocalIndices() : meshes.Indices(d.page, layer);
@@ -374,11 +382,13 @@ namespace perlin {
 
     void RenderContext_rhi::RecordShadowSlice() {
         shadow.stableInputs = shadow.stableInputs && shadow.buildAtlasRevision == atlasShadowRevision &&
-                              shadow.buildMeshEpoch == meshes.ShadowContentEpoch() && shadow.buildWaterTile == frame.waterTile &&
+                              shadow.buildMeshEpoch == meshes.ShadowContentEpoch() &&
+                              shadow.buildWaterTile == frame.waterTile &&
                               shadow.buildWaterFlowTile == frame.waterFlowTile;
         ShadowMap& m = shadow.maps[shadow.front == 0 ? 1 : 0];
         const bool firstSlice = shadow.buildSlice == 0;
-        const size_t remainingSlices = static_cast<size_t>(std::max(1, shadow.buildSlices - shadow.buildSlice));
+        const size_t remainingSlices =
+            static_cast<size_t>(std::max(1, shadow.buildSlices - shadow.buildSlice));
         const size_t left = shadow.buildList.size() - shadow.buildCursor;
         const size_t count = (left + remainingSlices - 1) / remainingSlices;
 
@@ -462,7 +472,8 @@ namespace perlin {
         const std::optional<gpu::shadow::Light> light = gpu::shadow::LightFromSunAngle(frame.sky.sunAngle);
         if (!light)
             return;
-        const gpu::shadow::Volume volume = gpu::shadow::VolumeFor(shadow.distance, shadow.size, shadow.tintEnabled);
+        const gpu::shadow::Volume volume =
+            gpu::shadow::VolumeFor(shadow.distance, shadow.size, shadow.tintEnabled);
         const float step = gpu::shadow::SnapStep(volume);
         const glm::vec3 cam(camX, camY, camZ);
 
@@ -472,20 +483,22 @@ namespace perlin {
                                   : 0.0f;
         shadow.lastTime = nowSeconds;
 
-        const std::array<int64_t, 6> key = gpu::shadow::RebuildKey(gpu::shadow::BasisOf(light->quantized), cam, step,
-                                                                    light->key, meshes.Generation());
+        const std::array<int64_t, 6> key = gpu::shadow::RebuildKey(
+            gpu::shadow::BasisOf(light->quantized), cam, step, light->key, meshes.Generation());
         shadow.framesSince++;
-        const bool keyChanged = !shadow.haveKey || std::memcmp(key.data(), shadow.key, 5 * sizeof(int64_t)) != 0;
+        const bool keyChanged =
+            !shadow.haveKey || std::memcmp(key.data(), shadow.key, 5 * sizeof(int64_t)) != 0;
         const bool meshOnly = !keyChanged && key[5] != shadow.key[5];
         bool periodic = shadow.framesSince > 600;
         // The ordinary quantized key is not sufficient to skip a refresh.
         // Only reuse an unchanged, completed CPU caster build with identical actual matrices.
-        if (periodic && !shadow.building && !shadow.fading && !keyChanged && !meshOnly &&
-            shadow.front >= 0 && shadow.stableInputs && shadow.buildAtlasRevision == atlasShadowRevision &&
-            shadow.buildMeshEpoch == meshes.ShadowContentEpoch() && shadow.buildWaterTile == frame.waterTile &&
-            shadow.buildWaterFlowTile == frame.waterFlowTile) {
+        if (periodic && !shadow.building && !shadow.fading && !keyChanged && !meshOnly && shadow.front >= 0 &&
+            shadow.stableInputs && shadow.buildAtlasRevision == atlasShadowRevision &&
+            shadow.buildMeshEpoch == meshes.ShadowContentEpoch() &&
+            shadow.buildWaterTile == frame.waterTile && shadow.buildWaterFlowTile == frame.waterFlowTile) {
             const auto basis = gpu::shadow::BasisOf(light->direction);
-            const auto matrices = gpu::shadow::BuildMatrices(basis, gpu::shadow::SnappedCentre(basis, cam, step), volume);
+            const auto matrices =
+                gpu::shadow::BuildMatrices(basis, gpu::shadow::SnappedCentre(basis, cam, step), volume);
             const auto& front = shadow.maps[shadow.front];
             if (std::memcmp(front.raster, matrices.raster, sizeof(front.raster)) == 0 &&
                 std::memcmp(front.sample, matrices.sample, sizeof(front.sample)) == 0 &&

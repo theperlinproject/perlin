@@ -50,7 +50,9 @@ namespace {
             });
         }
 
-        ~Rig() { session.SetSentTap({}); }
+        ~Rig() {
+            session.SetSentTap({});
+        }
 
         void Teleport(float x) {
             proto::MovePlayerPacket packet;
@@ -68,9 +70,9 @@ namespace {
         void MovementAttributes() {
             proto::UpdateAttributesPacket attributes;
             attributes.runtimeEntityId = 7;
-            for (const char* name : {"minecraft:movement", "minecraft:underwater_movement",
-                                     "minecraft:lava_movement", "minecraft:horse.jump_strength",
-                                     "minecraft:health", "minecraft:player.hunger"}) {
+            for (const char* name :
+                 {"minecraft:movement", "minecraft:underwater_movement", "minecraft:lava_movement",
+                  "minecraft:horse.jump_strength", "minecraft:health", "minecraft:player.hunger"}) {
                 proto::PlayerAttributesEntry entry;
                 entry.name = name;
                 entry.max = entry.defaultMax = 100;
@@ -148,7 +150,9 @@ namespace perlin::selftest {
         }
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             struct Air final : physics::World {
-                physics::BlockShape Query(int, int, int) const override { return {}; }
+                physics::BlockShape Query(int, int, int) const override {
+                    return {};
+                }
             } world;
             Rig rig(protocol);
             MovementProtocolTestAccess::SettleColumn(rig.session, 0, 0);
@@ -180,22 +184,25 @@ namespace perlin::selftest {
             step();
             t.Check(orientation() && player.State().vx == 0 && player.State().vz == 0,
                     "locked player-relative control does not turn an idle actor toward a detached camera");
-            t.Check(!rig.attempts.empty() && rig.attempts.back().cameraOrientation.x == 0.8f &&
-                        rig.attempts.back().cameraOrientation.y == 0.6f &&
-                        rig.attempts.back().cameraOrientation.z == 0 &&
-                        rig.attempts.back().interactRotation.x == -23 &&
-                        rig.attempts.back().interactRotation.z == 0,
-                    "auth input carries independent camera direction without replacing actor or interaction rotation");
+            t.Check(
+                !rig.attempts.empty() && rig.attempts.back().cameraOrientation.x == 0.8f &&
+                    rig.attempts.back().cameraOrientation.y == 0.6f &&
+                    rig.attempts.back().cameraOrientation.z == 0 &&
+                    rig.attempts.back().interactRotation.x == -23 &&
+                    rig.attempts.back().interactRotation.z == 0,
+                "auth input carries independent camera direction without replacing actor or interaction rotation");
             input.OnKeyDown(options.GetKey(Action::Forward).code);
             step();
-            t.Check(orientation() && player.State().vz > 0 && std::fabs(player.State().vx) < 0.00001,
-                    "locked player-relative forward motion follows actor yaw rather than detached camera yaw");
+            t.Check(
+                orientation() && player.State().vz > 0 && std::fabs(player.State().vx) < 0.00001,
+                "locked player-relative forward motion follows actor yaw rather than detached camera yaw");
             input.OnKeyUp(options.GetKey(Action::Forward).code);
             input.OnKeyDown(options.GetKey(Action::Right).code);
             player.SetCameraControl(0, -90);
             step();
-            t.Check(orientation() && player.State().vx < 0 && std::fabs(player.State().vz) < 0.00001,
-                    "locked player-relative strafe preserves actor orientation while the detached camera turns");
+            t.Check(
+                orientation() && player.State().vx < 0 && std::fabs(player.State().vz) < 0.00001,
+                "locked player-relative strafe preserves actor orientation while the detached camera turns");
             player.SetCameraControl(-1, 180);
             step();
             t.Check(orientation() && player.State().vx < 0,
@@ -212,11 +219,15 @@ namespace perlin::selftest {
         }
         for (int protocol : {944, 2193, kBedrockProtocol}) {
             struct Air final : physics::World {
-                physics::BlockShape Query(int, int, int) const override { return {}; }
+                physics::BlockShape Query(int, int, int) const override {
+                    return {};
+                }
             } world;
             Rig rig(protocol);
             MovementProtocolTestAccess::SettleColumn(rig.session, 0, 0);
-            const auto approxEqual = [](float a, float b) { return std::fabs(a - b) < 0.00002f; };
+            const auto approxEqual = [](float a, float b) {
+                return std::fabs(a - b) < 0.00002f;
+            };
             struct Sample {
                 proto::PlayerAuthInputPacket packet;
                 physics::State state;
@@ -248,30 +259,31 @@ namespace perlin::selftest {
                 t.Check(rig.decodeOk && rig.attempts.size() == before + 1,
                         "native camera movement transform emits one decodable auth-input packet");
                 return Sample{rig.attempts.size() > before ? rig.attempts.back()
-                                                          : proto::PlayerAuthInputPacket{},
+                                                           : proto::PlayerAuthInputPacket{},
                               player.State()};
             };
             const auto relative = simulate(1, 0.25f, 0);
             t.Check(approxEqual(relative.packet.yaw, -90) && relative.packet.pitch == 0 &&
-                        approxEqual(relative.packet.moveVector.z, 0.25f) && relative.packet.moveVector.x == 0 &&
-                        relative.state.vx > 0 && std::fabs(relative.state.vz) < 0.00001,
+                        approxEqual(relative.packet.moveVector.z, 0.25f) &&
+                        relative.packet.moveVector.x == 0 && relative.state.vx > 0 &&
+                        std::fabs(relative.state.vz) < 0.00001,
                     "camera-relative movement faces its travel direction without losing analog magnitude");
             const auto independent = simulate(2, 1, 0);
             t.Check(independent.packet.yaw == 0 && independent.packet.pitch == 0 &&
                         approxEqual(independent.packet.moveVector.x, 1) &&
-                        std::fabs(independent.packet.moveVector.z) < 0.00001 &&
-                        independent.state.vx > 0 && std::fabs(independent.state.vz) < 0.00001,
+                        std::fabs(independent.packet.moveVector.z) < 0.00001 && independent.state.vx > 0 &&
+                        std::fabs(independent.state.vz) < 0.00001,
                     "camera-relative strafe rotates movement into actor space and preserves actor yaw");
             const auto diagonal = simulate(2, 0.6f, 0.8f);
             t.Check(diagonal.packet.yaw == 0 && approxEqual(diagonal.packet.moveVector.x, 0.6f) &&
                         approxEqual(diagonal.packet.moveVector.z, 0.8f),
                     "camera-relative strafe preserves both components and length of diagonal input");
             const auto right = simulate(3, 0, 1);
-            t.Check(approxEqual(right.packet.yaw, 10) && right.packet.pitch == 0 &&
-                        right.packet.moveVector.x == 0 && right.packet.moveVector.z == 0 &&
-                        right.state.vx == 0 && right.state.vz == 0 &&
-                        Has(right.packet, proto::InputData::Right),
-                    "player-relative right input turns ten degrees without lateral travel or erasing raw intent");
+            t.Check(
+                approxEqual(right.packet.yaw, 10) && right.packet.pitch == 0 &&
+                    right.packet.moveVector.x == 0 && right.packet.moveVector.z == 0 && right.state.vx == 0 &&
+                    right.state.vz == 0 && Has(right.packet, proto::InputData::Right),
+                "player-relative right input turns ten degrees without lateral travel or erasing raw intent");
             const auto left = simulate(3, 0, -1);
             t.Check(approxEqual(left.packet.yaw, -10) && left.packet.moveVector.x == 0 &&
                         left.packet.moveVector.z == 0,
@@ -357,8 +369,7 @@ namespace perlin::selftest {
                         rig.attempts.empty(),
                     "invalid raw input leaves the movement frame and pending actions intact");
             malformed = rig.move;
-            malformed.cameraOrientation =
-                std::array<float, 3>{0, std::numeric_limits<float>::quiet_NaN(), 1};
+            malformed.cameraOrientation = std::array<float, 3>{0, std::numeric_limits<float>::quiet_NaN(), 1};
             t.Check(!rig.session.SendMoveInput(malformed) && rig.session.LastAuthTick() == 0 &&
                         rig.attempts.empty(),
                     "invalid camera direction leaves the movement frame and pending actions intact");
@@ -469,14 +480,16 @@ namespace perlin::selftest {
                     "movement waits for current spawn terrain");
             // At the corner of four columns, merely announcing the central
             // column cannot prove that the collision footprint is loaded.
-            for (int z = -1; z <= 0; ++z) for (int x = 19; x <= 20; ++x) {
-                rig.session.NetLevel().EnsureChunk(x, z, true);
-                MovementProtocolTestAccess::SettleColumn(rig.session, x, z);
-            }
+            for (int z = -1; z <= 0; ++z)
+                for (int x = 19; x <= 20; ++x) {
+                    rig.session.NetLevel().EnsureChunk(x, z, true);
+                    MovementProtocolTestAccess::SettleColumn(rig.session, x, z);
+                }
             MovementProtocolTestAccess::FinishSpawn(rig.session);
             t.Check(!rig.session.Initialized(), "streaming placeholders are not ready terrain");
-            for (int z = -1; z <= 0; ++z) for (int x = 19; x <= 20; ++x)
-                rig.session.NetLevel().MarkComplete(x, z);
+            for (int z = -1; z <= 0; ++z)
+                for (int x = 19; x <= 20; ++x)
+                    rig.session.NetLevel().MarkComplete(x, z);
             MovementProtocolTestAccess::FinishSpawn(rig.session);
             t.Check(rig.session.Initialized() && !MovementProtocolTestAccess::RepeatedSpawn(rig.session),
                     "new spawn is acknowledged when its collision footprint is ready");
@@ -512,8 +525,8 @@ namespace perlin::selftest {
                         session.HaveStartPos() && position[0] == 150000 && position[1] == 20000,
                     "StartGame accepts finite distant coordinates inside Perlin's simulation envelope");
         }
-        for (float invalidY : {std::numeric_limits<float>::quiet_NaN(), movement::kPositionLimit,
-                               -movement::kPositionLimit}) {
+        for (float invalidY :
+             {std::numeric_limits<float>::quiet_NaN(), movement::kPositionLimit, -movement::kPositionLimit}) {
             GameSession session;
             session.BeginReplayMode("invalid-start-position", 7, kBedrockProtocol);
             proto::StartGamePacket start;
@@ -562,7 +575,8 @@ namespace perlin::selftest {
             absolute.position = {96967.5f, 117.62001f, 35.5f};
             GameSession::ServerMotion motion;
             Inject(rig.session, absolute);
-            t.Check(!rig.session.TakeServerMotion(motion), "ordinary actor updates do not control the local player");
+            t.Check(!rig.session.TakeServerMotion(motion),
+                    "ordinary actor updates do not control the local player");
             absolute.flags = 5;
             Inject(rig.session, absolute);
             t.Check(rig.session.TakeServerMotion(motion) && motion.poseChanged && motion.onGround &&
@@ -624,8 +638,7 @@ namespace perlin::selftest {
             Inject(rig.session, start);
             const std::vector<uint8_t> sleeping{7, 1, 92, 7, 0, 0x80, 0x40, 0, 0, 1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, sleeping);
-            t.Check(rig.session.Sleeping() &&
-                        rig.session.OwnActorFlags()[1] == (uint64_t{1} << 12),
+            t.Check(rig.session.Sleeping() && rig.session.OwnActorFlags()[1] == (uint64_t{1} << 12),
                     "2193 literal sleeping metadata reaches the own-player movement state without shifting");
             const std::vector<uint8_t> laying{7, 1, 92, 7, 0, 2, 0, 0, 1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, laying);
@@ -633,10 +646,9 @@ namespace perlin::selftest {
                     "2193 laying-down metadata retains bit zero and does not imply sleeping");
             const std::vector<uint8_t> sneezing{7, 1, 92, 7, 0, 4, 0, 0, 1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, sneezing);
-            t.Check(rig.session.OwnActorFlags()[1] == 2,
-                    "2193 sneezing metadata retains bit one");
-            const std::vector<uint8_t> escape{7, 1, 92, 7, 0, 0x80, 0x80, 0x80, 0x80,
-                                               0x80, 0x80, 0x10, 0, 0, 1};
+            t.Check(rig.session.OwnActorFlags()[1] == 2, "2193 sneezing metadata retains bit one");
+            const std::vector<uint8_t> escape{7,    1,    92,   7,    0, 0x80, 0x80, 0x80,
+                                              0x80, 0x80, 0x80, 0x10, 0, 0,    1};
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, escape);
             t.Check(rig.session.PushTowardsClosestSpace(),
                     "2193 closest-space escape metadata reaches the movement consumer");
@@ -645,20 +657,19 @@ namespace perlin::selftest {
             remoteFlags[0] = 8;
             rig.session.InjectIncoming(proto::SetEntityDataPacket::kId, remoteFlags);
             entity::Entity remote;
-            t.Check(rig.session.Entities().Find(8, remote) &&
-                        remote.flagsExtended == (uint64_t{1} << 12),
+            t.Check(rig.session.Entities().Find(8, remote) && remote.flagsExtended == (uint64_t{1} << 12),
                     "2193 extended metadata reaches remote actors without shifting");
             rig.MovementAttributes();
             t.Check(rig.session.SendPredictionSync() && rig.predictionSyncs == 1,
                     "the live session emits prediction sync for a 2193 connection");
             const auto& bytes = rig.predictionSyncBody;
-            t.Check(bytes.size() >= 3 && bytes[bytes.size() - 3] == 0x8c &&
-                        bytes[bytes.size() - 2] == 1 && bytes.back() == 0,
+            t.Check(bytes.size() >= 3 && bytes[bytes.size() - 3] == 0x8c && bytes[bytes.size() - 2] == 1 &&
+                        bytes.back() == 0,
                     "prediction sync sends unique ID70 as literal ZigZag bytes, not runtime ID7 or zero");
             proto::ClientMovementPredictionSyncPacket sync;
             net::ReadStream stream(bytes.data(), bytes.size());
-            t.Check(proto::Read(stream, sync) && stream.remaining() == 0 &&
-                        sync.entityUniqueId == 70 && sync.dataFlags[1] == (uint64_t{1} << 45),
+            t.Check(proto::Read(stream, sync) && stream.remaining() == 0 && sync.entityUniqueId == 70 &&
+                        sync.dataFlags[1] == (uint64_t{1} << 45),
                     "2193 prediction sync preserves the selected actor identity and corrected flag word");
             net::context::SetProtocol(kBedrockProtocol);
         }

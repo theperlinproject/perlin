@@ -162,8 +162,8 @@ namespace perlin::jshader::glsl {
 
     std::vector<ImageDecl> FindImageDeclarationsSlow(const std::string& text) {
         std::vector<ImageDecl> out;
-        for (auto it = std::sregex_iterator(text.begin(), text.end(), ImageDeclRegex()); it != std::sregex_iterator();
-             ++it)
+        for (auto it = std::sregex_iterator(text.begin(), text.end(), ImageDeclRegex());
+             it != std::sregex_iterator(); ++it)
             out.push_back(DeclOf(*it));
         return out;
     }

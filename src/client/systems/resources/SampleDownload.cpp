@@ -173,9 +173,11 @@ namespace {
                     std::string body;
 #if defined(__ANDROID__)
                     // Android's network stack first, with OpenSSL as its fallback (http::Request).
-                    const std::string origin =
-                        prefix.starts_with("http") ? std::string() : std::string("https://raw.githubusercontent.com");
-                    perlin::http::Response res = perlin::http::GetUrl(origin + prefix + Encode(files[i]), {}, 60);
+                    const std::string origin = prefix.starts_with("http")
+                                                   ? std::string()
+                                                   : std::string("https://raw.githubusercontent.com");
+                    perlin::http::Response res =
+                        perlin::http::GetUrl(origin + prefix + Encode(files[i]), {}, 60);
                     if (res.status != 200) {
                         std::this_thread::sleep_for(std::chrono::milliseconds(300 * (attempt + 1)));
                         continue;
@@ -364,7 +366,8 @@ namespace perlin {
     bool DownloadSamples(const std::string& targetDir) {
         const fs::path zipDone = fs::path(targetDir) / "repo" / ".from-release-zip";
         std::error_code zec;
-        for (const char* needed : {"resource_pack/ui/hud_screen.json", "resource_pack/textures/ui/hotbar_0.png"})
+        for (const char* needed :
+             {"resource_pack/ui/hud_screen.json", "resource_pack/textures/ui/hotbar_0.png"})
             if (fs::exists(zipDone, zec) && !fs::exists(fs::path(targetDir) / "repo" / needed, zec)) {
                 perlin::Log("samples", "{} is missing; downloading the archive again", needed);
                 fs::remove(zipDone, zec);
@@ -396,7 +399,8 @@ namespace perlin {
                     listed = false;
             }
             if (!listed) {
-                perlin::Log("samples", "some optional files could not be fetched; will retry on the next launch");
+                perlin::Log("samples",
+                            "some optional files could not be fetched; will retry on the next launch");
                 const int n = skips() + 1;
                 std::ofstream(skipped.string()) << n;
             } else {

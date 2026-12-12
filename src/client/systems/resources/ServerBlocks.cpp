@@ -44,7 +44,8 @@ namespace perlin {
 
     void ServerBlocks::Return(std::vector<CustomBlockDef> rest) {
         std::lock_guard lock(mutex);
-        pending.insert(pending.begin(), std::make_move_iterator(rest.begin()), std::make_move_iterator(rest.end()));
+        pending.insert(pending.begin(), std::make_move_iterator(rest.begin()),
+                       std::make_move_iterator(rest.end()));
     }
 
     std::vector<std::pair<int, int>> ServerBlocks::TakeWaitingChunks() {

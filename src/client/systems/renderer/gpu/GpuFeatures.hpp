@@ -37,8 +37,12 @@ namespace perlin::gpu {
 
         void Init(const conduit::adapter_info& adapter, const conduit::device_features& features,
                   const std::string& dataDir);
-        bool On(Feature f) const { return state[f]; }
-        Level CurrentLevel() const { return level; }
+        bool On(Feature f) const {
+            return state[f];
+        }
+        Level CurrentLevel() const {
+            return level;
+        }
 
         void GpuBegin(conduit::device& dev, conduit::command_list& list, uint32_t slot, uint32_t slots,
                       OcclusionSample sample = {}, TerrainTimingSample terrainSample = {},
@@ -46,14 +50,40 @@ namespace perlin::gpu {
         void GpuEnd(conduit::command_list& list, double cpuMs = -1);
         void Mark(conduit::command_list& list, const char* label);
         void Release(conduit::device& dev);
-        void TimeEveryFrame(bool on, bool details = true) { everyFrame = on; detailed = details; }
-        double LastGpuMs() const { return lastGpuMs; }
-        double TakeGpuSample() { const double ms = peakSampleMs; peakSampleMs = -1.0; return ms; }
-        bool TimingActive() const { return frameTimed; }
-        OcclusionTiming TakeOcclusionTiming() { auto t = occlusionTiming; occlusionTiming = {}; return t; }
-        TerrainTiming TakeTerrainTiming() { auto t = terrainTiming; terrainTiming = {}; return t; }
-        struct TunerTiming { TunerSample sample{}; double ms = -1; };
-        TunerTiming TakeTunerTiming() { auto t = tunerTiming; tunerTiming = {}; return t; }
+        void TimeEveryFrame(bool on, bool details = true) {
+            everyFrame = on;
+            detailed = details;
+        }
+        double LastGpuMs() const {
+            return lastGpuMs;
+        }
+        double TakeGpuSample() {
+            const double ms = peakSampleMs;
+            peakSampleMs = -1.0;
+            return ms;
+        }
+        bool TimingActive() const {
+            return frameTimed;
+        }
+        OcclusionTiming TakeOcclusionTiming() {
+            auto t = occlusionTiming;
+            occlusionTiming = {};
+            return t;
+        }
+        TerrainTiming TakeTerrainTiming() {
+            auto t = terrainTiming;
+            terrainTiming = {};
+            return t;
+        }
+        struct TunerTiming {
+            TunerSample sample{};
+            double ms = -1;
+        };
+        TunerTiming TakeTunerTiming() {
+            auto t = tunerTiming;
+            tunerTiming = {};
+            return t;
+        }
 
     private:
         void ApplyEnvironment();

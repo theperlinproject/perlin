@@ -1,6 +1,6 @@
 #pragma once
 
-#include "network/JavaTextures.hpp"
+#include "network/java/JavaTextures.hpp"
 
 #include <string>
 #include <span>

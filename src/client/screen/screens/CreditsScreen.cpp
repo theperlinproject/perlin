@@ -28,12 +28,15 @@ namespace perlin::ui {
         struct Line {
             std::string text;
             std::string cls;
-            int Height() const { return cls == "title" ? 24 : 12; }
+            int Height() const {
+                return cls == "title" ? 24 : 12;
+            }
         };
 
         bool ReadText(const char* name, std::string& out) {
             std::string contents;
-            if (!file::Read(std::filesystem::path(clientassets::Directory(paths::DataDir())) / name, contents))
+            if (!file::Read(std::filesystem::path(clientassets::Directory(paths::DataDir())) / name,
+                            contents))
                 return false;
             out = contents;
             return true;
@@ -100,13 +103,15 @@ namespace perlin::ui {
                 if (!disciplines || !disciplines->IsArray())
                     continue;
                 for (const json::Value& discipline : disciplines->array) {
-                    if (const json::Value* name = discipline.Find("discipline"); name && !name->StringOr("").empty())
+                    if (const json::Value* name = discipline.Find("discipline");
+                        name && !name->StringOr("").empty())
                         lines.push_back({name->StringOr(""), "head"});
                     const json::Value* titles = discipline.Find("titles");
                     if (!titles || !titles->IsArray())
                         continue;
                     for (const json::Value& title : titles->array) {
-                        if (const json::Value* name = title.Find("title"); name && !name->StringOr("").empty())
+                        if (const json::Value* name = title.Find("title");
+                            name && !name->StringOr("").empty())
                             lines.push_back({name->StringOr(""), "sub"});
                         if (const json::Value* names = title.Find("names"); names && names->IsArray())
                             for (const json::Value& person : names->array)
@@ -145,7 +150,7 @@ namespace perlin::ui {
                 return "#ffff55";
             if (cls == "sub")
                 return "#aaaaaa";
-            if (cls == "note" )
+            if (cls == "note")
                 return "#555555";
             if (cls == "poem3")
                 return "#00aaaa";
@@ -177,9 +182,10 @@ namespace perlin::ui {
             const bool poem = l.cls.starts_with("poem");
             const int ly = top + y;
             if (ly + lh >= 0 && ly <= guiH && !l.text.empty()) {
-                SceneNode& n = kit::Label(b, poem ? left : 0, static_cast<float>(ly), poem ? 274.0f : w,
-                                          std::string(poem ? "nowrap" : "ctr nowrap") + (l.cls == "title" ? " big" : ""),
-                                          kit::Plain(l.text, ColorFor(l.cls)), "3");
+                SceneNode& n =
+                    kit::Label(b, poem ? left : 0, static_cast<float>(ly), poem ? 274.0f : w,
+                               std::string(poem ? "nowrap" : "ctr nowrap") + (l.cls == "title" ? " big" : ""),
+                               kit::Plain(l.text, ColorFor(l.cls)), "3");
                 n.h = static_cast<float>(lh);
             }
             y += lh;

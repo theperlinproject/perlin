@@ -33,7 +33,8 @@ namespace {
     int failures = 0;
     void Check(bool ok, const char* what) {
         std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
-        if (!ok) ++failures;
+        if (!ok)
+            ++failures;
     }
 
     constexpr uint32_t kW = 256, kH = 256;
@@ -59,9 +60,11 @@ namespace {
 
     shader_handle Shader(Ctx& c, const char* program, shader_stage stage) {
         const program_info* info = c.lib->find(program);
-        if (!info) return {};
+        if (!info)
+            return {};
         const auto code = c.lib->code(*info, stage, shader_target::spirv);
-        if (code.empty()) return {};
+        if (code.empty())
+            return {};
         shader_desc sd;
         sd.stage = stage;
         sd.format = shader_format::spirv;
@@ -149,19 +152,29 @@ int main(int argc, char** argv) {
     uint32_t pick = 0;
     bool found = false;
     for (const auto& a : instance->adapters())
-        if (a.usable && !found) { pick = a.index; found = true; std::printf("     adapter: %s\n", a.name.c_str()); }
-    if (!found) { std::printf("no usable Vulkan adapter: skipped\n"); return 77; }
+        if (a.usable && !found) {
+            pick = a.index;
+            found = true;
+            std::printf("     adapter: %s\n", a.name.c_str());
+        }
+    if (!found) {
+        std::printf("no usable Vulkan adapter: skipped\n");
+        return 77;
+    }
     device_options dopts;
     dopts.adapter_index = pick;
     dopts.validation = true;
     auto dev = instance->create_device(dopts);
-    if (!dev) { std::fprintf(stderr, "device creation failed\n"); return 1; }
+    if (!dev) {
+        std::fprintf(stderr, "device creation failed\n");
+        return 1;
+    }
 
     Ctx c;
     c.dev = dev.get();
     c.lib = &lib;
-    const bind_layout_entry entries[] = {{0, binding_type::uniform_buffer_dynamic,
-                                          shader_stage::vertex | shader_stage::fragment}};
+    const bind_layout_entry entries[] = {
+        {0, binding_type::uniform_buffer_dynamic, shader_stage::vertex | shader_stage::fragment}};
     c.layout = dev->create_bind_layout({entries});
     pipeline_layout_desc pl;
     pl.sets[0] = c.layout;
@@ -183,17 +196,23 @@ int main(int argc, char** argv) {
     static const int origin[6][3] = {{1, 0, 0}, {0, 0, 0}, {0, 1, 0}, {0, 0, 0}, {0, 0, 1}, {0, 0, 0}};
     for (auto [x, y, z, d] : faces) {
         const glm::vec3 p = base + glm::vec3(x + origin[d][0], y + origin[d][1], z + origin[d][2]);
-        const glm::vec3 a(axes[d][0][0], axes[d][0][1], axes[d][0][2]), b(axes[d][1][0], axes[d][1][1], axes[d][1][2]);
-        const uint8_t col[4] = {static_cast<uint8_t>(rng()), static_cast<uint8_t>(rng()), static_cast<uint8_t>(rng()), 255};
+        const glm::vec3 a(axes[d][0][0], axes[d][0][1], axes[d][0][2]),
+            b(axes[d][1][0], axes[d][1][1], axes[d][1][2]);
+        const uint8_t col[4] = {static_cast<uint8_t>(rng()), static_cast<uint8_t>(rng()),
+                                static_cast<uint8_t>(rng()), 255};
         const uint32_t first = static_cast<uint32_t>(verts.size());
         for (glm::vec3 q : {p, p + a, p + a + b, p + b}) {
             Vtx v{};
-            v.pos[0] = q.x; v.pos[1] = q.y; v.pos[2] = q.z;
+            v.pos[0] = q.x;
+            v.pos[1] = q.y;
+            v.pos[2] = q.z;
             std::memcpy(v.color, col, 4);
-            v.light[0] = 255; v.light[1] = 255;
+            v.light[0] = 255;
+            v.light[1] = 255;
             verts.push_back(v);
         }
-        for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u}) indices.push_back(first + k);
+        for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u})
+            indices.push_back(first + k);
     }
     c.indexCount = static_cast<uint32_t>(indices.size());
 
@@ -201,7 +220,8 @@ int main(int argc, char** argv) {
     const glm::vec3 camera = base + glm::vec3(0.37f, 1.62f, -0.21f);
     glm::mat4 proj = glm::perspectiveRH_ZO(glm::radians(75.0f), 1.0f, 0.05f, 1000.0f);
     glm::mat4 reversed = proj;
-    for (int col = 0; col < 4; col++) reversed[col][2] = proj[col][3] - proj[col][2];
+    for (int col = 0; col < 4; col++)
+        reversed[col][2] = proj[col][3] - proj[col][2];
     const glm::mat4 view = glm::lookAt(glm::vec3(0.0f), glm::vec3(0.13f, -0.1f, 1.0f), glm::vec3(0, 1, 0));
     const glm::mat4 clipFromRelative = reversed * view;
 
@@ -260,19 +280,25 @@ int main(int argc, char** argv) {
     Check(solidVs && depthVs && depthFs && screenFs, "shaders load from the pack");
     // Colour = vertex colour: terrain_solid's VS forwards a_color0 to location 0,
     // which the screen fragment shader writes out unchanged.
-    const pipeline_handle single = Pipeline(c, solidVs, screenFs, true, compare_op::greater, color_mask::all, true);
-    const pipeline_handle prepass = Pipeline(c, depthVs, depthFs, true, compare_op::greater, color_mask::none, true);
+    const pipeline_handle single =
+        Pipeline(c, solidVs, screenFs, true, compare_op::greater, color_mask::all, true);
+    const pipeline_handle prepass =
+        Pipeline(c, depthVs, depthFs, true, compare_op::greater, color_mask::none, true);
     const pipeline_handle colourGe =
         Pipeline(c, solidVs, screenFs, false, compare_op::greater_equal, color_mask::all, true);
-    const pipeline_handle colourEq = Pipeline(c, solidVs, screenFs, false, compare_op::equal, color_mask::all, true);
+    const pipeline_handle colourEq =
+        Pipeline(c, solidVs, screenFs, false, compare_op::equal, color_mask::all, true);
     Check(single && prepass && colourGe && colourEq, "pipelines build");
-    if (failures) return 1;
+    if (failures)
+        return 1;
 
     bool firstUse = true;
     const auto render = [&](auto&& body) {
         command_list* cl = dev->acquire_command_list(queue_type::graphics);
-        cl->barrier(texture_barrier{c.color, firstUse ? state::undefined : state::copy_src, state::color_target});
-        cl->barrier(texture_barrier{c.depth, firstUse ? state::undefined : state::depth_write, state::depth_write});
+        cl->barrier(
+            texture_barrier{c.color, firstUse ? state::undefined : state::copy_src, state::color_target});
+        cl->barrier(
+            texture_barrier{c.depth, firstUse ? state::undefined : state::depth_write, state::depth_write});
         firstUse = false;
         rendering_desc rd;
         rd.color_count = 1;
@@ -314,7 +340,9 @@ int main(int argc, char** argv) {
         cl.set_index_buffer(c.ib, index_type::u32, 0);
         cl.draw_indexed(c.indexCount, 1, 0, 0, 0);
     };
-    const auto reference = render([&](command_list& cl) { terrain(cl, single, 0); });
+    const auto reference = render([&](command_list& cl) {
+        terrain(cl, single, 0);
+    });
     const auto withPrepass = render([&](command_list& cl) {
         terrain(cl, prepass, 1);
         terrain(cl, colourGe, 0);
@@ -326,21 +354,29 @@ int main(int argc, char** argv) {
     // Reuse the populated render target but omit every colour draw. Both an
     // empty world and a depth-only frame must show the clear colour, not trails
     // from the previous terrain image.
-    const auto depthOnly = render([&](command_list& cl) { terrain(cl, prepass, 1); });
-    render([&](command_list& cl) { terrain(cl, single, 0); });
+    const auto depthOnly = render([&](command_list& cl) {
+        terrain(cl, prepass, 1);
+    });
+    render([&](command_list& cl) {
+        terrain(cl, single, 0);
+    });
     const auto empty = render([](command_list&) {});
 
     const auto diff = [&](const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
         size_t n = 0;
-        for (size_t i = 0; i < a.size(); i += 4) n += std::memcmp(&a[i], &b[i], 4) != 0;
+        for (size_t i = 0; i < a.size(); i += 4)
+            n += std::memcmp(&a[i], &b[i], 4) != 0;
         return n;
     };
     size_t covered = 0, background = 0;
-    const uint8_t fogBytes[4] = {static_cast<uint8_t>(std::lround(fog[0] * 255)), static_cast<uint8_t>(std::lround(fog[1] * 255)),
+    const uint8_t fogBytes[4] = {static_cast<uint8_t>(std::lround(fog[0] * 255)),
+                                 static_cast<uint8_t>(std::lround(fog[1] * 255)),
                                  static_cast<uint8_t>(std::lround(fog[2] * 255)), 255};
     for (size_t i = 0; i < reference.size(); i += 4) {
-        if (std::memcmp(&reference[i], fogBytes, 4) == 0) ++background;
-        else ++covered;
+        if (std::memcmp(&reference[i], fogBytes, 4) == 0)
+            ++background;
+        else
+            ++covered;
     }
     std::printf("     %zu faces, %zu covered and %zu background pixels\n", faces.size(), covered, background);
     Check(covered > kW * kH / 4 && background > 100, "scene has both terrain and background");
@@ -349,16 +385,19 @@ int main(int argc, char** argv) {
     Check(dPre == 0, "prepass + equal-or-nearer colour pass matches the single pass exactly");
     Check(dEq == 0, "terrain_depth and terrain_solid produce bit-identical depth");
     const auto allClear = [&](const std::vector<uint8_t>& pixels) {
-        if (pixels.size() != kW * kH * 4) return false;
+        if (pixels.size() != kW * kH * 4)
+            return false;
         for (size_t i = 0; i < pixels.size(); i += 4)
-            if (std::memcmp(&pixels[i], fogBytes, 4) != 0) return false;
+            if (std::memcmp(&pixels[i], fogBytes, 4) != 0)
+                return false;
         return true;
     };
     Check(allClear(depthOnly), "a depth-only frame does not leak earlier terrain colour");
     Check(allClear(empty), "an empty frame fully clears previous terrain colour");
 
     const std::string report = dev->debug_report();
-    if (!report.empty()) std::printf("validation output:\n%s", report.c_str());
+    if (!report.empty())
+        std::printf("validation output:\n%s", report.c_str());
     Check(report.empty(), "no validation messages");
     dev->wait_idle();
     std::printf("%d failure(s)\n", failures);

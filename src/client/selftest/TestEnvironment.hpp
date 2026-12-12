@@ -21,7 +21,9 @@ namespace perlin::selftest {
         }
         TempDataDir(const TempDataDir&) = delete;
         TempDataDir& operator=(const TempDataDir&) = delete;
-        const std::filesystem::path& Path() const { return path; }
+        const std::filesystem::path& Path() const {
+            return path;
+        }
 
     private:
         std::filesystem::path path;

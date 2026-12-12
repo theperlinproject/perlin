@@ -185,13 +185,19 @@ namespace perlin::gpu {
         std::vector<uint8_t> data;
     };
 
-    struct ModBufferPatch { uint32_t id; uint64_t offset; std::vector<uint8_t> data; };
+    struct ModBufferPatch {
+        uint32_t id;
+        uint64_t offset;
+        std::vector<uint8_t> data;
+    };
     struct ModResourceUsage {
-        uint32_t generation=0,packs=0,buffers=0,textures=0,samplers=0,pipelines=0,layers=0,pendingOps=0;
-        uint64_t estimatedResourceBytes=0,retainedStreamBytes=0,pendingUploadBytes=0;
+        uint32_t generation = 0, packs = 0, buffers = 0, textures = 0, samplers = 0, pipelines = 0,
+                 layers = 0, pendingOps = 0;
+        uint64_t estimatedResourceBytes = 0, retainedStreamBytes = 0, pendingUploadBytes = 0;
     };
     struct ModProfile {
-        uint64_t epoch=0, recordedLayers=0,drawCommands=0,instances=0,indirectDraws=0,dispatches=0,cpuRecordNanos=0,gpuSamples=0,gpuNanos=0;
+        uint64_t epoch = 0, recordedLayers = 0, drawCommands = 0, instances = 0, indirectDraws = 0,
+                 dispatches = 0, cpuRecordNanos = 0, gpuSamples = 0, gpuNanos = 0;
     };
 
     class ModGpuHub {
@@ -202,7 +208,8 @@ namespace perlin::gpu {
 
         HubStatus LoadPack(const std::string& plugin, std::vector<uint8_t> bytes, ModPackSummary& out);
         HubStatus CreateBuffer(const std::string& plugin, ModBufferDesc desc, uint32_t& id);
-        HubStatus WriteBuffer(const std::string& plugin, uint32_t id, uint64_t offset, std::vector<uint8_t> data);
+        HubStatus WriteBuffer(const std::string& plugin, uint32_t id, uint64_t offset,
+                              std::vector<uint8_t> data);
         HubStatus WriteBatch(const std::string& plugin, std::vector<ModBufferPatch> writes);
         ModResourceUsage Usage(const std::string& plugin) const;
         std::vector<ModLayer> OwnLayers(const std::string& plugin) const;
@@ -210,14 +217,15 @@ namespace perlin::gpu {
         ModProfile Profile(const std::string& plugin) const;
         bool Profiling() const;
         void RecordProfile(const std::string& plugin, const ModProfile& sample);
-        HubStatus ReadBuffer(const std::string& plugin, uint32_t id, uint64_t offset, uint64_t size, uint32_t tag);
+        HubStatus ReadBuffer(const std::string& plugin, uint32_t id, uint64_t offset, uint64_t size,
+                             uint32_t tag);
         HubStatus CreateTexture(const std::string& plugin, ModTextureDesc desc, uint32_t& id);
         HubStatus WriteTexture(const std::string& plugin, uint32_t id, ModTextureWrite write);
         HubStatus CreateSampler(const std::string& plugin, const ModSamplerDesc& desc, uint32_t& id);
         HubStatus CreatePipeline(const std::string& plugin, ModPipelineDesc desc, uint32_t& id);
         HubStatus Destroy(const std::string& plugin, ModResource kind, uint32_t id);
-        HubStatus Submit(const std::string& plugin, const std::string& layer, ModStage stage, int32_t z, bool once,
-                         std::vector<uint8_t> stream);
+        HubStatus Submit(const std::string& plugin, const std::string& layer, ModStage stage, int32_t z,
+                         bool once, std::vector<uint8_t> stream);
         HubStatus ClearLayer(const std::string& plugin, const std::string& layer);
 
         std::vector<std::string> TakeErrors(const std::string& plugin);
@@ -251,10 +259,14 @@ namespace perlin::gpu {
             std::vector<std::string> errors;
         };
 
-        PluginState& State(const std::string& plugin) { return plugins[plugin]; }
+        PluginState& State(const std::string& plugin) {
+            return plugins[plugin];
+        }
         bool Queue(ModOp op);
         void ForgetLocked(const std::string& plugin);
-        void InvalidateLayers(ModStage stage) { layerCache[static_cast<size_t>(stage)].reset(); }
+        void InvalidateLayers(ModStage stage) {
+            layerCache[static_cast<size_t>(stage)].reset();
+        }
 
         mutable std::mutex mutex;
         ModDeviceInfo info;

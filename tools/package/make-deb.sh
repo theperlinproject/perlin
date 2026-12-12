@@ -20,8 +20,8 @@ rm -f "$pkg/opt/perlin/portable.txt"
 echo "Installed by the perlin package; updates come from the package manager." > "$pkg/opt/perlin/package-managed.txt"
 chmod 755 "$pkg/opt/perlin/Perlin"
 ln -s /opt/perlin/Perlin "$pkg/usr/bin/perlin"
-cp "$root/packaging/linux/io.perlin.client.desktop" "$pkg/usr/share/applications/"
-cp -a "$root/packaging/linux/icons/." "$pkg/usr/share/icons/hicolor/"
+cp "$root/platforms/linux/io.perlin.client.desktop" "$pkg/usr/share/applications/"
+cp -a "$root/platforms/linux/icons/." "$pkg/usr/share/icons/hicolor/"
 
 size=$(du -sk "$pkg" | cut -f1)
 cat > "$pkg/DEBIAN/control" <<CONTROL

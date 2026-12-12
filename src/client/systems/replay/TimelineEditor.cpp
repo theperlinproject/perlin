@@ -24,24 +24,33 @@ namespace perlin::replay {
     }
 
     int TimelineEditor::Count(int track) const {
-        return WithTrack(tl, track, [](const auto& keys) { return static_cast<int>(keys.size()); });
+        return WithTrack(tl, track, [](const auto& keys) {
+            return static_cast<int>(keys.size());
+        });
     }
 
     double TimelineEditor::KeyTime(int track, int index) const {
-        return WithTrack(tl, track, [&](const auto& keys) { return keys[static_cast<size_t>(index)].tMs; });
+        return WithTrack(tl, track, [&](const auto& keys) {
+            return keys[static_cast<size_t>(index)].tMs;
+        });
     }
 
     Interp TimelineEditor::InterpOf(int track, int index) const {
-        return WithTrack(tl, track,
-                         [&](const auto& keys) { return keys[static_cast<size_t>(index)].interp; });
+        return WithTrack(tl, track, [&](const auto& keys) {
+            return keys[static_cast<size_t>(index)].interp;
+        });
     }
 
     void TimelineEditor::SetKeyTime(int track, int index, double tMs) {
-        WithTrack(tl, track, [&](auto& keys) { keys[static_cast<size_t>(index)].tMs = tMs; });
+        WithTrack(tl, track, [&](auto& keys) {
+            keys[static_cast<size_t>(index)].tMs = tMs;
+        });
     }
 
     void TimelineEditor::SetInterp(int track, int index, Interp interp) {
-        WithTrack(tl, track, [&](auto& keys) { keys[static_cast<size_t>(index)].interp = interp; });
+        WithTrack(tl, track, [&](auto& keys) {
+            keys[static_cast<size_t>(index)].interp = interp;
+        });
     }
 
     void TimelineEditor::DropInvalidSelection() {
@@ -67,7 +76,9 @@ namespace perlin::replay {
     }
 
     void TimelineEditor::Resort(double selectedTMs) {
-        const auto byTime = [](const auto& a, const auto& b) { return a.tMs < b.tMs; };
+        const auto byTime = [](const auto& a, const auto& b) {
+            return a.tMs < b.tMs;
+        };
         std::ranges::stable_sort(tl.camera, byTime);
         std::ranges::stable_sort(tl.speed, byTime);
         std::ranges::stable_sort(tl.timeOfDay, byTime);
@@ -160,7 +171,9 @@ namespace perlin::replay {
     bool TimelineEditor::DeleteSelected() {
         if (!Valid())
             return false;
-        WithTrack(tl, sel.track, [&](auto& keys) { keys.erase(keys.begin() + sel.index); });
+        WithTrack(tl, sel.track, [&](auto& keys) {
+            keys.erase(keys.begin() + sel.index);
+        });
         sel.index = -1;
         return true;
     }

@@ -36,19 +36,22 @@ namespace perlin {
         pluginEvents.clear();
         while (input.events.try_dequeue(ev)) {
             if (ev.type == InputEvent::MouseDown || ev.type == InputEvent::MouseUp) {
-                if (ev.key < 0 || ev.key >= 8) continue;
+                if (ev.key < 0 || ev.key >= 8)
+                    continue;
                 const bool down = ev.type == InputEvent::MouseDown;
-                if (!down) polledButtons.reset(ev.key);
+                if (!down)
+                    polledButtons.reset(ev.key);
                 // Observation/cancellation before gameplay dispatch. A rejected press cannot
                 // become a held repeat, even across frames. Releases always clear state.
-                const bool cancel = mouseFilter && ev.physicalMouse && !grabMouse &&
-                    !input.TextMode() && !blocked && !rebinding && input.Captured() &&
-                    mouseFilter(ev.key, down, ev.x, ev.y);
+                const bool cancel = mouseFilter && ev.physicalMouse && !grabMouse && !input.TextMode() &&
+                                    !blocked && !rebinding && input.Captured() &&
+                                    mouseFilter(ev.key, down, ev.x, ev.y);
                 if (down && cancel) {
                     polledButtons.reset(ev.key);
                     continue;
                 }
-                if (down) polledButtons.set(ev.key);
+                if (down)
+                    polledButtons.set(ev.key);
             }
             if (grabMouse || grabKeyboard) {
                 PluginInput p;
@@ -120,8 +123,8 @@ namespace perlin {
                         {false, ev.key, input.IsKeyDown(Key::Control), input.IsKeyDown(Key::Shift)});
                 if (ev.type == InputEvent::MouseDown && ev.key >= Mouse::Middle) {
                     if (ev.key != Mouse::Middle)
-                        typed.push_back({false, 0, input.IsKeyDown(Key::Control), input.IsKeyDown(Key::Shift),
-                                         ev.key});
+                        typed.push_back(
+                            {false, 0, input.IsKeyDown(Key::Control), input.IsKeyDown(Key::Shift), ev.key});
                     if (options.GetKey(Action::MenuBack) == Binding::MouseButton(ev.key))
                         typed.push_back({false, Key::Escape, false, false, ev.key});
                 } else if (ev.type == InputEvent::KeyDown && ev.key != Key::Escape &&
@@ -157,7 +160,8 @@ namespace perlin {
             pluginEvents.push_back(p);
             scroll = 0.0f;
         }
-        if (grabMouse) nonMouseScroll = 0.0f;
+        if (grabMouse)
+            nonMouseScroll = 0.0f;
         float dx = 0, dy = 0;
         input.TakeMouseDelta(dx, dy);
         if (blocked) {
@@ -177,7 +181,9 @@ namespace perlin {
             const float sx = input.PadLookX(), sy = input.PadLookY();
             if (dt > 0.0f && (sx != 0.0f || sy != 0.0f)) {
                 const float speed = 170.0f * options.padSensitivity;
-                const auto curve = [](float v) { return v * std::fabs(v); };
+                const auto curve = [](float v) {
+                    return v * std::fabs(v);
+                };
                 look.yaw += curve(sx) * speed * dt;
                 look.pitch += curve(sy) * speed * dt * (options.padInvertY ? 1.0f : -1.0f);
             }
@@ -195,8 +201,10 @@ namespace perlin {
     }
 
     bool InputManager::InjectedDown(Action action) const {
-        if (!ActionAllowed(action, true) || (modFreeze && Freezable(action))) return false;
-        if (controlled) return controlTick < controlUntil && controlActions.test(static_cast<size_t>(action));
+        if (!ActionAllowed(action, true) || (modFreeze && Freezable(action)))
+            return false;
+        if (controlled)
+            return controlTick < controlUntil && controlActions.test(static_cast<size_t>(action));
         return holds[static_cast<size_t>(action)] > std::chrono::steady_clock::now();
     }
 
@@ -266,15 +274,24 @@ namespace perlin {
         if (!AnalogBinding(binding))
             return 0;
         switch (binding.code) {
-        case Pad::LeftStickUp: return std::max(0.0f, -input.PadMoveY());
-        case Pad::LeftStickDown: return std::max(0.0f, input.PadMoveY());
-        case Pad::LeftStickLeft: return std::max(0.0f, -input.PadMoveX());
-        case Pad::LeftStickRight: return std::max(0.0f, input.PadMoveX());
-        case Pad::RightStickUp: return std::max(0.0f, -input.PadLookY());
-        case Pad::RightStickDown: return std::max(0.0f, input.PadLookY());
-        case Pad::RightStickLeft: return std::max(0.0f, -input.PadLookX());
-        case Pad::RightStickRight: return std::max(0.0f, input.PadLookX());
-        default: return 0;
+        case Pad::LeftStickUp:
+            return std::max(0.0f, -input.PadMoveY());
+        case Pad::LeftStickDown:
+            return std::max(0.0f, input.PadMoveY());
+        case Pad::LeftStickLeft:
+            return std::max(0.0f, -input.PadMoveX());
+        case Pad::LeftStickRight:
+            return std::max(0.0f, input.PadMoveX());
+        case Pad::RightStickUp:
+            return std::max(0.0f, -input.PadLookY());
+        case Pad::RightStickDown:
+            return std::max(0.0f, input.PadLookY());
+        case Pad::RightStickLeft:
+            return std::max(0.0f, -input.PadLookX());
+        case Pad::RightStickRight:
+            return std::max(0.0f, input.PadLookX());
+        default:
+            return 0;
         }
     }
 

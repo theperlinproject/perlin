@@ -29,7 +29,7 @@ class JavaSessionSourceTests(unittest.TestCase):
 
     def test_split_packet_handlers_cover_dispatch(self):
         directory = ROOT / "src/client/systems/multiplayer/java/shared"
-        source = (directory / "JavaSession.cpp").read_text()
+        source = (directory / "packets" / "Dispatch.cpp").read_text()
         dispatch = source.split("bool GameSession::DecodeJavaPacket(", 1)[1]
         routes = re.findall(
             r"((?:\s+case 0x[0-9a-f]+:)+)\s+return DecodeJava(\w+)Packet\(id, in\);",

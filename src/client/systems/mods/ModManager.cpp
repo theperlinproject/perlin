@@ -36,7 +36,9 @@ namespace perlin::mods {
 
         bool IsArchive(const fs::path& p) {
             std::string ext = p.extension().string();
-            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+            std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+                return std::tolower(c);
+            });
             return ext == ".zip" || ext == ".perlinmod";
         }
 
@@ -107,7 +109,8 @@ namespace perlin::mods {
             const auto stamp = fs::last_write_time(archive, ec);
             const uintmax_t size = fs::file_size(archive, ec);
             const std::string signature =
-                std::to_string(static_cast<long long>(stamp.time_since_epoch().count())) + ":" + std::to_string(size);
+                std::to_string(static_cast<long long>(stamp.time_since_epoch().count())) + ":" +
+                std::to_string(size);
             {
                 std::ifstream in(dest / ".source", std::ios::binary);
                 std::string have;
@@ -160,7 +163,8 @@ namespace perlin::mods {
                 const fs::path from = directory / (stem + ext);
                 if (!fs::is_regular_file(from, ec))
                     continue;
-                const fs::path to = folder / (std::string(ext) == ".json" ? std::string("manifest.json") : stem + ext);
+                const fs::path to =
+                    folder / (std::string(ext) == ".json" ? std::string("manifest.json") : stem + ext);
                 fs::rename(from, to, ec);
             }
             Log("mods", "moved {} into its own folder, mods/{}/", wasm.filename().string(), stem);
@@ -202,7 +206,9 @@ namespace perlin::mods {
             return;
         {
             std::unique_lock lock(opsMutex);
-            std::erase_if(ops, [scope](const auto& entry) { return entry.second.scope == scope; });
+            std::erase_if(ops, [scope](const auto& entry) {
+                return entry.second.scope == scope;
+            });
         }
         std::vector<MainTask> dropped;
         ImageLoader droppedLoader;
@@ -226,12 +232,18 @@ namespace perlin::mods {
 
     void ModManager::SetCleanup(ScopeId scope, std::function<void(const std::string&)> callback) {
         std::lock_guard lock(mutex);
-        if (liveScopes.contains(scope)) cleanupHooks[scope] = std::move(callback);
+        if (liveScopes.contains(scope))
+            cleanupHooks[scope] = std::move(callback);
     }
     void ModManager::NotifyCleanup(const std::string& plugin) {
         std::vector<std::function<void(const std::string&)>> callbacks;
-        { std::lock_guard lock(mutex); for (const auto& [_, cb] : cleanupHooks) callbacks.push_back(cb); }
-        for (const auto& cb : callbacks) cb(plugin);
+        {
+            std::lock_guard lock(mutex);
+            for (const auto& [_, cb] : cleanupHooks)
+                callbacks.push_back(cb);
+        }
+        for (const auto& cb : callbacks)
+            cb(plugin);
     }
 
     void ModManager::SetDisabled(const std::vector<std::string>& names) {
@@ -276,7 +288,8 @@ namespace perlin::mods {
 
     void ModManager::ReloadMod(const std::string& name) {
         std::lock_guard lock(mutex);
-        if (std::ranges::find(reloadNames, name) == reloadNames.end()) reloadNames.push_back(name);
+        if (std::ranges::find(reloadNames, name) == reloadNames.end())
+            reloadNames.push_back(name);
         lastScan = {};
     }
 
@@ -342,21 +355,24 @@ namespace perlin::mods {
             info.error = mod->error;
             info.lastEventMs = mod->lastEventMs.load();
             info.observedEvents = mod->observedEvents.load(std::memory_order_relaxed);
-            info.averageEventMs = info.observedEvents ? mod->observedEventNanos.load(std::memory_order_relaxed) / (1000000.0 * info.observedEvents) : 0.0;
+            info.averageEventMs = info.observedEvents
+                                      ? mod->observedEventNanos.load(std::memory_order_relaxed) /
+                                            (1000000.0 * info.observedEvents)
+                                      : 0.0;
             info.peakEventMs = mod->observedPeakNanos.load(std::memory_order_relaxed) / 1000000.0;
             info.arch = mod->arch;
             info.apiRevision = mod->apiRevision;
             info.hasSettings = mod->loaded && !mod->settings.empty();
             if (!mod->runtimeIcon.empty())
                 info.iconPath = mod->runtimeIcon;
-            info.state = mod->needsApproval    ? "approval"
-                         : !mod->enabled       ? "disabled"
-                         : mod->stuck          ? "unresponsive"
-                         : !mod->error.empty() ? "error"
+            info.state = mod->needsApproval                        ? "approval"
+                         : !mod->enabled                           ? "disabled"
+                         : mod->stuck                              ? "unresponsive"
+                         : !mod->error.empty()                     ? "error"
                          : !info.clientTarget && info.serverTarget ? "singleplayer"
-                         : !info.clientTarget ? "unsupported target"
-                         : mod->loaded         ? "running"
-                                               : "loading";
+                         : !info.clientTarget                      ? "unsupported target"
+                         : mod->loaded                             ? "running"
+                                                                   : "loading";
             info.hooks.clear();
             if (mod->loaded) {
                 const Subscriptions subs = mod->subs.Load();
@@ -367,7 +383,9 @@ namespace perlin::mods {
             }
             out.push_back(std::move(info));
         }
-        std::ranges::sort(out, [](const ModInfo& a, const ModInfo& b) { return a.name < b.name; });
+        std::ranges::sort(out, [](const ModInfo& a, const ModInfo& b) {
+            return a.name < b.name;
+        });
         return out;
     }
 
@@ -396,7 +414,9 @@ namespace perlin::mods {
             if (mod->loaded)
                 for (const auto& entry : mod->reg.layers)
                     out.push_back(entry.second);
-        std::ranges::stable_sort(out, [](const UiLayer& a, const UiLayer& b) { return a.z < b.z; });
+        std::ranges::stable_sort(out, [](const UiLayer& a, const UiLayer& b) {
+            return a.z < b.z;
+        });
         return out;
     }
 
@@ -407,7 +427,9 @@ namespace perlin::mods {
             if (mod->loaded && !mod->revoked)
                 for (const auto& entry : mod->reg.gfxLayers)
                     out.push_back(entry.second);
-        std::ranges::stable_sort(out, [](const GfxLayer& a, const GfxLayer& b) { return a.z < b.z; });
+        std::ranges::stable_sort(out, [](const GfxLayer& a, const GfxLayer& b) {
+            return a.z < b.z;
+        });
         return out;
     }
 
@@ -473,7 +495,9 @@ namespace perlin::mods {
         if (mod.thread.joinable()) {
             if (mod.stuck) {
                 std::unique_lock lock(mod.job.mutex);
-                if (mod.job.finished.wait_for(lock, std::chrono::milliseconds(500), [&] { return mod.job.done; })) {
+                if (mod.job.finished.wait_for(lock, std::chrono::milliseconds(500), [&] {
+                        return mod.job.done;
+                    })) {
                     mod.job.kind = Plugin::Job::Kind::Quit;
                     lock.unlock();
                     mod.job.wake.notify_all();
@@ -605,8 +629,9 @@ namespace perlin::mods {
         }
         mod.job.wake.notify_all();
         std::unique_lock lock(mod.job.mutex);
-        const bool finished =
-            mod.job.finished.wait_for(lock, std::chrono::milliseconds(4000), [&] { return mod.job.done; });
+        const bool finished = mod.job.finished.wait_for(lock, std::chrono::milliseconds(4000), [&] {
+            return mod.job.done;
+        });
         if (!finished) {
             lock.unlock();
             Revoke(mod, "unresponsive: the plugin did not finish loading");
@@ -665,15 +690,21 @@ namespace perlin::mods {
             } else if (entry.is_regular_file(ec) && IsArchive(entry.path())) {
                 f.name = entry.path().stem().string();
                 const fs::path unpacked = fs::path(directory) / ".unpacked" / f.name;
-                if (std::ranges::any_of(found, [&](const FoundMod& o) { return o.name == f.name; }))
+                if (std::ranges::any_of(found, [&](const FoundMod& o) {
+                        return o.name == f.name;
+                    }))
                     continue;
                 if (UnpackModArchive(entry.path(), unpacked) && ResolveModFolder(unpacked, f))
                     found.push_back(std::move(f));
             }
         }
-        std::sort(found.begin(), found.end(), [](const FoundMod& a, const FoundMod& b) { return a.name < b.name; });
+        std::sort(found.begin(), found.end(), [](const FoundMod& a, const FoundMod& b) {
+            return a.name < b.name;
+        });
         found.erase(std::unique(found.begin(), found.end(),
-                                [](const FoundMod& a, const FoundMod& b) { return a.name == b.name; }),
+                                [](const FoundMod& a, const FoundMod& b) {
+                                    return a.name == b.name;
+                                }),
                     found.end());
         for (const FoundMod& entry : found) {
             const std::string name = entry.name;
@@ -724,7 +755,8 @@ namespace perlin::mods {
                 continue;
             }
             if (!mod->meta.clientTarget) {
-                if (alive || mod->stuck) Unload(*mod);
+                if (alive || mod->stuck)
+                    Unload(*mod);
                 mod->stamp = stamp;
                 mod->size = size;
                 continue;
@@ -783,17 +815,21 @@ namespace perlin::mods {
 
     std::string ModManager::LocalServerPluginsJson() {
         auto list = json::Value::MakeArray();
-        if (!running || tlsPlugin) return list.Dump();
+        if (!running || tlsPlugin)
+            return list.Dump();
         Scan();
         RefreshWanted();
         std::lock_guard lock(mutex);
         for (const auto& mod : mods) {
-            if (!mod->enabled || mod->needsApproval || !mod->meta.serverTarget || mod->manifestText.empty()) continue;
+            if (!mod->enabled || mod->needsApproval || !mod->meta.serverTarget || mod->manifestText.empty())
+                continue;
             const auto& id = mod->name;
-            if (id.empty() || id == "." || id == ".." || id.find_first_of("/\\:") != std::string::npos) continue;
+            if (id.empty() || id == "." || id == ".." || id.find_first_of("/\\:") != std::string::npos)
+                continue;
             std::error_code ec;
             const auto path = fs::absolute(mod->path, ec);
-            if (ec || !fs::is_regular_file(path, ec)) continue;
+            if (ec || !fs::is_regular_file(path, ec))
+                continue;
             auto entry = json::Value::MakeObject();
             entry.Set("id", json::Value(id));
             entry.Set("path", json::Value(path.string()));
@@ -846,7 +882,9 @@ namespace perlin::mods {
     void ModManager::Queue(abi::Event event, abi::Writer payload) {
         if (!Wants(event))
             return;
-        PostMain([this, event, payload = std::move(payload)] { Dispatch(event, payload); });
+        PostMain([this, event, payload = std::move(payload)] {
+            Dispatch(event, payload);
+        });
     }
 
     void ModManager::PostMain(std::function<void()> task, ScopeId scope) {

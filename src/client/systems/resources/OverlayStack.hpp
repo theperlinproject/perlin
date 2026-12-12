@@ -8,7 +8,6 @@ namespace perlin {
     // Equal pack counts do not mean equal identities or versions.
     inline bool CanAppendOverlayStack(const std::vector<std::string>& previous,
                                       const std::vector<std::string>& next) {
-        return next.size() >= previous.size() &&
-            std::equal(previous.begin(), previous.end(), next.begin());
+        return next.size() >= previous.size() && std::equal(previous.begin(), previous.end(), next.begin());
     }
 }

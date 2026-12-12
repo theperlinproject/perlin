@@ -1,6 +1,6 @@
 #pragma once
 #include "client/systems/storage/WorldLaunch.hpp"
-#include "network/JavaTarget.hpp"
+#include "network/java/JavaTarget.hpp"
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -53,10 +53,10 @@ namespace perlin::ui {
 
     // A singleplayer world, as the world list shows it.
     struct WorldEntry {
-        std::string folder;      // its folder under the worlds directory
-        std::string name;        // LevelName
+        std::string folder;       // its folder under the worlds directory
+        std::string name;         // LevelName
         std::string line2, line3; // "folder (date)" and "Survival Mode, Cheats, Version: ..."
-        std::string icon;        // image source for the preview, empty when there is none
+        std::string icon;         // image source for the preview, empty when there is none
         long long lastPlayed = 0;
         long long seed = 0;
         int gameType = 0, difficulty = 2, generator = 1;
@@ -104,7 +104,9 @@ namespace perlin::ui {
                 return savedView.empty() ? servers : savedView;
             }
         }
-        const std::vector<ServerEntry>& Shown() const { return const_cast<TitleModel*>(this)->Shown(); }
+        const std::vector<ServerEntry>& Shown() const {
+            return const_cast<TitleModel*>(this)->Shown();
+        }
         int selected = -1;
         int savedOffset = 0;
         int SavedIndex() const {
@@ -149,10 +151,10 @@ namespace perlin::ui {
         std::string worldMessage;
         int worldTotal = 0;
         // Create New World (also Re-Create)
-        int createTab = 0; // Game, World, More
+        int createTab = 0;   // Game, World, More
         int createFocus = 0; // 0 world name, 1 seed
         std::string createName = "New World", createSeed, createFolder;
-        int createMode = 0; // 0 Survival, 1 Creative, 2 Adventure, 3 Hardcore
+        int createMode = 0;       // 0 Survival, 1 Creative, 2 Adventure, 3 Hardcore
         int createDifficulty = 2; // Peaceful, Easy, Normal, Hard
         bool createCheats = false;
         int createType = 0; // 0 Default, 1 Superflat

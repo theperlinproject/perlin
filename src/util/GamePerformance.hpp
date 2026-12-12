@@ -54,8 +54,12 @@ namespace perlin::performance {
 
     class CriticalThreadScope {
     public:
-        CriticalThreadScope() { SyncCriticalThread(); }
-        ~CriticalThreadScope() { RestoreCriticalThread(); }
+        CriticalThreadScope() {
+            SyncCriticalThread();
+        }
+        ~CriticalThreadScope() {
+            RestoreCriticalThread();
+        }
         CriticalThreadScope(const CriticalThreadScope&) = delete;
         CriticalThreadScope& operator=(const CriticalThreadScope&) = delete;
     };

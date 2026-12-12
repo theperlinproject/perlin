@@ -11,8 +11,7 @@
 namespace perlin::ui {
     bool PanoramaBackdrop::Draw(int fbW, int fbH, bool wantBlurred) {
         const auto now = Clock::now();
-        const uint64_t stamp =
-            (texturePack.Generation() << 32) ^ serverPacks.Generation();
+        const uint64_t stamp = (texturePack.Generation() << 32) ^ serverPacks.Generation();
         if (stamp != packStamp) {
             packStamp = stamp;
             for (uint32_t& id : textures) {
@@ -39,10 +38,8 @@ namespace perlin::ui {
                 if (textures[i])
                     continue;
                 Texture t;
-                if (assets.Image("textures/ui/panorama_" + std::to_string(i), t) &&
-                    t.width > 0)
-                    textures[i] =
-                        renderer->UiCreateTexture(t.width, t.height, t.pixels.data(), true);
+                if (assets.Image("textures/ui/panorama_" + std::to_string(i), t) && t.width > 0)
+                    textures[i] = renderer->UiCreateTexture(t.width, t.height, t.pixels.data(), true);
             }
             for (uint32_t id : textures)
                 loaded += id != 0;

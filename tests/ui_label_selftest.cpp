@@ -33,13 +33,15 @@ int main() {
     Check(doubled.size() == 1 && doubled[0] == "a  b", "a doubled space is kept");
 
     const auto wrapped = WrapLabelText("aaa bbb", 20, Measure);
-    Check(wrapped.size() == 2 && wrapped[0] == "aaa" && wrapped[1] == "bbb", "the space a wrap breaks on is dropped");
+    Check(wrapped.size() == 2 && wrapped[0] == "aaa" && wrapped[1] == "bbb",
+          "the space a wrap breaks on is dropped");
 
     const auto lead = WrapLabelText(" aaa bbb", 25, Measure);
     Check(lead.size() == 2 && lead[0] == " aaa" && lead[1] == "bbb", "a leading space survives wrapping");
 
     const auto paras = WrapLabelText(" a\n b", 0, Measure);
-    Check(paras.size() == 2 && paras[0] == " a" && paras[1] == " b", "each paragraph keeps its leading space");
+    Check(paras.size() == 2 && paras[0] == " a" && paras[1] == " b",
+          "each paragraph keeps its leading space");
 
     // SwimGG: the row box is the label width + 4 px and the label sits at x = 1. With the shadow
     // pixel the ink has the same gap on both sides: 1 + 4 (space) on the left, 4 + 1 on the right

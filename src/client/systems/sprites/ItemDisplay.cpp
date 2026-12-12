@@ -123,9 +123,9 @@ namespace perlin::itemdisplay {
     std::string JavaItemName(std::string_view name, int aux) {
         if (name.starts_with("minecraft:"))
             name.remove_prefix(10);
-        static const char* const kDyes[16] = {"white", "orange", "magenta", "light_blue", "yellow", "lime",
-                                              "pink",  "gray",   "light_gray", "cyan",     "purple", "blue",
-                                              "brown", "green",  "red",     "black"};
+        static const char* const kDyes[16] = {"white", "orange", "magenta",    "light_blue", "yellow", "lime",
+                                              "pink",  "gray",   "light_gray", "cyan",       "purple", "blue",
+                                              "brown", "green",  "red",        "black"};
         if (aux >= 0 && aux < 16) {
             if (name == "bed")
                 return std::string(kDyes[aux]) + "_bed";

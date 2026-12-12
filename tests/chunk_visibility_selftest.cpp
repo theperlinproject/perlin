@@ -8,8 +8,12 @@
 
 namespace perlin::gpu {
     struct ChunkMeshStoreTestAccess {
-        static uint64_t Selections(const ChunkMeshStore& store) { return store.selectionBuilds; }
-        static uint64_t Runs(const ChunkMeshStore& store) { return store.runBuilds; }
+        static uint64_t Selections(const ChunkMeshStore& store) {
+            return store.selectionBuilds;
+        }
+        static uint64_t Runs(const ChunkMeshStore& store) {
+            return store.runBuilds;
+        }
         static size_t Capacity(const ChunkMeshStore& store) {
             size_t bytes = 0;
             for (const auto& selection : store.selections) {
@@ -20,7 +24,9 @@ namespace perlin::gpu {
             }
             return bytes;
         }
-        static void Miss(ChunkMeshStore& store) { store.selections[store.selected].valid = false; }
+        static void Miss(ChunkMeshStore& store) {
+            store.selections[store.selected].valid = false;
+        }
         static void Synthetic(ChunkMeshStore& store, int radius) {
             store.Clear();
             for (int z = -radius; z <= radius; z++)
@@ -34,7 +40,8 @@ namespace perlin::gpu {
                     chunk.visMin = 0;
                     chunk.conn.assign(8, 0x7FFF);
                     for (int layer = 0; layer < kRenderLayerCount; layer++) {
-                        chunk.iOff[layer] = static_cast<uint32_t>(((z + radius) * (radius * 2 + 1) + x + radius) * 300 + layer * 48);
+                        chunk.iOff[layer] = static_cast<uint32_t>(
+                            ((z + radius) * (radius * 2 + 1) + x + radius) * 300 + layer * 48);
                         chunk.layerCount[layer] = 48;
                     }
                     for (int sy = 0; sy < 8; sy++) {
@@ -122,7 +129,8 @@ namespace {
                 const auto selections = Access::Selections(store), runs = Access::Runs(store);
                 query.Apply(store);
                 const RunSet hit = Runs(store, reverse, faces ? camera : nullptr);
-                Check(Access::Selections(store) == selections, "exact same selection reuses its CPU description");
+                Check(Access::Selections(store) == selections,
+                      "exact same selection reuses its CPU description");
                 Check(Access::Runs(store) == runs, "exact same per-layer runs are reused");
                 Access::Miss(store);
                 query.Apply(store);
@@ -142,9 +150,9 @@ namespace {
                     const float x = static_cast<float>(cx * 16) + i * 2.f;
                     const float z = static_cast<float>(cz * 16) + layer * 2.f;
                     const float y = static_cast<float>(sy * 16 + 1);
-                    const float vertices[4][3] = {{x,y,z},{x+1,y,z},{x+1,y+1,z},{x,y+1,z}};
-                    const float colors[4][3] = {{1,1,1},{1,1,1},{1,1,1},{1,1,1}};
-                    const float uv[4][2] = {{0,0},{1,0},{1,1},{0,1}};
+                    const float vertices[4][3] = {{x, y, z}, {x + 1, y, z}, {x + 1, y + 1, z}, {x, y + 1, z}};
+                    const float colors[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+                    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
                     tess.AddQuad(vertices, colors, uv, false, 0.f, 15.f);
                 }
             }
@@ -163,32 +171,47 @@ namespace {
         std::vector<Store::Run> scratch;
         const auto fresh = store.CollectRunsView(RenderLayer::Solid, false, scratch);
         const auto expected = scratch;
-        Check(!fresh.empty() && fresh.data() == scratch.data(), "uncached runs are built directly in caller scratch");
+        Check(!fresh.empty() && fresh.data() == scratch.data(),
+              "uncached runs are built directly in caller scratch");
         q.Apply(store);
         const auto cached = store.CollectRunsView(RenderLayer::Solid, false, scratch);
-        Check(!cached.empty() && cached.data() != scratch.data() && Same(cached, expected), "cached runs are borrowed without a copy");
+        Check(!cached.empty() && cached.data() != scratch.data() && Same(cached, expected),
+              "cached runs are borrowed without a copy");
         const auto same = store.CollectRunsView(RenderLayer::Solid, false, scratch);
-        Check(same.data() == cached.data() && Same(same, expected), "cache hit retains exact range and order");
+        Check(same.data() == cached.data() && Same(same, expected),
+              "cache hit retains exact range and order");
         Access::Miss(store);
-        Check(store.CollectRunsView(RenderLayer::Solid, false, scratch).empty(), "stale run view returns empty");
+        Check(store.CollectRunsView(RenderLayer::Solid, false, scratch).empty(),
+              "stale run view returns empty");
         q.translucent = true;
         Differential(store, q, "cached translucent ordering matches forced rebuild");
         // The forced miss invalidated the all-terrain entry. Populate both before checking reuse.
-        q.translucent = false; q.Apply(store);
+        q.translucent = false;
+        q.Apply(store);
         const auto before = Access::Selections(store);
-        q.translucent = true; q.Apply(store);
-        q.translucent = false; q.Apply(store);
-        Check(Access::Selections(store) == before, "all/translucent queries retain independent bounded entries");
+        q.translucent = true;
+        q.Apply(store);
+        q.translucent = false;
+        q.Apply(store);
+        Check(Access::Selections(store) == before,
+              "all/translucent queries retain independent bounded entries");
 
         for (int changed = 0; changed < 7; changed++) {
             Query next = q;
-            if (changed == 0) next.x += .1f;
-            if (changed == 1) next.y += 17;
-            if (changed == 2) next.z += .1f;
-            if (changed == 3) next.radius = 1;
-            if (changed == 4) next.frustum.planes[0][0] = 1;
-            if (changed == 5) next.frustum.planes[0][3] = -1;
-            if (changed == 6) next.caves = true;
+            if (changed == 0)
+                next.x += .1f;
+            if (changed == 1)
+                next.y += 17;
+            if (changed == 2)
+                next.z += .1f;
+            if (changed == 3)
+                next.radius = 1;
+            if (changed == 4)
+                next.frustum.planes[0][0] = 1;
+            if (changed == 5)
+                next.frustum.planes[0][3] = -1;
+            if (changed == 6)
+                next.caves = true;
             const auto old = Access::Selections(store);
             next.Apply(store);
             Check(Access::Selections(store) == old + 1, "changing one query input invalidates selection");
@@ -197,16 +220,20 @@ namespace {
         }
 
         q.Apply(store);
-        const float firstCamera[] = {0,0,0}, otherCamera[] = {128,128,-128};
+        const float firstCamera[] = {0, 0, 0}, otherCamera[] = {128, 128, -128};
         Runs(store, false, firstCamera);
         const auto oldRuns = Access::Runs(store);
         const auto first = Runs(store, false, otherCamera);
-        Check(Access::Runs(store) == oldRuns + kRenderLayerCount, "face-camera change invalidates every requested run layer");
-        Access::Miss(store); q.Apply(store);
-        Check(Same(first, Runs(store, false, otherCamera)), "face-camera change preserves exact recomputed order");
+        Check(Access::Runs(store) == oldRuns + kRenderLayerCount,
+              "face-camera change invalidates every requested run layer");
+        Access::Miss(store);
+        q.Apply(store);
+        Check(Same(first, Runs(store, false, otherCamera)),
+              "face-camera change preserves exact recomputed order");
 
         store.Remove(false, 0, 0);
-        Check(Indices(Runs(store, false)) == 0, "unload before Select never dereferences cached section pointers");
+        Check(Indices(Runs(store, false)) == 0,
+              "unload before Select never dereferences cached section pointers");
         Differential(store, q, "chunk unload refreshes selection and run ordering");
         store.Clear();
         Check(Access::Capacity(store) == 0, "world reset releases retained visibility and run capacities");
@@ -233,7 +260,8 @@ namespace {
         Differential(store, q, "real mesh replacement rebuilds all affected runs");
         const auto generation = store.Generation();
         store.Update(true, 1, 2, 32, replacement, version++);
-        Check(store.Generation() == generation, "fixture covers LOD-only MeshEpoch change without Generation change");
+        Check(store.Generation() == generation,
+              "fixture covers LOD-only MeshEpoch change without Generation change");
         Differential(store, q, "LOD-only addition invalidates selection");
         store.Remove(true, 1, 2);
         Differential(store, q, "LOD-only removal invalidates selection");
@@ -259,7 +287,8 @@ namespace {
         Check(unclipped == 5u * 2u * kRenderLayerCount * 6u && unclipped > clipped,
               "disabling cave culling stops applying stale section visibility masks");
         Differential(store, q, "cave-disabled output retains every visible section");
-        q.caves = true; q.Apply(store);
+        q.caves = true;
+        q.Apply(store);
         Tessellator open;
         MakeMesh(open, 2, 0);
         store.Update(false, 2, 0, 16, open, version++);
@@ -287,18 +316,22 @@ namespace {
         const auto run = [&](bool force) {
             const auto start = std::chrono::steady_clock::now();
             for (int frame = 0; frame < 200; frame++) {
-                if (force) Access::Miss(store);
+                if (force)
+                    Access::Miss(store);
                 q.Apply(store);
                 for (int l = 0; l < kRenderLayerCount; l++) {
                     store.CollectRuns(static_cast<RenderLayer>(l), l >= 3, runs);
-                    for (const auto& r : runs) checksum += r.count;
+                    for (const auto& r : runs)
+                        checksum += r.count;
                 }
             }
-            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                .count();
         };
         const double recompute = run(true), cached = run(false);
-        std::printf("BENCH visibility chunks=%zu frames=200 recompute_ms=%.3f cached_ms=%.3f speedup=%.2f checksum=%llu\n",
-                    store.Chunks(), recompute, cached, recompute / cached, static_cast<unsigned long long>(checksum));
+        std::printf(
+            "BENCH visibility chunks=%zu frames=200 recompute_ms=%.3f cached_ms=%.3f speedup=%.2f checksum=%llu\n",
+            store.Chunks(), recompute, cached, recompute / cached, static_cast<unsigned long long>(checksum));
     }
 }
 
@@ -306,7 +339,8 @@ int main(int argc, char** argv) {
     CpuTests();
     if (argc > 1 && std::string_view(argv[1]) != "--bench") {
         std::ifstream file(argv[1], std::ios::binary);
-        const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+        const std::vector<uint8_t> pack{std::istreambuf_iterator<char>(file),
+                                        std::istreambuf_iterator<char>()};
         perlin::gpu::GpuSettings settings;
         settings.api = conduit::api_from_id("null");
         settings.width = settings.height = 64;
@@ -321,7 +355,9 @@ int main(int argc, char** argv) {
         GpuTests(gpu);
         gpu.Shutdown();
     }
-    if (argc > 1 && std::string_view(argv[argc - 1]) == "--bench") Benchmark();
-    std::printf("chunk_visibility_selftest: %s (%d checks, %d failures)\n", failures ? "FAIL" : "ok", checks, failures);
+    if (argc > 1 && std::string_view(argv[argc - 1]) == "--bench")
+        Benchmark();
+    std::printf("chunk_visibility_selftest: %s (%d checks, %d failures)\n", failures ? "FAIL" : "ok", checks,
+                failures);
     return failures ? 1 : 0;
 }

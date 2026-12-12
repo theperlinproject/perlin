@@ -13,7 +13,9 @@ int main() {
             ++failures;
         }
     };
-    const auto target = [](int x, int face = 1) { return Target{{x, 64, 0}, face}; };
+    const auto target = [](int x, int face = 1) {
+        return Target{{x, 64, 0}, face};
+    };
     std::vector<int> destroyed;
     const auto breakBlock = [&](Target block) {
         destroyed.push_back(block.cell.x);
@@ -56,7 +58,9 @@ int main() {
 
     hold.Sample(target(8), 8.25, true);
     hold.Sample(target(9), 8.5, true);
-    const auto rejectFirst = [&](Target block) { return block.cell.x != 8 && breakBlock(block); };
+    const auto rejectFirst = [&](Target block) {
+        return block.cell.x != 8 && breakBlock(block);
+    };
     check(hold.Tick(36, rejectFirst) && destroyed.back() == 9,
           "a stale or vetoed hit does not consume movement credit");
     hold.Sample(target(10), 8.5, false);
@@ -66,10 +70,12 @@ int main() {
     hold.Sample(target(11), 10.5, true);
     hold.Sample(target(11, 4), 11.5, true);
     int attempts = 0;
-    check(hold.Tick(42, [&](Target block) {
-              ++attempts;
-              return block.face == 4;
-          }) && attempts == 1,
+    check(hold.Tick(42,
+                    [&](Target block) {
+                        ++attempts;
+                        return block.face == 4;
+                    }) &&
+              attempts == 1,
           "the latest face is used when render hits on the same block are merged");
 
     return failures != 0;
