@@ -156,6 +156,37 @@ static void TestJavaBoat() {
     Check(java1201::BoatRiderYaw(350, 10) == 350, "passenger view across a full turn");
     Check(java1201::BoatRiderYaw(180, 0) == 255, "passenger view at half turn");
 
+    const auto cow = java1201::PassengerFor("minecraft:cow", false, false);
+    const auto animal = java1201::BoatSeat(0, false, false, true, false, cow);
+    Check(animal[1] == double(0.04f) && animal[2] == double(-0.6f + 0.2f), "animal in the second seat");
+    const auto shulker = java1201::PassengerFor("minecraft:shulker", false, false);
+    Check(java1201::BoatSeat(0, false, true, false, true, shulker)[1] == 0.1875, "shulker raft offset");
+    Check(java1201::PassengerFor("minecraft:skeleton", false, false).offset == -0.6 &&
+              java1201::PassengerFor("minecraft:zombie", true, false).offset == 0 &&
+              java1201::PassengerFor("minecraft:piglin", true, false).offset == -0.05,
+          "mob riding offsets");
+
+    struct PaddleSample {
+        int tick;
+        float pitch;
+        float left;
+        float right;
+    };
+
+    constexpr PaddleSample samples[] = {
+        {0, -0x1.4f1a6cp-1f, 0x1.525e22p-1f, 0x1.3d882ep+1f},
+        {1, -0x1.765416p-1f, 0x1.217a06p-1f, 0x1.49c134p+1f},
+        {2, -0x1.becea8p-1f, 0x1.414164p-2f, 0x1.69f78ap+1f},
+        {7, -0x1.becea8p-1f, -0x1.920e74p-1f, 0x1.f6a354p+1f},
+    };
+    for (const auto& sample : samples) {
+        const float phase = sample.tick * 0.3926991f;
+        const auto left = java1201::PaddleAngles(phase, 0.5f, false);
+        const auto right = java1201::PaddleAngles(phase, 0.5f, true);
+        Check(left[0] == sample.pitch && left[1] == sample.left, "left paddle model angles");
+        Check(right[0] == sample.pitch && right[1] == sample.right, "right paddle model angles");
+    }
+
     const auto solo = java1201::BoatSeat(0, false, false, false, true);
     Check(solo[0] == 0 && solo[1] == double(-0.45f) && solo[2] == 0, "solo boat seat");
     const auto front = java1201::BoatSeat(0, false, false, true, true);

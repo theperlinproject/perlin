@@ -362,19 +362,28 @@ namespace perlin::entity {
             const Entity& v = entities[it->second];
             const bool rails = v.type.contains("boat") || v.type.contains("minecart");
 
-            if (e.isPlayer && e.javaSeat &&
-                (v.type == "minecraft:boat" || v.type == "minecraft:chest_boat")) {
+            float turn = 0;
+            if (e.javaSeat && (v.type == "minecraft:boat" || v.type == "minecraft:chest_boat")) {
+                const auto rider = physics::java1201::PassengerFor(e.type, e.Has(flag::Baby), e.NoBox());
                 const bool chest = v.type == "minecraft:chest_boat";
                 const bool bamboo = v.variant == 8;
                 const auto seat = *e.javaSeat;
-                const auto now = physics::java1201::BoatSeat(v.yaw, chest, bamboo, seat.multiple, seat.first);
+                const auto now =
+                    physics::java1201::BoatSeat(v.yaw, chest, bamboo, seat.multiple, seat.first, rider);
                 const auto before =
-                    physics::java1201::BoatSeat(v.prevYaw, chest, bamboo, seat.multiple, seat.first);
+                    physics::java1201::BoatSeat(v.prevYaw, chest, bamboo, seat.multiple, seat.first, rider);
+                if (rider.animal && (seat.multiple || chest))
+                    turn = e.runtimeId % 2 == 0 ? 90.f : 270.f;
 
                 e.pos = v.pos + glm::dvec3(now[0], now[1], now[2]);
                 e.prevPos = v.prevPos + glm::dvec3(before[0], before[1], before[2]);
-                e.headYaw = physics::java1201::BoatRiderYaw(e.headYaw, v.yaw);
-                e.prevHeadYaw = physics::java1201::BoatRiderYaw(e.prevHeadYaw, v.prevYaw);
+                e.headYaw = physics::java1201::BoatRiderYaw(e.headYaw, v.yaw) + turn;
+                e.prevHeadYaw = physics::java1201::BoatRiderYaw(e.prevHeadYaw, v.prevYaw) + turn;
+            } else if (e.javaSeat && v.type.ends_with("minecart")) {
+                const auto rider = physics::java1201::PassengerFor(e.type, e.Has(flag::Baby), e.NoBox());
+                const double height = rider.shulker && v.type == "minecraft:minecart" ? 0.1875 : rider.offset;
+                e.pos = v.pos + glm::dvec3(0, height, 0);
+                e.prevPos = v.prevPos + glm::dvec3(0, height, 0);
             } else {
                 e.pos = SeatPosition(v, e.isPlayer, v.pos, v.yaw);
                 e.prevPos = SeatPosition(v, e.isPlayer, v.prevPos, v.prevYaw);
@@ -383,8 +392,8 @@ namespace perlin::entity {
             e.flags |= flag::Riding;
             e.onGround = true;
             if (rails) {
-                e.yaw = v.yaw;
-                e.prevYaw = v.prevYaw;
+                e.yaw = v.yaw + turn;
+                e.prevYaw = v.prevYaw + turn;
             }
         }
     }
@@ -1325,6 +1334,17 @@ namespace perlin::entity {
             }
         }
         const bool serverPosed = RunAnimations(e, v, *def, pose, in, bindGeometry, nativePlayer);
+        if (!serverPosed && e.javaEdition &&
+            (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat")) {
+            for (int side = 0; side < 2; ++side) {
+                const auto angles =
+                    physics::java1201::PaddleAngles(e.javaRowing[side], in.partialTick, side == 1);
+                auto& paddle = pose[side == 0 ? "paddle_left" : "paddle_right"];
+                paddle.rotation.x = glm::degrees(angles[0]) + 11.25f;
+                paddle.rotation.y = glm::degrees(angles[1]) - (side == 0 ? 0.f : 180.f);
+            }
+        }
+
         if (v.fp && !serverPosed) {
             v.scope.host = nullptr;
             return false;

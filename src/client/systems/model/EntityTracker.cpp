@@ -779,6 +779,17 @@ namespace perlin::entity {
             e.prevYaw = e.yaw;
             e.prevHeadYaw = e.headYaw;
             e.ticked = true;
+            if (e.javaEdition && (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat")) {
+                for (int side = 0; side < 2; ++side) {
+                    const auto key = side == 0 ? "java_left_paddle" : "java_right_paddle";
+                    const auto active = e.props.find(key);
+                    if (active != e.props.end() && active->second != 0)
+                        e.javaRowing[side] += 0.3926991f;
+                    else
+                        e.javaRowing[side] = 0;
+                }
+            }
+
             if (e.fuseTicks > 0)
                 --e.fuseTicks;
             if (e.arrowShakeTicks > 0)

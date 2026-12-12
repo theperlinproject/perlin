@@ -46,7 +46,16 @@ namespace perlin::physics::java1201 {
     bool Underwater(const State& state, const World& world);
     bool UpdateSprint(const State& state, const SprintInput& input, bool& sprinting, int& tapTicks);
 
-    std::array<double, 3> BoatSeat(float yaw, bool chest, bool bamboo, bool multiple, bool driver);
+    struct Passenger {
+        double offset = 0;
+        bool animal = false;
+        bool shulker = false;
+    };
+
+    Passenger PassengerFor(std::string_view type, bool baby, bool marker);
+    std::array<double, 3> BoatSeat(float yaw, bool chest, bool bamboo, bool multiple, bool driver,
+                                   Passenger rider = {-0.35, false, false});
+    std::array<float, 2> PaddleAngles(float phase, float partialTick, bool right);
 
     float BoatRiderYaw(float riderYaw, float boatYaw);
 

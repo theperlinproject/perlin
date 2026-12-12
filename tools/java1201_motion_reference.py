@@ -5,7 +5,7 @@ import hashlib
 from pathlib import Path
 
 import jpype
-from jpype import JBoolean, JClass, JDouble, JFloat
+from jpype import JBoolean, JClass, JDouble, JFloat, JInt
 
 
 CLIENT_SHA1 = "0c3ec587af28e5a785c0b4a7b8a30f9a8f78f838"
@@ -207,6 +207,27 @@ def knockback_vectors():
         print("knockback", *(float(component.getDouble(motion)).hex() for component in fields))
 
 
+def paddle_vectors():
+    boat = JClass("cah")
+    hull = boat(None, 0.0, 0.0, 0.0)
+    stand = JClass("bux")(None, 0.0, 0.0, 0.0)
+    field(JClass("bfj"), "r").set(hull, JClass("com.google.common.collect.ImmutableList").of(stand))
+    set_paddles = boat.class_.getMethod("a", JBoolean.class_, JBoolean.class_)
+    phases = field(boat, "o").get(hull)
+    part = JClass("fee")
+    paddle = part(JClass("java.util.ArrayList")(), JClass("java.util.HashMap")())
+    animate = JClass("fan").class_.getDeclaredMethod("a", boat.class_, JInt.class_, part.class_, JFloat.class_)
+    animate.setAccessible(True)
+
+    for tick in (0, 1, 2, 7):
+        set_paddles.invoke(hull, tick > 0, tick > 0)
+        for side in range(2):
+            phases[side] = JFloat(float(JFloat(0.3926991)) * tick)
+            animate.invoke(None, hull, JInt(side), paddle, JFloat(0.5))
+            angles = [float(field(part, axis).getFloat(paddle)).hex() for axis in "ef"]
+            print("paddle", tick, side, *angles)
+
+
 def boat_vectors():
     boat = JClass("cah")
     entity = JClass("bfj")
@@ -295,6 +316,7 @@ def main():
     collision_sweeps(entity, vector)
     restored_block_vectors()
     boat_vectors()
+    paddle_vectors()
     knockback_vectors()
 
 

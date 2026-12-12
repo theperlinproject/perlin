@@ -217,6 +217,14 @@ namespace perlin {
                 } else
                     entities.SetHealth(eid, m.real);
             }
+            if (javaModern && m.index == 12 && m.type == 0 &&
+                (e.type == "minecraft:zombified_piglin" || e.type == "minecraft:zombie_villager" ||
+                 e.type == "minecraft:piglin" || e.type == "minecraft:drowned" ||
+                 e.type == "minecraft:husk")) {
+                flags = m.integer ? flags | entity::flag::Baby : flags & ~uint64_t(entity::flag::Baby);
+                touched |= entity::flag::Baby;
+                changed = true;
+            }
             if (modern && m.index == java::v1122::kBabyMetadata && m.type == 0) {
                 flags = m.integer ? flags | entity::flag::Baby : flags & ~uint64_t(entity::flag::Baby);
                 touched |= entity::flag::Baby;

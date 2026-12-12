@@ -226,6 +226,7 @@ namespace perlin::entity {
         int64_t ownerUid = 0;
         int64_t vehicleUid = 0;
         std::optional<JavaPassengerSeat> javaSeat;
+        std::array<float, 2> javaRowing{};
         std::string mainHand, offHand;
         int mainHandAux = 0, offHandAux = 0;
         std::string armor[4];

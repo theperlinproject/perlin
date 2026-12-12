@@ -978,10 +978,62 @@ namespace perlin::physics::java1201 {
         return previous != sprinting;
     }
 
-    std::array<double, 3> BoatSeat(float yaw, bool chest, bool bamboo, bool multiple, bool driver) {
-        const float distance = multiple ? (driver ? 0.2f : -0.6f) : (chest ? 0.15f : 0.0f);
+    Passenger PassengerFor(std::string_view type, bool baby, bool marker) {
+        if (type.starts_with("minecraft:"))
+            type.remove_prefix(10);
+
+        static constexpr std::string_view animals[] = {
+            "axolotl", "bee",          "camel",  "cat",    "chicken",        "cow",
+            "donkey",  "fox",          "frog",   "goat",   "hoglin",         "horse",
+            "llama",   "mooshroom",    "mule",   "ocelot", "panda",          "parrot",
+            "pig",     "polar_bear",   "rabbit", "sheep",  "skeleton_horse", "sniffer",
+            "strider", "trader_llama", "turtle", "wolf",   "zombie_horse",
+        };
+
+        if (std::ranges::find(animals, type) != std::end(animals))
+            return {0.14, true};
+        if (type == "player")
+            return {-0.35};
+        if (type == "shulker")
+            return {0, false, true};
+        if (type == "armor_stand")
+            return {marker ? 0.0 : double(0.1f)};
+        if (type == "allay" || type == "vex")
+            return {0.4};
+        if (type == "silverfish" || type == "endermite")
+            return {0.1};
+        if (type == "skeleton" || type == "stray" || type == "wither_skeleton")
+            return {-0.6};
+        if (type == "zombie" || type == "zombie_villager" || type == "drowned" || type == "husk")
+            return {baby ? 0.0 : -0.45};
+        if (type == "piglin" || type == "piglin_brute" || type == "zombified_piglin")
+            return {baby ? -0.05 : -0.45};
+        if (type == "pillager" || type == "witch" || type == "vindicator" || type == "ravager" ||
+            type == "evoker" || type == "illusioner")
+            return {-0.45};
+
+        return {};
+    }
+
+    std::array<float, 2> PaddleAngles(float phase, float partialTick, bool right) {
+        constexpr float step = 0.3926991f;
+        const float previous = phase - step;
+        const float time = phase == 0 ? 0 : previous + (phase - previous) * std::clamp(partialTick, 0.f, 1.f);
+        const float pitch =
+            -1.0471976f + (-0.2617994f + 1.0471976f) * ((java189::JavaSin(-time) + 1.f) / 2.f);
+        const float yaw = -0.7853982f + 1.5707964f * ((java189::JavaSin(1.f - time) + 1.f) / 2.f);
+        return {pitch, right ? 3.1415927f - yaw : yaw};
+    }
+
+    std::array<double, 3> BoatSeat(float yaw, bool chest, bool bamboo, bool multiple, bool driver,
+                                   Passenger rider) {
+        float distance = multiple ? (driver ? 0.2f : -0.6f) : (chest ? 0.15f : 0.0f);
+        if (multiple && rider.animal)
+            distance += 0.2f;
+
         const float angle = -yaw * 0.017453292f - 1.5707964f;
-        const float height = static_cast<float>((bamboo ? 0.25 : -0.1) - 0.35);
+        const float height =
+            rider.shulker ? 0.1875f : static_cast<float>((bamboo ? 0.25 : -0.1) + rider.offset);
         return {double(distance) * java189::JavaCos(angle), height,
                 -double(distance) * java189::JavaSin(angle)};
     }

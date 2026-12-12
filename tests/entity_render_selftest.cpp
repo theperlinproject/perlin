@@ -144,6 +144,13 @@ static void TestJavaVehiclePrediction() {
               predicted.props.at("java_left_paddle") == 1 && predicted.props.at("java_right_paddle") == 0,
           "predicted hull and paddle state must be visible immediately");
 
+    tracker.TickInterpolation();
+    Check(tracker.Find(1, predicted) && predicted.javaRowing[0] == 0.3926991f && predicted.javaRowing[1] == 0,
+          "only active paddles progress");
+    tracker.SetProperty(1, "java_left_paddle", 0);
+    tracker.TickInterpolation();
+    Check(tracker.Find(1, predicted) && predicted.javaRowing[0] == 0, "inactive paddles reset");
+
     tracker.CorrectJavaVehicle(1, {4, 5, 6}, 20, 0);
     Check(!tracker.PredictJavaVehicle(predicted, {}, {}, 0, 0, false), "stale prediction after correction");
     entity::Entity corrected;
