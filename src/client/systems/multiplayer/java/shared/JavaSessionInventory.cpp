@@ -389,6 +389,9 @@ namespace perlin {
         return -1;
     }
     bool GameSession::JavaClickLocked(int slot, int button, int mode) {
+        if (javaInventory.kind == java::WindowKind::Lectern)
+            return false;
+
         if (!inventoryOpen || javaCloseWanted || javaAwaitWindowSync || javaAwaitCursorSync ||
             javaClicks.size() >= 128 || (slot != -999 && !javaInventory.At(slot)))
             return false;
@@ -490,6 +493,8 @@ namespace perlin {
                     predicted.Click(click.slot, click.button, click.mode, instabuild);
                 }
 
+                predicted.RefreshWorkstation(javaInventory);
+
                 java::Writer packet;
                 packet.U8(javaInventory.window);
                 packet.Var(javaInventory.window ? javaMenuState : javaPlayerState);
@@ -555,6 +560,11 @@ namespace perlin {
             if (!in.ok)
                 return false;
             auto spec = java::DescribeWindow(type, count, javaModern || IsJava1122());
+            if (javaModern) {
+                if (const auto* menu = java::WorkstationFor(type))
+                    spec = java::WindowSpec{menu->kind, menu->slots};
+            }
+
             if (spec && horse >= 0) {
                 entity::Entity e;
                 if (!entities.Find(static_cast<uint64_t>(horse), e) || e.type != "minecraft:horse")

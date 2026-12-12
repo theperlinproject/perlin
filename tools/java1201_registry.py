@@ -74,7 +74,7 @@ for end, variant in shapes:
 print("};")
 for kind in (
     "item", "entity_type", "menu", "sound_event", "block_entity_type",
-    "particle_type", "command_argument_type", "stat_type", "custom_stat",
+    "particle_type", "command_argument_type", "stat_type", "custom_stat", "banner_pattern",
 ):
     entries = registries["minecraft:" + kind]["entries"]
     print(f"constexpr std::string_view {kind}Names[] = {{")

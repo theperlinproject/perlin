@@ -537,6 +537,10 @@ namespace perlin::java::v763 {
         return id < std::size(entity_typeNames) ? entity_typeNames[id] : std::string_view{};
     }
 
+    std::string_view BannerPatternName(uint32_t id) {
+        return id < std::size(banner_patternNames) ? banner_patternNames[id] : std::string_view{};
+    }
+
     std::string_view SoundName(uint32_t id) {
         return id < std::size(sound_eventNames) ? sound_eventNames[id] : std::string_view{};
     }
@@ -546,6 +550,9 @@ namespace perlin::java::v763 {
             return std::nullopt;
 
         const auto name = menuNames[id];
+        if (const auto* station = WorkstationFor(name))
+            return Menu{name, static_cast<uint8_t>(station->slots)};
+
         if (name.starts_with("minecraft:generic_9x"))
             return Menu{"minecraft:chest", static_cast<uint8_t>((name.back() - '0') * 9)};
 

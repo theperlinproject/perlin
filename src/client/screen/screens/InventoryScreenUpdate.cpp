@@ -1,4 +1,6 @@
 #include "client/screen/screens/CreativeScroll.hpp"
+#include "client/screen/screens/BookLayout.hpp"
+#include "client/systems/text/McFont.hpp"
 #include "client/ui/GuiViewport.hpp"
 #include "client/screen/screens/InventoryScreen.hpp"
 #include "client/screen/screens/CreativeScreen.hpp"
@@ -60,6 +62,9 @@ namespace perlin::screen {
         const bool workbenchOpened = live && live->TakeWorkbenchOpened();
         const bool horseOpened = live && live->TakeHorseOpened();
         const bool chestOpened = live && live->TakeChestOpened();
+        if (chestOpened)
+            menuPage = 0;
+
         if (live && !live->IsJava()) {
             if (now - lastWarm > std::chrono::seconds(1)) {
                 lastWarm = now;
@@ -263,9 +268,27 @@ namespace perlin::screen {
             const int k = javaScreen->kind;
             if (k == ui::kJavaHopper || k == ui::kJavaDispenser || k == ui::kJavaBrewing ||
                 k == ui::kJavaEnchanting || k == ui::kJavaAnvil || k == ui::kJavaBeacon ||
-                k == ui::kJavaVillager || k == ui::kJavaHorse) {
+                k == ui::kJavaVillager || k == ui::kJavaHorse ||
+                java::WorkstationFor(static_cast<java::WindowKind>(k))) {
                 v.javaKind = k;
-                v.java = *javaScreen;
+                v.java = std::move(*javaScreen);
+
+                const auto& controls = v.java.controls;
+                const int last = std::max(0, static_cast<int>(controls.choices.size()) - 1);
+                menuPage = std::clamp(menuPage, 0, last / ui::kMenuRows);
+                v.menuPage = menuPage;
+
+                if (!controls.page.empty()) {
+                    book::Page page;
+                    page.text = controls.page;
+                    const auto measure = [this](const std::string& text, bool bold) {
+                        return host.bookFont ? host.bookFont->Width(text, 1.f, bold) : 6.f;
+                    };
+
+                    const auto layout = ui::booklayout::Wrap(page, 148, measure);
+                    for (const auto& line : layout.lines)
+                        v.lecternLines.push_back(page.text.substr(line.begin, line.end - line.begin));
+                }
             }
         }
         v.effects = host.hudState.effects;
@@ -399,6 +422,12 @@ namespace perlin::screen {
                          v.java.trades[static_cast<size_t>(v.java.tradeIndex)].disabled
                      ? "D"
                      : "d");
+            const auto& controls = v.java.controls;
+            signature += "M" + std::to_string(v.menuPage) + "/" + std::to_string(controls.pages) +
+                         (controls.mayTakeBook ? "Y" : "N") + controls.page;
+            for (const auto& choice : controls.choices)
+                signature += "|" + choice.id + "=" + choice.label;
+
             for (int p : v.java.property)
                 signature += "," + std::to_string(p);
             for (bool ok : v.java.enchantOk)
@@ -598,6 +627,23 @@ namespace perlin::screen {
                 const bool leftButton = leftEdge;
                 if (this->hoverId == "close") {
                     this->closeClicked = true;
+                } else if (leftButton && this->hoverId.starts_with("menu:")) {
+                    if (this->hoverId == "menu:back")
+                        --menuPage;
+                    else if (this->hoverId == "menu:more")
+                        ++menuPage;
+                    else if (this->hoverId == "menu:previous")
+                        live->JavaMenuButton(v.java.window, 1, {});
+                    else if (this->hoverId == "menu:next")
+                        live->JavaMenuButton(v.java.window, 2, {});
+                    else if (this->hoverId == "menu:take")
+                        live->JavaMenuButton(v.java.window, 3, {});
+                    else if (this->hoverId.starts_with("menu:choice:")) {
+                        const int index = std::atoi(this->hoverId.c_str() + 12);
+                        const auto& choices = v.java.controls.choices;
+                        if (index >= 0 && size_t(index) < choices.size())
+                            live->JavaMenuButton(v.java.window, index, choices[index].id);
+                    }
                 } else if (v.javaKind == ui::kJavaEnchanting && this->hoverId.size() == 3 &&
                            this->hoverId.starts_with("en")) {
                     live->JavaEnchant(this->hoverId[2] - '0');

@@ -12,6 +12,11 @@ namespace perlin::physics::java189 {
     struct MiningConditions;
 }
 
+namespace perlin::java {
+    enum class WindowKind;
+    struct Inventory;
+}
+
 namespace perlin::java::v763 {
     struct ItemDetails {
         SlotDetails display;
@@ -92,6 +97,25 @@ namespace perlin::java::v763 {
     };
 
     using Tags = std::map<std::string, std::map<std::string, std::vector<uint32_t>>>;
+
+    struct MenuChoice {
+        std::string id;
+        std::string label;
+    };
+
+    struct MenuControls {
+        std::vector<MenuChoice> choices;
+        std::string page;
+        int pages = 0;
+        bool mayTakeBook = false;
+    };
+
+    bool AcceptsMenuItem(WindowKind kind, int slot, const Slot& stack, const RecipeBook& book);
+    MenuControls ReadMenuControls(const Inventory& inventory, const RecipeBook& book, const Tags& tags,
+                                  bool mayBuild);
+    void SelectMenuChoice(Inventory& inventory, const RecipeBook& book, int button, std::string_view choice);
+    bool WriteMenuButton(Writer& out, const Inventory& inventory, const MenuControls& controls, int button,
+                         std::string_view choice);
 
     struct PlayState {
         Commands commands;

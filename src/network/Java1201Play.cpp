@@ -4,6 +4,7 @@
 #include "network/JavaEnchants.hpp"
 #include "network/JavaPlayState.hpp"
 #include "network/JavaInventory.hpp"
+#include "network/JavaWindows.hpp"
 #include "network/Java1201Traits.hpp"
 #include "world/movement/Java189Mining.hpp"
 
@@ -528,6 +529,189 @@ namespace perlin::java::v763 {
                 return false;
         }
 
+        return true;
+    }
+
+    namespace {
+        std::string MenuItemName(const Slot& stack) {
+            if (stack.id >= 4096)
+                return std::string(ItemName(stack.id - 4096));
+
+            return java::ItemName(stack.id, stack.damage);
+        }
+
+        bool MatchesSlot(const Recipe& recipe, int index, const Slot& stack) {
+            if (index < 0 || size_t(index) >= recipe.ingredients.size())
+                return false;
+
+            for (const auto& choice : recipe.ingredients[index]) {
+                if (choice.id == stack.id && choice.damage == stack.damage)
+                    return true;
+            }
+
+            return false;
+        }
+
+        void LoomChoices(MenuControls& controls, const Inventory& inventory, const Tags& tags) {
+            const auto& inputs = inventory.container;
+            if (Empty(inputs[0]) || Empty(inputs[1]))
+                return;
+
+            if (const auto tag = SlotNbt(inputs[0])) {
+                const auto* block = tag->Find("BlockEntityTag");
+                const auto* patterns = block ? block->Find("Patterns") : nullptr;
+                if (patterns && patterns->list.size() >= 6)
+                    return;
+            }
+
+            const auto registry = tags.find("minecraft:banner_pattern");
+            if (registry == tags.end())
+                return;
+
+            std::string key = "minecraft:no_item_required";
+            if (!Empty(inputs[2])) {
+                std::string_view suffix = "_banner_pattern";
+                const auto name = MenuItemName(inputs[2]);
+                if (!name.starts_with("minecraft:") || !name.ends_with(suffix))
+                    return;
+
+                key = "minecraft:pattern_item/" + name.substr(10, name.size() - 10 - suffix.size());
+            }
+
+            const auto found = registry->second.find(key);
+            if (found == registry->second.end())
+                return;
+
+            // The button is an index in the server's tag, not a registry ID.
+            for (const auto pattern : found->second) {
+                const std::string name(BannerPatternName(pattern));
+                if (name.empty()) {
+                    controls.choices.clear();
+                    return;
+                }
+
+                controls.choices.push_back({name, name});
+            }
+        }
+    }
+
+    bool AcceptsMenuItem(WindowKind kind, int slot, const Slot& stack, const RecipeBook& book) {
+        if (Empty(stack))
+            return false;
+
+        const auto name = MenuItemName(stack);
+        switch (kind) {
+        case WindowKind::Grindstone:
+            return (slot == 0 || slot == 1) && (Damageable(stack.id) || name == "minecraft:enchanted_book" ||
+                                                DescribeItem(stack).enchanted);
+
+        case WindowKind::Cartography:
+            if (slot == 0)
+                return name == "minecraft:filled_map";
+
+            return slot == 1 &&
+                   (name == "minecraft:paper" || name == "minecraft:map" || name == "minecraft:glass_pane");
+
+        case WindowKind::Loom:
+            if (slot == 0)
+                return name.ends_with("_banner");
+            if (slot == 1)
+                return name.ends_with("_dye");
+
+            return slot == 2 && name.ends_with("_banner_pattern");
+
+        case WindowKind::Stonecutter:
+        case WindowKind::Smithing:
+            for (const auto& recipe : book.recipes) {
+                const bool validRecipe = kind == WindowKind::Stonecutter
+                                             ? recipe.type == "minecraft:stonecutting"
+                                             : recipe.type == "minecraft:smithing_transform" ||
+                                                   recipe.type == "minecraft:smithing_trim";
+                if (validRecipe && MatchesSlot(recipe, slot, stack))
+                    return true;
+            }
+
+            return false;
+
+        default:
+            return false;
+        }
+    }
+
+    MenuControls ReadMenuControls(const Inventory& inventory, const RecipeBook& book, const Tags& tags,
+                                  bool mayBuild) {
+        MenuControls controls;
+        const auto* menu = WorkstationFor(inventory.kind);
+        if (!menu || inventory.Own() != menu->slots)
+            return controls;
+
+        const auto& first = inventory.container[0];
+        if (Empty(first))
+            return controls;
+
+        if (inventory.kind == WindowKind::Lectern) {
+            const auto lectern = ReadBook(first);
+            controls.mayTakeBook = mayBuild;
+            controls.pages = static_cast<int>(lectern.pages.size());
+
+            const int page = inventory.property[0];
+            if (page >= 0 && page < controls.pages) {
+                const auto& text = lectern.pages[page];
+                controls.page = lectern.editable ? text : ChatText(text);
+            }
+        } else if (inventory.kind == WindowKind::Loom) {
+            LoomChoices(controls, inventory, tags);
+        } else if (inventory.kind == WindowKind::Stonecutter) {
+            for (const auto& recipe : book.recipes) {
+                if (recipe.type == "minecraft:stonecutting" && MatchesSlot(recipe, 0, first))
+                    controls.choices.push_back({recipe.id, MenuItemName(recipe.result)});
+            }
+
+            std::ranges::stable_sort(controls.choices, {}, &MenuChoice::label);
+        }
+
+        return controls;
+    }
+
+    void SelectMenuChoice(Inventory& inventory, const RecipeBook& book, int button, std::string_view choice) {
+        if (inventory.kind == WindowKind::Stonecutter) {
+            const auto recipe = std::ranges::find(book.recipes, choice, &Recipe::id);
+            if (recipe == book.recipes.end() || recipe->type != "minecraft:stonecutting" ||
+                inventory.Own() != 2 || !MatchesSlot(*recipe, 0, inventory.container[0]))
+                return;
+
+            inventory.container[1] = recipe->result;
+            inventory.property[0] = button;
+        } else if (inventory.kind == WindowKind::Loom && inventory.Own() == 4) {
+            if (inventory.property[0] != button)
+                inventory.container[3] = {};
+
+            inventory.property[0] = button;
+        }
+    }
+
+    bool WriteMenuButton(Writer& out, const Inventory& inventory, const MenuControls& controls, int button,
+                         std::string_view choice) {
+        if (!inventory.window || inventory.window > 127 || button < 0 || button > 127)
+            return false;
+
+        if (inventory.kind == WindowKind::Lectern) {
+            const int page = inventory.property[0];
+            const bool previous = button == 1 && page > 0;
+            const bool next = button == 2 && page + 1 < controls.pages;
+            const bool take = button == 3 && controls.mayTakeBook;
+            if (!previous && !next && !take)
+                return false;
+        } else {
+            if (inventory.kind != WindowKind::Loom && inventory.kind != WindowKind::Stonecutter)
+                return false;
+
+            if (size_t(button) >= controls.choices.size() || controls.choices[button].id != choice)
+                return false;
+        }
+
+        out.U8(inventory.window);
+        out.U8(static_cast<uint8_t>(button));
         return true;
     }
 

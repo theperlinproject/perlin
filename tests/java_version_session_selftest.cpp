@@ -18,6 +18,12 @@ int main() {
     Check(RegisteredPlay(Version::Release1201, 50, false) && !RegisteredPlay(Version::Release1201, 51, false),
           "1.20.1 serverbound registration count");
 
+    Writer button;
+    button.U8(7);
+    button.U8(2);
+    const auto menu = latest->EncodeShared(0x11, button);
+    Check(menu && menu->id == 0x0a && menu->body.bytes == Bytes{7, 2}, "1.20.1 menu button");
+
     auto legacy = sessions::Create(Version::Release189);
     auto modern = sessions::Create(Version::Release1122);
     Check(dynamic_cast<sessions::v189::Session*>(legacy.get()) != nullptr, "1.8.9 factory");

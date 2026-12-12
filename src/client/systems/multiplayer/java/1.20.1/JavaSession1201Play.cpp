@@ -294,7 +294,7 @@ namespace perlin {
         }
 
         case 0x6e: {
-            std::lock_guard lock(worldExtraMutex);
+            std::scoped_lock lock(statusMutex, worldExtraMutex);
             return javaPlay.ReadTags(in);
         }
 

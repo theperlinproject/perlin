@@ -765,6 +765,173 @@ namespace {
         Check(stored.enchanted && stored.display.enchants == info.display.enchants, "stored enchantments");
     }
 
+    Slot MenuStack(std::string_view name, int count = 1) {
+        int id = 1;
+        while (!v763::ItemName(id).empty() && v763::ItemName(id) != name)
+            ++id;
+
+        Check(v763::ItemName(id) == name, "menu item in 1.20.1 registry");
+        Writer packet;
+        packet.U8(1);
+        packet.Var(id);
+        packet.U8(count);
+        packet.U8(0);
+
+        Reader in{packet.bytes};
+        Slot stack;
+        Check(v763::ReadItem(in, stack), "decode menu item");
+        return stack;
+    }
+
+    void TestWorkstations() {
+        for (int id = 0; id < 24; ++id)
+            Check(v763::MenuLayout(id).has_value(), "all 1.20.1 menu IDs open");
+
+        Check(!v763::MenuLayout(24), "unregistered menu");
+        Check(DescribeWindow("minecraft:loom", 4, true)->kind == WindowKind::Chest,
+              "unknown 1.12.2 menu still opens as a chest");
+
+        Inventory inventory;
+        inventory.hasOffhand = true;
+        v763::RecipeBook book;
+        v763::Tags tags;
+        inventory.acceptsInput = [&](int slot, const Slot& stack) {
+            return v763::AcceptsMenuItem(inventory.kind, slot, stack, book);
+        };
+
+        const auto open = [&](int id, WindowKind kind, int count) {
+            const auto layout = v763::MenuLayout(id);
+            const auto* station = WorkstationFor(layout->type);
+            Check(station && station->kind == kind && station->slots == count && layout->slots == count,
+                  "menu registry and slot count");
+            inventory.ResetPlayer();
+            inventory.Open(7, {kind, count});
+        };
+
+        const auto paper = MenuStack("minecraft:paper", 8);
+        const auto sword = MenuStack("minecraft:diamond_sword");
+        open(14, WindowKind::Grindstone, 3);
+        Check(inventory.Valid(0, sword) && !inventory.Valid(1, paper), "grindstone inputs");
+        inventory.player[9] = sword;
+        inventory.Click(3, 0, 1, false);
+        Check(inventory.container[0] == sword && Empty(inventory.player[9]), "grindstone quick move");
+        inventory.container[1] = sword;
+        inventory.container[2] = sword;
+        inventory.Click(2, 0, 1, false);
+        Check(inventory.player[44] == sword && Empty(inventory.container[0]) && Empty(inventory.container[1]),
+              "grindstone result starts at end of hotbar and consumes both tools");
+
+        open(16, WindowKind::Lectern, 1);
+        Nbt data = Nbt::MakeCompound();
+        Nbt pages = Nbt::MakeList(Nbt::String);
+        pages.list.push_back(Nbt::MakeString(TextComponentJson("First")));
+        pages.list.push_back(Nbt::MakeString(TextComponentJson("Last")));
+        data.Set("pages", std::move(pages));
+        Check(inventory.Size() == 1 && inventory.PlayerWire(9) == -1 && !inventory.At(1) &&
+                  inventory.SetAll(7, {EncodeSlot(387, 1, 0, &data)}),
+              "lectern has no player slots");
+        auto controls = v763::ReadMenuControls(inventory, book, tags, false);
+        Check(controls.page == "First" && controls.pages == 2, "lectern component text");
+        Writer packet;
+        Check(!v763::WriteMenuButton(packet, inventory, controls, 1, {}) &&
+                  !v763::WriteMenuButton(packet, inventory, controls, 3, {}) && packet.bytes.empty(),
+              "lectern bounds and permissions");
+        Check(v763::WriteMenuButton(packet, inventory, controls, 2, {}) && packet.bytes == Bytes{7, 2},
+              "lectern next page bytes");
+        inventory.property[0] = 1;
+        controls = v763::ReadMenuControls(inventory, book, tags, true);
+        Check(controls.page == "Last" && v763::WriteMenuButton(packet, inventory, controls, 3, {}) &&
+                  !v763::WriteMenuButton(packet, inventory, controls, 2, {}),
+              "lectern last page and book removal");
+
+        open(17, WindowKind::Loom, 4);
+        const auto banner = MenuStack("minecraft:blue_banner", 2);
+        const auto dye = MenuStack("minecraft:red_dye");
+        const auto pattern = MenuStack("minecraft:flower_banner_pattern");
+        Check(inventory.Valid(0, banner) && inventory.Valid(1, dye) && inventory.Valid(2, pattern) &&
+                  !inventory.Valid(1, banner) && !inventory.Valid(3, banner),
+              "loom filter and result");
+        inventory.container = {banner, dye, {}, {}};
+        auto& patterns = tags["minecraft:banner_pattern"];
+        patterns["minecraft:no_item_required"] = {2, 1};
+        controls = v763::ReadMenuControls(inventory, book, tags, true);
+        Check(controls.choices.size() == 2 && controls.choices[0].id == v763::BannerPatternName(2),
+              "preserve server tag order");
+        patterns["minecraft:pattern_item/flower"] = {38};
+        inventory.container[2] = pattern;
+        controls = v763::ReadMenuControls(inventory, book, tags, true);
+        Check(controls.choices.size() == 1 && controls.choices[0].id == "minecraft:flower",
+              "pattern item selects its own tag");
+        inventory.container[3] = WithCount(banner, 1);
+        inventory.Click(3, 0, 0, false);
+        Check(inventory.container[0].count == 1 && Empty(inventory.container[1]) &&
+                  inventory.container[2] == pattern,
+              "reusable loom pattern");
+
+        open(20, WindowKind::Smithing, 4);
+        const auto upgrade = MenuStack("minecraft:netherite_upgrade_smithing_template");
+        const auto ingot = MenuStack("minecraft:netherite_ingot");
+        v763::Recipe smithing;
+        smithing.type = "minecraft:smithing_transform";
+        smithing.ingredients = {{upgrade}, {sword}, {ingot}};
+        book.recipes.push_back(smithing);
+        Check(inventory.Valid(0, upgrade) && !inventory.Valid(0, sword) && inventory.Valid(1, sword) &&
+                  inventory.Valid(2, ingot) && !inventory.Valid(3, ingot),
+              "smithing order from recipe");
+        inventory.player[36] = ingot;
+        inventory.Click(inventory.PlayerWire(36), 0, 1, false);
+        Check(inventory.container[2] == ingot && Empty(inventory.player[36]), "smithing addition quick move");
+
+        open(22, WindowKind::Cartography, 3);
+        const auto map = MenuStack("minecraft:filled_map");
+        Check(inventory.Valid(0, map) && inventory.Valid(1, paper) &&
+                  inventory.Valid(1, MenuStack("minecraft:glass_pane")) && !inventory.Valid(1, map),
+              "cartography inputs");
+        inventory.container = {map, MenuStack("minecraft:map"), WithCount(map, 2)};
+        inventory.Click(2, 1, 0, false);
+        Check(inventory.cursor.count == 2 && Empty(inventory.container[0]) && Empty(inventory.container[1]),
+              "cartography right click retrieves both copies");
+
+        open(23, WindowKind::Stonecutter, 2);
+        const auto stone = MenuStack("minecraft:stone", 3);
+        v763::Recipe cutting;
+        cutting.type = "minecraft:stonecutting";
+        cutting.id = "server:stairs";
+        cutting.ingredients = {{stone}};
+        cutting.result = MenuStack("minecraft:stone_stairs");
+        book.recipes.push_back(cutting);
+        cutting.id = "server:slabs";
+        cutting.result = MenuStack("minecraft:stone_slab", 2);
+        book.recipes.push_back(cutting);
+        inventory.player[9] = stone;
+        inventory.Click(2, 0, 1, false);
+        Check(inventory.container[0] == stone && inventory.property[0] == -1, "stonecutter quick move");
+        controls = v763::ReadMenuControls(inventory, book, tags, true);
+        Check(controls.choices.size() == 2 && controls.choices.front().id == "server:slabs",
+              "stonecutter sorts matching outputs");
+        packet = {};
+        Check(!v763::WriteMenuButton(packet, inventory, controls, 0, "server:stairs") &&
+                  !v763::WriteMenuButton(packet, inventory, controls, 2, "server:stairs") &&
+                  v763::WriteMenuButton(packet, inventory, controls, 1, "server:stairs") &&
+                  packet.bytes == Bytes{7, 1},
+              "stonecutter choice and stale screen rejection");
+
+        v763::SelectMenuChoice(inventory, book, 0, "server:slabs");
+        Check(inventory.container[1] == cutting.result, "stonecutter client result");
+        auto previous = inventory;
+        inventory.Click(1, 0, 1, false);
+        inventory.RefreshWorkstation(previous);
+        Check(Empty(inventory.container[0]) && Empty(inventory.container[1]) && inventory.property[0] == -1 &&
+                  inventory.player[44] == WithCount(cutting.result, 6),
+              "stonecutter shift click repeats until input exhausted");
+
+        inventory = previous;
+        inventory.Click(0, 0, 0, false);
+        inventory.RefreshWorkstation(previous);
+        Check(inventory.cursor == stone && Empty(inventory.container[1]) && inventory.property[0] == -1,
+              "removing stone clears previous choice and result");
+    }
+
     void TestInventory() {
         Inventory inventory;
         Check(inventory.Size() == 45 && !inventory.At(45), "legacy player inventory");
@@ -861,6 +1028,7 @@ int main(int argc, char** argv) {
     TestRegistry();
     TestItemDetails();
     TestInventory();
+    TestWorkstations();
     TestTeams();
     TestRegistryTraits();
     TestBlockStates();

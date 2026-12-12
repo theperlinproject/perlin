@@ -66,6 +66,16 @@ namespace perlin::ui {
             if (addr < kInvAddrChest)
                 return false;
             const int c = addr - kInvAddrChest;
+            if (const auto* menu = java::WorkstationFor(static_cast<java::WindowKind>(kind))) {
+                if (c >= menu->slots || menu->kind == java::WindowKind::Lectern)
+                    return false;
+
+                const auto [left, top] = menu->positions[c];
+                x = left - 1;
+                y = top - 1;
+                return true;
+            }
+
             switch (kind) {
             case kJavaHopper:
                 x = 43 + c * 18;
@@ -226,6 +236,9 @@ namespace perlin::ui {
             int x, y;
             InventorySlotPos(addr, x, y, workbench, chestRows);
             BeginSlot(b, id, px + x, py + y);
+            if (java::WorkstationFor(static_cast<java::WindowKind>(gJavaKind)))
+                AddSprite(b, "ui_horse_slot.png", 0, 0, 18, 18, 0, 0);
+
             if (addr == kInvAddrHorse || addr == kInvAddrHorse + 1) {
                 AddSprite(b, "ui_horse_slot.png", 0, 0, 18, 18, 0, 0);
                 if (item.Empty())
@@ -337,9 +350,100 @@ namespace perlin::ui {
             if (!id.empty())
                 n.id = id;
         }
+        void MenuButton(SceneBuilder& b, int x, int y, int width, const std::string& id,
+                        const std::string& label, bool selected = false) {
+            kit::Begin(b, x, y, width, 14, "slot", id, "5");
+            kit::Rect(b, 0, 0, width, 14, "#454545", "1");
+            kit::Rect(b, 1, 1, width - 2, 12, selected ? "#afdc92" : "#dedede", "2");
+            Label(b, 3, 3, label, "3");
+            kit::Box(b, 1, 1, width - 2, 12, "hl", {}, "4");
+            b.End();
+        }
+
+        void Lectern(SceneBuilder& b, const InventoryView& v, int px, int py) {
+            const auto& controls = v.java.controls;
+            const int page = v.java.property[0];
+
+            if (controls.pages > 0) {
+                const auto number = std::to_string(page + 1) + " / " + std::to_string(controls.pages);
+                Label(b, px + 112, py + 8, number, "3");
+            }
+
+            int y = py + 20;
+            for (const auto& line : v.lecternLines) {
+                if (y + 9 > py + 140)
+                    break;
+
+                Text(b, px + 14, y, line);
+                y += 9;
+            }
+
+            if (page > 0)
+                MenuButton(b, px + 12, py + 144, 14, "menu:previous", "<");
+
+            if (page + 1 < controls.pages)
+                MenuButton(b, px + 150, py + 144, 14, "menu:next", ">");
+
+            if (controls.mayTakeBook)
+                MenuButton(b, px + 39, py + 144, 98, "menu:take",
+                           i18n::TrOr("lectern.take_book", "Take Book"));
+        }
+
+        std::string ChoiceLabel(const java::v763::MenuChoice& choice) {
+            auto name = choice.label;
+            if (name.starts_with("minecraft:"))
+                name.erase(0, 10);
+
+            const auto key = "block.minecraft." + name;
+            if (i18n::Lang::Get().Has(key))
+                return i18n::Tr(key);
+
+            std::ranges::replace(name, '_', ' ');
+            if (!name.empty())
+                name.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
+
+            return name;
+        }
+
+        void MenuChoices(SceneBuilder& b, const InventoryView& v, int px, int py) {
+            const auto& choices = v.java.controls.choices;
+            const int first = v.menuPage * kMenuRows;
+            const int end = std::min(first + kMenuRows, static_cast<int>(choices.size()));
+
+            for (int i = first; i < end; ++i) {
+                auto label = ChoiceLabel(choices[i]);
+                if (label.size() > 13) {
+                    size_t length = 11;
+                    while (length && (static_cast<unsigned char>(label[length]) & 0xc0) == 0x80)
+                        --length;
+
+                    label = label.substr(0, length) + "..";
+                }
+
+                MenuButton(b, px + 51, py + 20 + (i - first) * 15, 86, "menu:choice:" + std::to_string(i),
+                           label, v.java.property[0] == i);
+            }
+
+            if (first > 0)
+                MenuButton(b, px + 139, py + 16, 14, "menu:back", "<");
+
+            if (size_t(end) < choices.size())
+                MenuButton(b, px + 154, py + 16, 14, "menu:more", ">");
+        }
+
         void JavaContainer(SceneBuilder& b, const InventoryView& v, int px, int py) {
             const auto& j = v.java;
-            const int slots = v.javaKind == kJavaHopper       ? 5
+            const auto* menu = java::WorkstationFor(static_cast<java::WindowKind>(v.javaKind));
+            if (menu && menu->kind == java::WindowKind::Lectern) {
+                Lectern(b, v, px, py);
+                return;
+            }
+
+            if (!j.controls.choices.empty())
+                MenuChoices(b, v, px, py);
+
+            const int slots = menu                            ? menu->slots
+                              : v.javaKind == kJavaHopper     ? 5
                               : v.javaKind == kJavaDispenser  ? 9
                               : v.javaKind == kJavaBrewing    ? (gBrewingFuelSlot ? 5 : 4)
                               : v.javaKind == kJavaEnchanting ? 2
@@ -590,11 +694,20 @@ namespace perlin::ui {
         }
         if (!v.horse && rows == 0 && v.furnace < 0 && v.javaKind < 0)
             Cell(slots, "co", px, py, kInvAddrOutput, v.output, wb, 0, &v.recipePreview[0]);
-        for (int i = 0; i < 36; i++)
-            Cell(slots, "s" + std::to_string(i), px, py, i, v.slots[static_cast<size_t>(i)], wb, rows);
+        const auto* menu = java::WorkstationFor(static_cast<java::WindowKind>(v.javaKind));
+        const bool lectern = menu && menu->kind == java::WindowKind::Lectern;
+        if (!lectern) {
+            for (int i = 0; i < 36; i++)
+                Cell(slots, "s" + std::to_string(i), px, py, i, v.slots[static_cast<size_t>(i)], wb, rows);
+        }
 
         SceneBuilder chrome(doc.scene.lists["chrome"]);
-        if (v.javaKind >= 0)
+        if (menu) {
+            kit::Rect(chrome, 0, 0, kInvPanelW, kInvPanelH, "#161616");
+            kit::Rect(chrome, 1, 1, kInvPanelW - 2, kInvPanelH - 2, "#ffffff");
+            kit::Rect(chrome, 3, 3, kInvPanelW - 4, kInvPanelH - 4, "#555555");
+            kit::Rect(chrome, 3, 3, kInvPanelW - 6, kInvPanelH - 6, lectern ? "#f6e8c5" : "#c6c6c6");
+        } else if (v.javaKind >= 0)
             AddSprite(chrome, JavaChrome(v.javaKind), 0, 0, InventoryPanelW(v), InventoryPanelH(v), 0, 0);
         else
             Chrome(chrome, wb, v.horse, rows, v.furnace);
@@ -689,7 +802,11 @@ namespace perlin::ui {
             const auto& j = v.java;
             const std::string& id = v.hoveredId;
             std::vector<TooltipLine> lines;
-            if (id.starts_with("en") && id.size() == 3) {
+            if (id.starts_with("menu:choice:")) {
+                const int index = std::atoi(id.c_str() + 12);
+                if (index >= 0 && size_t(index) < j.controls.choices.size())
+                    lines.push_back({ChoiceLabel(j.controls.choices[index]), 0xffffff, false});
+            } else if (id.starts_with("en") && id.size() == 3) {
                 const int k = id[2] - '0';
                 const int level = k >= 0 && k < 3 ? j.property[k] : 0;
                 const int clue = k >= 0 && k < 3 ? j.property[4 + k] : -1;

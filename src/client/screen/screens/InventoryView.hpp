@@ -46,7 +46,9 @@ namespace perlin::ui {
         bool java1122 = false;
         bool java1201 = false;
         std::array<HudItem, 10> recipePreview;
-        // A Java 1.8.9 container drawn with its own layout (java::WindowKind), or -1.
+        std::vector<std::string> lecternLines;
+        int menuPage = 0;
+        // A Java container drawn with its own layout (java::WindowKind), or -1.
         int javaKind = -1;
         GameSession::JavaScreenView java;
     };
@@ -58,6 +60,7 @@ namespace perlin::ui {
         return SupportsCraftingBook(view) && view.bookOpen;
     }
 
+    constexpr int kMenuRows = 3;
     inline constexpr int kInvPanelW = 176;
     inline constexpr int kInvPanelH = 166;
     inline constexpr int kInvAddrArmor = 36, kInvAddrOffhand = 40, kInvAddrCraft = 41, kInvAddrOutput = 45,

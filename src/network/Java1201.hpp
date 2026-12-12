@@ -71,6 +71,7 @@ namespace perlin::java::v763 {
     std::string_view BlockName(uint32_t state);
     uint16_t CollisionState(uint32_t state, uint16_t base);
     std::string_view EntityName(uint32_t id);
+    std::string_view BannerPatternName(uint32_t id);
     std::string_view SoundName(uint32_t id);
 
     struct Menu {

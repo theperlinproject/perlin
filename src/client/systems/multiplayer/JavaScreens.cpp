@@ -101,6 +101,10 @@ namespace perlin {
         javaTrades.clear();
         javaWindowSeen = {};
         javaBeaconBuilt = false;
+        javaInventory.acceptsInput = [this](int slot, const java::Slot& stack) {
+            return java::v763::AcceptsMenuItem(javaInventory.kind, slot, stack, javaPlay.book);
+        };
+
         javaInventory.canTake = [this](int slot) {
             if (javaInventory.kind != java::WindowKind::Anvil || slot != 2)
                 return true;
@@ -193,6 +197,13 @@ namespace perlin {
         JavaScreenView v;
         const auto& inv = javaInventory;
         v.kind = static_cast<int>(inv.kind);
+        v.window = inv.window;
+        if (java::WorkstationFor(inv.kind)) {
+            const auto mode = gameType.load();
+            v.controls =
+                java::v763::ReadMenuControls(inv, javaPlay.book, javaPlay.tags, mode == 0 || mode == 1);
+        }
+
         std::copy(std::begin(inv.property), std::end(inv.property), v.property.begin());
         v.xpLevel = vitals.level;
         v.creative = instabuild;
@@ -230,6 +241,23 @@ namespace perlin {
         }
         return v;
     }
+    void GameSession::JavaMenuButton(uint8_t window, int button, std::string_view choice) {
+        std::lock_guard lock(statusMutex);
+        if (!javaModern || !inventoryOpen || javaCloseWanted || javaInventory.window != window)
+            return;
+
+        const auto mode = gameType.load();
+        const auto controls =
+            java::v763::ReadMenuControls(javaInventory, javaPlay.book, javaPlay.tags, mode == 0 || mode == 1);
+        java::Writer packet;
+        if (!java::v763::WriteMenuButton(packet, javaInventory, controls, button, choice) ||
+            !SendJava(0x11, packet))
+            return;
+
+        java::v763::SelectMenuChoice(javaInventory, javaPlay.book, button, choice);
+        SyncJavaInventoryLocked();
+    }
+
     // GuiEnchantment.mouseClicked: ContainerEnchantment.enchantItem, then C11.
     void GameSession::JavaEnchant(int option) {
         std::lock_guard lock(statusMutex);

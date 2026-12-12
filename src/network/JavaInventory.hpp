@@ -229,8 +229,24 @@ namespace perlin::java {
         Villager,
         Horse,
         Creative,
+        Grindstone,
+        Lectern,
+        Loom,
+        Smithing,
+        Cartography,
+        Stonecutter,
         Other
     };
+    struct Workstation {
+        WindowKind kind;
+        std::string_view type;
+        int slots;
+        std::array<std::pair<int, int>, 4> positions;
+    };
+
+    const Workstation* WorkstationFor(WindowKind kind);
+    const Workstation* WorkstationFor(std::string_view type);
+
     struct WindowSpec {
         WindowKind kind = WindowKind::Other;
         int slots = 0;
@@ -285,19 +301,12 @@ namespace perlin::java {
         // Slot.canTakeStack overrides (the anvil output) and the client-side side effects of
         // taking an output (SlotMerchantResult, the anvil output slot), set by the session.
         std::function<bool(int)> canTake;
+        std::function<bool(int, const Slot&)> acceptsInput;
+        Slot TransferWorkstation(int index);
+        void RefreshWorkstation(const Inventory& previous);
         std::function<void(int, const Slot&)> pickupHook;
         bool CanTake(int slot) const { return !canTake || canTake(slot); }
-        void Open(uint8_t id, WindowSpec spec) {
-            if (!window)
-                playerAction = action;
-            window = id;
-            kind = spec.kind;
-            container.assign(spec.slots, {});
-            action = 0;
-            std::fill(std::begin(property), std::end(property), 0);
-            dragEvent = dragMode = 0;
-            dragSlots.clear();
-        }
+        void Open(uint8_t id, WindowSpec spec);
         // EntityPlayer.closeScreen: the open container becomes the player's own container again.
         void Close() {
             if (window)
@@ -332,52 +341,12 @@ namespace perlin::java {
         bool CraftResult(int slot) const {
             return slot == 0 && (kind == WindowKind::Player || kind == WindowKind::Workbench);
         }
-        bool Output(int slot) const {
-            return CraftResult(slot) || (kind == WindowKind::Furnace && slot == 2) ||
-                   ((kind == WindowKind::Anvil || kind == WindowKind::Villager) && slot == 2);
-        }
+        bool Output(int slot) const;
         // InventoryCraftResult and InventoryMerchant's result give the whole stack on any decrStackSize.
-        bool WholeTake(int slot) const {
-            return CraftResult(slot) ||
-                   ((kind == WindowKind::Anvil || kind == WindowKind::Villager) && slot == 2);
-        }
+        bool WholeTake(int slot) const;
         // Whether a slot belongs to the player's InventoryPlayer (main, hotbar and player-window armor).
         bool PlayerSlot(int slot) const { return window ? slot >= Own() : slot >= 5; }
-        bool Valid(int slot, const Slot& stack) const {
-            if (Empty(stack))
-                return false;
-            if (PlayerSlot(slot)) {
-                if (!window && slot >= 5 && slot <= 8)
-                    return ArmorSlot(stack.id) == slot;
-                return true;
-            }
-            if (Output(slot))
-                return false;
-            switch (kind) {
-            case WindowKind::Furnace:
-                return slot != 1 || FurnaceFuel(stack.id) || stack.id == 325;
-            case WindowKind::Brewing:
-                if (slot < 3)
-                    return HoldsPotion(stack.id) || (hasOffhand && (stack.id == 438 || stack.id == 441));
-                if (slot == 4 && hasOffhand)
-                    return stack.id == 377;
-                // Modern potions use PotionType NBT, including dragon breath.
-                return PotionIngredient(stack.id, stack.damage) ||
-                       (hasOffhand && stack.id == 437);
-            case WindowKind::Enchanting:
-                return slot == 0 || (stack.id == 351 && stack.damage == 4);
-            case WindowKind::Beacon:
-                return stack.id == 388 || stack.id == 264 || stack.id == 266 || stack.id == 265;
-            case WindowKind::Horse:
-                if (slot == 0)
-                    return stack.id == 329 && Empty(container[0]);
-                if (slot == 1)
-                    return horseArmor && stack.id >= 417 && stack.id <= 419;
-                return true;
-            default:
-                return true;
-            }
-        }
+        bool Valid(int slot, const Slot& stack) const;
         // Slot.getItemStackLimit.
         int Limit(int slot, const Slot& stack) const {
             if (!window && slot >= 5 && slot <= 8)
@@ -418,11 +387,7 @@ namespace perlin::java {
                 return;
             *out = same && any && !Empty(result) ? result : Slot{};
         }
-        void OnPickup(int slot, const Slot& taken) {
-            PickupCrafting(slot, taken);
-            if (pickupHook && !CraftResult(slot) && Output(slot))
-                pickupHook(slot, taken);
-        }
+        void OnPickup(int slot, const Slot& taken);
         // ItemStack.splitStack on the slot (InventoryCraftResult returns the whole stack).
         Slot Decr(int slot, int amount) {
             auto* s = At(slot);
@@ -474,219 +439,7 @@ namespace perlin::java {
             return moved;
         }
         // Container.transferStackInSlot for each 1.8.9 container.
-        Slot Transfer(int index) {
-            auto* slot = At(index);
-            if (!slot || Empty(*slot))
-                return {};
-            Slot moving = *slot;
-            const Slot before = moving;
-            const int n = Own(), end = Size();
-            const auto tail = [&](bool sameSizeNull, bool pickup) -> Slot {
-                const int left = Empty(moving) ? 0 : moving.count;
-                if (left == 0)
-                    *slot = {};
-                else
-                    *slot = moving;
-                if (sameSizeNull && left == before.count)
-                    return {};
-                if (pickup)
-                    OnPickup(index, CraftResult(index) ? before : moving);
-                return before;
-            };
-            const auto merge = [&](int a, int b, bool r) { return MergeStack(moving, a, b, r); };
-            switch (kind) {
-            case WindowKind::Player: {
-                if (index == 0) {
-                    if (!merge(9, 45, true))
-                        return {};
-                } else if (index >= 1 && index < 9) {
-                    if (!merge(9, 45, false))
-                        return {};
-                } else if (const int type = ArmorType(before.id); type >= 0 && Empty(player[5 + type])) {
-                    if (!merge(5 + type, 6 + type, false))
-                        return {};
-                } else if (hasOffhand && before.id == 442 && index != 45 && Empty(player[45])) {
-                    if (!merge(45, 46, false))
-                        return {};
-                } else if (index >= 9 && index < 36) {
-                    if (!merge(36, 45, false))
-                        return {};
-                } else if (index >= 36 && index < 45) {
-                    if (!merge(9, 36, false))
-                        return {};
-                } else if (!merge(9, 45, false))
-                    return {};
-                return tail(true, true);
-            }
-            case WindowKind::Workbench: {
-                if (index == 0) {
-                    if (!merge(10, 46, true))
-                        return {};
-                } else if (index >= 10 && index < 37) {
-                    if (!merge(37, 46, false))
-                        return {};
-                } else if (index >= 37 && index < 46) {
-                    if (!merge(10, 37, false))
-                        return {};
-                } else if (!merge(10, 46, false))
-                    return {};
-                return tail(true, true);
-            }
-            case WindowKind::Furnace: {
-                if (index == 2) {
-                    if (!merge(3, 39, true))
-                        return {};
-                } else if (index != 1 && index != 0) {
-                    if (Smeltable(before.id, before.damage)) {
-                        if (!merge(0, 1, false))
-                            return {};
-                    } else if (FurnaceFuel(before.id)) {
-                        if (!merge(1, 2, false))
-                            return {};
-                    } else if (index >= 3 && index < 30) {
-                        if (!merge(30, 39, false))
-                            return {};
-                    } else if (index >= 30 && index < 39 && !merge(3, 30, false))
-                        return {};
-                } else if (!merge(3, 39, false))
-                    return {};
-                return tail(true, true);
-            }
-            case WindowKind::Brewing: {
-                if (hasOffhand) {
-                    // ContainerBrewingStand: three bottles, ingredient, blaze powder, then 36 player slots.
-                    if (index < 5) {
-                        if (!merge(5, 41, true)) return {};
-                    } else if (before.id == 377) {
-                        if (!merge(4, 5, false) && !merge(3, 4, false)) return {};
-                    } else if (Valid(3, before)) {
-                        if (!merge(3, 4, false)) return {};
-                    } else if (Valid(0, before) && before.count == 1) {
-                        if (!merge(0, 3, false)) return {};
-                    } else if (index < 32) {
-                        if (!merge(32, 41, false)) return {};
-                    } else if (!merge(5, 32, false)) return {};
-                    return tail(true, true);
-                }
-                if ((index < 0 || index > 2) && index != 3) {
-                    if (Empty(container[3]) && Valid(3, before)) {
-                        if (!merge(3, 4, false))
-                            return {};
-                    } else if (HoldsPotion(before.id)) {
-                        if (!merge(0, 3, false))
-                            return {};
-                    } else if (index >= 4 && index < 31) {
-                        if (!merge(31, 40, false))
-                            return {};
-                    } else if (index >= 31 && index < 40) {
-                        if (!merge(4, 31, false))
-                            return {};
-                    } else if (!merge(4, 40, false))
-                        return {};
-                } else if (!merge(4, 40, true))
-                    return {};
-                return tail(true, true);
-            }
-            case WindowKind::Enchanting: {
-                if (index == 0 || index == 1) {
-                    if (!merge(2, 38, true))
-                        return {};
-                } else if (before.id == 351 && before.damage == 4) {
-                    if (!merge(1, 2, true))
-                        return {};
-                } else {
-                    if (!Empty(container[0]) || !Valid(0, before))
-                        return {};
-                    if (SlotTag(before).size() > 1 && before.count == 1) {
-                        container[0] = before;
-                        moving = {};
-                    } else {
-                        container[0] = MakeStack(before.id, 1, before.damage);
-                        Count(moving, moving.count - 1);
-                    }
-                }
-                return tail(true, true);
-            }
-            case WindowKind::Anvil: {
-                if (index == 2) {
-                    if (!merge(3, 39, true))
-                        return {};
-                } else if (index != 0 && index != 1) {
-                    if (index >= 3 && index < 39 && !merge(0, 2, false))
-                        return {};
-                } else if (!merge(3, 39, false))
-                    return {};
-                return tail(true, true);
-            }
-            case WindowKind::Villager: {
-                if (index == 2) {
-                    if (!merge(3, 39, true))
-                        return {};
-                } else if (index != 0 && index != 1) {
-                    if (index >= 3 && index < 30) {
-                        if (!merge(30, 39, false))
-                            return {};
-                    } else if (index >= 30 && index < 39 && !merge(3, 30, false))
-                        return {};
-                } else if (!merge(3, 39, false))
-                    return {};
-                return tail(true, true);
-            }
-            case WindowKind::Beacon: {
-                if (index == 0) {
-                    if (!merge(1, 37, true))
-                        return {};
-                } else if (Empty(container[0]) && Valid(0, before) && before.count == 1) {
-                    if (!merge(0, 1, false))
-                        return {};
-                } else if (index >= 1 && index < 28) {
-                    if (!merge(28, 37, false))
-                        return {};
-                } else if (index >= 28 && index < 37) {
-                    if (!merge(1, 28, false))
-                        return {};
-                } else if (!merge(1, 37, false))
-                    return {};
-                return tail(true, true);
-            }
-            case WindowKind::Horse: {
-                if (index < n) {
-                    if (!merge(n, end, true))
-                        return {};
-                } else if (Valid(1, before) && Empty(container[1])) {
-                    if (!merge(1, 2, false))
-                        return {};
-                } else if (Valid(0, before)) {
-                    if (!merge(0, 1, false))
-                        return {};
-                } else if (n <= 2 || !merge(2, n, false))
-                    return {};
-                return tail(false, false);
-            }
-            case WindowKind::Creative: {
-                // ContainerCreative.transferStackInSlot deletes a hotbar stack and moves nothing.
-                if (index >= end - 9 && index < end)
-                    *slot = {};
-                return {};
-            }
-            case WindowKind::Hopper: {
-                if (index < n) {
-                    if (!merge(n, end, true))
-                        return {};
-                } else if (!merge(0, n, false))
-                    return {};
-                return tail(false, false);
-            }
-            default: { // ContainerChest and ContainerDispenser
-                if (index < n) {
-                    if (!merge(n, end, true))
-                        return {};
-                } else if (!merge(0, n, false))
-                    return {};
-                return tail(kind == WindowKind::Dispenser, kind == WindowKind::Dispenser);
-            }
-            }
-        }
+        Slot Transfer(int index);
         // InventoryPlayer index (hotbar 0..8, main 9..35) to window slot.
         int MainWire(int i) const {
             return window ? (i < 9 ? Own() + 27 + i : Own() + i - 9) : (i < 9 ? 36 + i : i);

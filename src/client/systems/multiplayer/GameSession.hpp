@@ -1096,6 +1096,8 @@ namespace perlin {
             bool hasSecond = false, disabled = false;
         };
         struct JavaScreenView {
+            uint8_t window = 0;
+            java::v763::MenuControls controls;
             int kind = 0;
             std::array<int, 10> property{};
             int xpLevel = 0;
@@ -1111,6 +1113,7 @@ namespace perlin {
             bool horseArmor = false, horseChest = false;
         };
         JavaScreenView GetJavaScreen() const;
+        void JavaMenuButton(uint8_t window, int button, std::string_view choice);
         void JavaEnchant(int option);
         void JavaAnvilFocus(bool focused);
         void JavaAnvilEdited(const std::string& text);
