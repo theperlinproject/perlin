@@ -908,6 +908,29 @@ namespace {
         Reader truncatedLight{padded.bytes};
         Check(v763::Sections(truncatedLight, 1, sections, updates) && !update.Read(truncatedLight, 1),
               "padding does not hide truncated lighting");
+
+        constexpr uint16_t lava = 96;
+        Check(v763::BlockName(lava) == "minecraft:lava", "lava state in protocol 763");
+        Writer floodedSection;
+        floodedSection.U16(8192);
+        floodedSection.U8(0);
+        floodedSection.Var(lava);
+        floodedSection.Var(0);
+        floodedSection.U8(0);
+        floodedSection.Var(4);
+        floodedSection.Var(0);
+
+        Writer floodedColumn;
+        floodedColumn.Raw(Bytes{10, 0, 0, 0});
+        floodedColumn.Array(floodedSection.bytes);
+        floodedColumn.Var(0);
+
+        Reader flooded{floodedColumn.bytes};
+        Check(v763::Sections(flooded, 1, sections, updates) && std::ranges::all_of(sections[0].cells,
+                                                                                   [lava](auto state) {
+                                                                                       return state == lava;
+                                                                                   }),
+              "non-empty blocks and fluids both contribute to the section count");
     }
 
     void TestSlabPlacement() {

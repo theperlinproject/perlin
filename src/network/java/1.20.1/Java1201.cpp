@@ -621,7 +621,9 @@ namespace perlin::java::v763 {
         Reader data{in.Array(2097152)};
         result.resize(count);
         for (auto& section : result) {
-            if (data.U16() > 4096 || !Palette(data, section.cells) || !Palette(data, section.biomes))
+            // The server can count a block and its fluid separately.
+            data.U16();
+            if (!Palette(data, section.cells) || !Palette(data, section.biomes))
                 return false;
             if (std::ranges::any_of(section.cells, [](auto id) {
                     return id >= std::end(blocks)[-1].end;
