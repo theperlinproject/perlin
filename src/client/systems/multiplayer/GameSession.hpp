@@ -143,6 +143,7 @@ namespace perlin {
         bool SendJavaPlace(int x, int y, int z, int face, const float click[3]);
         void PredictJavaBreak(int x, int y, int z);
         void PredictJavaPlace(int x, int y, int z, uint16_t state);
+        bool PredictJavaBlockState(int x, int y, int z, uint16_t wireState);
         // ItemStack.stackSize changes made by the client before the server's slot update.
         void JavaAdjustHeld(int delta, bool offhand = false);
         void SetJavaLocalAppearance(bool enabled);
@@ -827,6 +828,7 @@ namespace perlin {
         void PublishJavaSkin(const std::string& uuid, const std::shared_ptr<const entity::SkinData>& skin);
         void PumpJavaSkins();
         bool HandleJavaPacket(uint32_t id, java::Reader& packet);
+        bool PredictJava1201(int x, int y, int z, java::v763::VerifiedBlock block);
         void ApplyJavaBlockCorrection(const java::v763::BlockCorrection& correction);
         bool DecodeJavaPlayState(uint32_t id, java::Reader& in);
         bool DecodeJavaWorldEvent(uint32_t id, java::Reader& in);

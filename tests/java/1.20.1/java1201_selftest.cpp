@@ -891,6 +891,60 @@ namespace {
         Check(Nibble(update.data[0][1], 0) == 14 && Nibble(update.data[0][1], 1) == 3, "sky nibbles");
     }
 
+    void TestSlabPlacement() {
+        size_t families = 0;
+        for (int id = 1; id < 1255; ++id) {
+            const auto name = v763::ItemName(id);
+            if (!name.ends_with("_slab"))
+                continue;
+
+            ++families;
+            const auto item = v763::ItemStack(id, 1);
+            const auto placed = v763::PlaceSlab(name, 1, 0, 1, 1.0, false);
+            Check(item.id > 0 && placed && v763::BlockName(placed->state) == name,
+                  "slab placement preserves material");
+            const auto result = v763::PlaceSlab(name, placed->state, 0, 1, 0.5, false);
+            Check(result && result->atClick && v763::BlockName(result->state) == name &&
+                      v763::Properties(result->state)->full,
+                  "each matching pair produces a full slab");
+        }
+        Check(families == 57, "all slab items from the 1.20.1 registry");
+
+        const auto oak = "minecraft:oak_slab";
+        const auto side = v763::PlaceSlab(oak, 1, 0, 3, 0.5, false);
+        Check(side && !side->atClick && side->state == 11024, "slab midpoint belongs to lower half");
+
+        const auto above = v763::PlaceSlab(oak, 1, 0, 3, 0.500000001, false);
+        Check(above && above->state == 11022, "slab placement retains double hit precision");
+        const auto submerged = v763::PlaceSlab(oak, 1, 80, 1, 1, false);
+        Check(submerged && submerged->state == 11023, "bottom slab keeps source water");
+        const auto flowing = v763::PlaceSlab(oak, 1, 81, 0, 0, false);
+        Check(flowing && flowing->state == 11022, "top slab displaces flowing water");
+
+        const auto merged = v763::PlaceSlab(oak, 11023, UINT16_MAX, 1, 0.5, false);
+        Check(merged && merged->atClick && merged->state == 11026,
+              "merge clears water before acknowledgement");
+        const auto beside = v763::PlaceSlab(oak, 11024, 0, 2, 0.5, false);
+        Check(beside && !beside->atClick && beside->state == 11024, "lower hit beside a lower slab");
+        const auto sideMerge = v763::PlaceSlab(oak, 11021, 0, 4, 0.5, false);
+        Check(sideMerge && sideMerge->atClick && sideMerge->state == 11026, "lower side merges top slab");
+
+        const auto cherry = v763::PlaceSlab("minecraft:cherry_slab", 1, 11054, 2, 0.3, false);
+        Check(cherry && !cherry->atClick && cherry->state == 11056, "adjacent modern slab becomes double");
+        Check(!v763::PlaceSlab(oak, 1, 11054, 2, 0.3, false), "different wood cannot merge");
+        Check(!v763::PlaceSlab(oak, 1, UINT16_MAX, 4, 0.1, false), "unloaded adjacent state");
+        Check(!v763::PlaceSlab(oak, 1, 11026, 4, 0.1, false), "no third slab");
+        Check(!v763::PlaceSlab("minecraft:stone", 1, 0, 0, 0, false), "non-slab item");
+
+        const auto* wet = v763::Properties(11023);
+        const auto* dry = v763::Properties(11026);
+        Check(wet && wet->fluid == 1 && dry && dry->fluid == 0, "prediction changes fluid contact");
+        const auto lower = v763::Boxes(wet->collision);
+        const auto full = v763::Boxes(dry->collision);
+        Check(lower.size() == 1 && lower.front()[4] == 0.5 && full.size() == 1 && full.front()[4] == 1,
+              "predicted slab merge changes collision height");
+    }
+
     void TestPrediction() {
         v763::BlockPredictions pending;
         const v763::BlockLocation first{-1, -64, 1};
@@ -1650,6 +1704,7 @@ int main(int argc, char** argv) {
     TestActions();
     TestScreens();
     TestMapAndCompletion();
+    TestSlabPlacement();
     TestPrediction();
     TestChatHistory();
     TestSections();

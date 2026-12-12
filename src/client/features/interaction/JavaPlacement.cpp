@@ -23,6 +23,20 @@ namespace perlin::interaction {
         using namespace physics::java189;
         using namespace physics::java189::interact;
 
+        std::string SlabItemName(const java::Slot& held) {
+            if (java::Empty(held))
+                return {};
+
+            const std::string name = held.id >= 4096 ? std::string(java::v763::ItemName(held.id - 4096))
+                                                     : java::ItemName(held.id, held.damage);
+            return name.ends_with("_slab") ? name : std::string{};
+        }
+
+        uint16_t WireStateAt(GameSession& live, int x, int y, int z) {
+            const auto states = live.NetLevel().JavaStatesSnapshot(x >> 4, z >> 4);
+            return states ? states->WireState(x, y, z) : UINT16_MAX;
+        }
+
         // Entity.preventEntitySpawning: the entities World.checkNoEntityCollision rejects.
         bool Blocks(const entity::Entity& e) {
             if (e.isItem)
@@ -252,6 +266,44 @@ namespace perlin::interaction {
             return offhand ? hudState.offhand.name
                            : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].name;
         };
+        if (live.ServerProtocol() == 763) {
+            const auto slab = SlabItemName(held);
+            if (!slab.empty()) {
+                const auto hit = WireStateAt(live, x, y, z);
+                const auto adjacent = WireStateAt(live, ox, oy, oz);
+                const bool replace = Replaceable(clicked, RawAt(live, x, y - 1, z));
+                const auto result =
+                    java::v763::PlaceSlab(slab, hit, adjacent, face, aimHit.point.y - y, replace);
+                if (!result)
+                    return false;
+
+                const int px = result->atClick ? x : ox;
+                const int py = result->atClick ? y : oy;
+                const int pz = result->atClick ? z : oz;
+                if (!mayEdit(px, py, pz, face))
+                    return false;
+
+                const auto* traits = java::v763::Properties(result->state);
+                if (!traits)
+                    return false;
+
+                for (const auto& bounds : java::v763::Boxes(traits->collision)) {
+                    const BoxY box{bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]};
+                    if (!clear(px, py, pz, box, false))
+                        return false;
+                }
+
+                if (!live.PredictJavaBlockState(px, py, pz, result->state))
+                    return false;
+
+                sounds.PlayBlockEvent(slab, "place", glm::dvec3(px + 0.5, py + 0.5, pz + 0.5));
+                if (!creative)
+                    live.JavaAdjustHeld(-1, offhand);
+
+                return true;
+            }
+        }
+
         const int id = held.id;
         if (const int block = ItemBlockOf(id, live.IsJava1122())) {
             if (id == 425) { // ItemBanner
@@ -538,7 +590,8 @@ namespace perlin::interaction {
                 if (BlockId(raw) == 137)
                     live.JavaOpenCommandBlock(x, y, z); // CommandBlockLogic.tryOpenEditCommandBlock
             }
-            if (!activated && !java::Empty(held) && ItemBlockOf(held.id, live.IsJava1122()) &&
+            const bool modernSlab = live.ServerProtocol() == 763 && !SlabItemName(held).empty();
+            if (!activated && !modernSlab && !java::Empty(held) && ItemBlockOf(held.id, live.IsJava1122()) &&
                 !JavaCanPlaceItemBlock(live, held, x, y, z, face))
                 return false;
         }

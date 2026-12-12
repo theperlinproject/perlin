@@ -89,19 +89,35 @@ namespace perlin {
     }
 
     void GameSession::PredictJavaPlace(int x, int y, int z, uint16_t state) {
-        if (javaPlay.modern) {
-            const auto states = netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
-            if (!states || !javaPlay.sequence)
-                return;
-
-            const java::v763::VerifiedBlock original{netLevel.GetBlock(x, y, z), states->Get(x, y, z),
-                                                     states->WireState(x, y, z)};
-            javaPlay.predictions.Predict({x, y, z}, javaPlay.sequence, original, javaPlay.position);
-            netLevel.SetJavaBlock(x, y, z, JavaBlock(state), state, state == 0 ? 0 : UINT16_MAX);
+        if (!javaPlay.modern) {
+            SetJavaWorldBlock(x, y, z, state);
             return;
         }
 
-        SetJavaWorldBlock(x, y, z, state);
+        const uint16_t wireState = state == 0 ? 0 : UINT16_MAX;
+        PredictJava1201(x, y, z, {JavaBlock(state), state, wireState});
+    }
+
+    bool GameSession::PredictJavaBlockState(int x, int y, int z, uint16_t wireState) {
+        if (!javaPlay.modern || java::v763::BlockName(wireState).empty())
+            return false;
+
+        const auto [local, raw] = Java1201Block(wireState);
+        return PredictJava1201(x, y, z, {local, raw, wireState});
+    }
+
+    bool GameSession::PredictJava1201(int x, int y, int z, java::v763::VerifiedBlock block) {
+        const auto states = netLevel.JavaStatesSnapshot(x >> 4, z >> 4);
+        const auto dimension = JavaDimension();
+        const int section = (y >> 4) - dimension.bottom;
+        if (!states || !javaPlay.sequence || section < 0 || section >= dimension.sections)
+            return false;
+
+        const java::v763::VerifiedBlock original{netLevel.GetBlock(x, y, z), states->Get(x, y, z),
+                                                 states->WireState(x, y, z)};
+        javaPlay.predictions.Predict({x, y, z}, javaPlay.sequence, original, javaPlay.position);
+        netLevel.SetJavaBlock(x, y, z, block.local, block.raw, block.wireState);
+        return true;
     }
 
     void GameSession::SetJavaWorldBlock(int x, int y, int z, uint16_t state) {

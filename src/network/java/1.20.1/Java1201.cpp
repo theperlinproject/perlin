@@ -1,5 +1,6 @@
 #include "network/java/1.20.1/Java1201.hpp"
 #include "network/java/1.20.1/Java1201Play.hpp"
+#include "network/java/1.20.1/Java1201Traits.hpp"
 #include "network/java/JavaWire.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaChat.hpp"
@@ -240,6 +241,48 @@ namespace perlin::java::v763 {
     std::string_view BlockName(uint32_t state) {
         auto it = std::ranges::upper_bound(blocks, state, {}, &BlockRange::end);
         return it == std::end(blocks) ? std::string_view{} : it->name;
+    }
+
+    std::optional<SlabPlacement> PlaceSlab(std::string_view item, uint16_t clicked, uint16_t adjacent,
+                                           int face, double height, bool replaceClicked) {
+        if (!item.ends_with("_slab") || face < 0 || face > 5 || !std::isfinite(height))
+            return std::nullopt;
+
+        const auto block = std::ranges::find(blocks, item, &BlockRange::name);
+        if (block == std::end(blocks) || !Properties(clicked))
+            return std::nullopt;
+
+        // The registry generator checks the order of the wet and dry pairs.
+        const uint16_t top = block->end - 6;
+        const uint16_t bottom = top + 2;
+        const uint16_t doubled = bottom + 2;
+        const bool upperHalf = height > 0.5;
+        const bool side = face >= 2;
+
+        if (clicked >= top && clicked < block->end) {
+            const bool mergeBottom =
+                clicked >= bottom && clicked < doubled && (face == 1 || (side && upperHalf));
+            const bool mergeTop = clicked < bottom && (face == 0 || (side && !upperHalf));
+            replaceClicked = mergeBottom || mergeTop;
+        }
+
+        const auto target = replaceClicked ? clicked : adjacent;
+        const auto* traits = Properties(target);
+        if (!traits)
+            return std::nullopt;
+
+        if (target >= top && target < doubled)
+            return SlabPlacement{static_cast<uint16_t>(doubled + 1), replaceClicked};
+
+        const auto name = BlockName(target);
+        if (!replaceClicked && traits->contact != Contact::Air && name != "minecraft:water" &&
+            name != "minecraft:lava")
+            return std::nullopt;
+
+        const bool placeTop = face == 0 || (side && upperHalf);
+        const bool waterlogged = name == "minecraft:water" && traits->depth == 0;
+        const auto first = placeTop ? top : bottom;
+        return SlabPlacement{static_cast<uint16_t>(first + (waterlogged ? 0 : 1)), replaceClicked};
     }
 
     uint16_t CollisionState(uint32_t state, uint16_t base) {

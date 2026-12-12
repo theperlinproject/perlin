@@ -51,6 +51,15 @@ def collision_variant(name, properties):
 ordered = sorted(blocks.items(), key=lambda pair: pair[1]["states"][0]["id"])
 for index, (name, block) in enumerate(ordered):
     assert registries["minecraft:block"]["entries"][name]["protocol_id"] == index
+    if name.endswith("_slab"):
+        # Slab placement uses the six states in this exact order.
+        expected = [
+            {"type": kind, "waterlogged": wet}
+            for kind in ("top", "bottom", "double")
+            for wet in ("true", "false")
+        ]
+        assert [state["properties"] for state in block["states"]] == expected, name
+
     for state in block["states"]:
         assert state["id"] == start
         variant = collision_variant(name, state.get("properties", {}))

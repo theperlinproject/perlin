@@ -82,6 +82,14 @@ namespace perlin::java::v763 {
     uint32_t BlockIdForState(uint32_t state);
     std::string_view BlockName(uint32_t state);
     uint16_t CollisionState(uint32_t state, uint16_t base);
+
+    struct SlabPlacement {
+        uint16_t state;
+        bool atClick;
+    };
+
+    std::optional<SlabPlacement> PlaceSlab(std::string_view item, uint16_t clicked, uint16_t adjacent,
+                                           int face, double height, bool replaceClicked);
     std::string_view EntityName(uint32_t id);
     std::string_view BannerPatternName(uint32_t id);
     std::string_view SoundName(uint32_t id);
