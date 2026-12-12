@@ -70,8 +70,14 @@ namespace perlin {
             javaDimensions.clear();
             javaChatTypes.clear();
             java::v763::Biomes biomes;
-            if (!java::v763::Registry(in, javaDimensions, biomes, javaChatTypes))
+            java::v763::TrimRegistry trims;
+            if (!java::v763::Registry(in, javaDimensions, biomes, javaChatTypes, &trims))
                 return false;
+
+            {
+                std::lock_guard lock(statusMutex);
+                javaTrims = std::move(trims);
+            }
 
             javaBiomeIds.clear();
             for (const auto& [id, name] : biomes) {

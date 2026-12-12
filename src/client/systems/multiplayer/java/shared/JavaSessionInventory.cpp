@@ -494,6 +494,19 @@ namespace perlin {
                 }
 
                 predicted.RefreshWorkstation(javaInventory);
+                if (predicted.kind == java::WindowKind::Smithing && predicted.container.size() == 4 &&
+                    predicted.container != javaInventory.container) {
+                    const auto inputs = std::span<const java::Slot>(predicted.container).first(3);
+                    std::span<const uint32_t> trimmable;
+                    const auto items = javaPlay.tags.find("minecraft:item");
+                    if (items != javaPlay.tags.end()) {
+                        const auto armor = items->second.find("minecraft:trimmable_armor");
+                        if (armor != items->second.end())
+                            trimmable = armor->second;
+                    }
+
+                    predicted.container[3] = javaPlay.book.SmithingResult(inputs, javaTrims, trimmable);
+                }
 
                 java::Writer packet;
                 packet.U8(javaInventory.window);

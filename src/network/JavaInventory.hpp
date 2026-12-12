@@ -305,6 +305,7 @@ namespace perlin::java {
         Slot TransferWorkstation(int index);
         void RefreshWorkstation(const Inventory& previous);
         std::function<void(int, const Slot&)> pickupHook;
+        void (*takeCraftingResult)(Inventory&, const Slot&) = nullptr;
         bool CanTake(int slot) const { return !canTake || canTake(slot); }
         void Open(uint8_t id, WindowSpec spec);
         // EntityPlayer.closeScreen: the open container becomes the player's own container again.

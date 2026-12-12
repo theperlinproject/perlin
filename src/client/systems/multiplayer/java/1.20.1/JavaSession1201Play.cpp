@@ -79,10 +79,40 @@ namespace perlin {
     }
 
     std::vector<GameSession::ItemStackInfo> GameSession::JavaRecipePreview(size_t cycle) {
-        std::lock_guard lock(statusMutex);
+        std::scoped_lock lock(statusMutex, worldExtraMutex);
         const auto& book = javaPlay.book;
-        if (book.ghost.empty() || (javaInventory.window && javaInventory.kind != java::WindowKind::Workbench))
+        if (javaInventory.window && javaInventory.kind != java::WindowKind::Workbench)
             return {};
+
+        if (book.ghost.empty()) {
+            // CraftingMenu only updates the result on the server. Keep a local
+            // preview out of the slot changes reported by container clicks.
+            const std::span<const java::Slot> slots =
+                javaInventory.window ? std::span<const java::Slot>(javaInventory.container)
+                                     : std::span<const java::Slot>(javaInventory.player);
+            const size_t count = javaInventory.window ? 9 : 4;
+            if (slots.size() <= count || !java::Empty(slots[0]))
+                return {};
+
+            const auto grid = slots.subspan(1, count);
+            bool expandable = false;
+            if (count == 9 && java::v763::SlotName(grid[4]) == "minecraft:filled_map") {
+                const auto id = java::v763::DescribeItem(grid[4]).map;
+                if (const auto map = maps.find(id); map != maps.end()) {
+                    expandable = map->second.javaScale < 4;
+                    for (const auto& icon : map->second.javaIcons) {
+                        if (icon.type == 8 || icon.type == 9)
+                            expandable = false;
+                    }
+                }
+            }
+
+            const auto result = book.SpecialResult(grid, expandable);
+            if (java::Empty(result))
+                return {};
+
+            return {JavaItemView(result)};
+        }
 
         const auto recipe = std::ranges::find(book.recipes, book.ghost, &java::v763::Recipe::id);
         if (recipe == book.recipes.end())

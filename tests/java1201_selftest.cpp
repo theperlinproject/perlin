@@ -536,6 +536,22 @@ namespace {
         packet.U32(9);
         packet.Raw(Bytes{0, 0});
 
+        registry("minecraft:trim_material", "example:pink");
+        packet.U8(10);
+        name("element");
+        packet.U8(8);
+        name("ingredient");
+        name("minecraft:redstone");
+        packet.Raw(Bytes{0, 0, 0});
+
+        registry("minecraft:trim_pattern", "example:lines");
+        packet.U8(10);
+        name("element");
+        packet.U8(8);
+        name("template_item");
+        name("minecraft:coast_armor_trim_smithing_template");
+        packet.Raw(Bytes{0, 0, 0});
+
         registry("minecraft:chat_type", "minecraft:msg_command_outgoing");
         packet.U8(3);
         name("id");
@@ -567,7 +583,11 @@ namespace {
         v763::Dimensions dimensions;
         v763::Biomes biomes;
         v763::ChatTypes types;
-        Check(v763::Registry(in, dimensions, biomes, types) && !in.Remaining(), "registry payload");
+        v763::TrimRegistry trims;
+        Check(v763::Registry(in, dimensions, biomes, types, &trims) && !in.Remaining(), "registry payload");
+        Check(trims.patterns.at("minecraft:coast_armor_trim_smithing_template") == "example:lines" &&
+                  trims.materials.at("minecraft:redstone") == "example:pink",
+              "server-defined trim entries");
 
         const auto& overworld = dimensions.at("minecraft:overworld");
         Check(overworld.bottom == -4 && overworld.sections == 24 && overworld.sky, "dimension limits");
@@ -963,6 +983,206 @@ namespace {
         return stack;
     }
 
+    Slot Ingredient(std::string_view shortName, const Nbt& tag) {
+        const auto stack = MenuStack("minecraft:" + std::string(shortName));
+        return EncodeSlot(stack.id, 1, stack.damage, &tag);
+    }
+
+    Slot Special(std::string_view type, std::initializer_list<Slot> items, bool expandable = false) {
+        std::array<Slot, 9> grid;
+        Check(items.size() <= grid.size(), "valid test recipe");
+        std::ranges::copy(items, grid.begin());
+        v763::RecipeBook book;
+        auto& recipe = book.recipes.emplace_back();
+        recipe.type = type == "decorated_pot" ? "minecraft:crafting_decorated_pot"
+                                              : "minecraft:crafting_special_" + std::string(type);
+        return book.SpecialResult(grid, expandable);
+    }
+
+    void TestSpecialRecipes() {
+        const auto red = MenuStack("minecraft:red_dye");
+        const auto blue = MenuStack("minecraft:blue_dye");
+        const auto helmet = MenuStack("minecraft:leather_helmet");
+        auto result = Special("armordye", {helmet, red, blue});
+        Check(v763::DescribeItem(result).display.color == 11359128, "dye brightness from client");
+        auto tag = Nbt::MakeCompound();
+        auto display = Nbt::MakeCompound();
+        display.Set("color", Nbt::MakeShort(1000));
+        tag.Set("display", display);
+        result =
+            Special("armordye", {Ingredient("leather_horse_armor", tag), MenuStack("minecraft:white_dye")});
+        Check(v763::DescribeItem(result).display.color == 8159731, "existing color contributes to mix");
+        Check(Empty(Special("armordye", {helmet, helmet, red})), "reject second leather item");
+
+        tag = Nbt::MakeCompound();
+        tag.Set("Custom", Nbt::MakeShort(1));
+        result = Special("shulkerboxcoloring", {Ingredient("red_shulker_box", tag), blue});
+        Check(v763::SlotName(result) == "minecraft:blue_shulker_box" && SlotNbt(result) == tag,
+              "shulker color retains contents");
+
+        tag.Set("generation", Nbt::MakeShort(1));
+        const auto blank = MenuStack("minecraft:writable_book", 5);
+        result = Special("bookcloning", {Ingredient("written_book", tag), blank, blank});
+        Check(result.count == 2 && SlotNbt(result)->Find("generation")->i == 2,
+              "copies count occupied slots");
+        Check(Empty(Special("bookcloning", {result, blank})), "do not copy second generation");
+
+        Inventory crafting;
+        crafting.takeCraftingResult = v763::TakeCraftingResult;
+        crafting.Open(1, {WindowKind::Workbench, 10});
+        crafting.container[0] = result;
+        crafting.container[1] = Ingredient("written_book", tag);
+        crafting.container[2] = blank;
+        crafting.container[3] = blank;
+        crafting.Click(0, 0, 0, false);
+        Check(crafting.cursor == result && crafting.container[1] == Ingredient("written_book", tag) &&
+                  crafting.container[2].count == 4 && crafting.container[3].count == 4 &&
+                  Empty(crafting.container[0]),
+              "keep written book and wait for server output");
+
+        const auto paper = MenuStack("minecraft:paper");
+        tag = Nbt::MakeCompound();
+        tag.Set("map", Nbt::MakeShort(12));
+        const auto filled = Ingredient("filled_map", tag);
+        const auto empty = MenuStack("minecraft:map");
+        result = Special("mapcloning", {filled, empty, empty});
+        Check(result.count == 3 && v763::DescribeItem(result).map == 12, "map copies include original");
+        const auto ring = {paper, paper, paper, paper, filled, paper, paper, paper, paper};
+        Check(Empty(Special("mapextending", ring)), "unknown or explorer map cannot expand");
+        result = Special("mapextending", ring, true);
+        Check(SlotNbt(result)->Find("map_scale_direction")->i == 1, "defer new map ID to server");
+
+        auto patterns = Nbt::MakeList(Nbt::Compound);
+        auto pattern = Nbt::MakeCompound();
+        pattern.Set("Pattern", Nbt::MakeString("cr"));
+        patterns.list.push_back(pattern);
+        auto block = Nbt::MakeCompound();
+        block.Set("Patterns", patterns);
+        tag = Nbt::MakeCompound();
+        tag.Set("BlockEntityTag", block);
+        const auto banner = Ingredient("red_banner", tag);
+        Check(Special("bannerduplicate", {MenuStack("minecraft:red_banner"), banner}) == banner,
+              "banner duplication preserves source patterns");
+        Check(Empty(Special("bannerduplicate", {MenuStack("minecraft:blue_banner"), banner})),
+              "different banner bases");
+        result = Special("shielddecoration", {MenuStack("minecraft:shield"), banner});
+        const auto shield = SlotNbt(result);
+        Check(shield && shield->Find("BlockEntityTag")->Find("Base")->i == 14, "red shield base");
+        Check(Empty(Special("shielddecoration", {result, banner})), "reject decorated shield");
+
+        crafting.Close();
+        crafting.hasOffhand = true;
+        crafting.player[0] = banner;
+        crafting.player[1] = banner;
+        crafting.player[2] = MenuStack("minecraft:red_banner", 3);
+        Check(crafting.SwapOffhand(0) && crafting.player[45] == banner && crafting.player[1] == banner &&
+                  crafting.player[2].count == 2 && Empty(crafting.player[0]),
+              "offhand pickup keeps patterned banner");
+
+        crafting.player[0] = MenuStack("minecraft:cake");
+        crafting.player[1] = MenuStack("minecraft:milk_bucket");
+        crafting.player[2] = MenuStack("minecraft:sugar");
+        crafting.Click(0, 0, 1, false);
+        Check(v763::SlotName(crafting.player[1]) == "minecraft:bucket" && Empty(crafting.player[2]),
+              "shift pickup leaves an empty bucket");
+
+        const auto brick = MenuStack("minecraft:brick");
+        const auto angler = MenuStack("minecraft:angler_pottery_sherd");
+        const auto heart = MenuStack("minecraft:heart_pottery_sherd");
+        result = Special("decorated_pot", {{}, angler, {}, brick, {}, heart, {}, brick});
+        const auto pot = SlotNbt(result);
+        const auto& sherds = pot->Find("BlockEntityTag")->Find("sherds")->list;
+        Check(sherds.size() == 4 && sherds[0].s == v763::SlotName(angler) &&
+                  sherds[2].s == v763::SlotName(heart),
+              "pot decoration order");
+
+        const auto powder = MenuStack("minecraft:gunpowder");
+        result =
+            Special("firework_star", {powder, red, blue, MenuStack("minecraft:fire_charge"),
+                                      MenuStack("minecraft:glowstone_dust"), MenuStack("minecraft:diamond")});
+        const auto star = SlotNbt(result);
+        const auto* burst = star->Find("Explosion");
+        Check(burst->Find("Type")->i == 1 && burst->Find("Trail")->i && burst->Find("Flicker")->i &&
+                  burst->Find("Colors")->ints == std::vector<int32_t>{11743532, 2437522},
+              "firework star data");
+        result = Special("firework_star_fade", {result, MenuStack("minecraft:yellow_dye")});
+        Check(SlotNbt(result)->Find("Explosion")->Find("FadeColors")->ints.front() == 14602026,
+              "star fade color");
+        result = Special("firework_rocket", {paper, powder, powder, result});
+        const auto rocket = SlotNbt(result);
+        Check(result.count == 3 && rocket->Find("Fireworks")->Find("Flight")->i == 2 &&
+                  rocket->Find("Fireworks")->Find("Explosions")->list.size() == 1,
+              "rocket payload");
+        Check(Empty(Special("firework_rocket", {paper, powder, powder, powder, powder})),
+              "rocket powder limit");
+
+        tag = Nbt::MakeCompound();
+        tag.Set("Damage", Nbt::MakeShort(220));
+        auto enchants = Nbt::MakeList(Nbt::Compound);
+        auto curse = Nbt::MakeCompound();
+        curse.Set("id", Nbt::MakeString("minecraft:vanishing_curse"));
+        curse.Set("lvl", Nbt::MakeShort(1));
+        enchants.list.push_back(curse);
+        tag.Set("Enchantments", enchants);
+        auto sword = Ingredient("iron_sword", tag);
+        tag.Set("Damage", Nbt::MakeShort(210));
+        result = Special("repairitem", {sword, Ingredient("iron_sword", tag)});
+        Check(v763::DescribeItem(result).damage == 168 && *SlotNbt(result)->Find("Enchantments") == enchants,
+              "repair bonus and curse retention");
+
+        result = Special("suspiciousstew",
+                         {MenuStack("minecraft:bowl"), MenuStack("minecraft:red_mushroom"),
+                          MenuStack("minecraft:brown_mushroom"), MenuStack("minecraft:dandelion")});
+        const auto stew = SlotNbt(result);
+        const auto& effect = stew->Find("Effects")->list.front();
+        Check(effect.Find("EffectId")->i == 23 && effect.Find("EffectDuration")->i == 7, "stew effect ticks");
+
+        tag = Nbt::MakeCompound();
+        tag.Set("Potion", Nbt::MakeString("minecraft:poison"));
+        const auto potion = Ingredient("lingering_potion", tag);
+        const auto arrow = MenuStack("minecraft:arrow");
+        result = Special("tippedarrow", {arrow, arrow, arrow, arrow, potion, arrow, arrow, arrow, arrow});
+        Check(result.count == 8 && v763::SlotName(result) == "minecraft:tipped_arrow" &&
+                  SlotNbt(result) == tag,
+              "tipped arrow potion");
+    }
+
+    void TestSmithingResult() {
+        auto tag = Nbt::MakeCompound();
+        tag.Set("Damage", Nbt::MakeShort(9));
+        const auto helm = Ingredient("diamond_helmet", tag);
+        const auto upgrade = MenuStack("minecraft:netherite_upgrade_smithing_template");
+        const auto ingot = MenuStack("minecraft:netherite_ingot");
+        v763::RecipeBook book;
+        auto& recipe = book.recipes.emplace_back();
+        recipe.type = "minecraft:smithing_transform";
+        recipe.ingredients = {{upgrade}, {helm}, {ingot}};
+        recipe.result = MenuStack("minecraft:netherite_helmet");
+        std::array inputs{upgrade, helm, ingot};
+        const auto upgraded = book.SmithingResult(inputs, {}, {});
+        Check(upgraded.id == recipe.result.id && SlotNbt(upgraded) == tag, "smithing preserves base tags");
+        std::swap(inputs[0], inputs[2]);
+        Check(Empty(book.SmithingResult(inputs, {}, {})), "smithing order");
+
+        const auto coast = MenuStack("minecraft:coast_armor_trim_smithing_template");
+        const auto gem = MenuStack("minecraft:redstone");
+        inputs = {coast, helm, gem};
+        recipe.type = "minecraft:smithing_trim";
+        recipe.ingredients = {{coast}, {helm}, {gem}};
+        v763::TrimRegistry trims;
+        trims.patterns["minecraft:coast_armor_trim_smithing_template"] = "example:lines";
+        trims.materials["minecraft:redstone"] = "example:pink";
+        Check(Empty(book.SmithingResult(inputs, trims, {})), "require trimmable armor tag");
+        const std::array trimmable{uint32_t(v763::ItemId("minecraft:diamond_helmet"))};
+        auto decorated = book.SmithingResult(inputs, trims, trimmable);
+        const auto trim = SlotNbt(decorated);
+        Check(trim && trim->Find("Trim")->Find("material")->s == "example:pink" &&
+                  trim->Find("Trim")->Find("pattern")->s == "example:lines" && trim->Find("Damage")->i == 9,
+              "use registry trim and preserve damage");
+        inputs[1] = decorated;
+        Check(Empty(book.SmithingResult(inputs, trims, trimmable)), "duplicate trim has no result");
+    }
+
     void TestWorkstations() {
         for (int id = 0; id < 24; ++id)
             Check(v763::MenuLayout(id).has_value(), "all 1.20.1 menu IDs open");
@@ -1210,6 +1430,8 @@ int main(int argc, char** argv) {
     TestRegistry();
     TestItemDetails();
     TestInventory();
+    TestSpecialRecipes();
+    TestSmithingResult();
     TestWorkstations();
     TestTeams();
     TestRegistryTraits();

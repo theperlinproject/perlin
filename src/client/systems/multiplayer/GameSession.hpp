@@ -1540,6 +1540,7 @@ namespace perlin {
         java::v763::ChatHistory javaChatHistory;
         java::v763::ChatSigner javaChatSigner;
         java::v763::PlayState javaPlay;
+        java::v763::TrimRegistry javaTrims;
         std::unordered_map<uint32_t, std::vector<uint32_t>> javaPassengers;
         float javaEyeHeight = 1.62f;
         std::vector<ItemStackInfo> javaRecipeOutputs;

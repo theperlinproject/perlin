@@ -76,6 +76,7 @@ namespace perlin {
         javaChatHistory = {};
         javaChatSigner = {};
         javaPlay = {};
+        javaTrims = {};
         javaRecipeOutputs.clear();
         javaChatPeers.clear();
         javaSecureChat = false;
@@ -149,6 +150,8 @@ namespace perlin {
             std::lock_guard lock(statusMutex);
             javaInventory = {};
             javaInventory.hasOffhand = IsJava1122() || javaModern;
+            if (javaModern)
+                javaInventory.takeCraftingResult = java::v763::TakeCraftingResult;
             javaCooldowns1122.clear();
             javaSlotViewCache = {};
             ResetJavaWindowLocked();

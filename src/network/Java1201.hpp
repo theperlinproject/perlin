@@ -95,6 +95,7 @@ namespace perlin::java::v763 {
 
     std::string_view ItemName(int id);
     int ItemId(std::string_view name);
+    Slot ItemStack(int id, int count);
     bool ReadMap(Reader& in, MapPatch& patch, bool& iconsChanged);
     bool ReadSuggestions(Reader& in, std::string_view request, std::vector<std::string>& values);
     bool ReadOffers(Reader& in, std::vector<Trade>& offers);
@@ -125,7 +126,13 @@ namespace perlin::java::v763 {
 
     using ChatTypes = std::unordered_map<uint32_t, ChatType>;
 
-    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes);
+    struct TrimRegistry {
+        std::unordered_map<std::string, std::string> patterns;
+        std::unordered_map<std::string, std::string> materials;
+    };
+
+    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes,
+                  TrimRegistry* trims = nullptr);
     bool ReadChatLine(Reader& in, const ChatTypes& chatTypes, std::optional<std::string_view> signedText,
                       RichChat& line, bool& visible);
 

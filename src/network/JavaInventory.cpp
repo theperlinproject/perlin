@@ -218,7 +218,8 @@ namespace perlin::java {
             return false;
 
         std::swap(offhand, *target);
-        if (WorkstationFor(kind) && Output(slot) && !Empty(offhand))
+        const bool craft = takeCraftingResult && CraftResult(slot);
+        if ((WorkstationFor(kind) || craft) && Output(slot) && !Empty(offhand))
             OnPickup(slot, offhand);
 
         return true;
@@ -322,6 +323,11 @@ namespace perlin::java {
                     container[slot] = taken;
             }
 
+            return;
+        }
+
+        if (takeCraftingResult && CraftResult(slot)) {
+            takeCraftingResult(*this, taken);
             return;
         }
 

@@ -73,6 +73,10 @@ namespace perlin::java::v763 {
         bool Craftable(std::span<const Slot> stacks) const;
     };
 
+    struct TrimRegistry;
+
+    void TakeCraftingResult(Inventory& inventory, const Slot& output);
+
     struct RecipeBook {
         std::vector<Recipe> recipes;
         std::set<std::string> unlocked;
@@ -80,6 +84,9 @@ namespace perlin::java::v763 {
         std::array<uint8_t, 8> settings{};
         std::string ghost;
 
+        Slot SpecialResult(std::span<const Slot> grid, bool expandableMap = false) const;
+        Slot SmithingResult(std::span<const Slot> inputs, const TrimRegistry& trims,
+                            std::span<const uint32_t> trimmable) const;
         bool Replace(Reader& in);
         bool Update(Reader& in);
     };

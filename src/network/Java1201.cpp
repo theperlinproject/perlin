@@ -412,7 +412,23 @@ namespace perlin::java::v763 {
         return true;
     }
 
-    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes) {
+    static void ReadTrimEntries(const json::Value& root, const char* registry, const char* field,
+                                std::unordered_map<std::string, std::string>& items) {
+        const auto* entries = RegistryEntries(root, registry);
+        if (!entries || !entries->IsArray())
+            return;
+
+        for (const auto& entry : entries->array) {
+            const auto* name = entry.Find("name");
+            const auto* element = entry.Find("element");
+            const auto* item = element ? element->Find(field) : nullptr;
+            if (name && name->IsString() && item && item->IsString())
+                items.try_emplace(item->string, name->string);
+        }
+    }
+
+    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes,
+                  TrimRegistry* trims) {
         if (in.U8() != 10)
             return false;
 
@@ -475,7 +491,16 @@ namespace perlin::java::v763 {
             biomes.emplace(uint16_t(value), name->string);
         }
 
-        return !dimensions.empty() && !biomes.empty() && ReadChatTypes(root, chatTypes);
+        if (dimensions.empty() || biomes.empty() || !ReadChatTypes(root, chatTypes))
+            return false;
+
+        if (trims) {
+            *trims = {};
+            ReadTrimEntries(root, "minecraft:trim_pattern", "template_item", trims->patterns);
+            ReadTrimEntries(root, "minecraft:trim_material", "ingredient", trims->materials);
+        }
+
+        return true;
     }
 
     static json::Value SignFace(const json::Value& face) {
@@ -1050,22 +1075,33 @@ namespace perlin::java::v763 {
         return false;
     }
 
-    bool ReadItem(Reader& in, Slot& item) {
-        item = {};
-        if (!in.U8())
-            return in.ok;
-        auto id = in.Var();
-        item.count = in.U8();
-        if (!id || id >= std::size(itemNames) || item.count > 127)
-            return false;
+    Slot ItemStack(int id, int count) {
+        if (id <= 0 || size_t(id) >= std::size(itemNames) || count < 0 || count > 127)
+            return {};
 
+        Slot item;
+        item.count = count;
         static const auto mapping = LegacyItems();
         if (auto it = mapping.find(std::string(itemNames[id])); it != mapping.end()) {
             item.id = it->second.first;
             item.damage = it->second.second;
         } else
-            item.id = 4096 + int(id);
+            item.id = 4096 + id;
 
+        return item;
+    }
+
+    bool ReadItem(Reader& in, Slot& item) {
+        item = {};
+        if (!in.U8())
+            return in.ok;
+
+        const auto id = in.Var();
+        const auto count = in.U8();
+        if (!id || id >= std::size(itemNames) || count > 127)
+            return false;
+
+        item = ItemStack(int(id), count);
         auto start = in.at;
         if (!ReadNbtRoot(in))
             return false;

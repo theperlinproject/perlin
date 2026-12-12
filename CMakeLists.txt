@@ -1158,7 +1158,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     add_executable(java1201_selftest tests/java1201_selftest.cpp
         src/network/JavaChat.cpp
         src/network/JavaInventory.cpp src/util/JsonValue.cpp
-        src/network/Java1201Chat.cpp src/network/Java1201Play.cpp
+        src/network/Java1201Chat.cpp src/network/Java1201Play.cpp src/network/Java1201Recipes.cpp
         src/network/Java1201.cpp src/network/JavaTarget.cpp src/network/JavaProtocol.cpp
         src/network/JavaConnection.cpp src/network/JavaWire.cpp src/util/ModSocket.cpp src/util/WebSocket.cpp)
     target_include_directories(java1201_selftest PRIVATE src)
@@ -1176,7 +1176,8 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
         src/client/systems/multiplayer/java/1.8.9/Session.cpp
         src/client/systems/multiplayer/java/1.12.2/Session.cpp
         src/client/systems/multiplayer/java/1.20.1/Session.cpp
-        src/network/Java1201.cpp src/network/Java1201Play.cpp src/network/JavaInventory.cpp
+        src/network/Java1201.cpp src/network/Java1201Play.cpp src/network/Java1201Recipes.cpp
+        src/network/JavaInventory.cpp
         src/network/JavaTarget.cpp src/network/JavaWire.cpp src/util/JsonValue.cpp)
     target_include_directories(java_session_test_objects PRIVATE src)
     target_compile_features(java_session_test_objects PRIVATE cxx_std_23)
