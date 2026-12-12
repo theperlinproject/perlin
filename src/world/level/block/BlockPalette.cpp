@@ -25,6 +25,18 @@ namespace perlin {
             o += s;
         }
 
+        bool HasNativeWallStates(std::string_view name) {
+            // These definitions add components to walls whose states are registered natively.
+            constexpr std::string_view walls[] = {
+                "minecraft:calcite_wall",
+                "minecraft:packed_ice_brick_wall",
+                "minecraft:polished_calcite_brick_wall",
+                "minecraft:polished_calcite_wall",
+                "minecraft:snow_brick_wall",
+            };
+            return std::ranges::find(walls, name) != std::ranges::end(walls);
+        }
+
         uint32_t Fnv1a(const std::string& b) {
             uint32_t h = 0x811c9dc5u;
             for (unsigned char c : b) {
@@ -236,7 +248,7 @@ namespace perlin {
                 return a.first < b.first;
             });
             if (path == "block_states.json" && !sequenceFrozen) {
-                if (rec.size() > 3 && rec[size_t{3}].boolean(false))
+                if (rec.size() > 3 && rec[size_t{3}].boolean(false) && !HasNativeWallStates(name))
                     dataDrivenHashes.insert(hash);
                 const bool reserved = name == "cinnabar:reserved";
                 const uint64_t key = reserved ? (baseKeys.empty() ? 0 : baseKeys.back()) : NameSortKey(name);
