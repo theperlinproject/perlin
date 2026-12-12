@@ -878,6 +878,12 @@ namespace {
         Check(sign.data.Find("FrontText")->Find("Text")->string == "North", "sign front");
         Check(sign.data.Find("BackText")->Find("Text")->string == "South", "sign back");
 
+        Writer padded;
+        padded.Raw(Bytes{10, 0, 0, 0});
+        data.Raw(Bytes(15, 0));
+        padded.Array(data.bytes);
+        padded.Var(0);
+
         Writer light;
         light.Var(1);
         light.U64(2);
@@ -889,6 +895,19 @@ namespace {
         Reader input{light.bytes};
         Check(update.Read(input, 24), "sky mask");
         Check(Nibble(update.data[0][1], 0) == 14 && Nibble(update.data[0][1], 1) == 3, "sky nibbles");
+
+        padded.Raw(light.bytes);
+        Reader paddedColumn{padded.bytes};
+        Check(v763::Sections(paddedColumn, 1, sections, updates), "vanilla section array padding");
+        Check(sections[0].cells[12] == 1 && sections[0].biomes[63] == 4 && updates.empty(),
+              "padded sections preserve block, biome and block entity alignment");
+        Check(update.Read(paddedColumn, 1) && Nibble(update.data[0][1], 0) == 14,
+              "light follows the declared section array");
+
+        padded.bytes.pop_back();
+        Reader truncatedLight{padded.bytes};
+        Check(v763::Sections(truncatedLight, 1, sections, updates) && !update.Read(truncatedLight, 1),
+              "padding does not hide truncated lighting");
     }
 
     void TestSlabPlacement() {

@@ -629,8 +629,11 @@ namespace perlin::java::v763 {
                 return false;
         }
 
-        if (!data.ok || data.Remaining())
+        // Vanilla can allocate more bytes than its section writers use. The length
+        // prefix already delimits the array, including its unused tail.
+        if (!data.ok)
             return false;
+
         auto n = in.Var();
         if (n > in.Remaining() / 5)
             return false;
