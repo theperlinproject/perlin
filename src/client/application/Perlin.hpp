@@ -616,7 +616,8 @@ namespace perlin {
             [this] { return replayStudio.HidesHud(); },
             renderer, levelRenderer, entityRenderer, dollSelf, screens, replayCtl,
             [this](int w, int h) { modHost.DrawModTint(w, h); },
-            [this](int w, int h, bool under) { modHost.DrawModGfx(w, h, under); }}};
+            [this](int w, int h, bool under) { modHost.DrawModGfx(w, h, under); },
+            &interaction.aimHit}};
         worldview::EntityPass entityPass{worldview::EntityPass::Deps{
             BlockPalette::Instance(),
             uiAssets,

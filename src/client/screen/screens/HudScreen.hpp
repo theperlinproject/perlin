@@ -16,6 +16,10 @@
 #include "client/ui/Hud.hpp"
 #include "client/ui/HudAnimation.hpp"
 
+namespace perlin {
+    struct AimHit;
+}
+
 namespace perlin::screen {
     class HudScreen {
     public:
@@ -48,6 +52,7 @@ namespace perlin::screen {
             replay::ReplayController& replayCtl;
             std::function<void(int, int)> drawModTint;
             std::function<void(int, int, bool)> drawModGfx;
+            const AimHit* aimHit = nullptr;
         };
 
         explicit HudScreen(Deps deps);
@@ -103,6 +108,7 @@ namespace perlin::screen {
         replay::ReplayController& replayCtl;
         std::function<void(int, int)> drawModTint;
         std::function<void(int, int, bool)> drawModGfx;
+        const AimHit* aimHit;
         double hudRetry = 0;
         bool hudBootstrap = false;
 

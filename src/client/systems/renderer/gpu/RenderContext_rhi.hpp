@@ -209,7 +209,7 @@ namespace perlin {
         bool QueryNativeHandles(NativeHandleInfo& out) const override;
 
         void UploadCrosshair(const Texture& image) override;
-        void DrawHudCursor(float x, float y, float w, float h) override;
+        void DrawHudCursor(float x, float y, float w, float h, int attack) override;
         void UploadSkyTextures(const Texture& sun, const Texture& moon, const Texture& clouds) override;
         void UploadEndSkyTexture(const Texture& endSky) override;
         void UploadCustomSkyTextures(const std::vector<Texture>& textures) override;
@@ -927,6 +927,7 @@ namespace perlin {
         uint8_t lastLightmap[kLightmapBytes] = {};
         bool lightmapValid = false;
         int crosshairPx = 0;
+        void DrawCursorLayer(float x, float y, float w, float h, float u, float top, float bottom);
         std::vector<TexRec> uiTextures;
         static constexpr uint32_t kUiTexSlotBits = 20;
         static constexpr uint32_t kUiTexSlotMask = (1u << kUiTexSlotBits) - 1u;

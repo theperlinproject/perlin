@@ -198,8 +198,13 @@ namespace perlin {
         return JavaAttackStrength(0.5f) > 0.9f;
     }
 
-    float GameSession::JavaAttackStrength(float partial) const {
+    float GameSession::JavaAttackStrength(float partial, bool* slowAttack) const {
         std::lock_guard lock(attrMutex);
+        if (slowAttack) {
+            const double speed = javaModern ? javaAttack1201.speed : javaAttackCooldown.speed;
+            *slowAttack = speed > 0 && static_cast<float>(20.0 / speed) > 5.f;
+        }
+
         if (javaModern)
             return physics::java1201::AttackStrength(javaAttack1201.ticks, javaAttack1201.speed, partial);
 

@@ -1070,6 +1070,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_link_libraries(java189_protocol_selftest PRIVATE miniz OpenSSL::Crypto)
     add_test(NAME java189_protocol_selftest COMMAND java189_protocol_selftest)
     add_executable(java189_events_selftest tests/java189_events_selftest.cpp
+        src/network/JavaChat.cpp
         src/util/JsonValue.cpp src/client/systems/model/BlockEntities.cpp)
     target_include_directories(java189_events_selftest PRIVATE src)
     target_compile_features(java189_events_selftest PRIVATE cxx_std_23)
@@ -1123,6 +1124,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_link_libraries(java189_oauth_selftest PRIVATE Threads::Threads)
     add_test(NAME java189_oauth_selftest COMMAND java189_oauth_selftest)
     add_executable(java189_inventory_selftest tests/java189_inventory_selftest.cpp
+        src/network/JavaChat.cpp
         src/network/JavaInventory.cpp src/network/JavaTarget.cpp src/util/JsonValue.cpp)
     target_include_directories(java189_inventory_selftest PRIVATE src)
     target_compile_features(java189_inventory_selftest PRIVATE cxx_std_23)
@@ -1173,6 +1175,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     set_tests_properties(java1201_selftest PROPERTIES TIMEOUT 30)
 
     add_library(java_session_test_objects OBJECT
+        src/network/JavaChat.cpp
         src/client/systems/multiplayer/java/Session.cpp
         src/client/systems/multiplayer/java/1.8.9/Session.cpp
         src/client/systems/multiplayer/java/1.12.2/Session.cpp
@@ -1633,7 +1636,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_include_directories(screen_animation_selftest PRIVATE src)
     target_compile_features(screen_animation_selftest PRIVATE cxx_std_23)
     add_test(NAME screen_animation_selftest COMMAND screen_animation_selftest)
-    add_executable(crosshair_selftest tests/crosshair_selftest.cpp)
+    add_executable(crosshair_selftest tests/crosshair_selftest.cpp src/client/ui/Crosshair.cpp)
     target_include_directories(crosshair_selftest PRIVATE src)
     target_compile_features(crosshair_selftest PRIVATE cxx_std_23)
     add_test(NAME crosshair_selftest COMMAND crosshair_selftest)
@@ -2204,6 +2207,7 @@ if(PERLIN_BUILD_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT PERLIN_IOS)
     target_link_libraries(item_nbt_selftest PRIVATE perlin_protocol)
     add_test(NAME item_nbt_selftest COMMAND item_nbt_selftest)
     add_executable(book_screen_selftest tests/book_screen_selftest.cpp
+        src/network/JavaChat.cpp
         src/client/systems/multiplayer/ItemNbtInfo.cpp src/client/systems/text/FormatCodes.cpp
         src/client/systems/resources/JavaPack.cpp src/util/JsonValue.cpp)
     target_include_directories(book_screen_selftest PRIVATE src)

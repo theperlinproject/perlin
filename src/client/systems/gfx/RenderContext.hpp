@@ -258,7 +258,7 @@ namespace perlin {
         virtual void RequestFrameCapture(CaptureSink) {}
 
         virtual void UploadCrosshair(const Texture& image) = 0;
-        virtual void DrawHudCursor(float x, float y, float w, float h) = 0;
+        virtual void DrawHudCursor(float x, float y, float w, float h, int attack) = 0;
         virtual void UploadSkyTextures(const Texture& sun, const Texture& moon, const Texture& clouds) = 0;
         virtual void UploadEndSkyTexture(const Texture&) {}
         virtual void UploadCustomSkyTextures(const std::vector<Texture>&) {}

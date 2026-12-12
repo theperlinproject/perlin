@@ -458,6 +458,18 @@ namespace perlin::javapack {
              {0, 64, 182, 5},
              "hud/experience_bar_background"},
             {"experience_bar_full", "textures/gui/icons.png", {0, 69, 182, 5}, "hud/experience_bar_progress"},
+            {"attack_track",
+             "textures/gui/icons.png",
+             {36, 94, 16, 4},
+             "hud/crosshair_attack_indicator_background"},
+            {"attack_fill",
+             "textures/gui/icons.png",
+             {52, 94, 16, 4},
+             "hud/crosshair_attack_indicator_progress"},
+            {"attack_ready",
+             "textures/gui/icons.png",
+             {68, 94, 16, 16},
+             "hud/crosshair_attack_indicator_full"},
             {"cross_hair", "textures/gui/icons.png", {0, 0, 15, 15}, "hud/crosshair"},
         };
 

@@ -1,4 +1,5 @@
 #include "network/JavaLegacyText.hpp"
+#include "client/systems/player/Interaction.hpp"
 #include <algorithm>
 #include "client/screen/screens/HudScreen.hpp"
 #include "client/systems/multiplayer/HudItemConvert.hpp"
@@ -152,7 +153,7 @@ namespace perlin::screen {
           worldCovered(std::move(d.worldCovered)), replayHidesHud(std::move(d.replayHidesHud)),
           renderer(d.renderer), levelRenderer(d.levelRenderer), entityRenderer(d.entityRenderer),
           dollSelf(d.dollSelf), screens(d.screens), replayCtl(d.replayCtl),
-          drawModTint(std::move(d.drawModTint)), drawModGfx(std::move(d.drawModGfx)) {}
+          drawModTint(std::move(d.drawModTint)), drawModGfx(std::move(d.drawModGfx)), aimHit(d.aimHit) {}
 
     void HudScreen::FillHudChat(ui::HudState& s) {
         ui::ChatLog::Layout layout = ui::ChatLayoutFor(options.chat);
@@ -476,9 +477,19 @@ namespace perlin::screen {
         if (attackIndicator && s.visible && s.mode != ui::GameMode::Spectator &&
             camera.mode == PerspectiveMode::FirstPerson && !screens.AnyCoveringOpen() &&
             !replayCtl.Playing() && !inputManager.Raw().TouchInteract()) {
-            const float strength = live->JavaAttackStrength(.5f);
-            if (strength < 1.0f)
-                s.javaAttackIndicator = std::clamp(static_cast<int>(strength * 17.0f), 0, 16);
+            bool slowAttack = false;
+            const float strength = live->JavaAttackStrength(0.f, &slowAttack);
+            bool living = false;
+            if (slowAttack && strength >= 1.f && aimHit && aimHit->kind == AimHit::Kind::Entity) {
+                entity::Entity target;
+                if (live->Entities().Find(aimHit->entity, target)) {
+                    living = !target.spectator && target.health != 0 &&
+                             (target.isPlayer || target.health > 0 ||
+                              target.attributes.contains("minecraft:health") ||
+                              target.type == "minecraft:armor_stand");
+                }
+            }
+            s.javaAttackIndicator = ui::AttackIndicator(strength, slowAttack, living);
         }
         FillHudScreenAnimation(s, *live);
         if (worldCovered())
@@ -824,6 +835,6 @@ namespace perlin::screen {
             (camera.mode == PerspectiveMode::FirstPerson || options.thirdPersonCrosshair) &&
             hudState.mode != ui::GameMode::Spectator && !inputManager.Raw().TouchInteract() &&
             hud->Cursor(cx, cy, cw, ch))
-            renderer->DrawHudCursor(cx, cy, cw, ch);
+            renderer->DrawHudCursor(cx, cy, cw, ch, hudState.javaAttackIndicator);
     }
 }

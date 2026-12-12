@@ -186,7 +186,7 @@ namespace perlin {
         void JavaResetAttackCooldown();
         bool JavaSprintAttackBonus() const;
         bool JavaAllied(const std::string& member) const;
-        float JavaAttackStrength(float partial = 0.0f) const;
+        float JavaAttackStrength(float partial = 0.0f, bool* slowAttack = nullptr) const;
         size_t JavaAttachedRocketCount() const;
         java::v1122::AdvancementState JavaAdvancements() const;
         bool JavaSelectAdvancementTab(const std::optional<std::string>& tab);

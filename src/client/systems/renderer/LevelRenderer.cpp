@@ -140,7 +140,12 @@ namespace perlin {
                 }
             }
             if (found) {
-                context.UploadCrosshair(cross);
+                Texture track, fill, ready;
+                auto& pack = TexturePack::Instance();
+                pack.Load("textures/ui/attack_track.png", track);
+                pack.Load("textures/ui/attack_fill.png", fill);
+                pack.Load("textures/ui/attack_ready.png", ready);
+                context.UploadCrosshair(ui::CursorAtlas(cross, track, fill, ready));
                 crosshairLoaded = true;
             }
         }

@@ -185,6 +185,17 @@ int main() {
           "New (formerly known as Old) joined the game");
     Check(ChatText(R"({"translate":"commands.message.display.incoming","with":["Alex","Hello"]})") ==
           "Alex whispers to you: Hello");
+    Check(ChatText(R"({"translate":"commands.generic.permission","color":"red"})") ==
+          "\xc2\xa7"
+          "cYou do not have permission to use this command.");
+    Check(
+        ChatText(
+            R"({"translate":"chat.type.admin","with":["Server",{"translate":"commands.op.success","with":["notchvues"]}]})") ==
+        "[Server: Made notchvues a server operator]");
+    Check(ChatText(R"({"translate":"gameMode.changed","with":[{"translate":"gameMode.creative"}]})") ==
+          "Your game mode has been updated to Creative Mode");
+    Check(ChatText(R"({"translate":"example.key","fallback":"%2$s %% %1$s","with":["A","B"]})") == "B % A");
+    Check(ChatText(R"({"translate":"gameMode.survival","fallback":"wrong"})") == "Survival Mode");
     auto legacy = LegacyDisplayText("\xc2\xa7"
                                     "9\xc2\xa7"
                                     "nA\xc2\xa7"
