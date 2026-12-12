@@ -62,6 +62,7 @@ namespace perlin::java::v763 {
     const BlockTraits* Properties(uint32_t state);
     std::span<const Bounds> Boxes(ShapeSlice slice);
     std::array<double, 3> BlockOffset(const BlockTraits& block, int x, int z);
+    uint32_t MapPixel(uint8_t color);
     const ItemTraits* ItemProperties(uint32_t item);
     const EntitySize* DimensionsForEntity(uint32_t type);
 }

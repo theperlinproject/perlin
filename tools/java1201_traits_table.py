@@ -101,6 +101,14 @@ def generate(data, reports):
     sizes = [f"{{{scalar(w)}, {scalar(h)}}}" for w, h in data["entities"]]
     emit_array("EntitySize", "dimensions", sizes, 2)
 
+    # The Java image uses ABGR. Perlin's map storage uses ARGB.
+    palette = []
+    for pixel in data["map_palette"]:
+        argb = (pixel & 0xFF00FF00) | ((pixel & 0xFF) << 16) | ((pixel >> 16) & 0xFF)
+        palette.append(f"0x{argb:08x}u")
+    assert len(palette) == 256
+    emit_array("uint32_t", "mapPixels", palette, 8)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

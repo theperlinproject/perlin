@@ -28,6 +28,12 @@ def entity_sizes(count):
         yield [field.getFloat(size) for field in fields]
 
 
+def map_palette():
+    color = method("dxi", "b", JInt.class_)
+    for code in range(256):
+        yield int(color(None, JInt(code))) & 0xFFFFFFFF
+
+
 def item_properties(count):
     lookup = method("cfu", "b", JInt.class_)
     limit = method("cfu", "l")
@@ -102,6 +108,7 @@ def main():
         "entities": list(entity_sizes(len(registry["minecraft:entity_type"]["entries"]))),
         "items": list(item_properties(len(registry["minecraft:item"]["entries"]))),
         "states": list(block_properties(count)),
+        "map_palette": list(map_palette()),
     }
     args.output.write_text(json.dumps(result))
 

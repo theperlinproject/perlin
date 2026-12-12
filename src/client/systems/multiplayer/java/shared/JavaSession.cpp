@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "network/Java1201Traits.hpp"
 #include "network/JavaChunks.hpp"
 #include "network/Java1122SessionWire.hpp"
 #include "network/Java1122Registry.hpp"
@@ -1695,8 +1696,11 @@ namespace perlin {
                     m.pixels.resize(16384);
                 for (int yy = 0; yy < patch.height; yy++)
                     for (int xx = 0; xx < patch.width; xx++) {
-                        int x = patch.x + xx, y = patch.y + yy;
-                        m.pixels[y * 128 + x] = java::MapArgb(patch.pixels[yy * patch.width + xx], x, y);
+                        const int x = patch.x + xx;
+                        const int y = patch.y + yy;
+                        const auto code = patch.pixels[yy * patch.width + xx];
+                        m.pixels[y * 128 + x] = javaModern ? java::v763::MapPixel(code)
+                                                          : java::MapArgb(code, x, y);
                     }
             }
             ++m.revision;

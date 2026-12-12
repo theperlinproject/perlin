@@ -562,6 +562,10 @@ namespace {
     }
 
     void TestMapAndCompletion() {
+        Check(v763::MapPixel(0) == 0 && v763::MapPixel(248) == 0, "transparent map colors");
+        Check(v763::MapPixel(6) == 0xff7fb238 && v763::MapPixel(18) == 0xffff0000, "ARGB channel order");
+        Check(v763::MapPixel(144) == 0xff937c71 && v763::MapPixel(246) == 0xff7fa796, "extended map palette");
+
         const Bytes map{2, 1, 0, 1, 1, 4, 0xfe, 2, 8, 0, 2, 1, 4, 3, 2, 1, 2};
         Reader data{map};
         MapPatch patch;

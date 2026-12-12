@@ -35,6 +35,10 @@ namespace perlin::java::v763 {
         return {std::clamp(dx, -limit, limit), dy, std::clamp(dz, -limit, limit)};
     }
 
+    uint32_t MapPixel(uint8_t color) {
+        return mapPixels[color];
+    }
+
     const ItemTraits* ItemProperties(uint32_t item) {
         return item < std::size(items) ? &items[item] : nullptr;
     }
