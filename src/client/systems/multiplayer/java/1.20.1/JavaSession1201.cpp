@@ -970,15 +970,12 @@ namespace perlin {
         }
 
         case 0x40: {
-            in.String();
-            in.String();
-            in.U8();
-            if (in.U8())
-                in.String();
+            modern::PackOffer offer;
+            if (!modern::ReadPackOffer(in, offer))
+                return false;
 
-            java::Writer decline;
-            decline.Var(1);
-            return in.ok && JavaTransport()->Send(0x24, decline.bytes);
+            JavaResourcePack(offer.url, offer.hash, offer.required, offer.prompt);
+            return true;
         }
 
         // These payloads share a session handler with protocol 47.

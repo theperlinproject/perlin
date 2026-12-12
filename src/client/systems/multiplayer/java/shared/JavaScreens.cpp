@@ -696,25 +696,49 @@ namespace perlin {
     }
 
     // ------------------------------------------------------------ server resource packs
-    void GameSession::JavaResourcePack(const std::string& url, const std::string& hash) {
-        const auto status = [&](int s) {
-            java::Writer p;
-            p.String(hash);
-            p.Var(static_cast<uint32_t>(s));
-            SendJava(0x19, p);
-        };
-        if (url.starts_with("level://")) {
+    void GameSession::JavaPackStatus(const std::string& hash, java::v763::PackStatus status) {
+        if (javaModern) {
+            if (auto* connection = JavaTransport())
+                connection->Send(0x24, java::v763::PackResponse(status).bytes);
+            return;
+        }
+
+        java::Writer packet;
+        packet.String(hash);
+        packet.Var(static_cast<uint32_t>(status));
+        SendJava(0x19, packet);
+    }
+
+    void GameSession::JavaCancelPack() {
+        std::lock_guard lock(javaPackMutex);
+        ++javaPackSerial;
+        if (javaPackJob)
+            javaPackJob->cancel = true;
+        javaPackJob.reset();
+    }
+
+    void GameSession::JavaResourcePack(const std::string& url, const std::string& hash, bool required,
+                                       const std::string& prompt) {
+        using java::v763::PackStatus;
+        if (javaModern) {
+            JavaCancelPack();
+            java::v763::PackUrl target;
+            if (!java::v763::ParsePackUrl(url, target)) {
+                JavaPackStatus(hash, PackStatus::Failed);
+                return;
+            }
+        } else if (url.starts_with("level://")) {
             const fs::path file = fs::path(paths::DataDir()) / "saves" / url.substr(8);
             std::error_code ec;
             if (fs::is_regular_file(file, ec)) {
-                status(3);
+                JavaPackStatus(hash, PackStatus::Accepted);
                 std::lock_guard lock(javaPackMutex);
                 javaPackJob = std::make_shared<JavaPackJob>();
                 javaPackJob->hash = hash;
                 javaPackJob->path = file.string();
                 javaPackJob->done = true;
             } else
-                status(2);
+                JavaPackStatus(hash, PackStatus::Failed);
             return;
         }
         const std::string key = LowerAscii(serverAddress);
@@ -722,33 +746,52 @@ namespace perlin {
         const auto* mode = modes.Find(key);
         const std::string m = mode && mode->IsString() ? mode->string : "prompt";
         if (m == "enabled") {
-            status(3);
+            JavaPackStatus(hash, PackStatus::Accepted);
             JavaDownloadPack(url, hash);
             return;
         }
-        if (m == "disabled") {
-            status(1);
+        if (m == "disabled" && !required) {
+            JavaPackStatus(hash, PackStatus::Declined);
             return;
         }
         JavaLocalForm f;
         f.kind = JavaLocalForm::Kind::PackPrompt;
         f.actions = {url, hash};
+        f.packSerial = javaPackSerial.load();
+        f.required = required;
         json::Value form = json::Value::MakeObject();
         form.Set("type", json::Value("modal"));
         form.Set("title", json::Value("Server Resource Pack"));
-        form.Set(
-            "content",
-            json::Value(
-                "This server recommends the use of a custom resource pack.\nWould you like to download and install it automagically?"));
+        std::string message = required
+                                  ? "This server requires a resource pack. Declining will disconnect you."
+                                  : "This server offers a resource pack. Download and apply it?";
+        if (!prompt.empty())
+            message += "\n\n" + java::ChatText(prompt);
+
+        form.Set("content", json::Value(message));
         form.Set("button1", json::Value("Yes"));
-        form.Set("button2", json::Value("No"));
+        form.Set("button2", json::Value(required ? "Disconnect" : "No"));
         std::lock_guard lk(serverUiMutex);
         PushJavaFormLocked(std::move(f), form.Dump());
     }
+
     // ResourcePackRepository.downloadResourcePack and HttpUtil.downloadResourcePack.
     void GameSession::JavaDownloadPack(const std::string& url, const std::string& hash) {
         auto job = std::make_shared<JavaPackJob>();
         job->hash = hash;
+        if (javaModern) {
+            job->path = (fs::path(PackDir()) / "763" / java::v763::PackDigest(url)).string();
+            {
+                std::lock_guard lock(javaPackMutex);
+                javaPackJob = job;
+            }
+
+            std::string uuid = JavaTransport() ? JavaTransport()->UUID() : std::string();
+            std::erase(uuid, '-');
+            std::thread(JavaDownload1201Pack, job, url, playerName, std::move(uuid)).detach();
+            return;
+        }
+
         bool hex = hash.size() == 40 && std::ranges::all_of(hash, [](char c) {
                        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
                    });
@@ -850,26 +893,35 @@ namespace perlin {
         }).detach();
     }
     bool GameSession::TakeJavaPackApply(std::string& path) {
-        std::lock_guard lock(javaPackMutex);
-        if (!javaPackJob || !javaPackJob->done || javaPackJob->taken || javaPackJob->cancel)
-            return false;
-        javaPackJob->taken = true;
-        path = javaPackJob->path;
-        return true;
+        {
+            std::lock_guard lock(javaPackMutex);
+            if (!javaPackJob || !javaPackJob->done || javaPackJob->taken || javaPackJob->cancel)
+                return false;
+
+            javaPackJob->taken = true;
+            if (javaPackJob->valid) {
+                path = javaPackJob->path;
+                return true;
+            }
+        }
+
+        JavaPackApplied(false);
+        return false;
     }
-    // The resource reload finished: C19 SUCCESSFULLY_LOADED.
-    void GameSession::JavaPackApplied() {
+
+    void GameSession::JavaPackApplied(bool loaded) {
         std::string hash;
         {
             std::lock_guard lock(javaPackMutex);
-            if (!javaPackJob)
+            if (!javaPackJob || !javaPackJob->taken || javaPackJob->cancel)
                 return;
+
             hash = javaPackJob->hash;
+            javaPackJob.reset();
         }
-        java::Writer p;
-        p.String(hash);
-        p.Var(0);
-        SendJava(0x19, p);
+
+        using java::v763::PackStatus;
+        JavaPackStatus(hash, loaded || !javaModern ? PackStatus::Loaded : PackStatus::Failed);
     }
 
     // ------------------------------------------------------------ local form answers
@@ -937,19 +989,31 @@ namespace perlin {
             return true;
         }
         case JavaLocalForm::Kind::PackPrompt: {
-            if (!answered || !answer.IsBool() || f.actions.size() < 2)
-                return true; // GuiYesNo closed: no answer
-            const std::string& url = f.actions[0];
-            const std::string& hash = f.actions[1];
-            json::Value modes = LoadModes();
-            modes.Set(LowerAscii(serverAddress), json::Value(answer.boolean ? "enabled" : "disabled"));
-            { std::ofstream(ModesFile()) << modes.Dump(2); }
-            java::Writer p;
-            p.String(hash);
-            p.Var(answer.boolean ? 3u : 1u);
-            SendJava(0x19, p);
-            if (answer.boolean)
+            if (f.actions.size() < 2 || f.packSerial != javaPackSerial.load())
+                return true;
+            if (!javaModern && (!answered || !answer.IsBool()))
+                return true;
+
+            const bool accepted = answered && answer.IsBool() && answer.boolean;
+            const auto& url = f.actions[0];
+            const auto& hash = f.actions[1];
+            if (accepted || !f.required) {
+                json::Value modes = LoadModes();
+                modes.Set(LowerAscii(serverAddress), json::Value(accepted ? "enabled" : "disabled"));
+                std::ofstream(ModesFile()) << modes.Dump(2);
+            }
+
+            using java::v763::PackStatus;
+            JavaPackStatus(hash, accepted ? PackStatus::Accepted : PackStatus::Declined);
+            if (accepted) {
                 JavaDownloadPack(url, hash);
+            } else if (f.required) {
+                const std::string reason = "The server requires its resource pack.";
+                SetDisconnectInfo(-1, reason, false);
+                FailConnect(reason);
+                if (auto* connection = JavaTransport())
+                    connection->Close();
+            }
             return true;
         }
         }

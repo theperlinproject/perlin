@@ -123,6 +123,23 @@ int main() {
         WriteFile(tmp / "packs/JavaFolder" / f[0], f[1]);
 
     TexturePack& pack = TexturePack::Instance();
+    {
+        std::string error;
+        pack.SetServerOverlay((tmp / "packs/Java.zip").string());
+        CHECK(!pack.ServerOverlayLoaded());
+        CHECK(pack.OpenStack((tmp / "packs").string(), {}, error));
+        CHECK(pack.ServerOverlayLoaded());
+        Texture loaded;
+        CHECK(pack.Load("textures/blocks/stone.png", loaded) && loaded.width == 32);
+
+        pack.SetServerOverlay((tmp / "packs/missing.zip").string());
+        CHECK(pack.OpenStack((tmp / "packs").string(), {"JavaFolder"}, error));
+        CHECK(!pack.ServerOverlayLoaded() && !error.empty());
+        pack.SetServerOverlay({});
+        pack.Close();
+        CHECK(!pack.ServerOverlayLoaded());
+    }
+
     for (const char* name : {"Java.zip", "JavaFolder"}) {
         std::string error;
         CHECK(pack.Open((tmp / "packs").string(), name, error));

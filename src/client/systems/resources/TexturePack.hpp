@@ -20,6 +20,7 @@ namespace perlin {
         void Close();
         // A server resource pack (Java S48): the top pack of every stack until cleared.
         void SetServerOverlay(std::string path);
+        bool ServerOverlayLoaded() const;
         bool Active() const;
         uint64_t Generation() const { return generation.load(); }
         bool Load(const std::string& rel, Texture& out) const;

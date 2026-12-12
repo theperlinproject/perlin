@@ -71,6 +71,7 @@ namespace perlin {
         serverProtocol = static_cast<int>(javaVersion);
         netLevel.SetJavaProtocol(static_cast<uint32_t>(javaVersion));
         javaDimensions.clear();
+        JavaCancelPack();
         javaModernBlocks.clear();
         javaWorldKey.clear();
         javaChatHistory = {};

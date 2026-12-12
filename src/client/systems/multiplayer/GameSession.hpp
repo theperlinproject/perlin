@@ -4,6 +4,7 @@
 #include "network/JavaConnection.hpp"
 #include "network/Java1201.hpp"
 #include "network/Java1201Chat.hpp"
+#include "network/Java1201Pack.hpp"
 #include "network/Java1201Play.hpp"
 #include "client/systems/multiplayer/java/Session.hpp"
 #include "client/systems/multiplayer/bedrock/Session.hpp"
@@ -1143,7 +1144,7 @@ namespace perlin {
         void JavaOpenCommandMinecart(uint64_t eid);
         void JavaSpectatorMenu();
         bool TakeJavaPackApply(std::string& path);
-        void JavaPackApplied();
+        void JavaPackApplied(bool loaded);
         EquipmentSnapshot<ItemStackInfo> GetEquipment() const {
             std::lock_guard lock(statusMutex);
             return CopyEquipment<ItemStackInfo>(inventory);
@@ -1600,13 +1601,17 @@ namespace perlin {
             } kind = Kind::Command;
             std::vector<std::string> actions;
             java::CommandBlockEdit command;
+            bool required = false;
+            uint64_t packSerial = 0;
         };
         std::map<uint32_t, JavaLocalForm> javaForms;
         uint32_t javaFormSerial = 0;
         struct JavaPackJob {
             std::string path, hash;
+            bool valid = true;
             std::atomic<bool> done{false}, taken{false}, cancel{false};
         };
+        std::atomic<uint64_t> javaPackSerial{0};
         std::mutex javaPackMutex;
         std::shared_ptr<JavaPackJob> javaPackJob;
         void JavaWindowOpenedLocked();
@@ -1624,7 +1629,12 @@ namespace perlin {
         void JavaShowCommandBlock(java::CommandBlockEdit edit);
         void JavaSpectatorPlayers(const std::vector<std::string>& names);
         void JavaSpectatorTeams();
-        void JavaResourcePack(const std::string& url, const std::string& hash);
+        void JavaResourcePack(const std::string& url, const std::string& hash, bool required = false,
+                              const std::string& prompt = {});
+        void JavaPackStatus(const std::string& hash, java::v763::PackStatus status);
+        void JavaCancelPack();
+        static void JavaDownload1201Pack(std::shared_ptr<JavaPackJob> job, std::string url,
+                                         std::string username, std::string uuid);
         void JavaDownloadPack(const std::string& url, const std::string& hash);
         bool JavaLocalFormResponse(uint32_t id, const std::string* data);
         std::array<std::optional<java::Slot>, 110> javaSlotViewCache;

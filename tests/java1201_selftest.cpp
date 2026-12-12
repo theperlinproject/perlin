@@ -4,7 +4,9 @@
 #include "network/Java1201Chat.hpp"
 #include "network/JavaChat.hpp"
 #include "network/JavaEnchants.hpp"
+#include "network/Java1201Pack.hpp"
 #include "network/Java1201Play.hpp"
+#include <miniz.h>
 #include <openssl/evp.h>
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
@@ -36,6 +38,81 @@ namespace {
         Check(size > 0, "fixture key encoding");
         result.resize(size);
         return result;
+    }
+
+    std::string PackArchive(const char* entry, std::string_view metadata) {
+        mz_zip_archive zip{};
+        Check(mz_zip_writer_init_heap(&zip, 0, 0), "open synthetic pack");
+        Check(mz_zip_writer_add_mem(&zip, entry, metadata.data(), metadata.size(), MZ_DEFAULT_LEVEL),
+              "write synthetic pack");
+
+        void* data = nullptr;
+        size_t length = 0;
+        Check(mz_zip_writer_finalize_heap_archive(&zip, &data, &length), "finalize synthetic pack");
+        mz_zip_writer_end(&zip);
+        std::string archive(static_cast<const char*>(data), length);
+        mz_free(data);
+        return archive;
+    }
+
+    void TestPackOffer() {
+        using v763::PackResponse;
+        using v763::PackStatus;
+
+        const std::string url = "https://example.test:8443/assets.zip?x=1#test";
+        Writer body;
+        body.String(url);
+        body.String(std::string(40, 'B'));
+        body.U8(1);
+        body.U8(1);
+        body.String(R"({"text":"Required"})");
+
+        Reader in{body.bytes};
+        v763::PackOffer offer;
+        Check(v763::ReadPackOffer(in, offer) && offer.url == url && offer.hash == std::string(40, 'b') &&
+                  offer.required && ChatText(offer.prompt) == "Required",
+              "required resource pack with prompt");
+
+        body.bytes.pop_back();
+        Reader partial{body.bytes};
+        Check(!v763::ReadPackOffer(partial, offer), "truncated pack prompt");
+        body.bytes.clear();
+        body.String(url);
+        body.String("invalid");
+        body.U8(0);
+        body.U8(0);
+        Reader optional{body.bytes};
+        Check(v763::ReadPackOffer(optional, offer) && offer.hash.empty() && offer.prompt.empty() &&
+                  !offer.required,
+              "invalid digest treated as absent");
+
+        v763::PackUrl target;
+        Check(v763::ParsePackUrl(url, target) && target.tls && target.host == "example.test" &&
+                  target.path == "/assets.zip?x=1" && target.port == 8443,
+              "pack target");
+        Check(v763::ParsePackUrl("http://[::1]?p", target) && !target.tls && target.host == "::1" &&
+                  target.path == "/?p" && target.port == 80,
+              "IPv6 pack URL");
+        Check(!v763::ParsePackUrl("level://world/archive", target) &&
+                  !v763::ParsePackUrl("https://", target) &&
+                  !v763::ParsePackUrl("http://example.test:65536/", target) &&
+                  !v763::ParsePackUrl("https://example.test/\r\n", target),
+              "invalid pack targets");
+
+        Check(PackResponse(PackStatus::Loaded).bytes == Bytes{0} &&
+                  PackResponse(PackStatus::Declined).bytes == Bytes{1} &&
+                  PackResponse(PackStatus::Failed).bytes == Bytes{2} &&
+                  PackResponse(PackStatus::Accepted).bytes == Bytes{3},
+              "protocol 763 pack responses");
+
+        const std::string metadata = R"({"pack":{"pack_format":15,"description":{"text":"Test"}}})";
+        const auto valid = PackArchive("pack.mcmeta", metadata);
+        Check(v763::ValidatePack(valid, v763::PackDigest(valid)) && v763::ValidatePack(valid, {}),
+              "resource pack digest and metadata");
+        Check(!v763::ValidatePack(valid, std::string(40, 'a')) && !v763::ValidatePack("bad", {}) &&
+                  !v763::ValidatePack(PackArchive("sub/pack.mcmeta", metadata), {}) &&
+                  !v763::ValidatePack(PackArchive("pack.mcmeta", "{}"), {}),
+              "invalid pack archives");
     }
 
     void TestChatFilters() {
@@ -1452,6 +1529,7 @@ int main(int argc, char** argv) {
     Writer out;
     Check(v763::ReadItem(in, slot) && v763::WriteItem(out, slot) && out.bytes == item, "item round trip");
 
+    TestPackOffer();
     TestChatFilters();
     TestSignedChat();
     TestEntityMetadata();

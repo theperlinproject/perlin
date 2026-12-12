@@ -167,7 +167,7 @@ namespace perlin::packs {
             javaServerPack = path;
             texturePack.SetServerOverlay(path);
             ApplyTexturePacks();
-            live->JavaPackApplied();
+            live->JavaPackApplied(texturePack.ServerOverlayLoaded());
         }
     }
 
