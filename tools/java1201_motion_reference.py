@@ -175,6 +175,36 @@ def packet_bytes(packet):
         buffer.release()
 
 
+def interaction_packets():
+    protocol = JClass("se")
+    play = field(protocol, "b").get(None)
+    serverbound = field(JClass("up"), "a").get(None)
+    packet_id = protocol.class_.getMethod("a", JClass("up").class_, JClass("uo").class_)
+    entity = JClass("bfj")
+    assign_id = entity.class_.getMethod("e", JInt.class_)
+    target = JClass("bux")(None, 0.0, 0.0, 0.0)
+    hand = JClass("bdw")
+    main, off = hand.values()
+    vector = JClass("eei")
+    interact = JClass("zt").class_
+    signature = (entity.class_, JBoolean.class_, hand.class_)
+    use = interact.getMethod("a", *signature)
+    use_at = interact.getMethod("a", *signature, vector.class_)
+
+    assign_id.invoke(target, JInt(150))
+    secondary = use.invoke(None, target, True, off)
+    assign_id.invoke(target, JInt(42))
+    primary = use_at.invoke(None, target, False, main, vector(0.5, 0.0, 1.0))
+    swing = JClass("aav")
+    position = JClass("gu")(-1, -64, 1)
+    face = JClass("ha").values()[3]
+    block_hit = JClass("eee")(vector(-0.5, -64.0, 2.0), face, position, False)
+    use_block = JClass("aax")(off, block_hit, JInt(150))
+    for packet in (secondary, primary, swing(main), swing(off), use_block):
+        identifier = packet_id.invoke(play, serverbound, packet)
+        print("interaction", hex(identifier), packet_bytes(packet))
+
+
 def knockback_vectors():
     living = JClass("bfz")
     entity = JClass("bfj")
@@ -318,6 +348,7 @@ def main():
     boat_vectors()
     paddle_vectors()
     knockback_vectors()
+    interaction_packets()
 
 
 if __name__ == "__main__":

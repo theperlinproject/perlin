@@ -3,6 +3,8 @@
 #include "client/systems/multiplayer/java/Session.hpp"
 
 namespace perlin::java::session::v1201 {
+    Packet EncodeUse(const BlockHit& hit, bool offhand, uint32_t sequence);
+
     class Session final : public session::Session {
     public:
         Version Protocol() const override;

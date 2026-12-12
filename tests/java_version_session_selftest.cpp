@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/java/1.8.9/Session.hpp"
 #include "client/systems/multiplayer/java/1.12.2/Session.hpp"
+#include "client/systems/multiplayer/java/1.20.1/Session.hpp"
 #include "network/java/1.12.2/Java1122SessionWire.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -75,6 +76,13 @@ int main() {
           "legacy air use includes sentinel and empty slot");
     Check(modernAir.id == 0x20 && modernAir.body.bytes == Bytes{1}, "modern air use has only the hand");
     const sessions::BlockHit hit{0, 0, 0, 3, point};
+    const sessions::BlockHit belowZero{-1, -64, 1, 3, point};
+    const auto latestBlock = sessions::v1201::EncodeUse(belowZero, true, 150);
+    const Bytes placement{1, 0xff, 0xff, 0xff, 0xc0, 0,    0,    0x1f, 0xc0, 3, 0x3f, 0, 0,
+                          0, 0,    0,    0,    0,    0x3f, 0x80, 0,    0,    0, 0x96, 1};
+    Check(latestBlock.id == 0x31 && latestBlock.body.bytes == placement,
+          "1.20.1 offhand placement below zero with a two-byte sequence");
+
     const auto legacyBlock = sessions::v189::EncodeUse(hit, Slot{5, 1, 2, {}});
     const auto modernBlock = sessions::v1122::EncodeUse(hit, true);
     Check(legacyBlock.id == 8 &&

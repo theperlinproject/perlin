@@ -56,6 +56,19 @@ namespace perlin::java::session::v1201 {
         return packet;
     }
 
+    Packet EncodeUse(const BlockHit& hit, bool offhand, uint32_t sequence) {
+        Packet packet{0x31, {}};
+        packet.body.Var(offhand ? 1 : 0);
+        packet.body.U64(v763::Position(hit.x, hit.y, hit.z));
+        packet.body.Var(hit.face);
+        for (float coordinate : hit.cursor)
+            packet.body.F32(coordinate);
+
+        packet.body.U8(0); // The current ray picker only reports exterior hits.
+        packet.body.Var(sequence);
+        return packet;
+    }
+
     void Session::ResetMovement() {
         movement = {};
         previousGround = false;

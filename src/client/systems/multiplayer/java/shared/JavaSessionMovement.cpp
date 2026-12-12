@@ -1,6 +1,7 @@
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "client/systems/multiplayer/java/1.8.9/Session.hpp"
 #include "client/systems/multiplayer/java/1.12.2/Session.hpp"
+#include "client/systems/multiplayer/java/1.20.1/Session.hpp"
 #include "network/java/JavaMovement.hpp"
 #include "network/java/1.20.1/Java1201.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
@@ -273,14 +274,7 @@ namespace perlin {
             if (!hit)
                 return false;
 
-            java::session::Packet packet{0x31, {}};
-            packet.body.Var(offhand ? 1 : 0);
-            packet.body.U64(java::v763::Position(hit->x, hit->y, hit->z));
-            packet.body.Var(hit->face);
-            for (float coordinate : hit->cursor)
-                packet.body.F32(coordinate);
-            packet.body.U8(0);
-            packet.body.Var(javaPlay.sequence + 1);
+            const auto packet = java::session::v1201::EncodeUse(*hit, offhand, javaPlay.sequence + 1);
             if (!javaSession->SendNative(packet))
                 return false;
 
