@@ -175,6 +175,47 @@ namespace perlin {
             const int x = modern::Signed(packed >> 38, 26);
             const int y = modern::Signed(packed, 12);
             const int z = modern::Signed(packed >> 12, 26);
+            if (block == "minecraft:piston" || block == "minecraft:sticky_piston") {
+                const auto dimension = JavaDimension();
+                physics::java1201::PistonWorld world;
+                world.bottom = dimension.bottom * 16;
+                world.top = world.bottom + dimension.sections * 16;
+                world.border = JavaBorder();
+                world.state = [&](physics::java1201::PistonCell position) -> uint16_t {
+                    const auto [bx, by, bz] = position;
+                    const auto states = netLevel.JavaStatesSnapshot(bx >> 4, bz >> 4);
+                    return states ? states->WireState(bx, by, bz) : UINT16_MAX;
+                };
+
+                world.motion = [&](physics::java1201::PistonCell position)
+                    -> std::optional<physics::java1201::MovingBlock> {
+                    const auto [bx, by, bz] = position;
+                    const auto states = netLevel.JavaStatesSnapshot(bx >> 4, bz >> 4);
+                    const auto* piston = states ? states->PistonAt(bx, by, bz) : nullptr;
+                    if (piston)
+                        return piston->block;
+
+                    return std::nullopt;
+                };
+
+                const bool sticky = block == "minecraft:sticky_piston";
+                const auto changes =
+                    physics::java1201::PlanPiston(world, {x, y, z}, sticky, action, value & 7);
+                for (const auto& change : changes) {
+                    const auto [bx, by, bz] = change.position;
+                    if (change.motion) {
+                        const auto [local, raw] = Java1201Block(change.motion->state);
+                        const JavaPiston piston{*change.motion, local, raw};
+                        netLevel.SetJavaBlock(bx, by, bz, local, raw, change.wire, &piston);
+                    } else {
+                        const auto [local, raw] = Java1201Block(change.wire);
+                        netLevel.SetJavaBlock(bx, by, bz, local, raw, change.wire);
+                    }
+                }
+
+                return true;
+            }
+
             if (block == "minecraft:note_block") {
                 java::Writer event;
                 event.Position(x, y, z);

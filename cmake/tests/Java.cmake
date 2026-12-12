@@ -47,10 +47,16 @@ target_include_directories(java189_world_selftest PRIVATE src "${CMAKE_CURRENT_B
 target_compile_features(java189_world_selftest PRIVATE cxx_std_23)
 add_test(NAME java189_world_selftest COMMAND java189_world_selftest)
 
+add_library(java1201_test_motion OBJECT
+    src/world/movement/java/1.20.1/Physics.cpp
+    src/world/movement/java/1.20.1/Pistons.cpp)
+target_include_directories(java1201_test_motion PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+target_compile_features(java1201_test_motion PRIVATE cxx_std_23)
+
 add_executable(java189_movement_selftest
     tests/java/1.8.9/java189_movement_selftest.cpp
     ${PERLIN_PHYSICS_SOURCES}
-    src/world/movement/java/1.20.1/Physics.cpp)
+    $<TARGET_OBJECTS:java1201_test_motion>)
 target_include_directories(java189_movement_selftest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(java189_movement_selftest PRIVATE cxx_std_23)
 add_test(NAME java189_movement_selftest COMMAND java189_movement_selftest)

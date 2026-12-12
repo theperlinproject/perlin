@@ -31,6 +31,7 @@ foreach(PERLIN_PHYSICS_SOURCE IN ITEMS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.12.2/Session.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.12.2/Play.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/world/movement/java/1.20.1/Physics.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/world/movement/java/1.20.1/Pistons.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/network/java/1.20.1/Java1201.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/network/java/1.20.1/Java1201Traits.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/client/systems/multiplayer/java/1.20.1/Session.cpp"

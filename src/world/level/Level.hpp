@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 #include "world/level/chunk/ChunkBounds.hpp"
+#include "world/movement/java/1.20.1/Pistons.hpp"
 
 namespace perlin {
     struct ChunkPos {
@@ -56,6 +57,12 @@ namespace perlin {
         std::vector<uint16_t> palette;
     };
 
+    struct JavaPiston {
+        physics::java1201::MovingBlock block;
+        uint16_t finalId;
+        uint16_t finalRaw;
+    };
+
     // Java 1.8 supplies authoritative packed block/sky light for each transmitted section.
     struct JavaChunkStates {
         using Section = std::array<uint16_t, 4096>;
@@ -65,6 +72,9 @@ namespace perlin {
 
         uint16_t Get(int x, int y, int z) const;
         uint16_t WireState(int x, int y, int z) const;
+
+        std::vector<JavaPiston> pistons;
+        const JavaPiston* PistonAt(int x, int y, int z) const;
     };
 
     struct JavaChunkLight {
@@ -226,7 +236,9 @@ namespace perlin {
         void SetLiquid(int x, int y, int z, uint16_t id);
         uint8_t GetBiome(int x, int y, int z) const;
         void SetBlock(int x, int y, int z, uint16_t id);
-        void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw, uint16_t wireState = UINT16_MAX);
+        void SetJavaBlock(int x, int y, int z, uint16_t id, uint16_t raw, uint16_t wireState = UINT16_MAX,
+                          const JavaPiston* piston = nullptr);
+        std::vector<physics::java1201::MovingBlock> AdvanceJavaPistons();
         void SetJavaAppearance(int x, int y, int z, uint16_t id);
         std::shared_ptr<const JavaChunkStates> JavaStatesSnapshot(int cx, int cz) const;
         std::optional<uint16_t> GetJavaBlock(int x, int y, int z) const;
@@ -307,7 +319,7 @@ namespace perlin {
         }
         void TouchNeighbors(int cx, int cz);
         void SetBlockLocked(int x, int y, int z, uint16_t id, std::optional<uint16_t> raw,
-                            uint16_t wireState = UINT16_MAX);
+                            uint16_t wireState = UINT16_MAX, const JavaPiston* piston = nullptr);
 
     public:
         int FindBlockBelow(int x, int z, int fromY, const std::function<bool(uint16_t)>& accept) const;
@@ -318,6 +330,7 @@ namespace perlin {
         std::vector<ChunkPos> dirty;
         mutable std::mutex mutex;
         std::atomic<int> lodOnlyCount{0};
+        std::vector<physics::java1201::PistonCell> activePistons;
         std::atomic<bool> javaStateEnabled{false};
         std::atomic<uint32_t> javaProtocol{0};
         std::atomic<uint64_t> changeCounter{0};

@@ -483,6 +483,12 @@ namespace perlin {
         if (session.SendMoveInput(packet)) {
             sendStartFlying = sendStopFlying = false;
         }
+        if (java1201) {
+            const auto moving = session.NetLevel().AdvanceJavaPistons();
+            if (!controls.noClip && !riding && !moving.empty())
+                physics::java1201::PushPlayer(state, world, moving);
+        }
+
         if (tickObserver) {
             physics::Input in;
             in.forward = forward;

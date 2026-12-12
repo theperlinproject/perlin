@@ -1,6 +1,7 @@
 #include "world/movement/java/1.8.9/Collision.hpp"
 #include "world/movement/java/1.8.9/Physics.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
+#include "world/movement/java/1.20.1/Pistons.hpp"
 #include "network/java/JavaMovement.hpp"
 #include <array>
 #include <cmath>
@@ -804,7 +805,131 @@ static void TestModernTravel() {
     Check(state.swimming && state.inWater, "short swimming box across two water blocks");
 }
 
+static double Volume(const Box& box) {
+    return std::max(0.0, box.x1 - box.x0) * std::max(0.0, box.y1 - box.y0) * std::max(0.0, box.z1 - box.z0);
+}
+
+static bool SameVolume(const std::vector<Box>& observed, const std::vector<Box>& expected) {
+    // All coordinates here are exact binary fractions. Java can partition a single
+    // solid differently depending on which direction its rod points.
+    double difference = 0;
+    for (const auto& a : observed) {
+        difference += Volume(a);
+        for (const auto& b : expected) {
+            difference -= 2 * Volume({std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::max(a.z0, b.z0),
+                                      std::min(a.x1, b.x1), std::min(a.y1, b.y1), std::min(a.z1, b.z1)});
+        }
+    }
+
+    for (const auto& b : expected)
+        difference += Volume(b);
+
+    return difference == 0;
+}
+
+static void TestPistonShapes() {
+    struct Sample {
+        uint8_t face;
+        bool extending;
+        bool source;
+        uint16_t payload;
+        uint8_t tick;
+        std::vector<Box> boxes;
+    };
+
+    const Sample samples[] = {
+#include "../1.20.1/java1201_pistons.inc"
+    };
+
+    for (const auto& sample : samples) {
+        java1201::MovingBlock block{{0, 0, 0},        sample.payload, sample.face,
+                                    sample.extending, sample.source,  sample.tick};
+        const auto shape = java1201::PistonCollision(block);
+        Check(SameVolume(shape.boxes, sample.boxes), "moving piston collision differs from 1.20.1");
+    }
+}
+
+static void TestPistonActions() {
+    using namespace java1201;
+
+    std::map<PistonCell, uint16_t> cells;
+    PistonWorld world{-64, 320, {}, [&](PistonCell cell) {
+                          return cells[cell];
+                      }};
+
+    const PistonCell base{0, 1, 0};
+    cells[base] = 2018;
+    for (int i = 1; i <= 12; ++i)
+        cells[{i, 1, 0}] = 1;
+
+    const auto full = PlanPiston(world, base, false, 0, 5);
+    Check(full.size() == 14 && full.back().motion->source, "twelve blocks and an extending head");
+    Check(full.front().position == PistonCell{13, 1, 0} && full.front().motion->state == 1, "last payload");
+    cells[{13, 1, 0}] = 1;
+    Check(PlanPiston(world, base, false, 0, 5).empty(), "a thirteenth block blocks extension");
+
+    cells = {{base, 2018}, {{1, 1, 0}, 10224}, {{1, 2, 0}, 1}, {{2, 2, 0}, 2354}};
+    Check(PlanPiston(world, base, false, 0, 5).empty(), "obsidian blocks a slime side branch");
+    cells[{1, 2, 0}] = 19304;
+    Check(PlanPiston(world, base, false, 0, 5).size() == 3, "slime does not pull honey");
+    cells[{1, 2, 0}] = 1;
+    cells[{2, 2, 0}] = 0;
+    Check(PlanPiston(world, base, false, 0, 5).size() == 5, "slime pulls an adjacent block");
+    cells = {{base, 2018}, {{1, 1, 0}, 2005}};
+    Check(!PlanPiston(world, base, false, 0, 5).front().motion, "extension destroys grass");
+    cells = {{base, 1993}, {{1, 1, 0}, 2030}, {{2, 1, 0}, 1}};
+    const auto retract = PlanPiston(world, base, true, 1, 5);
+    Check(retract.size() == 3 && retract[1].position == PistonCell{1, 1, 0} &&
+              retract[1].motion->state == 1 && retract[2].motion->state == 1999,
+          "sticky piston retracts with a payload");
+    Check(PlanPiston(world, base, true, 2, 5).size() == 2, "short pulse releases the payload");
+    Check(PlanPiston(world, base, false, 1, 5).empty(), "stale action on wrong piston type");
+    world.motion = [](PistonCell position) {
+        return MovingBlock{position, 1, 5, true, false, 1};
+    };
+    cells[{2, 1, 0}] = 2065;
+    const auto release = PlanPiston(world, base, true, 1, 5);
+    Check(release.front().position == PistonCell{2, 1, 0} && release.front().wire == 1 &&
+              !release.front().motion,
+          "a rapid reversal finishes the moving payload in place");
+
+    cells = {{base, 2018}, {{1, 1, 0}, 1}};
+    world.border = {-5, -5, 2, 5, true};
+    Check(PlanPiston(world, base, false, 0, 5).empty(), "a piston cannot push through the border");
+    cells = {{{0, 319, 0}, 2021}};
+    Check(PlanPiston(world, {0, 319, 0}, false, 0, 1).empty(), "build height limits extension");
+}
+
+static void TestPistonPlayer() {
+    Terrain world;
+    auto player = Player(1 + kHalfWidth);
+    std::array<java1201::MovingBlock, 1> blocks{{{{1, 1, 0}, 2029, 5, true, true}}};
+    java1201::PushPlayer(player, world, blocks);
+    Check(std::abs(player.x - kHalfWidth - 1.51) < 1e-12, "first half step separates the player");
+    blocks[0].tick = 1;
+    java1201::PushPlayer(player, world, blocks);
+    Check(std::abs(player.x - kHalfWidth - 2.01) < 1e-12, "second half step preserves clearance");
+
+    player = Player(1 + kHalfWidth);
+    blocks[0] = {{1, 1, 0}, 10224, 5, true, false};
+    world.walls = true;
+    java1201::PushPlayer(player, world, blocks);
+    Check(player.vx == 1 && Body(player).x1 == 2, "slime velocity and wall clipping");
+
+    player = Player(0.5, 1.9375);
+    blocks[0].state = 19304;
+    java1201::PushPlayer(player, world, blocks);
+    Check(player.x == 1, "honey carries a grounded player");
+    player = Player(0.5, 1.9375);
+    player.onGround = false;
+    java1201::PushPlayer(player, world, blocks);
+    Check(player.x == 0.5, "honey does not carry an airborne player");
+}
+
 int main() {
+    TestPistonShapes();
+    TestPistonActions();
+    TestPistonPlayer();
     TestBoatVectors();
     TestJavaBoat();
     TestModernInputVectors();

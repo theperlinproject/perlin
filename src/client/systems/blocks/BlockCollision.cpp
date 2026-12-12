@@ -797,6 +797,9 @@ namespace perlin {
                 return physics::java1122::Collision(raw, x, y, z, get);
 
             if (version == java::Version::Release1201) {
+                if (const auto* piston = states->PistonAt(x, y, z))
+                    return physics::java1201::PistonCollision(piston->block);
+
                 const auto state = states->WireState(x, y, z);
                 if (state != UINT16_MAX)
                     return physics::java1201::Collision(state, x, z);

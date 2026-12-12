@@ -39,7 +39,9 @@ set(PERLIN_LEVEL_SOURCES
 
 set(PERLIN_BLOCK_COLLISION_SOURCES
     src/client/systems/blocks/BlockCollision.cpp
-    src/client/systems/blocks/BlockSelection.cpp)
+    src/client/systems/blocks/BlockSelection.cpp
+    $<TARGET_OBJECTS:java1201_test_motion>
+    $<TARGET_OBJECTS:java1201_test_traits>)
 
 set(PERLIN_BLOCK_LIBRARY_SOURCES
     src/client/systems/blocks/BlockLibrary.cpp

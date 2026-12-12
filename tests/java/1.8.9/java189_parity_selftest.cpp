@@ -182,7 +182,29 @@ int main() {
     level.SetJavaStates(-1, 2, {}, 4, false);
     Check(level.JavaStatesSnapshot(-1, 2)->WireState(-3, 23, 36) == 2875, "partial keeps wire section");
     Check(level.GetJavaBlock(-3, 23, 36) == Raw(53, 6), "partial section retains prior data");
+    const JavaPiston piston{{{-3, 23, 36}, 1, 5, true, false}, 1, 16};
+    level.SetJavaBlock(-3, 23, 36, 1, 16, 2065, &piston);
+    const auto initial = level.JavaStatesSnapshot(-1, 2);
+    level.SetJavaBlock(-3, 23, 36, 0, 0, 2065);
+    Check(level.AdvanceJavaPistons().size() == 1, "matching placeholder preserves the piston");
+    const auto half = level.JavaStatesSnapshot(-1, 2);
+    Check(initial->PistonAt(-3, 23, 36)->block.tick == 0 && half->PistonAt(-3, 23, 36)->block.tick == 1,
+          "piston tick preserves the previous snapshot");
+    Check(initial->wireSections[1] == half->wireSections[1], "piston age shares the wire section");
+    level.SetJavaBlock(-3, 23, 36, 0, 0, 0);
+    Check(level.AdvanceJavaPistons().empty() && !level.JavaStatesSnapshot(-1, 2)->PistonAt(-3, 23, 36),
+          "server correction cancels the piston");
+
+    level.SetJavaBlock(-3, 23, 36, 1, 16, 2065, &piston);
+    for (int tick = 0; tick < 7; ++tick) {
+        Check(level.AdvanceJavaPistons().size() == (tick < 2 ? 1 : 0), "only two ticks displace players");
+        Check(level.JavaStatesSnapshot(-1, 2)->WireState(-3, 23, 36) == 2065, "short client retention");
+    }
+    level.AdvanceJavaPistons();
+    Check(level.JavaStatesSnapshot(-1, 2)->WireState(-3, 23, 36) == 1, "payload settles after retention");
+    level.SetJavaBlock(-3, 23, 36, 1, 16, 2065, &piston);
     level.SetJavaStates(-1, 2, {}, 0, true);
+    Check(level.AdvanceJavaPistons().empty(), "a replacement column drops piston motion");
     Check(level.GetJavaBlock(-3, 23, 36) == 0, "full section clears prior data");
     Level next;
     next.TakeFrom(level);
