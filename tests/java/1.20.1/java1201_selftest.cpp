@@ -1,5 +1,5 @@
 #include "network/java/1.20.1/Java1201.hpp"
-#include "network/java/1.20.1/Java1201Traits.hpp"
+#include "util/java/1.20.1/Java1201Traits.hpp"
 #include "world/movement/java/1.8.9/Mining.hpp"
 #include "network/java/1.20.1/Java1201Chat.hpp"
 #include "network/java/JavaChat.hpp"

@@ -32,7 +32,7 @@ SOURCES = (
     "src/world/movement/java/1.20.1/Physics.cpp",
     "src/world/movement/java/1.20.1/Pistons.cpp",
     "src/network/java/1.20.1/Java1201.cpp",
-    "src/network/java/1.20.1/Java1201Traits.cpp",
+    "src/util/java/1.20.1/Java1201Traits.cpp",
     "src/client/systems/multiplayer/java/1.20.1/Session.cpp",
     "src/client/systems/multiplayer/java/1.20.1/JavaSession1201.cpp",
     "src/client/systems/multiplayer/java/1.20.1/JavaSession1201Play.cpp",

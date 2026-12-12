@@ -118,11 +118,13 @@ namespace perlin {
             return;
         const std::string root = options.bedrockSamplesDir + "/repo/resource_pack/";
         Texture sun, moon, clouds;
+        auto& pack = TexturePack::Instance();
+
         auto load = [&](const char* file, Texture& out) {
             for (const std::string& dir : ServerPacks::Instance().Directories())
                 if (LoadTexture(dir + "/" + file, out) && out.width > 0)
                     return true;
-            if (TexturePack::Instance().Load(file, out))
+            if (pack.Load(file, out))
                 return true;
             return LoadTexture(root + file, out);
         };
@@ -149,7 +151,6 @@ namespace perlin {
             }
             if (found) {
                 Texture track, fill, ready;
-                auto& pack = TexturePack::Instance();
                 pack.Load("textures/ui/attack_track.png", track);
                 pack.Load("textures/ui/attack_fill.png", fill);
                 pack.Load("textures/ui/attack_ready.png", ready);

@@ -1,6 +1,6 @@
 #include "world/movement/java/1.20.1/Pistons.hpp"
 
-#include "network/java/1.20.1/Java1201Traits.hpp"
+#include "util/java/1.20.1/Java1201Traits.hpp"
 #include "world/movement/java/1.20.1/Physics.hpp"
 
 #include <algorithm>

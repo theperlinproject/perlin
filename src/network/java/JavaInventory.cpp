@@ -1,5 +1,5 @@
 #include "network/java/JavaInventory.hpp"
-#include "network/java/1.20.1/Java1201Traits.hpp"
+#include "util/java/1.20.1/Java1201Traits.hpp"
 
 namespace perlin::java {
     namespace {

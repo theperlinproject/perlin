@@ -1,4 +1,4 @@
-add_library(java1201_test_traits OBJECT src/network/java/1.20.1/Java1201Traits.cpp)
+add_library(java1201_test_traits OBJECT src/util/java/1.20.1/Java1201Traits.cpp)
 target_include_directories(java1201_test_traits PRIVATE src)
 target_compile_features(java1201_test_traits PRIVATE cxx_std_23)
 

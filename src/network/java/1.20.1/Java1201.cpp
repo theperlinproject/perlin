@@ -1,6 +1,6 @@
 #include "network/java/1.20.1/Java1201.hpp"
 #include "network/java/1.20.1/Java1201Play.hpp"
-#include "network/java/1.20.1/Java1201Traits.hpp"
+#include "util/java/1.20.1/Java1201Traits.hpp"
 #include "network/java/JavaWire.hpp"
 #include "network/java/JavaWindows.hpp"
 #include "network/java/JavaChat.hpp"

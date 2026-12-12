@@ -1,11 +1,11 @@
-#include "network/java/1.20.1/Java1201Traits.hpp"
+#include "util/java/1.20.1/Java1201Traits.hpp"
 
 #include <algorithm>
 #include <bit>
 
 namespace perlin::java::v763 {
     namespace {
-#include "network/java/1.20.1/Java1201Traits.inc"
+#include "util/java/1.20.1/Java1201Traits.inc"
     }
 
     const BlockTraits* Properties(uint32_t state) {
