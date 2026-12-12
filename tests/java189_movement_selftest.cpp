@@ -450,6 +450,127 @@ static void TestModernContacts() {
     }
 }
 
+static void TestModernTrajectory() {
+    struct Frame {
+        double x, y, z;
+        double vx, vy, vz;
+        bool grounded;
+    };
+    static constexpr Frame frames[] = {
+#include "java1201_trajectory.inc"
+    };
+    static_assert(std::size(frames) == 32);
+
+    Terrain world;
+    world.entities.push_back({-5, 1, 4, 5, 4, 5});
+    auto state = Player();
+
+    for (size_t tick = 0; tick < std::size(frames); ++tick) {
+        Controls input;
+        input.sprint = tick >= 4 && tick < 14;
+        input.speed = input.sprint ? 0.13f : 0.1f;
+        input.jump = tick == 6;
+        input.forward = tick < 20 ? 1 : 0;
+        input.strafe = tick >= 12 && tick < 22 ? 1 : 0;
+        java1201::Tick(state, input, {}, world);
+
+        const auto& expected = frames[tick];
+        const bool position = state.x == expected.x && state.y == expected.y && state.z == expected.z;
+        const bool velocity = state.vx == expected.vx && state.vy == expected.vy && state.vz == expected.vz;
+        if (!position || !velocity || state.onGround != expected.grounded)
+            std::cerr << "Divergence at movement tick " << tick << '\n';
+
+        Check(position, "movement trace position");
+        Check(velocity, "movement trace velocity");
+        Check(state.onGround == expected.grounded, "movement trace ground contact");
+    }
+}
+
+static void TestModernEscape() {
+    Terrain world;
+    world.modernStates[{0, 1, 0}] = 1;
+    auto state = Player(0.05, 1, 0.5);
+    java1201::Tick(state, {}, {}, world);
+    Check(state.x == -0.05 && state.z == 0.5, "escape stone toward west by exactly 0.1");
+
+    world.modernStates[{0, 1, 0}] = 519;
+    state = Player(0.05, 1, 0.5);
+    java1201::Tick(state, {}, {}, world);
+    Check(state.x == 0.05 && state.z == 0.5, "glass has full collision without suffocation");
+
+    world.modernStates[{0, 1, 0}] = 5851;
+    state = Player(0.05, 1.875, 0.5);
+    java1201::Tick(state, {}, {}, world);
+    Check(state.x == 0.05 && state.z == 0.5, "soul sand surface allows contact");
+
+    state = Player(0.05, 1.85, 0.5);
+    java1201::Tick(state, {}, {}, world);
+    Check(state.x == -0.05 && state.z == 0.5, "soul sand beneath its surface pushes the player out");
+}
+
+static void TestModernPoseTransitions() {
+    Terrain world;
+    world.entities.push_back({1, 2.5, 0, 2, 3, 1});
+    auto state = Player();
+    state.collisionHeight = 1.5f;
+    state.vx = 0.4;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.x == 0.9 && state.collisionHeight == 1.5f, "release sneak while entering low gap");
+
+    state = Player();
+    state.vx = 0.4;
+    Controls sneak;
+    sneak.sneak = true;
+    java1201::Tick(state, sneak, {}, world);
+    Check(state.x == 1 - kHalfWidth && state.collisionHeight == 1.5f, "crouch after first sweep");
+
+    world.entities.clear();
+    world.modernStates[{0, 2, 0}] = 1;
+    world.modernStates[{1, 2, 0}] = 11022;
+    state = Player();
+    state.collisionHeight = 0.6f;
+    state.swimming = true;
+    java1201::Tick(state, {}, {}, world);
+    Check(!state.swimming && state.crawling && state.collisionHeight == 0.6f, "leave water in tunnel");
+    state.vx = 1;
+    java1201::Tick(state, {}, {}, world);
+    Check(!state.crawling && state.collisionHeight == 1.5f, "expand to crouch under upper slab");
+    state.vx = 1;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.collisionHeight == 1.8f, "stand on leaving the slab");
+
+    world = Terrain{};
+    for (const double overlap : {5e-8, 2e-7}) {
+        world.entities = {{0, 1.0 + double(1.8f) - overlap, 0, 1, 4, 1}};
+        state = Player();
+        state.collisionHeight = 1.5f;
+        java1201::Tick(state, {}, {}, world);
+        Check(state.collisionHeight == (overlap < 1e-7 ? 1.8f : 1.5f), "pose clearance at entity face");
+    }
+
+    world.entities = {{0, 1.5, 0, 1, 3, 1}};
+    state = Player();
+    state.collisionHeight = 1.5f;
+    java1201::Tick(state, {}, {}, world);
+    Check(state.collisionHeight == 1.5f, "preserve pose when all candidates intersect");
+
+    world.entities.clear();
+    world.blocks[{0, 2, 0}] = 9 << 4;
+    state = Player();
+    Controls sprint;
+    sprint.sprint = true;
+    java1201::Tick(state, sprint, {}, world);
+    Check(state.inWater && !state.swimming, "water at eyes alone cannot start swimming");
+
+    world.blocks[{0, 1, 0}] = 9 << 4;
+    java1201::Tick(state, sprint, {}, world);
+    Check(state.swimming && state.collisionHeight == 0.6f, "swim with feet and eyes underwater");
+    world.blocks[{0, 2, 0}] = 16;
+    java1201::Tick(state, {}, {}, world);
+    Check(!state.swimming && state.crawling && java1201::Underwater(state, world),
+          "retain low eye height underwater after sprint ends");
+}
+
 static void TestModernEnchantedTravel() {
     Terrain world;
     auto normal = Player();
@@ -577,6 +698,9 @@ int main() {
     TestModernBlockShapes();
     TestRestoredBlocks();
     TestModernContacts();
+    TestModernTrajectory();
+    TestModernPoseTransitions();
+    TestModernEscape();
     TestModernEnchantedTravel();
     TestModernFlightAndLava();
     TestModernTravel();

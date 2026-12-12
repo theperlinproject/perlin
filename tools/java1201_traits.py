@@ -62,6 +62,7 @@ def block_properties(count):
     fluids = [static_field("dxf", key) for key in "abcde"]
     solid = method("dcb", "e")
     tool = method("dcb", "y")
+    suffocates = method("dcb", "o", "cls", "gu")
     full = method("dcb", "r", "cls", "gu")
     hardness = method("dcb", "h", "cls", "gu")
     friction = method("cpn", "h")
@@ -92,6 +93,7 @@ def block_properties(count):
             "height": height(liquid),
             "solid": bool(solid(state)),
             "full": bool(full(state, world, origin)),
+            "suffocates": bool(suffocates(state, world, origin)),
             "friction": friction(base),
             "speed": speed(base),
             "jump": jump(base),

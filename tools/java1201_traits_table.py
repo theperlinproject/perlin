@@ -114,6 +114,14 @@ def generate(data, reports):
     assert len(palette) == 256
     emit_array("uint32_t", "mapPixels", palette, 8)
 
+    # A full collision shape is neither necessary nor sufficient for suffocation.
+    masks = []
+    for start in range(0, len(indices), 64):
+        states = data["states"][start:start + 64]
+        mask = sum(state["suffocates"] << bit for bit, state in enumerate(states))
+        masks.append(f"0x{mask:016x}ULL")
+    emit_array("uint64_t", "suffocatingStates", masks, 4)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

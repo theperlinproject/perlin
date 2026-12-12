@@ -12,6 +12,10 @@ namespace perlin::java::v763 {
         return state < std::size(stateIndices) ? &properties[stateIndices[state]] : nullptr;
     }
 
+    bool Suffocates(uint32_t state) {
+        return state < std::size(stateIndices) && (suffocatingStates[state / 64] & (1ULL << (state % 64)));
+    }
+
     std::span<const Bounds> Boxes(ShapeSlice slice) {
         if (size_t(slice.first) + slice.count > std::size(bounds))
             return {};

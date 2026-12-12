@@ -130,16 +130,122 @@ namespace perlin::physics::java1201 {
             return result.x * result.x + result.z * result.z;
         }
 
-        void Resize(State& state, const World& world, float height) {
-            auto box = java189::Body(state);
-            box.y1 = box.y0 + height;
+        bool SuffocatesAt(const World& world, const Box& body, int x, int z) {
+            if (!world.CollisionColumnPresent(x, z))
+                return false;
 
-            if (height > state.collisionHeight && Gather(world, box))
+            const double bottom = body.y0 + shapeEpsilon;
+            const double top = body.y1 - shapeEpsilon;
+            for (int y = java189::Floor(bottom); y <= java189::Floor(top); ++y) {
+                const auto block = world.CollisionQuery(x, y, z);
+                if (!block.javaSuffocates)
+                    continue;
+
+                for (const auto& box : block.boxes) {
+                    if (y + box.y1 > bottom && y + box.y0 < top)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        void EscapeBlock(State& state, const World& world, double px, double pz) {
+            const int x = java189::Floor(px);
+            const int z = java189::Floor(pz);
+            const auto body = java189::Body(state);
+            if (!SuffocatesAt(world, body, x, z))
                 return;
 
+            struct Side {
+                int dx;
+                int dz;
+                double distance;
+            };
+
+            const double fx = px - x;
+            const double fz = pz - z;
+            const Side sides[] = {{-1, 0, fx}, {1, 0, 1 - fx}, {0, -1, fz}, {0, 1, 1 - fz}};
+            const Side* closest = nullptr;
+            for (const auto& side : sides) {
+                if (closest && side.distance >= closest->distance)
+                    continue;
+
+                if (!SuffocatesAt(world, body, x + side.dx, z + side.dz))
+                    closest = &side;
+            }
+
+            if (!closest)
+                return;
+
+            if (closest->dx != 0)
+                state.vx = 0.1 * closest->dx;
+            else
+                state.vz = 0.1 * closest->dz;
+        }
+
+        void PushOutOfBlocks(State& state, const World& world) {
+            constexpr double offset = double(0.6f) * 0.35;
+            EscapeBlock(state, world, state.x - offset, state.z + offset);
+            EscapeBlock(state, world, state.x - offset, state.z - offset);
+            EscapeBlock(state, world, state.x + offset, state.z - offset);
+            EscapeBlock(state, world, state.x + offset, state.z + offset);
+        }
+
+        bool FitsPose(const State& state, const World& world, float height) {
+            const auto body = java189::Body(state);
+            const Box probe{
+                body.x0 + shapeEpsilon, body.y0 + shapeEpsilon,          body.z0 + shapeEpsilon,
+                body.x1 - shapeEpsilon, body.y0 + height - shapeEpsilon, body.z1 - shapeEpsilon,
+            };
+
+            return !Gather(world, probe);
+        }
+
+        void UpdatePose(State& state, const World& world, const java189::Controls& controls) {
+            // The player chooses a pose after travelling. Preserve the old box if even
+            // the lowest pose would intersect the level.
+            if (!FitsPose(state, world, 0.6f))
+                return;
+
+            float height = 1.8f;
+            if (state.gliding || state.swimming || state.spinAttack) {
+                height = 0.6f;
+            } else if (controls.sneak && !controls.flying && !controls.noClip) {
+                height = 1.5f;
+            }
+
+            if (!controls.noClip && height > 0.6f && !FitsPose(state, world, height)) {
+                height = height > 1.5f && FitsPose(state, world, 1.5f) ? 1.5f : 0.6f;
+            }
+
+            auto body = java189::Body(state);
+            body.y1 = body.y0 + height;
             state.collisionHeight = height;
-            state.box = box;
+            state.box = body;
             state.hasBox = true;
+        }
+
+        java189::Controls MovementInput(const State& state, const World& world,
+                                        const java189::Controls& controls, const TravelInput& input) {
+            auto adjusted = controls;
+            const bool canCrouch =
+                !controls.flying && !controls.noClip && !state.swimming && FitsPose(state, world, 1.5f);
+            const bool crouching = canCrouch && (controls.sneak || !FitsPose(state, world, 1.8f));
+            if (crouching || (state.crawling && !state.inWater)) {
+                const float speed = std::clamp(0.3f + 0.15f * input.swiftSneak, 0.0f, 1.0f);
+                adjusted.forward *= speed;
+                adjusted.strafe *= speed;
+            }
+
+            if (controls.usingItem) {
+                adjusted.forward *= 0.2f;
+                adjusted.strafe *= 0.2f;
+            }
+
+            adjusted.forward *= 0.98f;
+            adjusted.strafe *= 0.98f;
+            return adjusted;
         }
 
         void Accelerate(State& state, float forward, float right, float speed) {
@@ -394,7 +500,6 @@ namespace perlin::physics::java1201 {
 
         void Travel(State& state, const java189::Controls& controls, const TravelInput& input,
                     const World& world, double gravity) {
-            java189::PushOutOfBlocks(state, world);
             const auto support = Support(state, world);
             Jump(state, controls, support);
 
@@ -404,21 +509,7 @@ namespace perlin::physics::java1201 {
             if (state.onGround)
                 acceleration = controls.speed * (0.21600002f / (friction * friction * friction));
 
-            float forward = controls.forward;
-            float right = controls.strafe;
-
-            if (state.collisionHeight <= 1.5f) {
-                const float speed = std::clamp(0.3f + 0.15f * input.swiftSneak, 0.0f, 1.0f);
-                forward *= speed;
-                right *= speed;
-            }
-
-            if (controls.usingItem) {
-                forward *= 0.2f;
-                right *= 0.2f;
-            }
-
-            Accelerate(state, forward * 0.98f, right * 0.98f, acceleration);
+            Accelerate(state, controls.forward, controls.strafe, acceleration);
 
             if (state.onClimbable) {
                 state.vx = std::clamp(state.vx, -double(0.15f), double(0.15f));
@@ -568,9 +659,8 @@ namespace perlin::physics::java1201 {
                   double gravity) {
             const double startY = state.y;
             const bool falling = state.vy <= 0;
-            const float scale = controls.usingItem ? 0.2f * 0.98f : 0.98f;
 
-            Accelerate(state, controls.forward * scale, controls.strafe * scale, 0.02f);
+            Accelerate(state, controls.forward, controls.strafe, 0.02f);
             Move(state, world, controls.sneak);
             state.vx *= 0.5;
             state.vz *= 0.5;
@@ -591,9 +681,8 @@ namespace perlin::physics::java1201 {
             const float vertical = float(int(controls.jump) - int(controls.sneak)) * controls.flySpeed * 3.f;
             const auto velocity = state.vy + vertical;
             state.vy = velocity;
-            const float scale = controls.usingItem ? 0.2f * 0.98f : 0.98f;
             const float acceleration = controls.flySpeed * (controls.sprint ? 2.f : 1.f);
-            Accelerate(state, controls.forward * scale, controls.strafe * scale, acceleration);
+            Accelerate(state, controls.forward, controls.strafe, acceleration);
 
             if (controls.noClip) {
                 state.x += state.vx;
@@ -709,8 +798,7 @@ namespace perlin::physics::java1201 {
             if (input.dolphinsGrace)
                 drag = 0.96f;
 
-            const float scale = controls.usingItem ? 0.2f * 0.98f : 0.98f;
-            Accelerate(state, controls.forward * scale, controls.strafe * scale, acceleration);
+            Accelerate(state, controls.forward, controls.strafe, acceleration);
             Move(state, world, false);
 
             state.vx *= drag;
@@ -779,6 +867,7 @@ namespace perlin::physics::java1201 {
         shape.fluidLevel = block->fluidHeight;
         shape.fluidDepth = block->depth;
         shape.javaNormalCube = block->full;
+        shape.javaSuffocates = java::v763::Suffocates(state);
         shape.javaMaterialSolid = block->solid;
         shape.javaFenceSupport = block->contact == Contact::Fence;
         shape.javaIceMaterial = block->contact == Contact::Ice;
@@ -843,9 +932,9 @@ namespace perlin::physics::java1201 {
     }
 
     bool Underwater(const State& state, const World& world) {
-        const float eyeHeight = state.swimming || state.gliding || state.crawling ? 0.4f
-                                : state.collisionHeight == 1.5f                   ? 1.27f
-                                                                                  : 1.62f;
+        const float eyeHeight = state.collisionHeight == 0.6f   ? 0.4f
+                                : state.collisionHeight == 1.5f ? 1.27f
+                                                                : 1.62f;
         const double eye = state.y + eyeHeight - 0.1111111119389534;
         const int x = java189::Floor(state.x);
         const int y = java189::Floor(eye);
@@ -1168,31 +1257,25 @@ namespace perlin::physics::java1201 {
         if (slow)
             state.fallDistance = 0;
 
-        state.swimming = water && controls.sprint && (state.swimming || Underwater(state, world));
+        const auto movement = MovementInput(state, world, controls, input);
+        if (!controls.noClip)
+            PushOutOfBlocks(state, world);
+        const bool startSwimming = feet.fluid == 1 && Underwater(state, world);
+        state.swimming = water && controls.sprint && (state.swimming || startSwimming);
         state.gliding = glide;
-        state.crawling = false;
 
-        const float height = glide || state.swimming              ? 0.6f
-                             : controls.sneak && !controls.flying ? 1.5f
-                                                                  : 1.8f;
-        Resize(state, world, height);
-
-        if (glide) {
+        if (glide)
             Glide(state, world, input.pitch, gravity);
-            return;
-        }
-
-        if (water) {
-            Swim(state, controls, input, world, gravity);
-            return;
-        }
-
-        state.crawling = state.collisionHeight == 0.6f;
-        if (flying)
-            Fly(state, controls, world);
+        else if (water)
+            Swim(state, movement, input, world, gravity);
+        else if (flying)
+            Fly(state, movement, world);
         else if (state.inLava)
-            Lava(state, controls, world, lavaDepth, gravity);
+            Lava(state, movement, world, lavaDepth, gravity);
         else
-            Travel(state, controls, input, world, gravity);
+            Travel(state, movement, input, world, gravity);
+
+        UpdatePose(state, world, controls);
+        state.crawling = state.collisionHeight == 0.6f && !state.gliding && !state.swimming;
     }
 }
