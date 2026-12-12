@@ -1,4 +1,7 @@
 #include "network/Java1201Chat.hpp"
+#include "network/Java1201.hpp"
+#include "network/JavaChat.hpp"
+#include "network/JavaWindows.hpp"
 #include "network/JavaTextures.hpp"
 #include "util/JsonValue.hpp"
 
@@ -111,6 +114,166 @@ namespace perlin::java::v763 {
 
             return key;
         }
+
+        json::Value ReadComponent(Reader& in) {
+            auto raw = in.String();
+            json::Value value;
+            std::string error;
+            if (json::Value::Parse(raw, value, error))
+                return value;
+
+            return json::Value(std::move(raw));
+        }
+
+        bool ReadFilteredContent(Reader& in, std::string_view text, json::Value& content) {
+            auto units = Utf16(text);
+            if (units.size() > 256)
+                return false;
+
+            if (in.U8())
+                content = ReadComponent(in);
+            else
+                content = json::Value(std::string(text));
+
+            const auto filter = in.Var();
+            if (filter == 0)
+                return in.ok;
+
+            if (filter == 1) {
+                content = {};
+                return in.ok;
+            }
+
+            if (filter != 2)
+                return false;
+
+            const auto words = in.Var();
+            if (!in.ok || words > in.Remaining() / 8)
+                return false;
+
+            // The mask indexes signed UTF-16 units, independent of any unsigned replacement.
+            std::array<uint64_t, 4> bits{};
+            for (uint32_t i = 0; i < words; ++i) {
+                const auto word = in.U64();
+                if (i < bits.size())
+                    bits[i] = word;
+            }
+
+            content = json::Value::MakeObject();
+            auto parts = json::Value::MakeArray();
+            size_t start = 0;
+            while (start < units.size()) {
+                const bool hidden = (bits[start / 64] >> (start % 64)) & 1;
+                size_t end = start + 1;
+                while (end < units.size() && bool((bits[end / 64] >> (end % 64)) & 1) == hidden)
+                    ++end;
+
+                if (hidden) {
+                    auto run = json::Value::MakeObject();
+                    run.Set("color", json::Value("dark_gray"));
+                    run.Set("text", json::Value(std::string(end - start, '#')));
+                    parts.Push(std::move(run));
+                } else {
+                    // A mask can cut a surrogate pair. Do not emit invalid UTF-8.
+                    if (units[start] >= 0xdc00 && units[start] <= 0xdfff)
+                        units[start] = 0xfffd;
+
+                    if (units[end - 1] >= 0xd800 && units[end - 1] <= 0xdbff)
+                        units[end - 1] = 0xfffd;
+
+                    parts.Push(json::Value(Utf8(std::u16string_view(units).substr(start, end - start))));
+                }
+
+                start = end;
+            }
+
+            content.Set("extra", std::move(parts));
+            return in.ok;
+        }
+
+        json::Value DecorateChat(const ChatType& type, const json::Value& sender, const json::Value& target,
+                                 const json::Value& content) {
+            auto line = type.style;
+            auto args = json::Value::MakeArray();
+            // The renderer's supported translations take at most three arguments.
+            // Avoid copying repeated components beyond the last displayed placeholder.
+            for (const auto parameter : type.parameters) {
+                if (args.array.size() == 3)
+                    break;
+
+                switch (parameter) {
+                case ChatParameter::Sender:
+                    args.Push(sender);
+                    break;
+                case ChatParameter::Target:
+                    args.Push(target);
+                    break;
+                case ChatParameter::Content:
+                    args.Push(content);
+                    break;
+                }
+            }
+
+            const bool outgoing = type.translation == "chat.type.team.sent";
+            if ((outgoing || type.translation == "chat.type.team.text") && args.array.size() == 3) {
+                auto parts = json::Value::MakeArray();
+                if (outgoing)
+                    parts.Push(json::Value("-> "));
+
+                parts.Push(std::move(args.array[0]));
+                parts.Push(json::Value(" <"));
+                parts.Push(std::move(args.array[1]));
+                parts.Push(json::Value("> "));
+                parts.Push(std::move(args.array[2]));
+                line.Set("extra", std::move(parts));
+            } else {
+                line.Set("translate", json::Value(type.translation));
+                line.Set("with", std::move(args));
+            }
+
+            return line;
+        }
+    }
+
+    bool ReadChatLine(Reader& in, const ChatTypes& chatTypes, std::optional<std::string_view> signedText,
+                      RichChat& line, bool& visible) {
+        json::Value content;
+        if (signedText) {
+            if (!ReadFilteredContent(in, *signedText, content))
+                return false;
+        } else {
+            content = ReadComponent(in);
+        }
+
+        const auto id = in.Var();
+        const auto sender = ReadComponent(in);
+        const auto target = in.U8() ? ReadComponent(in) : json::Value("");
+        if (!in.ok || in.Remaining())
+            return false;
+
+        visible = !content.IsNull();
+        if (!visible)
+            return true;
+
+        ChatStyle written;
+        const auto entry = chatTypes.find(id);
+        if (entry == chatTypes.end()) {
+            if (!chatTypes.empty())
+                return false;
+
+            if (signedText) {
+                line.text = "<";
+                AppendChat(sender, {}, written, line.text);
+                line.text += "> ";
+            }
+
+            AppendChat(content, {}, written, line.text, 0, &line.actions);
+            return true;
+        }
+
+        const auto decorated = DecorateChat(entry->second, sender, target, content);
+        AppendChat(decorated, {}, written, line.text, 0, &line.actions);
+        return true;
     }
 
     Bytes SignedContent(const ChatMessage& message) {

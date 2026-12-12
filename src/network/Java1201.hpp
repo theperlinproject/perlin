@@ -12,6 +12,7 @@
 namespace perlin::java {
     struct Trade;
     struct MapPatch;
+    struct RichChat;
 }
 
 namespace perlin::java::v763 {
@@ -112,7 +113,19 @@ namespace perlin::java::v763 {
     using Dimensions = std::unordered_map<std::string, Dimension>;
     using Biomes = std::unordered_map<uint16_t, std::string>;
 
-    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes);
+    enum class ChatParameter { Sender, Target, Content };
+
+    struct ChatType {
+        std::string translation;
+        std::vector<ChatParameter> parameters;
+        json::Value style;
+    };
+
+    using ChatTypes = std::unordered_map<uint32_t, ChatType>;
+
+    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes);
+    bool ReadChatLine(Reader& in, const ChatTypes& chatTypes, std::optional<std::string_view> signedText,
+                      RichChat& line, bool& visible);
 
     struct Section {
         std::array<uint16_t, 4096> cells;

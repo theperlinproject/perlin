@@ -352,7 +352,60 @@ namespace perlin::java::v763 {
         return registry ? registry->Find("value") : nullptr;
     }
 
-    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes) {
+    static bool ReadChatTypes(const json::Value& root, ChatTypes& types) {
+        const auto* entries = RegistryEntries(root, "minecraft:chat_type");
+        if (!entries)
+            return true;
+
+        if (!entries->IsArray())
+            return false;
+
+        for (const auto& entry : entries->array) {
+            const auto* id = entry.Find("id");
+            const auto* element = entry.Find("element");
+            const auto* chat = element ? element->Find("chat") : nullptr;
+            if (!id || !chat)
+                return false;
+
+            const auto number = id->NumberOr(-1);
+            const auto* key = chat->Find("translation_key");
+            const auto* parameters = chat->Find("parameters");
+            if (number < 0 || number > INT32_MAX || std::trunc(number) != number || !key ||
+                !key->IsString() || !parameters || !parameters->IsArray())
+                return false;
+
+            ChatType type;
+            type.translation = key->string;
+            for (const auto& parameter : parameters->array) {
+                if (parameter.string == "sender")
+                    type.parameters.push_back(ChatParameter::Sender);
+                else if (parameter.string == "target")
+                    type.parameters.push_back(ChatParameter::Target);
+                else if (parameter.string == "content")
+                    type.parameters.push_back(ChatParameter::Content);
+                else
+                    return false;
+            }
+
+            type.style = json::Value::MakeObject();
+            if (const auto* style = chat->Find("style")) {
+                if (const auto* color = style->Find("color"); color && color->IsString())
+                    type.style.Set("color", *color);
+
+                for (const auto name : {"bold", "italic", "underlined", "strikethrough", "obfuscated"}) {
+                    if (const auto* flag = style->Find(name))
+                        type.style.Set(name, json::Value(flag->NumberOr(0) != 0));
+                }
+            }
+
+            if (!types.emplace(static_cast<uint32_t>(number), std::move(type)).second)
+                return false;
+        }
+
+        return true;
+    }
+
+    bool Registry(Reader& in, Dimensions& dimensions, Biomes& biomes, ChatTypes& chatTypes) {
         if (in.U8() != 10)
             return false;
 
@@ -415,7 +468,7 @@ namespace perlin::java::v763 {
             biomes.emplace(uint16_t(value), name->string);
         }
 
-        return !dimensions.empty() && !biomes.empty();
+        return !dimensions.empty() && !biomes.empty() && ReadChatTypes(root, chatTypes);
     }
 
     static json::Value SignFace(const json::Value& face) {

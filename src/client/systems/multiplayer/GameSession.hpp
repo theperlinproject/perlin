@@ -1525,6 +1525,7 @@ namespace perlin {
         bool javaModern = false;
         std::string javaProfileId;
         java::v763::Dimensions javaDimensions;
+        java::v763::ChatTypes javaChatTypes;
         std::unordered_map<std::string, uint8_t> javaLocalBiomes;
         std::vector<uint8_t> javaBiomeIds;
         java::v763::Dimension javaDimension;

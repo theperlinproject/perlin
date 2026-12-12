@@ -91,25 +91,10 @@ namespace perlin {
             message.seen.push_back(std::move(previous));
         }
 
-        const auto content = in.U8() ? java::ChatText(in.String()) : message.text;
-        const auto filter = in.Var();
-        if (filter == 2) {
-            const auto words = in.Var();
-            if (words > in.Remaining() / 8)
-                return false;
-
-            in.Raw(words * 8);
-        }
-
-        in.Var();
-        const auto sender = java::ChatText(in.String());
-        if (in.U8())
-            in.String();
-
-        if (!in.ok || in.Remaining())
+        bool visible = false;
+        if (!java::v763::ReadChatLine(in, javaChatTypes, message.text, line, visible))
             return false;
 
-        bool visible = filter == 0;
         if (!line.signature.empty()) {
             javaChatHistory.Remember(message.seen, line.signature);
             const auto found = javaChatPeers.find(message.sender);
@@ -137,10 +122,8 @@ namespace perlin {
         }
 
         lock.unlock();
-        if (visible) {
-            line.text = "<" + sender + "> " + content;
+        if (visible)
             PushJavaChat(std::move(line));
-        }
 
         return true;
     }
@@ -525,17 +508,14 @@ namespace perlin {
             return DecodeJavaPacket(0x34, in);
 
         case 0x1b: {
-            auto line = java::ReadRichChat(in.String());
-            in.Var();
-            in.String();
-
-            if (in.U8())
-                in.String();
-
-            if (!in.ok)
+            java::RichChat line;
+            bool visible = false;
+            if (!modern::ReadChatLine(in, javaChatTypes, std::nullopt, line, visible))
                 return false;
 
-            PushJavaChat(std::move(line));
+            if (visible)
+                PushJavaChat(std::move(line));
+
             return true;
         }
 

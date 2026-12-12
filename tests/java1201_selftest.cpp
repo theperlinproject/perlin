@@ -37,6 +37,74 @@ namespace {
         return result;
     }
 
+    void TestChatFilters() {
+        using v763::ChatParameter;
+        v763::ChatTypes types;
+        types.emplace(9, v763::ChatType{"chat.type.text",
+                                        {ChatParameter::Sender, ChatParameter::Content},
+                                        perlin::json::Value::MakeObject()});
+        types.emplace(10,
+                      v763::ChatType{"chat.type.team.sent",
+                                     {ChatParameter::Target, ChatParameter::Sender, ChatParameter::Content},
+                                     perlin::json::Value::MakeObject()});
+
+        struct Example {
+            std::string text;
+            Bytes mask;
+            std::string output;
+        };
+
+        // Bit sets and masked text captured from the 1.20.1 filter implementation.
+        const Example examples[] = {
+            {"bonjour", {2, 1, 0, 0, 0, 0, 0, 0, 0, 0x16}, "b§8##§fj§8#§fur"},
+            {"é🐟abc", {2, 1, 0, 0, 0, 0, 0, 0, 0, 0x16}, "é§8##§fa§8#§fc"},
+            {std::string(63, 'x') + "abcdefgh",
+             {0x2, 0x2, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x21},
+             std::string(63, 'x') + "§8##§fcdef§8#§fh"},
+            {"plain", {2, 0}, "plain"},
+            {"mots", {2, 1, 0, 0, 0, 0, 0, 0, 0, 15}, "§8####"},
+            {"hidden", {1}, ""},
+            {"plain", {0}, "replacement"},
+        };
+
+        for (const auto& example : examples) {
+            Writer packet;
+            packet.U8(1);
+            packet.String(R"({"text":"replacement"})");
+            packet.Raw(example.mask);
+            packet.Var(9);
+            packet.String(R"({"text":"Alice"})");
+            packet.U8(0);
+
+            Reader in{packet.bytes};
+            RichChat line;
+            line.signature = Bytes(256, 42);
+            bool visible = false;
+            Check(v763::ReadChatLine(in, types, example.text, line, visible), "chat filter payload");
+            Check(visible == !example.output.empty() && line.signature == Bytes(256, 42),
+                  "visibility and signature preserved");
+            Check(line.text == (visible ? "<Alice> " + example.output : ""), "mask on original UTF-16 units");
+        }
+
+        Writer team;
+        team.String(R"({"text":"hello","clickEvent":{"action":"suggest_command","value":"/hi"}})");
+        team.Var(10);
+        team.String(R"("Alice")");
+        team.U8(1);
+        team.String(R"("Blue")");
+        Reader disguised{team.bytes};
+        RichChat line;
+        bool visible = false;
+        Check(v763::ReadChatLine(disguised, types, std::nullopt, line, visible) && visible &&
+                  line.text == "-> Blue <Alice> hello" && line.actions.size() == 1 &&
+                  line.actions[0].begin == line.text.find("hello") && line.actions[0].end == line.text.size(),
+              "team message preserves action offsets after decoration");
+
+        const Bytes truncated{0, 2, 2, 0, 0};
+        Reader broken{truncated};
+        Check(!v763::ReadChatLine(broken, types, "text", line, visible), "truncated filter mask");
+    }
+
     void TestSignedChat() {
         Check(OutgoingChat(std::string(257, 'x'), 256)->size() == 256, "modern chat length");
         v763::ChatMessage message;
@@ -461,16 +529,58 @@ namespace {
         packet.U8(3);
         name("id");
         packet.U32(9);
-        packet.Raw(Bytes{0, 0, 0});
+        packet.Raw(Bytes{0, 0});
+
+        registry("minecraft:chat_type", "minecraft:msg_command_outgoing");
+        packet.U8(3);
+        name("id");
+        packet.U32(42);
+        packet.U8(10);
+        name("element");
+        packet.U8(10);
+        name("chat");
+        packet.U8(8);
+        name("translation_key");
+        name("commands.message.display.outgoing");
+        packet.U8(9);
+        name("parameters");
+        packet.U8(8);
+        packet.U32(2);
+        name("target");
+        name("content");
+        packet.U8(10);
+        name("style");
+        packet.U8(8);
+        name("color");
+        name("gray");
+        packet.U8(1);
+        name("italic");
+        packet.U8(1);
+        packet.Raw(Bytes{0, 0, 0, 0, 0, 0});
 
         Reader in{packet.bytes};
         v763::Dimensions dimensions;
         v763::Biomes biomes;
-        Check(v763::Registry(in, dimensions, biomes) && !in.Remaining(), "registry payload");
+        v763::ChatTypes types;
+        Check(v763::Registry(in, dimensions, biomes, types) && !in.Remaining(), "registry payload");
 
         const auto& overworld = dimensions.at("minecraft:overworld");
         Check(overworld.bottom == -4 && overworld.sections == 24 && overworld.sky, "dimension limits");
         Check(biomes.at(9) == "minecraft:forest", "dynamic biome ID");
+
+        Writer whisper;
+        whisper.String(R"({"text":"hello"})");
+        whisper.Var(42);
+        whisper.String(R"({"text":"Alice"})");
+        whisper.U8(1);
+        whisper.String(R"({"text":"Bob"})");
+
+        Reader chat{whisper.bytes};
+        RichChat line;
+        bool visible = false;
+        Check(v763::ReadChatLine(chat, types, std::nullopt, line, visible) && visible &&
+                  line.text == "§7§oYou whisper to Bob: hello",
+              "registry selects target name, argument order and style");
     }
 
     void WriteNbtString(Writer& out, std::string_view text) {
@@ -1037,6 +1147,7 @@ int main(int argc, char** argv) {
     Writer out;
     Check(v763::ReadItem(in, slot) && v763::WriteItem(out, slot) && out.bytes == item, "item round trip");
 
+    TestChatFilters();
     TestSignedChat();
     TestEntityMetadata();
     TestAttackCooldown();

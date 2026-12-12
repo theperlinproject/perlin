@@ -68,8 +68,9 @@ namespace perlin {
                 in.String();
 
             javaDimensions.clear();
+            javaChatTypes.clear();
             java::v763::Biomes biomes;
-            if (!java::v763::Registry(in, javaDimensions, biomes))
+            if (!java::v763::Registry(in, javaDimensions, biomes, javaChatTypes))
                 return false;
 
             javaBiomeIds.clear();
