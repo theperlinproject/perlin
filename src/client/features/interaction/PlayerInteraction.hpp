@@ -147,6 +147,7 @@ namespace perlin::interaction {
         bool JavaCanPlaceItemBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face);
         bool JavaItemOnUse(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz, bool offhand = false);
         bool JavaRightClickBlock(GameSession& live, const java::Slot& held, int x, int y, int z, int face, float hx, float hy, float hz, bool offhand = false);
+        bool JavaUseHeld1201(GameSession& live, const java::Slot& held, bool offhand);
         bool JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand = false);
         void JavaRightClickMouse(GameSession& live);
         JavaController javaCtl;

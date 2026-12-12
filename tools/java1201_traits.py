@@ -38,9 +38,17 @@ def item_properties(count):
     lookup = method("cfu", "b", JInt.class_)
     limit = method("cfu", "l")
     damage = method("cfu", "n")
+    default_stack = method("cfu", "ae_")
+    duration = method("cfu", "b", "cfz")
+    food = method("cfu", "v")
+    always_edible = method("cbc", "d")
+
     for index in range(count):
         item = lookup(None, JInt(index))
-        yield [limit(item), damage(item)]
+        properties = food(item)
+        ticks = duration(item, default_stack(item))
+        edible = properties is not None
+        yield [limit(item), damage(item), ticks, edible, edible and bool(always_edible(properties))]
 
 
 def block_properties(count):

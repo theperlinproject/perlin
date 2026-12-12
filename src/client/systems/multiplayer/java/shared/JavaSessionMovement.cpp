@@ -300,15 +300,29 @@ namespace perlin {
         return SendJava(0x08, p);
     }
     // PlayerControllerMP.sendUseItem: C08 with position (-1,-1,-1) and direction 255.
-    bool GameSession::SendJavaUseItem(bool offhand) {
+    bool GameSession::SendJavaUseItem(bool offhand, std::optional<java::PositionLook> current) {
         JavaSyncHeldItem();
         if (IsJava1122())
             return SendJava1122(java::v1122::HandPacket(java::v1122::Serverbound::UseItem,
                                                          offhand ? java::v1122::Hand::Off : java::v1122::Hand::Main));
         java::Writer p;
         if (javaModern) {
-            java::v763::WriteUseItem(p, offhand, ++javaSequence);
-            return JavaTransport()->Send(0x32, p.bytes);
+            const auto view = current.value_or(java::PositionLook{javaPosition, pose.yaw, pose.pitch});
+            if (!java::ValidPositionLook(view))
+                return false;
+
+            // This extra position packet does not advance the walking report timer.
+            java::Writer position;
+            java::v763::WritePlayerPose(position, view, pose.onGround);
+            if (!JavaTransport()->Send(0x15, position.bytes))
+                return false;
+
+            java::v763::WriteUseItem(p, offhand, javaSequence + 1);
+            if (!JavaTransport()->Send(0x32, p.bytes))
+                return false;
+
+            ++javaSequence;
+            return true;
         }
 
         p.Position(-1, -1, -1);

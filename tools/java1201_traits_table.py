@@ -98,7 +98,11 @@ def generate(data, reports):
     emit_array("Bounds", "bounds", bounds)
     emit_array("BlockTraits", "properties", list(properties))
     emit_array("uint16_t", "stateIndices", indices, 16)
-    emit_array("ItemTraits", "items", [f"{{{n}, {d}}}" for n, d in data["items"]], 8)
+    items = [
+        f"{{{limit}, {damage}, {ticks}, {str(edible).lower()}, {str(always).lower()}}}"
+        for limit, damage, ticks, edible, always in data["items"]
+    ]
+    emit_array("ItemTraits", "items", items, 3)
     sizes = [f"{{{scalar(w)}, {scalar(h)}}}" for w, h in data["entities"]]
     emit_array("EntitySize", "dimensions", sizes, 2)
 

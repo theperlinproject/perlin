@@ -3,6 +3,7 @@
 #include "world/movement/Java189Mining.hpp"
 #include "network/Java1201Chat.hpp"
 #include "network/JavaChat.hpp"
+#include "network/JavaEnchants.hpp"
 #include "network/Java1201Play.hpp"
 #include <openssl/evp.h>
 #include <openssl/rsa.h>
@@ -486,6 +487,10 @@ namespace {
                              0,    0,    0,    0,    0,    0,    0,    0x42, 0xb4, 0, 0, 0, 0, 0, 0, 1};
         Check(packet.bytes == expected, "position and look bytes");
 
+        Writer beforeUse;
+        v763::WritePlayerPose(beforeUse, pose, true);
+        Check(beforeUse.bytes == expected, "unconditional position and look before item use");
+
         packet.bytes.clear();
         Check(v763::Movement(encoder, pose, false, true, packet) == 0x17, "ground transition");
         Check(packet.bytes == Bytes{0}, "ground transition bytes");
@@ -746,6 +751,52 @@ namespace {
         Check(lines.String() == "A" && lines.String() == "B", "sign text");
         Check(lines.String().empty() && lines.String().empty() && lines.ok && !lines.Remaining(),
               "four lines");
+    }
+
+    void TestItemUse() {
+        using v763::UseDuration;
+        using v763::UseInAir;
+        using v763::UseResult;
+
+        for (int id = 0; id < 1255; ++id) {
+            const auto* entry = v763::ItemProperties(id);
+            Check(entry && v763::ItemId(v763::ItemName(id)) == id, "item registry round trip");
+            Check(!entry->alwaysEdible || entry->edible, "food property consistency");
+        }
+
+        Check(UseDuration("minecraft:dried_kelp", {}) == 16, "fast food duration");
+        Check(UseDuration("minecraft:honey_bottle", {}) == 40, "honey drink duration");
+        Check(UseDuration("minecraft:shield", {}) == 72000, "shield use duration");
+        Check(UseDuration("minecraft:spyglass", {}) == 1200, "spyglass duration");
+        Check(UseDuration("minecraft:crossbow", {{kDisplayOnlyEnchant + 35, 3}}) == 13,
+              "quick charge reduces default duration");
+        Check(UseDuration("minecraft:iron_sword", {}) == 0, "modern sword cannot block");
+
+        Check(UseInAir("minecraft:apple", {}, {}) == UseResult::Pass, "ordinary food at full hunger");
+        Check(UseInAir("minecraft:glow_berries", {}, {.hunger = 19}) == UseResult::Start, "edible berries");
+        Check(UseInAir("minecraft:suspicious_stew", {}, {}) == UseResult::Start, "always edible stew");
+        Check(UseInAir("minecraft:golden_apple", {}, {.invulnerable = true}) == UseResult::Pass,
+              "invulnerable player cannot eat");
+        Check(UseInAir("minecraft:honey_bottle", {}, {}) == UseResult::Start, "honey bypasses hunger");
+        Check(UseInAir("minecraft:shield", {}, {}) == UseResult::Start, "raise a shield");
+        Check(UseInAir("minecraft:splash_potion", {}, {}) == UseResult::Throw, "throw instead of drinking");
+        Check(UseInAir("minecraft:lingering_potion", {}, {}) == UseResult::Throw, "lingering potion");
+        Check(UseInAir("minecraft:bow", {}, {}) == UseResult::Pass, "bow needs ammunition");
+        Check(UseInAir("minecraft:bow", {}, {.creative = true}) == UseResult::Start, "creative bow");
+        Check(UseInAir("minecraft:crossbow", {}, {.heldRocket = true}) == UseResult::Start,
+              "crossbow accepts rockets from the other hand");
+
+        v763::ItemDetails details;
+        details.charged = true;
+        Check(UseInAir("minecraft:crossbow", details, {}) == UseResult::Consume, "already charged crossbow");
+
+        details = {};
+        details.display.enchants.emplace_back(kDisplayOnlyEnchant + 30, 1);
+        Check(UseInAir("minecraft:trident", details, {}) == UseResult::Pass, "dry riptide");
+        Check(UseInAir("minecraft:trident", details, {.wet = true}) == UseResult::Start, "wet riptide");
+        details.damage = v763::ItemProperties(1139)->durability - 1;
+        Check(UseInAir("minecraft:trident", details, {.wet = true}) == UseResult::Pass,
+              "last durability point");
     }
 
     void TestActions() {
@@ -1163,6 +1214,7 @@ int main(int argc, char** argv) {
     TestTeams();
     TestRegistryTraits();
     TestBlockStates();
+    TestItemUse();
     TestActions();
     TestScreens();
     TestMapAndCompletion();

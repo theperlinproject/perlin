@@ -76,12 +76,7 @@ namespace perlin::java::session::v1201 {
             return false;
 
         Packet position{0x15, {}};
-        for (const auto coordinate : correction.pose.position)
-            position.body.F64(coordinate);
-
-        position.body.F32(correction.pose.yaw);
-        position.body.F32(correction.pose.pitch);
-        position.body.U8(0);
+        v763::WritePlayerPose(position.body, correction.pose, false);
         return emit(position);
     }
 

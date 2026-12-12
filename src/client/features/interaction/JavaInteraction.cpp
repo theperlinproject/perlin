@@ -12,6 +12,7 @@
 #include "world/movement/java/1.12.2/Mining.hpp"
 #include "world/movement/java/1.12.2/Physics.hpp"
 #include "network/JavaWindows.hpp"
+#include "network/Java1201Play.hpp"
 #include "network/Java1201Traits.hpp"
 #include "util/JsonValue.hpp"
 
@@ -663,13 +664,89 @@ namespace perlin::interaction {
     }
 
     // PlayerControllerMP.sendUseItem with Item.onItemRightClick on the client.
+    bool Player::JavaUseHeld1201(GameSession& live, const java::Slot& held, bool offhand) {
+        const auto& state = player.State();
+        const java::PositionLook pose{{state.x, state.y, state.z}, player.JavaYaw(), player.JavaPitch()};
+        if (!live.SendJavaUseItem(offhand, pose))
+            return false;
+
+        const auto name = java::v763::SlotName(held);
+        if (live.ItemUseOnCooldown(name))
+            return false;
+
+        java::v763::UseContext context;
+        const auto vitals = live.GetVitals();
+        if (vitals.known)
+            context.hunger = static_cast<int>(vitals.hunger);
+
+        context.invulnerable = live.JavaInvulnerable();
+        context.creative = live.GameType() == 1;
+        context.gliding = state.gliding;
+        if (name == "minecraft:trident")
+            context.wet = state.inWater || RainingOnPlayer(live);
+
+        if (name == "minecraft:bow" || name == "minecraft:crossbow") {
+            for (int index = 9; index <= 45; ++index) {
+                const auto stack = live.JavaInventoryStack(index);
+                if (java::Empty(stack))
+                    continue;
+
+                const auto ammo = java::v763::SlotName(stack);
+                if (ammo == "minecraft:arrow" || ammo == "minecraft:spectral_arrow" ||
+                    ammo == "minecraft:tipped_arrow") {
+                    context.arrows = true;
+                    break;
+                }
+            }
+
+            const auto otherHand = offhand ? live.JavaHeldStack() : live.JavaInventoryStack(45);
+            context.heldRocket =
+                !java::Empty(otherHand) && java::v763::SlotName(otherHand) == "minecraft:firework_rocket";
+        }
+
+        using java::v763::UseResult;
+        const auto action = java::v763::UseInAir(name, java::v763::DescribeItem(held), context);
+        switch (action) {
+        case UseResult::Pass:
+            return false;
+
+        case UseResult::Start: {
+            offhandUse = offhand;
+            live.SetUseOffhand(offhand);
+            const auto& hud =
+                offhand ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+            BeginHeldItemUse(hud, live);
+            return true;
+        }
+
+        case UseResult::Throw:
+            if (!context.creative)
+                live.JavaAdjustHeld(-1, offhand);
+
+            [[fallthrough]];
+
+        case UseResult::Swing:
+            if (name == "minecraft:writable_book" && !offhand)
+                live.OpenHeldBook();
+
+            JavaSwing(live, offhand);
+            return true;
+
+        case UseResult::Consume:
+            return true;
+        }
+
+        return false;
+    }
+
     bool Player::JavaUseHeld(GameSession& live, const java::Slot& held, bool offhand) {
         if (live.GameType() == 6)
             return false;
-        const bool modern = live.IsJava1122() || live.ServerProtocol() == 763;
+        if (live.ServerProtocol() == 763)
+            return JavaUseHeld1201(live, held, offhand);
+
+        const bool modern = live.IsJava1122();
         const auto& hud = offhand ? hudState.offhand : hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
-        if (live.ServerProtocol() == 763 && live.ItemUseOnCooldown(hud.name))
-            return false;
 
         if (!live.SendJavaUseItem(offhand))
             return false;
@@ -685,7 +762,7 @@ namespace perlin::interaction {
         const int hunger = vitals.known ? static_cast<int>(vitals.hunger) : 20;
         const bool starts = modern ? physics::java1122::StartsUsing(held.id, hunger, live.JavaInvulnerable(), creative, arrow)
                                    : StartsUsing(held.id, held.damage, hunger, live.JavaInvulnerable(), creative, arrow);
-        if (starts || (live.ServerProtocol() == 763 && hud.name == "minecraft:shield")) {
+        if (starts) {
             offhandUse = offhand;
             live.SetUseOffhand(offhand);
             BeginHeldItemUse(hud, live);

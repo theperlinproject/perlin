@@ -33,6 +33,13 @@ namespace perlin::java::v763 {
         out.F32(vehicle.pitch);
     }
 
+    void WritePlayerPose(Writer& out, const PositionLook& pose, bool ground) {
+        for (const double coordinate : pose.position)
+            out.F64(coordinate);
+
+        WriteLook(out, pose.yaw, pose.pitch, ground);
+    }
+
     void BlockPredictions::Predict(const BlockLocation& position, uint32_t sequence, VerifiedBlock original,
                                    const std::array<double, 3>& playerPosition) {
         // Repeated actions advance the sequence but keep the first rollback position.
@@ -661,6 +668,14 @@ namespace perlin::java::v763 {
         return unsigned(id) < std::size(itemNames) ? itemNames[id] : std::string_view{};
     }
 
+    int ItemId(std::string_view name) {
+        const auto item = std::ranges::find(itemNames, name);
+        if (item == std::end(itemNames))
+            return -1;
+
+        return static_cast<int>(item - std::begin(itemNames));
+    }
+
     static auto LegacyItems() {
         std::unordered_map<std::string, std::pair<int, int>> items;
         for (int id = 1; id <= 431; id++) {
@@ -1070,13 +1085,8 @@ namespace perlin::java::v763 {
         }
 
         int id = item.id - 4096;
-        if (id < 0) {
-            auto name = java::ItemName(item.id, item.damage);
-            auto it = std::ranges::find(itemNames, name);
-            if (it == std::end(itemNames))
-                return false;
-            id = int(it - std::begin(itemNames));
-        }
+        if (id < 0)
+            id = ItemId(java::ItemName(item.id, item.damage));
 
         if (id <= 0 || unsigned(id) >= std::size(itemNames))
             return false;

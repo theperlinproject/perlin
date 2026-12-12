@@ -53,6 +53,9 @@ namespace perlin::java::v763 {
     struct ItemTraits {
         uint8_t stackLimit;
         uint16_t durability;
+        uint32_t useTicks;
+        bool edible;
+        bool alwaysEdible;
     };
 
     struct EntitySize {

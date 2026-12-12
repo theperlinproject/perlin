@@ -104,6 +104,7 @@ namespace perlin::java::v763 {
             return item;
 
         item.damage = std::max(0, Integer(root, "Damage"));
+        item.charged = Integer(root, "Charged") != 0;
         item.map = Integer(root, "map", -1);
         item.tags = static_cast<int>(root.object.size());
 
@@ -145,6 +146,87 @@ namespace perlin::java::v763 {
         }
 
         return item;
+    }
+
+    std::string SlotName(const Slot& stack) {
+        if (stack.id >= 4096)
+            return std::string(ItemName(stack.id - 4096));
+
+        return java::ItemName(stack.id, stack.damage);
+    }
+
+    int UseDuration(std::string_view name, const std::vector<std::pair<int, int>>& enchantments) {
+        const auto* item = ItemProperties(ItemId(name));
+        if (!item)
+            return 0;
+
+        const auto ticks = static_cast<int>(item->useTicks);
+        if (name == "minecraft:crossbow") {
+            for (const auto& [id, level] : enchantments) {
+                if (id == EnchantmentId("quick_charge"))
+                    return ticks - level * 5;
+            }
+        }
+
+        return ticks;
+    }
+
+    UseResult UseInAir(std::string_view name, const ItemDetails& details, const UseContext& context) {
+        const auto* item = ItemProperties(ItemId(name));
+        if (!item)
+            return UseResult::Pass;
+
+        // These drinks enter the use animation even when the food bar is full.
+        if (name == "minecraft:honey_bottle" || name == "minecraft:milk_bucket" ||
+            name == "minecraft:potion" || name == "minecraft:shield" || name == "minecraft:spyglass")
+            return UseResult::Start;
+
+        if (item->edible) {
+            if (context.invulnerable || (!item->alwaysEdible && context.hunger >= 20))
+                return UseResult::Pass;
+
+            return UseResult::Start;
+        }
+
+        if (name == "minecraft:bow" || name == "minecraft:crossbow") {
+            if (name == "minecraft:crossbow") {
+                if (details.charged)
+                    return UseResult::Consume;
+
+                if (context.heldRocket)
+                    return UseResult::Start;
+            }
+
+            return context.creative || context.arrows ? UseResult::Start : UseResult::Pass;
+        }
+
+        if (name == "minecraft:trident") {
+            if (details.damage >= item->durability - 1)
+                return UseResult::Pass;
+
+            for (const auto& [id, level] : details.display.enchants) {
+                if (id == EnchantmentId("riptide") && level > 0 && !context.wet)
+                    return UseResult::Pass;
+            }
+
+            return UseResult::Start;
+        }
+
+        if (name == "minecraft:snowball" || name == "minecraft:egg" || name == "minecraft:ender_pearl" ||
+            name == "minecraft:experience_bottle" || name == "minecraft:splash_potion" ||
+            name == "minecraft:lingering_potion")
+            return UseResult::Throw;
+
+        if (name == "minecraft:fishing_rod" || name == "minecraft:writable_book" ||
+            name == "minecraft:written_book" || (name == "minecraft:firework_rocket" && context.gliding))
+            return UseResult::Swing;
+
+        // Preserve the existing single-hand treatment until ray-based item use resolves the hit.
+        if (name == "minecraft:water_bucket" || name == "minecraft:lava_bucket" ||
+            name == "minecraft:ender_eye" || name.ends_with("_boat") || name.ends_with("_raft"))
+            return UseResult::Consume;
+
+        return UseResult::Pass;
     }
 
     float MiningProgress(uint16_t state, const Tags& tags, const physics::java189::MiningConditions& input) {
@@ -533,13 +615,6 @@ namespace perlin::java::v763 {
     }
 
     namespace {
-        std::string MenuItemName(const Slot& stack) {
-            if (stack.id >= 4096)
-                return std::string(ItemName(stack.id - 4096));
-
-            return java::ItemName(stack.id, stack.damage);
-        }
-
         bool MatchesSlot(const Recipe& recipe, int index, const Slot& stack) {
             if (index < 0 || size_t(index) >= recipe.ingredients.size())
                 return false;
@@ -571,7 +646,7 @@ namespace perlin::java::v763 {
             std::string key = "minecraft:no_item_required";
             if (!Empty(inputs[2])) {
                 std::string_view suffix = "_banner_pattern";
-                const auto name = MenuItemName(inputs[2]);
+                const auto name = SlotName(inputs[2]);
                 if (!name.starts_with("minecraft:") || !name.ends_with(suffix))
                     return;
 
@@ -599,7 +674,7 @@ namespace perlin::java::v763 {
         if (Empty(stack))
             return false;
 
-        const auto name = MenuItemName(stack);
+        const auto name = SlotName(stack);
         switch (kind) {
         case WindowKind::Grindstone:
             return (slot == 0 || slot == 1) && (Damageable(stack.id) || name == "minecraft:enchanted_book" ||
@@ -664,7 +739,7 @@ namespace perlin::java::v763 {
         } else if (inventory.kind == WindowKind::Stonecutter) {
             for (const auto& recipe : book.recipes) {
                 if (recipe.type == "minecraft:stonecutting" && MatchesSlot(recipe, 0, first))
-                    controls.choices.push_back({recipe.id, MenuItemName(recipe.result)});
+                    controls.choices.push_back({recipe.id, SlotName(recipe.result)});
             }
 
             std::ranges::stable_sort(controls.choices, {}, &MenuChoice::label);

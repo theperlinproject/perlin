@@ -198,7 +198,7 @@ namespace perlin {
         bool SendJavaInteract(uint64_t target, bool offhand = false);
         bool SendJavaBlockPlacement(int x, int y, int z, int face, float hitX, float hitY, float hitZ,
                                     bool offhand = false);
-        bool SendJavaUseItem(bool offhand = false);
+        bool SendJavaUseItem(bool offhand = false, std::optional<java::PositionLook> current = std::nullopt);
         bool SendJavaSwing(bool offhand = false);
         bool SendJavaReleaseItem();
         bool SendJavaHorseJump(int power);

@@ -2,6 +2,7 @@
 #include "client/systems/blocks/BlockUse.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
 #include "client/systems/player/BlockDestroy.hpp"
+#include "network/Java1201Play.hpp"
 #include "world/movement/Java189Mining.hpp"
 #include "world/movement/Java189Physics.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
@@ -991,6 +992,12 @@ namespace perlin::interaction {
     }
 
     void Player::UpdateHeldItemMovement(bool active, const std::string& name, GameSession& live) {
+        if (live.IsJava() && live.ServerProtocol() == 763) {
+            player.SetFovItemUse(active && name == "minecraft:bow", active && name == "minecraft:spyglass");
+            player.SetItemSlow(active);
+            return;
+        }
+
         const bool shieldSlow = (live.IsJava1122() || (OffhandExperiment() && live.previewOffhand)) && name == "minecraft:shield";
         CustomItemDef custom;
         const bool customUse = serverBlocks.Item(name, custom) && custom.useTicks > 0;
@@ -1006,6 +1013,9 @@ namespace perlin::interaction {
 
     int Player::HeldUseDuration(const ui::HudItem& held, GameSession& live) const {
         if (live.IsJava()) {
+            if (live.ServerProtocol() == 763)
+                return java::v763::UseDuration(held.name, held.enchants);
+
             if ((!live.IsJava1122() && held.name.ends_with("_sword")) || held.name == "minecraft:bow" ||
                 (live.IsJava1122() && held.name == "minecraft:shield"))
                 return 72000;

@@ -24,9 +24,27 @@ namespace perlin::java::v763 {
         int map = -1;
         int tags = 0;
         bool enchanted = false;
+        bool charged = false;
     };
 
     ItemDetails DescribeItem(const Slot& slot);
+
+    std::string SlotName(const Slot& stack);
+
+    struct UseContext {
+        int hunger = 20;
+        bool invulnerable = false;
+        bool creative = false;
+        bool arrows = false;
+        bool heldRocket = false;
+        bool wet = false;
+        bool gliding = false;
+    };
+
+    enum class UseResult { Pass, Start, Consume, Swing, Throw };
+
+    int UseDuration(std::string_view name, const std::vector<std::pair<int, int>>& enchantments);
+    UseResult UseInAir(std::string_view name, const ItemDetails& details, const UseContext& context);
 
     struct AttackCooldown {
         double speed = 4.0;

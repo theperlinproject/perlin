@@ -21,6 +21,7 @@ namespace perlin::java::v763 {
 
     void WritePaddles(Writer& out, const std::array<bool, 2>& paddles);
     void WriteVehicle(Writer& out, const PositionLook& vehicle);
+    void WritePlayerPose(Writer& out, const PositionLook& pose, bool ground);
 
     struct VerifiedBlock {
         uint16_t local = 0;
@@ -93,6 +94,7 @@ namespace perlin::java::v763 {
     std::optional<Menu> MenuLayout(uint32_t id);
 
     std::string_view ItemName(int id);
+    int ItemId(std::string_view name);
     bool ReadMap(Reader& in, MapPatch& patch, bool& iconsChanged);
     bool ReadSuggestions(Reader& in, std::string_view request, std::vector<std::string>& values);
     bool ReadOffers(Reader& in, std::vector<Trade>& offers);
