@@ -457,6 +457,11 @@ namespace perlin::interaction {
     void Player::JavaClickMouse(GameSession& live) {
         if (javaCtl.leftClickCounter > 0)
             return;
+        const auto& held = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+        const bool spear = !held.Empty() && held.name.ends_with("_spear");
+        if (spear && (usingItem || handRenderer.SpearJabActive() ||
+                      (live.IsJavaModernCombat() && live.javaPlayer.AttackStrength(1.0f) < 1.0f)))
+            return;
         const bool modern = live.ServerProtocol() == 763;
         if (!modern && !live.IsJava1122())
             JavaSwing(live);
@@ -468,6 +473,8 @@ namespace perlin::interaction {
             entity::Entity target;
             const bool known = live.Entities().Find(aimHit.entity, target);
             live.javaPlayer.SendAttack(aimHit.entity);
+            if (spear)
+                handRenderer.SpearJab(held.name);
 
             const bool strong = live.javaPlayer.SprintAttackBonus();
             // PlayerControllerMP.attackEntity / MultiPlayerGameMode.attack reset the
@@ -502,6 +509,8 @@ namespace perlin::interaction {
 
         if (modern || live.IsJava1122()) {
             live.javaPlayer.ResetAttackCooldown();
+            if (spear)
+                handRenderer.SpearJab(held.name);
             JavaSwing(live);
         }
     }

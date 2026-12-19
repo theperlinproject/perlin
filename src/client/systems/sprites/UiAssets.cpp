@@ -245,8 +245,13 @@ namespace perlin::ui {
     bool UiAssets::ModelTexture(const std::string& rel, Texture& out) {
         if (Image(rel, out) && out.width > 0)
             return true;
-        return rel.find('/') == std::string::npos && LoadTexture(paths::DataDir() + "/assets/" + rel, out) &&
-               out.width > 0;
+        if (rel.find('/') == std::string::npos && LoadTexture(paths::DataDir() + "/assets/" + rel, out) &&
+            out.width > 0)
+            return true;
+        for (const auto& name : UiImageCandidates("java/" + rel))
+            if (LoadTexture(paths::DataDir() + "/assets/" + name, out) && out.width > 0)
+                return true;
+        return false;
     }
 
     bool UiAssets::ImageSize(const std::string& rel, int& w, int& h) {

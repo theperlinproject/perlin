@@ -460,32 +460,34 @@ namespace perlin::ui {
         mix(static_cast<uint64_t>(s.xpLevel));
         mix(static_cast<uint64_t>(s.armor));
         mix(static_cast<uint64_t>(s.selectedSlot));
+        mix(static_cast<uint64_t>(s.javaHotbarAttack + 1));
+        mix(s.offhandRight);
         const auto mixItem = [&](const HudItem& it) {
             mixs(it.name);
             mix(static_cast<uint64_t>(DialFrame(it.name) + 1));
             mix(static_cast<uint64_t>(it.count));
             mix(static_cast<uint64_t>(it.aux));
+            mix(static_cast<uint64_t>(it.maxDamage));
             mix(it.blockRuntimeId);
             mix(it.enchanted);
+            mix(it.hasColor);
+            mix(static_cast<uint64_t>(static_cast<uint32_t>(it.color)));
             mixs(it.customName);
             mixs(it.headTexture);
-            mix(it.maxDamage);
-            mix(it.hasColor);
-            mix(static_cast<uint32_t>(it.color));
         };
-        for (const HudItem& it : s.hotbar)
-            mixItem(it);
+        for (int i = 0; i < 9; ++i) {
+            mixItem(s.hotbar[i]);
+            mixf(s.hotbarCooldown[i]);
+        }
         mixItem(s.offhand);
-        mix(s.offhandRight);
-        mix(static_cast<uint64_t>(s.javaHotbarAttack + 1));
         mix(s.slotOverlays.size());
         for (const auto& overlay : s.slotOverlays) {
-            mix(overlay.slot);
+            mix(static_cast<uint64_t>(overlay.slot));
             mixs(overlay.text);
             mix(overlay.textColor);
-            mix(overlay.corner);
+            mix(static_cast<uint64_t>(overlay.corner));
             mix(overlay.background);
-            mixf(overlay.bar);
+            mix(static_cast<uint64_t>(std::lround(overlay.bar * 10000.0f)));
             mix(overlay.barColor);
         }
         mixs(s.itemName);

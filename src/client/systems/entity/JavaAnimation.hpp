@@ -3,6 +3,7 @@
 #include "util/Angles.hpp"
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace perlin::entity::java {
     inline float Turn(float a, float b, float t) {
@@ -186,13 +187,16 @@ namespace perlin::entity::java {
         CrossbowHold,
         Spyglass,
         Horn,
-        Brush
+        Brush,
+        Spear
     };
     struct PlayerState {
         float headYaw = 0, pitch = 0, walk = 0, speed = 0, age = 0, attack = 0, swim = 0, speedScale = 1;
         float useTicks = 0, chargeTicks = 25;
         bool crouching = false, riding = false, gliding = false, usingItem = false;
         bool useLeft = false, mainLeft = false, attackLeft = false, swinging = false;
+        bool spearAttack = false;
+        std::string_view spearItem = "minecraft:iron_spear";
         ArmPose right = ArmPose::Empty, left = ArmPose::Empty;
     };
     enum class PlayerModelVersion { Java1201, Java263 };

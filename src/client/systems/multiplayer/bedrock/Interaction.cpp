@@ -386,6 +386,52 @@ namespace perlin {
         return true;
     }
 
+    bool bedrock::Interactions::SendSpearAttack(const float eye[3], const float aimDirection[3]) {
+        const net::context::ScopedSettings codecScope(game.PacketCodecSettings());
+        InventoryTransactionPacket packet;
+        packet.transaction.transactionType = TransactionTransactionType::ItemUse;
+
+        TransactionUseItem jab;
+        const auto& motion = game.motionState;
+        const Vec3F playerPos = motion.haveLastAuthPos ? Vec3F{motion.lastAuthPos[0], motion.lastAuthPos[1],
+                                                               motion.lastAuthPos[2]}
+                                                       : Vec3F{eye[0], eye[1] - kPlayerEyeHeight, eye[2]};
+        const float lengthSquared = aimDirection[0] * aimDirection[0] + aimDirection[1] * aimDirection[1] +
+                                    aimDirection[2] * aimDirection[2];
+        if (!std::isfinite(lengthSquared) || lengthSquared < 1.0e-6f)
+            return false;
+        const float inverseLength = 1.0f / std::sqrt(lengthSquared);
+        const Vec3F clickPos{playerPos.x + aimDirection[0] * inverseLength,
+                             playerPos.y + aimDirection[1] * inverseLength,
+                             playerPos.z + aimDirection[2] * inverseLength};
+        {
+            std::lock_guard lock(game.statusMutex);
+            const int selected = std::clamp(game.inventory.selected, 0, 8);
+            const bool offhand = game.attackOffhand;
+            jab.heldItem = offhand ? game.inventoryState.RawLocked(inventory::kOffhand)
+                                   : game.inventoryState.inventoryRaw[selected];
+            jab.hotbarSlot = offhand ? 0 : selected;
+            jab.hand = offhand ? TransactionUseItemHand::OffHand : TransactionUseItemHand::MainHand;
+            jab.clientCooldownState =
+                game.inventoryState.ItemOnCooldownLocked(jab.heldItem, itemcooldown::Type::Attack)
+                    ? TransactionUseItemClientCooldownState::On
+                    : TransactionUseItemClientCooldownState::Off;
+        }
+        jab.actionType = TransactionUseItemActionType::Attack;
+        jab.triggerType = TransactionUseItemTriggerType::Unknown;
+        jab.blockPosition = {0, 0, 0};
+        jab.face = 0;
+        jab.playerPos = playerPos;
+        jab.clickPos = clickPos;
+        jab.blockRuntimeId = 0;
+        jab.clientPrediction = TransactionUseItemClientPrediction::Failure;
+        if (game.ServerProtocol() == 2193) {
+            jab.heldItem.hasStackId = false;
+            jab.heldItem.stackId.reset();
+        }
+        packet.transaction.transactionData = std::move(jab);
+        return game.Send(packet);
+    }
     bool bedrock::Interactions::SendReleaseItem(const float eye[3]) {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemRelease;
@@ -414,6 +460,13 @@ namespace perlin {
         InventoryTransactionPacket p;
         p.transaction.transactionType = TransactionTransactionType::ItemUseOnEntity;
         TransactionTransactionDataCase1 a;
+        entity::Entity target;
+        if (!game.entities.Find(targetRuntimeId, target))
+            return false;
+        const auto& motion = game.motionState;
+        const Vec3F playerPos = motion.haveLastAuthPos ? Vec3F{motion.lastAuthPos[0], motion.lastAuthPos[1],
+                                                               motion.lastAuthPos[2]}
+                                                       : Vec3F{eye[0], eye[1] - kPlayerEyeHeight, eye[2]};
         {
             std::lock_guard lock(game.statusMutex);
             a.hotbarSlot = std::clamp(game.inventory.selected, 0, 8);
@@ -425,8 +478,10 @@ namespace perlin {
         a.hand = game.attackOffhand ? 1 : 0;
         a.entityRuntimeId = targetRuntimeId;
         a.actionType = TransactionTransactionDataCase1ActionType::Attack;
-        a.playerPos = V(eye);
-        a.clickPos = V(click);
+        a.playerPos = playerPos;
+        a.clickPos = {click[0] - static_cast<float>(target.pos.x),
+                      click[1] - static_cast<float>(target.pos.y),
+                      click[2] - static_cast<float>(target.pos.z)};
         p.transaction.transactionData = a;
         return game.Send(p);
     }

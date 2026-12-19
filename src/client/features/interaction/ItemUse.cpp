@@ -351,8 +351,8 @@ namespace perlin::interaction {
                 targetName = blockPalette.Name(id);
         }
         offhandUse = usingItem ? useItemOffhand
-                              : offhand::UseOffhand(held, hudState.offhand,
-                                                    live && live->BedrockOffhandParity(), targetName);
+                               : offhand::UseOffhand(held, hudState.offhand,
+                                                     live && live->BedrockOffhandParity(), targetName);
         if (live)
             live->SetUseOffhand(offhandUse);
         UpdateBlockUse(f, offhandUse ? hudState.offhand : held, creative);
@@ -374,8 +374,8 @@ namespace perlin::interaction {
                 targetName = blockPalette.Name(id);
         }
         offhandUse = usingItem ? useItemOffhand
-                              : offhand::UseOffhand(mainHeld, hudState.offhand,
-                                                    live.BedrockOffhandParity(), targetName);
+                               : offhand::UseOffhand(mainHeld, hudState.offhand, live.BedrockOffhandParity(),
+                                                     targetName);
         live.SetUseOffhand(offhandUse);
         const auto& held = offhandUse ? hudState.offhand : mainHeld;
         ReconcileHeldItemUse(held, &live);
@@ -444,6 +444,8 @@ namespace perlin::interaction {
             }
             usingItem = false;
             useConsumed = true;
+            if (name.ends_with("_spear"))
+                useRestartBlocked = use;
         }
         {
             const uint64_t now = player.TickCount();
@@ -543,6 +545,10 @@ namespace perlin::interaction {
         useItemSlot = hudState.selectedSlot;
         useItemOffhand = offhandUse;
         player.BeginItemUse();
+        if (held.name.ends_with("_spear")) {
+            const auto& state = player.State();
+            sounds.PlayNamed("item.spear.use", {state.x, state.y, state.z}, 1.0f, 1.0f);
+        }
         UpdateHeldItemMovement(true, held.name, live);
     }
 

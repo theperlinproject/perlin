@@ -1,4 +1,5 @@
 #include "client/systems/entity/JavaAnimation.hpp"
+#include "client/systems/hand/SpearAnimation.hpp"
 #include <algorithm>
 #include <glm/gtc/matrix_transform.hpp>
 #include <array>
@@ -92,6 +93,12 @@ namespace perlin::entity::java {
                 a.rotation.x = a.rotation.x * 0.5f - pi / 5;
                 a.rotation.y = 0;
                 break;
+            case ArmPose::Spear: {
+                const auto angles = hand::spear::ThirdPersonArmUse(
+                    s.spearItem, s.useTicks, right, p.head.rotation.x, p.head.rotation.y, s.swim > 0.0f);
+                a.rotation = {angles.x, angles.y, angles.z};
+                break;
+            }
             }
         }
         bool TwoHanded(ArmPose p) {
@@ -142,12 +149,17 @@ namespace perlin::entity::java {
             p.rightArm.rotation.y += twist;
             p.leftArm.rotation.y += twist;
             p.leftArm.rotation.x += twist;
-            const float u = 1 - attack, squared = u * u;
-            const float eased = 1 - squared * squared;
             auto& arm = s.attackLeft ? p.leftArm : p.rightArm;
-            arm.rotation.x -= Sin(eased * pi) * 1.2f + Sin(attack * pi) * -(p.head.rotation.x - 0.7f) * 0.75f;
-            arm.rotation.y += twist * 2;
-            arm.rotation.z -= Sin(attack * pi) * 0.4f;
+            if (s.spearAttack) {
+                arm.rotation.x += hand::spear::ThirdPersonAttackArm(attack);
+                arm.rotation.y += twist * 2;
+            } else {
+                const float u = 1 - attack, squared = u * u;
+                const float eased = 1 - squared * squared;
+                arm.rotation.x -= Sin(eased * pi) * 1.2f + Sin(attack * pi) * -(p.head.rotation.x - 0.7f) * 0.75f;
+                arm.rotation.y += twist * 2;
+                arm.rotation.z -= Sin(attack * pi) * 0.4f;
+            }
         }
         if (s.crouching) {
             p.body.rotation.x = 0.5f;
@@ -246,16 +258,20 @@ namespace perlin::entity::java {
             p.leftArm.rotation.y += twist;
             p.leftArm.rotation.x += twist;
             if (attack > 0) {
-                float eased = 1 - attack;
-                eased *= eased;
-                eased *= eased;
-                eased = 1 - eased;
-                const float lift = Sin(eased * pi);
-                const float aim = Sin(attack * pi) * -(p.head.rotation.x - 0.7f) * 0.75f;
                 Part& arm = s.attackLeft ? p.leftArm : p.rightArm;
-                arm.rotation.x -= lift * 1.2f + aim;
+                if (s.spearAttack) {
+                    arm.rotation.x += hand::spear::ThirdPersonAttackArm(attack);
+                } else {
+                    float eased = 1 - attack;
+                    eased *= eased;
+                    eased *= eased;
+                    eased = 1 - eased;
+                    const float lift = Sin(eased * pi);
+                    const float aim = Sin(attack * pi) * -(p.head.rotation.x - 0.7f) * 0.75f;
+                    arm.rotation.x -= lift * 1.2f + aim;
+                    arm.rotation.z = Sin(attack * pi) * -0.4f;
+                }
                 arm.rotation.y += twist * 2;
-                arm.rotation.z = Sin(attack * pi) * -0.4f;
             }
         }
         if (s.crouching) {

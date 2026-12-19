@@ -528,6 +528,10 @@ namespace perlin {
         return UseOnBlock(x, y, z, face, click);
     }
 
+    bool java::PlayerActions::SendSpearAttack(const float[3], const float[3]) {
+        return false;
+    }
+
     bool java::PlayerActions::SendAttackEntity(uint64_t target, const float[3], const float[3]) {
         return SendAttack(target);
     }

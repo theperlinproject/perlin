@@ -6,6 +6,7 @@
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/resources/PlayerHeadTextures.hpp"
+#include "client/systems/hand/SpearAnimation.hpp"
 #include "client/systems/model/ClassicVisuals.hpp"
 #include "client/systems/player/OffhandParity.hpp"
 
@@ -138,6 +139,11 @@ namespace perlin {
             attackStrengthTicker = 0;
     }
 
+    void HandRenderer::SpearJab(std::string_view itemName) {
+        spearJabDuration = hand::spear::AttackTicks(itemName);
+        spearJabSwing.Start();
+    }
+
     float HandRenderer::SwingProgress(float partial) const {
         return forcedSwing >= 0.0f ? forcedSwing : armSwing.Progress(partial);
     }
@@ -155,7 +161,7 @@ namespace perlin {
     bool HandRenderer::ModernItem(const std::string& full) {
         const std::string n = ShortName(full);
         return n == "shield" || n == "trident" || n == "crossbow" || n == "spyglass" || n == "goat_horn" ||
-               n == "brush";
+               n == "brush" || n.ends_with("_spear");
     }
 
     void HandRenderer::Tick(const TickIn& in, const HandSettings& s) {
@@ -166,6 +172,7 @@ namespace perlin {
         };
         const int swingTicks = scaleTicks(in.swingTicks);
         armSwing.Tick(swingTicks);
+        spearJabSwing.Tick(spearJabDuration);
         offSwing.Tick(swingTicks);
         bedrockSwingTicks = scaleTicks(bedrockSwing.offhand ? in.bedrockOffSwingTicks : in.bedrockSwingTicks);
         bedrockSwing.Tick(bedrockSwingTicks);
@@ -629,6 +636,18 @@ namespace perlin {
                 const ui::ItemSprite* fallback = assets.Item(fallbackName);
                 if (fallback && !fallback->generic)
                     sprite = fallback;
+            }
+        }
+        if (!sprite && display.found && display.kind == itemdisplay::Entry::Kind::Flat &&
+            !display.model.empty()) {
+            Texture displayTexture;
+            if (assets.ModelTexture("textures/" + display.model, displayTexture) &&
+                displayTexture.width > 0 && displayTexture.height > 0 && !displayTexture.pixels.empty()) {
+                baked.ok = true;
+                baked.w = displayTexture.width;
+                baked.h = displayTexture.height;
+                baked.rgba = std::move(displayTexture.pixels);
+                sprite = &baked;
             }
         }
         if (!sprite)

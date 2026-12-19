@@ -144,6 +144,9 @@ namespace perlin::blockuse {
             {"bow", 72000},         {"crossbow", 25},   {"trident", 72000},  {"spyglass", 1200},
             {"goat_horn", 140},     {"potion", 32},     {"milk_bucket", 32}, {"honey_bottle", 40},
             {"ominous_bottle", 32}, {"dried_kelp", 16},
+            {"wooden_spear", 72000}, {"stone_spear", 72000}, {"copper_spear", 72000},
+            {"iron_spear", 72000}, {"golden_spear", 72000}, {"diamond_spear", 72000},
+            {"netherite_spear", 72000},
         };
         if (const auto it = kVanilla.find(Bare(itemName)); it != kVanilla.end())
             return it->second;

@@ -672,8 +672,10 @@ namespace perlin {
                                   !replayStudio.Exporting() && !pause.optionsUi.touchEditing;
             BedrockSamples::TickRefresh(options.bedrockSamplesDir, idleMenu, *samplesWorker);
         }
-        if (fontsDownloaded.exchange(false))
+        if (fontsDownloaded.exchange(false)) {
+            ui::UiAssets::Instance().ClearItemCache();
             ui::UiAssets::Instance().LoadFont(paths::DataDir());
+        }
         if (themeFontsDownloaded.exchange(false))
             ui::TenFont::ReloadMissing();
     }

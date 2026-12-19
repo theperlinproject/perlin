@@ -17,7 +17,7 @@ namespace fs = std::filesystem;
 
 namespace perlin::clientassets {
     namespace {
-        constexpr const char* kMarker = ".ready14";
+        constexpr const char* kMarker = ".ready15";
         const std::string kBase = "assets/minecraft/textures/";
 
         struct Image {
@@ -138,8 +138,14 @@ namespace perlin::clientassets {
     bool Ready(const std::string& dataDir) {
         std::error_code ec;
         const fs::path dir = Directory(dataDir);
-        return fs::exists(dir / kMarker, ec) && fs::is_regular_file(dir / "weather_rain.png", ec) &&
-               fs::is_regular_file(dir / "weather_snow.png", ec);
+        if (!fs::exists(dir / kMarker, ec) || !fs::is_regular_file(dir / "weather_rain.png", ec) ||
+            !fs::is_regular_file(dir / "weather_snow.png", ec))
+            return false;
+        const fs::path itemTextures = dir / "java" / "textures" / "item";
+        for (const char* spear : {"wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"})
+            if (!fs::is_regular_file(itemTextures / (std::string(spear) + "_spear_in_hand.png"), ec))
+                return false;
+        return true;
     }
 
     bool BuildFromJar(const fs::path& jarPath, const std::string& dataDir) {
@@ -149,6 +155,8 @@ namespace perlin::clientassets {
         const fs::path dir = Directory(dataDir);
         std::error_code ec;
         fs::create_directories(dir, ec);
+        const fs::path itemTextures = dir / "java" / "textures" / "item";
+        fs::create_directories(itemTextures, ec);
         int saved = 0, missing = 0;
         const auto emit = [&](const std::string& name, const Image& im) {
             if (Save(dir, name, im)) {
@@ -162,6 +170,22 @@ namespace perlin::clientassets {
         const auto gui = [&](const std::string& rel) {
             return jar.Load(kBase + "gui/" + rel);
         };
+        for (const char* spear : {"wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"}) {
+            const std::string texture =
+                "assets/minecraft/textures/item/" + std::string(spear) + "_spear_in_hand.png";
+            std::string bytes;
+            if (!jar.Raw(texture, bytes)) {
+                missing++;
+                Log("assets", "missing source for {}", texture);
+                continue;
+            }
+            std::ofstream out(itemTextures / (std::string(spear) + "_spear_in_hand.png"), std::ios::binary);
+            out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            if (out.good())
+                saved++;
+            else
+                missing++;
+        }
         // Extract the complete Java precipitation tiles, with original RGBA and
         // dimensions. Bedrock's short weather atlas regions are not these tiles.
         const bool rainSaved = emit("weather_rain.png", jar.Load(kBase + "environment/rain.png"));

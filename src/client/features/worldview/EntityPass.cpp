@@ -358,11 +358,15 @@ namespace perlin::worldview {
         ein.capePhysics = options.capePhysics == "shoulder" ? 2 : options.capePhysics == "off" ? 0 : 1;
         if (options.bedrockAnimations && !anim::ClassicThirdPerson(options.bedrockAnimations)) {
             const auto swing = handRenderer.BedrockSwing(f.partial);
-            ein.ownAttackTime = swing.progress;
+            ein.ownAttackTime = f.fpSelf && f.fpSelf->mainHand.ends_with("_spear")
+                                    ? handRenderer.SpearJabProgress(f.partial)
+                                    : swing.progress;
             ein.ownSwingDuration = swing.seconds;
             ein.ownAttackOffhand = swing.offhand;
         } else {
-            ein.ownAttackTime = handRenderer.SwingProgress(f.partial);
+            ein.ownAttackTime = f.fpSelf && f.fpSelf->mainHand.ends_with("_spear")
+                                    ? handRenderer.SpearJabProgress(f.partial)
+                                    : handRenderer.SwingProgress(f.partial);
             ein.ownSwingDuration = handRenderer.SwingDuration();
         }
         ein.ownUseOffhand = handRenderer.UseOffhandAnim();
@@ -839,7 +843,8 @@ namespace perlin::worldview {
             frame::ProfileScope weatherScope(frame::Profiler::Weather);
             weather.Draw(wx);
         }
-        if (wx.enabled && rain > 0.1f && f.params.biomePrecipitation != 0 && f.params.biomePrecipitation != 2) {
+        if (wx.enabled && rain > 0.1f && f.params.biomePrecipitation != 0 &&
+            f.params.biomePrecipitation != 2) {
             if (wx.seconds >= nextRainSound) {
                 nextRainSound = wx.seconds + 3.2;
                 sounds.PlayNamed("ambient.weather.rain", wx.camera, std::min(1.0f, rain) * 0.4f, 1.0f, false);

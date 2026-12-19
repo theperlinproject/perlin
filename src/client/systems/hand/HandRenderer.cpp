@@ -4,8 +4,10 @@
 #include "client/systems/hand/JumpTilt.hpp"
 #include "client/systems/model/ProjectileMotion.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
+#include "client/systems/attachable/Geometry.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/systems/hand/HandRenderer.hpp"
+#include "client/systems/hand/SpearAnimation.hpp"
 #include "client/systems/model/ClassicVisuals.hpp"
 #include "util/Env.hpp"
 
@@ -45,6 +47,58 @@ namespace perlin {
         glm::mat4 S(float s) {
             return glm::scale(glm::mat4(1.0f), {s, s, s});
         }
+
+        glm::mat4 RotateAround(const glm::mat4& rotation, const glm::vec3& pivot) {
+            return T(pivot.x, pivot.y, pivot.z) * rotation * T(-pivot.x, -pivot.y, -pivot.z);
+        }
+
+        glm::mat4 SpearFirstPersonUse(std::string_view item, float ticks, bool right) {
+            const auto u = hand::spear::UseParams::Of(hand::spear::Timing(item), ticks);
+            const float invert = right ? 1.0f : -1.0f;
+            glm::mat4 m =
+                T(invert * (u.raise * 0.15f + u.raiseEnd * -0.05f + u.sway * -0.1f + u.swaySlow * 0.005f),
+                  u.raise * -0.075f + u.raiseMiddle * 0.075f + u.swayFast * 0.01f,
+                  u.raiseStart * 0.05f + u.raiseEnd * -0.05f + u.swaySlow * 0.005f);
+            m *= RotateAround(Rx(-65.0f * hand::spear::InOutBack(u.raise) - 35.0f * u.lower +
+                                 100.0f * u.raiseBack - 0.5f * u.swayFast),
+                              {0.0f, 0.1f, 0.0f});
+            const float yaw = -invert * (-90.0f * hand::spear::Progress(u.raise, 0.5f, 0.55f) +
+                                         90.0f * u.sway + 2.0f * u.swaySlow);
+            m *= RotateAround(Ry(yaw), {invert * 0.15f, 0.0f, 0.0f});
+            return m;
+        }
+
+        glm::mat4 SpearFirstPersonAttack(float attack, bool right) {
+            const float invert = right ? 1.0f : -1.0f;
+            const float start = hand::spear::InOutSine(hand::spear::Progress(attack, 0.0f, 0.05f));
+            const float middle = hand::spear::OutBack(hand::spear::Progress(attack, 0.05f, 0.2f));
+            const float end = hand::spear::InOutExpo(hand::spear::Progress(attack, 0.4f, 1.0f));
+            return T(invert * 0.1f * (start - middle), -0.075f * (start - end), 0.65f * (start - middle)) *
+                   Rx(-70.0f * (start - end)) * T(0.0f, 0.0f, -0.25f * (end - middle));
+        }
+
+        glm::mat4 SpearThirdPersonUse(std::string_view item, float ticks, float swing, bool right) {
+            const auto timing = hand::spear::Timing(item);
+            const auto params = hand::spear::UseParams::Of(timing, ticks);
+            const float attack = hand::spear::InQuad(hand::spear::Progress(swing, 0.05f, 0.2f));
+            const float retract = hand::spear::InOutExpo(hand::spear::Progress(swing, 0.4f, 1.0f));
+            const float raiseModified = 1.0f - hand::spear::OutBack(1.0f - params.raise);
+            const float invert = right ? 1.0f : -1.0f;
+            glm::mat4 m = T(0.0f, 0.0f, -timing.forward * (raiseModified - params.raiseBack));
+            const float pitch = 70.0f * (params.raise - params.raiseBack) - 40.0f * (attack - retract);
+            m *= RotateAround(Rx(-pitch), {0.0f, -0.03125f, 0.125f});
+            const float yaw = invert * 90.0f * (params.raise - params.sway + 3.0f * retract + attack);
+            m *= RotateAround(Ry(yaw), {0.0f, 0.0f, 0.125f});
+            return m;
+        }
+
+        glm::mat4 SpearThirdPersonAttack(std::string_view item, float swing) {
+            const float attack = hand::spear::InQuad(hand::spear::Progress(swing, 0.05f, 0.2f));
+            const float retract = hand::spear::InOutExpo(hand::spear::Progress(swing, 0.4f, 1.0f));
+            return RotateAround(Rx(-70.0f * (attack - retract)), {0.0f, -0.125f, 0.125f}) *
+                   T(0.0f, hand::spear::Timing(item).forward * (attack - retract), 0.0f);
+        }
+
         glm::mat4 Custom(float x, float y, float z, float rx, float ry, float rz, float scale, float side) {
             return T(side * x, y, z) * Rx(rx) * Ry(side * ry) * Rz(side * rz) * S(scale);
         }
@@ -375,7 +429,7 @@ namespace perlin {
 
     void HandRenderer::DrawHeldItem(const ui::HudItem& item, const glm::mat4& arm, bool left,
                                     const glm::vec3& light, float bowUseTicks, bool raised, bool javaEdition,
-                                    bool bedrockAnimations) {
+                                    bool bedrockAnimations, float attackProgress) {
         currentItem = item.name;
         if (!renderer || item.Empty())
             return;
@@ -439,8 +493,9 @@ namespace perlin {
             return n.size() >= l && n.compare(n.size() - l, l, suffix) == 0;
         };
         const bool handheld = ends("_sword") || ends("_pickaxe") || ends("_axe") || ends("_shovel") ||
-                              ends("_hoe") || n == "stick" || n == "blaze_rod" || n == "bone" ||
-                              n == "mace" || n == "breeze_rod" || ends("_on_a_stick") || n == "fishing_rod";
+                              ends("_hoe") || ends("_spear") || n == "stick" || n == "blaze_rod" ||
+                              n == "bone" || n == "mace" || n == "breeze_rod" || ends("_on_a_stick") ||
+                              n == "fishing_rod";
         const itemdisplay::Entry& display = itemdisplay::Lookup(item.name, item.aux, context);
         const itemdisplay::Transform& third = display.ThirdPerson(left);
         if (item.name == "minecraft:trident") {
@@ -456,6 +511,12 @@ namespace perlin {
             // ItemInHandLayer: translateToHand, rotate X -90 and Y 180, translate((left ? -1 : 1) / 16, 0.125,
             // -0.625), then the item's third-person ItemTransform (NO_TRANSFORM is just the -0.5 recentring).
             glm::mat4 held = arm * Rx(-90.0f) * Ry(180.0f) * T(side / 16.0f, 2.0f / 16.0f, -10.0f / 16.0f);
+            if (item.name.ends_with("_spear")) {
+                if (bowUseTicks > 0.0f)
+                    held *= SpearThirdPersonUse(item.name, bowUseTicks, attackProgress, !left);
+                else if (attackProgress > 0.0f)
+                    held *= SpearThirdPersonAttack(item.name, attackProgress);
+            }
             held = held * DisplayPose(model, display, third, left);
             worldPass = true;
             DrawItemModel(model, held, light, item.enchanted);
@@ -724,7 +785,7 @@ namespace perlin {
         const bool mainHand = &item == &mainShown;
         const bool activeHand = mainHand != useOffhandAnim;
         const bool isBow = item.name == "minecraft:bow", isTrident = item.name == "minecraft:trident",
-                   isCrossbow = item.name == "minecraft:crossbow";
+                   isCrossbow = item.name == "minecraft:crossbow", isSpear = item.name.ends_with("_spear");
         const bool nativePose =
             in.bedrockAnimations && !in.javaEdition && !anim::ClassicFirstPerson(in.bedrockAnimations);
         const auto* spear = nativePose ? bedrock::FindSpear(item.name) : nullptr;
@@ -733,7 +794,7 @@ namespace perlin {
         const bool displayedUseItem =
             !bedrockCrossbow || (usedItemName == item.name && (useOffhandAnim || mainSlot == usedItemSlot));
         const bool useAnim = activeHand && useHeld && !blocking && !loaded && displayedUseItem &&
-                             (isBow || isTrident || isCrossbow);
+                             (isBow || isTrident || isCrossbow || isSpear);
         if (isBow && in.bedrockAnimations && !in.javaEdition &&
             !anim::ClassicFirstPerson(in.bedrockAnimations)) {
             const bool drawingBow =
@@ -833,6 +894,9 @@ namespace perlin {
             } else if (isTrident) {
                 m = m * T(side * -0.5f, 0.7f, 0.1f) * Rx(-55.0f) * Ry(side * 35.3f) * Rz(side * -9.785f);
                 f9 = t / 10.0f;
+            } else if (isSpear) {
+                f9 = t / 20.0f;
+                m = m * SpearFirstPersonUse(item.name, t, rightArm);
             } else {
                 m = m * T(side * -0.4785682f, -0.094387f, 0.05731531f) * Rx(-11.935f) * Ry(side * 65.3f) *
                     Rz(side * -9.785f);
@@ -841,13 +905,19 @@ namespace perlin {
                 f9 = t / static_cast<float>(duration);
             }
             f9 = std::min(f9, 1.0f);
-            if (f9 > 0.1f) {
-                const float shake = std::sin((t - 0.1f) * 1.3f) * (f9 - 0.1f);
-                m = m * T(0.0f, shake * 0.004f, 0.0f);
+            if (!isSpear) {
+                if (f9 > 0.1f) {
+                    const float shake = std::sin((t - 0.1f) * 1.3f) * (f9 - 0.1f);
+                    m = m * T(0.0f, shake * 0.004f, 0.0f);
+                }
+                m = m * T(0.0f, 0.0f, isTrident ? f9 * 0.2f : f9 * 0.04f) *
+                    glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, 1.0f + f9 * 0.2f)) * Ry(side * -45.0f);
             }
-            m = m * T(0.0f, 0.0f, isTrident ? f9 * 0.2f : f9 * 0.04f) *
-                glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.0f, 1.0f + f9 * 0.2f)) * Ry(side * -45.0f);
         }
+        const float jab = isSpear ? spearJabSwing.Progress(in.partial) : 0.0f;
+        const bool spearJab = isSpear && jab > 0.0f && !useAnim;
+        if (spearJab)
+            swing = 0.0f;
         const float sq = std::sqrt(swing);
         const bool consumable = !spear && !useAnim && ui::IsFood(item.name);
         const bool nativeConsume = consumable && in.bedrockAnimations && !in.javaEdition &&
@@ -884,6 +954,8 @@ namespace perlin {
                 m = m * Ry(side * -45.0f);
             }
         }
+        if (spearJab)
+            m = m * SpearFirstPersonAttack(jab, rightArm);
         // The shield (like every Java special item) takes the generic item path below: no Bedrock
         // attachable, and the in-use model (shield_blocking) while it is raised.
         const itemdisplay::Context context =

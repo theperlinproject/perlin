@@ -243,6 +243,16 @@ namespace perlin {
                    : inventoryState.itemCooldowns.Remaining(it->second.category);
     }
 
+    float GameSession::ItemCooldownProgress(std::string_view itemName) const {
+        if (IsJava1122())
+            return 0.0f; // seems that java 1.12.2 does not expose progress and instead sends remaining ticks
+        std::lock_guard lock(statusMutex);
+        const auto it = inventoryState.itemCooldownDefinitions.find(itemName);
+        if (it == inventoryState.itemCooldownDefinitions.end())
+            return 0.0f;
+        return inventoryState.itemCooldowns.Progress(it->second.category);
+    }
+
     bool GameSession::ItemUseOnCooldown(std::string_view itemName) const {
         if (IsJava1122())
             return ItemCooldownTicks(itemName) > 0;
@@ -250,6 +260,14 @@ namespace perlin {
         const auto it = inventoryState.itemCooldownDefinitions.find(itemName);
         return it != inventoryState.itemCooldownDefinitions.end() &&
                it->second.type == itemcooldown::Type::Use &&
+               inventoryState.itemCooldowns.Active(it->second.category);
+    }
+
+    bool GameSession::ItemAttackOnCooldown(std::string_view itemName) const {
+        std::lock_guard lock(statusMutex);
+        const auto it = inventoryState.itemCooldownDefinitions.find(itemName);
+        return it != inventoryState.itemCooldownDefinitions.end() &&
+               it->second.type == itemcooldown::Type::Attack &&
                inventoryState.itemCooldowns.Active(it->second.category);
     }
 
@@ -286,7 +304,7 @@ namespace perlin {
             return false;
         if (item.name == "minecraft:crossbow")
             return !IsChargedCrossbow(item, inventoryState.itemNames);
-        if (item.name != "minecraft:trident")
+        if (item.name != "minecraft:trident" && !item.name.ends_with("_spear"))
             return true;
         const ItemV4& raw = useOffhand ? inventoryState.extraRaw[inventory::kOffhand - inventory::kArmor0]
                                        : inventoryState.inventoryRaw[selected];

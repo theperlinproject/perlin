@@ -78,6 +78,13 @@ namespace perlin {
             bedrockSwing.Start(true);
         }
         void Attack(const HandSettings& settings, bool resetsCooldown);
+        void SpearJab(std::string_view itemName);
+        float SpearJabProgress(float partial) const {
+            return spearJabSwing.Progress(partial);
+        }
+        bool SpearJabActive() const {
+            return spearJabSwing.swinging;
+        }
         float SwingProgress(float partial) const;
         float SwingDuration() const;
         float OffSwingProgress(float partial) const {
@@ -135,7 +142,7 @@ namespace perlin {
         // model, i.e. shield_blocking.
         void DrawHeldItem(const ui::HudItem& item, const glm::mat4& arm, bool left, const glm::vec3& light,
                           float bowUseTicks = -1.0f, bool raised = false, bool javaEdition = false,
-                          bool bedrockAnimations = false);
+                          bool bedrockAnimations = false, float attackProgress = 0.0f);
         bool DrawBedrockHeld(const ui::HudItem& item, const glm::mat4& model, const glm::vec3& light,
                              bool thirdPerson);
         bool DrawBedrockRanged(const ui::HudItem& item, const glm::mat4& model, const glm::vec3& light,
@@ -199,8 +206,7 @@ namespace perlin {
                               bool nativePose, const glm::vec3& light);
         void DrawModel(const std::vector<Quad>& quads, uint32_t texture, const glm::mat4& model,
                        const glm::vec3& light, float alphaCutoff, bool glint = false, float redTint = 0.0f,
-                       const Model* cacheable = nullptr, float whiteFlash = 0.0f,
-                       bool opaqueHand = false);
+                       const Model* cacheable = nullptr, float whiteFlash = 0.0f, bool opaqueHand = false);
         struct CachedMesh {
             uint32_t mesh = 0;
             uint64_t used = 0;
@@ -244,6 +250,8 @@ namespace perlin {
         RenderContext* renderer = nullptr;
 
         hand::Swing armSwing;
+        hand::Swing spearJabSwing;
+        int spearJabDuration = 19;
         hand::Swing offSwing;
         hand::Swing bedrockSwing;
         int bedrockSwingTicks = 6;

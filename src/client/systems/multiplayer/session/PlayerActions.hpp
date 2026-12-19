@@ -15,6 +15,7 @@ namespace perlin::session {
                                         const float eye[3], int use, const int dest[3],
                                         bool repeat = false) = 0;
         virtual bool SendUseItemInAir(const float eye[3], bool held) = 0;
+        virtual bool SendSpearAttack(const float eye[3], const float aimPoint[3]) = 0;
         virtual bool SendReleaseItem(const float eye[3]) = 0;
         virtual bool SendAttackEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) = 0;
         virtual bool SendInteractEntity(uint64_t targetRuntimeId, const float eye[3],

@@ -305,7 +305,9 @@ namespace perlin {
         void SetAttackOffhand(bool v);
         void TickItemCooldowns();
         int32_t ItemCooldownTicks(std::string_view itemName) const;
+        float ItemCooldownProgress(std::string_view itemName) const;
         bool ItemUseOnCooldown(std::string_view itemName) const;
+        bool ItemAttackOnCooldown(std::string_view itemName) const;
         bool HeldItemUseOnCooldown() const;
         bool HeldItemIsChargedCrossbow() const;
         // Item startup gates only. The caller supplies its water/rain state and

@@ -118,6 +118,7 @@ namespace perlin::ui {
 
         int selectedSlot = 0;
         HudItem hotbar[9];
+        float hotbarCooldown[9]{};
         HudItem offhand;
         bool offhandRight = false;
         HudItem armorItems[4];

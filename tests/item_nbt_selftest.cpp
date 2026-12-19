@@ -56,6 +56,15 @@ int main() {
                    weapon.chargedItemName == "minecraft:arrow",
                "root durability and display name remain distinct from charged item metadata");
 
+    const std::vector<uint8_t> lunge{10, 0, 0,   9,   4,  0, 'e', 'n', 'c', 'h', 10,  1,   0, 0, 0, 2,
+                                     2,  0, 'i', 'd', 41, 0, 2,   3,   0,   'l', 'v', 'l', 3, 0, 0, 0};
+    const auto lungeInfo = ParseItemNbt(lunge);
+    test.Check(lungeInfo.ok, "lunge nbt parses");
+    test.Check(lungeInfo.activeEnchants.size() == 1, "lunge nbt enchantment is present");
+    test.Check(!lungeInfo.activeEnchants.empty() &&
+                   lungeInfo.activeEnchants.front() == std::pair<int, int>{41, 3},
+               "bedrock lunge 3 enchantment id 41 is present as an active enchantment");
+
     constexpr std::string_view countTag = "Count";
     const auto countName = std::search(arrow.begin(), arrow.end(), countTag.begin(), countTag.end());
     test.Check(countName != arrow.end(), "literal charged fixture has its Count tag");

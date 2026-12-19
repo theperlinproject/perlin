@@ -501,6 +501,8 @@ namespace perlin::entity {
             ps.speed = std::min(v.limbAmount, 1.0f);
             ps.age = static_cast<float>((v.now - v.born) * 20.0);
             ps.attack = v.attackTime;
+            ps.spearAttack = e.mainHand.ends_with("_spear");
+            ps.spearItem = e.mainHand.ends_with("_spear") ? e.mainHand : e.offHand;
             ps.crouching = e.Has(flag::Sneaking) && !e.Has(flag::Riding);
             ps.riding = e.Has(flag::Riding);
             ps.usingItem = host.using_;
@@ -543,6 +545,8 @@ namespace perlin::entity {
                         return ArmPose::Bow;
                     if (item == "minecraft:trident")
                         return ArmPose::Trident;
+                    if (item.ends_with("_spear"))
+                        return ArmPose::Spear;
                     if (item == "minecraft:crossbow")
                         return ArmPose::CrossbowCharge;
                     if (item == "minecraft:spyglass")
@@ -574,6 +578,8 @@ namespace perlin::entity {
                     return ArmPose::CrossbowCharge;
                 if (item == "minecraft:trident")
                     return ArmPose::Trident;
+                if (item.ends_with("_spear"))
+                    return ArmPose::Spear;
                 if (item == "minecraft:spyglass")
                     return ArmPose::Spyglass;
                 if (item == "minecraft:goat_horn")
@@ -802,32 +808,46 @@ namespace perlin::entity {
                                             &v.boneMemo);
             if (bindArmor && !armorPose.Ready() && geometry == bindGeometry && layerPose == &pose)
                 armorPose.Capture(*geometry, layerWorlds);
+            if (!allowCapeOnly) {
+                glm::vec3 pv;
+                if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "rightitem", v.itemR, pv)) {
+                    v.itemR = v.itemR * glm::translate(glm::mat4(1.0f), pv);
+                    v.hasItemR = true;
+                }
+                if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "leftitem", v.itemL, pv)) {
+                    v.itemL = v.itemL * glm::translate(glm::mat4(1.0f), pv);
+                    v.hasItemL = true;
+                }
+            }
             if (!allowCapeOnly && !v.hasArmR && !v.hasArmL) {
                 const glm::mat4 toJava = glm::scale(glm::mat4(1.0f), glm::vec3(16.0f, -16.0f, 16.0f));
                 glm::mat4 w;
-                glm::vec3 pv;
-                if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "rightarm", w, pv)) {
-                    v.armR = w * glm::translate(glm::mat4(1.0f), pv) * toJava;
-                    v.hasArmR = true;
-                }
-                if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "leftarm", w, pv)) {
-                    v.armL = w * glm::translate(glm::mat4(1.0f), pv) * toJava;
-                    v.hasArmL = true;
-                }
-                if (e.isPlayer && e.skin && e.skin->slim && anim::ClassicThirdPerson(in.bedrockAnimations)) {
-                    glm::mat4 parentWorld;
-                    glm::vec3 parentPivot;
-                    if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "body", parentWorld,
-                                                          parentPivot)) {
-                        const glm::mat4 toParent = glm::inverse(parentWorld);
-                        if (v.hasArmR)
-                            v.armR = parentWorld *
-                                     glm::translate(glm::mat4(1.0f), glm::vec3(1.0f, 0.0f, 0.0f)) * toParent *
-                                     v.armR;
-                        if (v.hasArmL)
-                            v.armL = parentWorld *
-                                     glm::translate(glm::mat4(1.0f), glm::vec3(-1.0f, 0.0f, 0.0f)) *
-                                     toParent * v.armL;
+                if (!v.hasArmR && !v.hasArmL) {
+                    const glm::mat4 toJava = glm::scale(glm::mat4(1.0f), glm::vec3(16.0f, -16.0f, 16.0f));
+                    glm::mat4 w;
+                    if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "rightarm", w, pv)) {
+                        v.armR = w * glm::translate(glm::mat4(1.0f), pv) * toJava;
+                        v.hasArmR = true;
+                    }
+                    if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "leftarm", w, pv)) {
+                        v.armL = w * glm::translate(glm::mat4(1.0f), pv) * toJava;
+                        v.hasArmL = true;
+                    }
+                    if (e.isPlayer && e.skin && e.skin->slim && anim::ClassicThirdPerson(in.bedrockAnimations)) {
+                        glm::mat4 parentWorld;
+                        glm::vec3 parentPivot;
+                        if (attachable::BoneWorldFromMatrices(*geometry, layerWorlds, "body", parentWorld,
+                                                              parentPivot)) {
+                            const glm::mat4 toParent = glm::inverse(parentWorld);
+                            if (v.hasArmR)
+                                v.armR = parentWorld *
+                                         glm::translate(glm::mat4(1.0f), glm::vec3(1.0f, 0.0f, 0.0f)) *
+                                         toParent * v.armR;
+                            if (v.hasArmL)
+                                v.armL = parentWorld *
+                                         glm::translate(glm::mat4(1.0f), glm::vec3(-1.0f, 0.0f, 0.0f)) *
+                                         toParent * v.armL;
+                        }
                     }
                 }
                 v.hasItemR =

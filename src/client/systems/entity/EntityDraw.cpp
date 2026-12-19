@@ -539,10 +539,13 @@ namespace perlin::entity {
                 const float useTicks = v.nativeItemUse.TicksFor(main);
                 float bowTicks = useTicks;
                 const bool classic = anim::ClassicThirdPerson(in.bedrockAnimations);
+                const bool spear = name.ends_with("_spear");
                 if (!nativeHeldPose) {
                     const bool drawing =
                         e.AimingBow() ||
-                        (!classic && v.wasUsing && (name == "minecraft:bow" || name == "minecraft:crossbow"));
+                        (!classic && v.wasUsing &&
+                         (name == "minecraft:bow" || name == "minecraft:crossbow" || spear)) ||
+                        (spear && e.Has(flag::UsingItem));
                     const bool active = main != (!classic && e.isSelf && in.ownUseOffhand);
                     bowTicks = active && drawing ? static_cast<float>((v.now - v.usingSince) * 20.0) : -1.0f;
                     if (active && e.isSelf && name == "minecraft:crossbow" && in.bedrockAnimations &&
@@ -638,7 +641,7 @@ namespace perlin::entity {
                            glm::translate(glm::mat4(1), glm::vec3(0, -0.4375f, recoil));
                 }
                 itemRenderer->DrawHeldItem(item, grip, left, light, bowTicks, raised, e.javaEdition,
-                                           in.bedrockAnimations);
+                                           in.bedrockAnimations, v.attackTime);
             };
             itemRenderer->SetWorldShadowOnly(shadowOnlyPass);
             itemRenderer->SetDollClip(dollModel ? dollClip : nullptr, dollLayer);
@@ -646,12 +649,10 @@ namespace perlin::entity {
             itemRenderer->SetPackEntity(e.type.c_str());
             if (v.hasArmR && !v.attachedItem[0])
                 held(leftMain ? e.offHand : e.mainHand, leftMain ? e.offHandAux : e.mainHandAux,
-                     leftMain ? e.offHandHeadTexture : e.mainHandHeadTexture, v.armR,
-                     false);
+                     leftMain ? e.offHandHeadTexture : e.mainHandHeadTexture, v.armR, false);
             if (v.hasArmL && !v.attachedItem[1])
                 held(leftMain ? e.mainHand : e.offHand, leftMain ? e.mainHandAux : e.offHandAux,
-                     leftMain ? e.mainHandHeadTexture : e.offHandHeadTexture, v.armL,
-                     true);
+                     leftMain ? e.mainHandHeadTexture : e.offHandHeadTexture, v.armL, true);
             itemRenderer->SetPackLight(-1, -1);
             itemRenderer->SetPackEntity(nullptr);
             itemRenderer->SetDollClip(nullptr);

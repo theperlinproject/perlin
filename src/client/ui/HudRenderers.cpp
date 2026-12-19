@@ -291,6 +291,22 @@ namespace perlin::ui {
             }
         }
 
+        void HotbarCooldown(const HudState& s, const LNode& n, SceneWriter& w) {
+            if (n.index < 0 || n.index >= 9 || s.hotbar[n.index].Empty())
+                return;
+            const float fraction = std::clamp(s.hotbarCooldown[n.index], 0.0f, 1.0f);
+            if (fraction <= 0.0f)
+                return;
+
+            const float iconW = std::min(16.0f, std::max(0.0f, n.w - 4.0f));
+            const float iconH = std::min(16.0f, std::max(0.0f, n.h - 6.0f));
+            if (iconW <= 0.0f || iconH <= 0.0f)
+                return;
+            const float maskH = iconH * fraction;
+            w.Rect(n.ax + (n.w - iconW) * 0.5f, n.ay + (n.h - iconH) * 0.5f + iconH - maskH,
+                   iconW, maskH, n.layer, 1.0f, 1.0f, 1.0f, 0.58f * n.alpha);
+        }
+
         void InventoryItem(const HudState& s, const LNode& n, SceneWriter& w) {
             if (n.index < 0 || n.index > 8)
                 return;
@@ -906,6 +922,12 @@ namespace perlin::ui {
         Reg("inventory_item_renderer", [s](const LNode& n, SceneWriter& w) {
             InventoryItem(*s, n, w);
         });
+        Reg("hotbar_cooldown_renderer", [s](const LNode& n, SceneWriter& w) {
+            HotbarCooldown(*s, n, w);
+        });
+        Reg("cooldown_renderer", [s](const LNode& n, SceneWriter& w) {
+            HotbarCooldown(*s, n, w);
+        });
         Reg("debug_renderer", [s](const LNode& n, SceneWriter& w) {
             Debug(*s, n, w);
         });
@@ -933,7 +955,7 @@ namespace perlin::ui {
         });
         for (const char* name :
              {"horse_jump_renderer", "dash_renderer", "vignette_renderer", "camera_renderer",
-              "horse_heart_renderer", "cooldown_renderer", "editor_gizmo_renderer", "editor_compass_renderer",
+              "horse_heart_renderer", "editor_gizmo_renderer", "editor_compass_renderer",
               "editor_volume_highlight_renderer", "progress_indicator_renderer"})
             emitter.Register(name, [](const LNode&, SceneWriter&) {});
     }

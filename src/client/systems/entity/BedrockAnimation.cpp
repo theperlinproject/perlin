@@ -1,4 +1,5 @@
 #include "client/systems/entity/BedrockAnimation.hpp"
+#include "client/systems/hand/SpearAnimation.hpp"
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/player/OffhandRules.hpp"
 #include "client/systems/sprites/ItemData.hpp"
@@ -78,6 +79,11 @@ namespace perlin::entity::bedrock {
                 const float idle = 2.865f * (1 + std::cos(glm::radians(c.life * 103.2f)));
                 arm.rotation = {0.5f * arm.rotation.x - 143.5f - 22.5f * charge, 0,
                                 arm.rotation.z - side * idle};
+            } else if (item.ends_with("_spear")) {
+                const auto angles = hand::spear::ThirdPersonArmUse(
+                    item, c.usedTicks, !left, glm::radians(c.pitch), glm::radians(yaw),
+                    e.Has(flag::Gliding) || c.swimAmount > 0.0f);
+                arm.rotation = glm::degrees(glm::vec3(angles.x, angles.y, angles.z));
             } else if (item == "minecraft:spyglass") {
                 const glm::vec3 aim(std::clamp(c.pitch - 105 - crouch, -170.0f, 180.0f),
                                     side * std::clamp(side * yaw - 15, -60.0f, 90.0f), side * 5);
@@ -322,6 +328,10 @@ namespace perlin::entity::bedrock {
             pose["body"].rotation.y += twist;
             auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;
             arm.x = aim - (crouch ? 27 : 0) + motion.armRotation.x;
+            if (!usingSpear && jab > 0 && jab < 1) {
+                pose["body"].rotation.y += 10.0f * std::sin(2.0f * pi * std::sqrt(jab));
+                arm.x += glm::degrees(hand::spear::ThirdPersonAttackArm(jab)) - motion.armRotation.x;
+            }
             arm.y = side * (std::clamp(side * yaw, -60.0f, 45.0f) + motion.armRotation.y) - twist;
             arm.z += side * motion.armRotation.z;
             auto& grip = pose[left ? "leftitem" : "rightitem"];

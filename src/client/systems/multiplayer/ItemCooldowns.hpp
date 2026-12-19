@@ -3,6 +3,7 @@
 #include "util/JsonValue.hpp"
 
 #include <cstdint>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -71,12 +72,24 @@ namespace perlin::itemcooldown {
     class State {
     public:
         void Start(std::string_view category, int32_t ticks) {
-            remaining[CategoryKey(category)] = ticks;
+            const std::string key = CategoryKey(category);
+            remaining[key] = ticks;
+            total[key] = std::max(ticks, 0);
         }
 
         int32_t Remaining(std::string_view category) const {
             const auto it = remaining.find(CategoryKey(category));
             return it == remaining.end() ? 0 : it->second;
+        }
+
+        float Progress(std::string_view category) const {
+            const std::string key = CategoryKey(category);
+            const auto left = remaining.find(key);
+            const auto full = total.find(key);
+            if (left == remaining.end() || full == total.end() || full->second <= 0 || left->second <= 0)
+                return 0.0f;
+            return std::clamp(static_cast<float>(left->second) / static_cast<float>(full->second), 0.0f,
+                              1.0f);
         }
 
         bool Active(std::string_view category) const {
@@ -91,9 +104,11 @@ namespace perlin::itemcooldown {
 
         void Clear() {
             remaining.clear();
+            total.clear();
         }
 
     private:
         std::map<std::string, int32_t, std::less<>> remaining;
+        std::map<std::string, int32_t, std::less<>> total;
     };
 }

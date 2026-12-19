@@ -21,15 +21,19 @@ int main() {
     CHECK(!state.Active("ender_pearl"));
     state.Start("ender_pearl", 3);
     CHECK(state.Remaining("minecraft:ender_pearl") == 3);
+    CHECK(state.Progress("ender_pearl") == 1.0f);
     CHECK(state.Active("ender_pearl"));
     CHECK(!state.Active("example:ender_pearl"));
     state.Tick();
     CHECK(state.Remaining("minecraft:ender_pearl") == 2);
+    CHECK(state.Progress("ender_pearl") > 0.66f && state.Progress("ender_pearl") < 0.67f);
     state.Start("minecraft:ender_pearl", 1);
     CHECK(state.Remaining("ender_pearl") == 1);
+    CHECK(state.Progress("ender_pearl") == 1.0f);
     state.Tick();
     CHECK(state.Remaining("ender_pearl") == 0);
     CHECK(!state.Active("ender_pearl"));
+    CHECK(state.Progress("ender_pearl") == 0.0f);
     state.Tick();
     CHECK(state.Remaining("ender_pearl") == 0);
 

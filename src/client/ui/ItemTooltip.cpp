@@ -83,6 +83,7 @@ namespace perlin::ui {
                                      {"Wind Burst", 3, false},
                                      {"Density", 5, false},
                                      {"Breach", 4, false},
+                                     {"Lunge", 3, false},
                                      {"Sweeping Edge", 3, false}};
 
         int JavaDisplayIndex(int id) {

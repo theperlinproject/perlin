@@ -270,8 +270,10 @@ namespace perlin::screen {
     void HudScreen::FillHudInventory(ui::HudState& s, GameSession& live) {
         const auto inv = live.GetEquipment();
         s.selectedSlot = std::clamp(inv.selected, 0, 8);
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < 9; i++) {
             s.hotbar[i] = ToHudItem(inv.hotbar[i]);
+            s.hotbarCooldown[i] = s.hotbar[i].Empty() ? 0.0f : live.ItemCooldownProgress(inv.hotbar[i].name);
+        }
         s.offhand = (options.hand.showOffhand || live.BedrockOffhandParity() || live.IsJavaModernCombat())
                         ? ToHudItem(inv.offhand) : ui::HudItem{};
         s.offhandRight = options.hand.leftHanded;

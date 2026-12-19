@@ -20,6 +20,7 @@ namespace perlin::java {
         bool SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3], const float eye[3],
                                 int use, const int dest[3], bool repeat) override;
         bool SendUseItemInAir(const float eye[3], bool held) override;
+        bool SendSpearAttack(const float eye[3], const float aimPoint[3]) override;
         bool SendReleaseItem(const float eye[3]) override;
         bool SendAttackEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) override;
         bool SendInteractEntity(uint64_t targetRuntimeId, const float eye[3], const float click[3]) override;

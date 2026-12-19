@@ -609,7 +609,15 @@ namespace perlin::audio {
             {"enderchestopen", "random.enderchestopen"},
             {"enderchestclosed", "random.enderchestclosed"},
             {"hitnodamage", "game.player.hurt"},
-            {"hurt", "game.player.hurt"}};
+            {"hurt", "game.player.hurt"},
+            {"itemspearuse", "item.spear.use"},
+            {"itemwoodenspearuse", "item.wooden_spear.use"},
+            {"itemstonespearuse", "item.spear.use"},
+            {"itemironspearuse", "item.spear.use"},
+            {"itemcopperspearuse", "item.spear.use"},
+            {"itemgoldenspearuse", "item.spear.use"},
+            {"itemdiamondspearuse", "item.spear.use"},
+            {"itemnetheritespearuse", "item.spear.use"}};
         if (!entityType.empty() && entityType != "minecraft:") {
             if (key == "step" || key == "land" || key == "jump" || key == "fall" || key == "heavystep") {
                 EventSound own;

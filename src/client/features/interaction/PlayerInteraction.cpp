@@ -196,6 +196,13 @@ namespace perlin::interaction {
                         unridden.push_back(e);
             const std::vector<entity::Entity>& aimEntities = anyRider ? unridden : frameEntities;
             const bool java = live && live->IsJava();
+            const auto& aimedItem = hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)];
+            const bool bedrockSpear = !java && aimedItem.name.ends_with("_spear");
+            double entityReach = EntityPickRange(creative);
+            if (java)
+                entityReach = physics::java189::EntityReach(creative);
+            else if (bedrockSpear && !creative)
+                entityReach = 4.5;
             const glm::dvec3 eye = live ? player.AimEye() : glm::dvec3(camera.x, camera.y, camera.z);
             aimHit = Raycast(
                 live ? live->NetLevel() : *previewLevel, &levelRenderer->Blocks(), aimEntities,
@@ -206,9 +213,7 @@ namespace perlin::interaction {
                 eye, AimDirection(f),
                 java ? physics::java189::BlockReach(creative)
                      : PickRange(creative, static_cast<int>(input.ActiveDevice())),
-                java ? physics::java189::EntityReach(creative) : EntityPickRange(creative),
-                FluidAimFor(hudState.hotbar[std::clamp(hudState.selectedSlot, 0, 8)].name), java,
-                live && !java ? player.PartialTick() : 1.0,
+                entityReach, FluidAimFor(aimedItem.name), java, live && !java ? player.PartialTick() : 1.0,
                 // 1.9+ removed the 0.1 hitbox margin; keeping it gave 1.12.2/1.20.1 extra reach.
                 java && live->IsJavaModernCombat() ? 0.0 : 0.1);
 
@@ -411,29 +416,59 @@ namespace perlin::interaction {
         int& hitTicks = mining.hitTicks;
         double& breakClock = mining.breakClock;
         double& swingClock = mining.swingClock;
-        const bool attackHeld = inputManager.IsDown(Action::Attack);
+        const bool spear = !held.Empty() && held.name.ends_with("_spear");
+        const bool spearJab = spear;
+        const bool attackHeld = inputManager.IsDown(Action::Attack) && !spear;
         const bool attackPressed = inputManager.Pressed(Action::Attack);
-        if (attackPressed) {
+        const bool spearJabReady = !spearJab || (!usingItem && !handRenderer.SpearJabActive());
+        if (attackPressed && (!spearJab || spearJabReady)) {
             const bool offAttack =
-                offhand::AttackOffhand(held, hudState.offhand, live && live->BedrockOffhandParity()) && aimHit.kind != AimHit::Kind::Block;
+                offhand::AttackOffhand(held, hudState.offhand, live && live->BedrockOffhandParity()) &&
+                aimHit.kind != AimHit::Kind::Block;
             if (offAttack)
                 handRenderer.SwingOffhand();
-            else
+            else {
                 handRenderer.Attack(options.hand, hudState.Survival());
+                if (spearJab)
+                    handRenderer.SpearJab(held.name);
+            }
             selfSwing++;
             swingClock = 0;
             if (live)
                 live->SetAttackOffhand(offAttack);
             if (live) {
-                live->Actions().SendSwingArm(aimHit.kind == AimHit::Kind::Block ? "mine" : "attack");
-                if (aimHit.kind == AimHit::Kind::None)
+                if (!spearJab)
+                    live->Actions().SendSwingArm(aimHit.kind != AimHit::Kind::Block ? "attack" : "mine");
+                if (aimHit.kind == AimHit::Kind::None && !spearJab)
                     live->QueueInputFlag(InputFlag::MissedSwing);
                 entity::Entity attacked;
-                const bool mobBlocked = live->World().Adventure().noPvm &&
+                const bool mobBlocked = aimHit.kind == AimHit::Kind::Entity &&
+                                        live->World().Adventure().noPvm &&
                                         live->Entities().Find(aimHit.entity, attacked) && !attacked.isPlayer;
-                if (aimHit.kind == AimHit::Kind::Entity && !mobBlocked &&
-                    !dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity)) {
-
+                const bool modIntercepted =
+                    aimHit.kind == AimHit::Kind::Entity && !mobBlocked &&
+                    dispatchModInteract(abi::InteractKind::Attack, 0, 0, 0, 0, aimHit.entity);
+                if (spearJab && !mobBlocked && !modIntercepted) {
+                    const double missDistance = PickRange(creative, static_cast<int>(input.ActiveDevice()));
+                    glm::dvec3 point = aimHit.kind == AimHit::Kind::None
+                                           ? glm::dvec3(eye) + AimDirection(f) * missDistance
+                                           : aimHit.point;
+                    const float click[3] = {static_cast<float>(point.x), static_cast<float>(point.y),
+                                            static_cast<float>(point.z)};
+                    if (live->IsJava()) {
+                        if (aimHit.kind == AimHit::Kind::Entity)
+                            live->Actions().SendAttackEntity(aimHit.entity, eyeF, click);
+                        live->Actions().SendSwingArm("attack");
+                    } else {
+                        const glm::dvec3 direction = AimDirection(f);
+                        const float directionF[3] = {static_cast<float>(direction.x),
+                                                     static_cast<float>(direction.y),
+                                                     static_cast<float>(direction.z)};
+                        live->Actions().SendSpearAttack(eyeF, directionF);
+                        if (!live->ItemAttackOnCooldown(held.name))
+                            live->Actions().SendSwingArm("attack");
+                    }
+                } else if (aimHit.kind == AimHit::Kind::Entity && !mobBlocked && !modIntercepted) {
                     const float click[3] = {static_cast<float>(aimHit.point.x),
                                             static_cast<float>(aimHit.point.y),
                                             static_cast<float>(aimHit.point.z)};
@@ -445,6 +480,10 @@ namespace perlin::interaction {
         if (creative) {
             StopBreaking(live);
             breakDelayTicks = 0;
+            if (spearJab) {
+                heldDestroy.Reset();
+                return;
+            }
             if (!live || !(attackHeld || attackPressed) || !TrackCreativeHold(*live, held)) {
                 heldDestroy.Reset();
                 return;
@@ -464,6 +503,13 @@ namespace perlin::interaction {
             return;
         }
         heldDestroy.Reset();
+        if (spear) {
+            StopBreaking(live);
+            breakDelayTicks = 0;
+            breakClock = 0.0;
+            localCrack.active = false;
+            return;
+        }
         constexpr double tickSeconds = 0.05;
         if (!attackHeld)
             breakDelayTicks = 0;
