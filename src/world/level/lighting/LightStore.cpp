@@ -612,6 +612,17 @@ namespace perlin {
     void LightStore::Extract(const Level& level, const ChunkPos& pos, int yLo, int yHi,
                              ChunkLighting::Result& out) {
         std::lock_guard storeLock(storeMutex);
+        ExtractHeld(level, pos, yLo, yHi, out);
+    }
+
+    bool LightStore::ExtractLitOnly(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                    ChunkLighting::Result& out) {
+        std::lock_guard storeLock(storeMutex);
+        return ExtractLitOnlyHeld(level, pos, yLo, yHi, out);
+    }
+
+    void LightStore::ExtractHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                 ChunkLighting::Result& out) {
         CheckGeneration();
         // Chunks unloaded far from anything still meshed are never next to an extract again, so sweep them out
         // once the store holds noticeably more than the level does; otherwise a moving player leaves a trail.
@@ -638,9 +649,8 @@ namespace perlin {
         ExtractRows(pos, yLo, yHi, out);
     }
 
-    bool LightStore::ExtractLitOnly(const Level& level, const ChunkPos& pos, int yLo, int yHi,
-                                    ChunkLighting::Result& out) {
-        std::lock_guard storeLock(storeMutex);
+    bool LightStore::ExtractLitOnlyHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                        ChunkLighting::Result& out) {
         CheckGeneration();
         bool current = true;
         for (int dz = -1; dz <= 1; dz++)

@@ -772,7 +772,11 @@ namespace perlin {
                 return std::unexpected(Status::NotFound);
             const uint16_t id = it->second.Get(r.x & 15, r.y, r.z & 15);
             ChunkLighting::Result lit;
-            LightStore::For(*modLevel, *deps.lighting).Extract(*modLevel, pos, r.y, r.y, lit);
+            LightStore& store = LightStore::For(*modLevel, *deps.lighting);
+            std::unique_lock storeLock(store.storeMutex, std::try_to_lock);
+            if (!storeLock.owns_lock())
+                return std::unexpected(Status::Unavailable);
+            store.ExtractHeld(*modLevel, pos, r.y, r.y, lit);
             const uint8_t value = lit.At(r.x & 15, r.y, r.z & 15);
             const auto props = deps.lighting->Resolve(id);
             return abi::ClientLightSample{ChunkLighting::Result::Block(value),

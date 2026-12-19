@@ -35,6 +35,12 @@ namespace perlin {
         // show light a moment late while the chunk mesher relights those columns off the render thread.
         // Returns false when a stale column was used as it was.
         bool ExtractLitOnly(const Level& level, const ChunkPos& pos, int yLo, int yHi, ChunkLighting::Result& out);
+        // The same two calls for a caller that already holds storeMutex. The render thread and the mod host take
+        // it with try_lock so they never wait behind a mesh worker that is relighting columns, and the chunk
+        // mesher takes it before the level lock so a worker queued for the store does not hold the level lock.
+        void ExtractHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi, ChunkLighting::Result& out);
+        bool ExtractLitOnlyHeld(const Level& level, const ChunkPos& pos, int yLo, int yHi,
+                                ChunkLighting::Result& out);
         // Every chunk of the level up to date (tests).
         void SyncAll(const Level& level);
 

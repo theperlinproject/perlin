@@ -36,15 +36,24 @@ namespace perlin {
             budget--;
             const uint64_t area = level.AreaVersion(cx, cz);
             std::shared_lock lock(level.mutex, std::try_to_lock);
+            // Never wait for the store either: a mesh worker can hold it for a whole relight.
+            std::unique_lock<std::mutex> storeLock;
+            if (lock.owns_lock()) {
+                LightStore& store = LightStore::For(level, registry);
+                storeLock = std::unique_lock(store.storeMutex, std::try_to_lock);
+                if (!storeLock.owns_lock())
+                    lock.unlock();
+            }
             if (lock.owns_lock()) {
                 LightStore& store = LightStore::For(level, registry);
                 const bool relightHere = fresh || !deferRelight ||
                                          (b.staleSince != TimePoint{} && now - b.staleSince >= kMaxDeferred);
                 bool current = true;
                 if (relightHere)
-                    store.Extract(level, {cx, cz}, band * 16 - 8, band * 16 + 23, b.lit);
+                    store.ExtractHeld(level, {cx, cz}, band * 16 - 8, band * 16 + 23, b.lit);
                 else
-                    current = store.ExtractLitOnly(level, {cx, cz}, band * 16 - 8, band * 16 + 23, b.lit);
+                    current = store.ExtractLitOnlyHeld(level, {cx, cz}, band * 16 - 8, band * 16 + 23, b.lit);
+                storeLock.unlock();
                 lock.unlock();
                 b.at = now;
                 if (current) {
