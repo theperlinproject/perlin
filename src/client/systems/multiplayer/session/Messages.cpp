@@ -134,8 +134,12 @@ namespace perlin {
     }
 
     void GameSession::PushSound(SoundRequest request) {
+        // A stalled frame may skip new sounds, but losing a stop would leave a looping one playing.
+        const bool control =
+            request.kind == SoundRequest::Kind::Control || request.kind == SoundRequest::Kind::Stop;
+        const size_t limit = control ? 4096 : 256;
         std::lock_guard lock(inbox.mutex);
-        if (inbox.sounds.size() < 256)
+        if (inbox.sounds.size() < limit)
             inbox.sounds.push_back(std::move(request));
     }
 

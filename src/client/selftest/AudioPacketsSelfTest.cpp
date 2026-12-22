@@ -189,6 +189,17 @@ namespace perlin::selftest {
             std::fill(std::begin(cleanupSamples), std::end(cleanupSamples), 0.0f);
             engine.Mix(cleanupSamples, 1024);
             t.Equal(engine.Active(), size_t{0}, "unaddressable server loops also end with their session");
+            play.handle = 90;
+            session.InjectIncoming(play.kId, net::Encode(play));
+            update.serverSoundHandle = 90;
+            update.update.type = proto::SoundDataUpdateType::SetVolume;
+            for (int i = 0; i < 300; ++i)
+                session.InjectIncoming(update.kId, net::Encode(update));
+            update.update.type = proto::SoundDataUpdateType::Stop;
+            inject(update);
+            std::fill(std::begin(cleanupSamples), std::end(cleanupSamples), 0.0f);
+            engine.Mix(cleanupSamples, 1024);
+            t.Equal(engine.Active(), size_t{0}, "a stop queued behind a long frame still ends its loop");
             play.handle = 77;
             inject(play);
             inject(play);
