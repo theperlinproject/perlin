@@ -11157,7 +11157,7 @@
         },
         {
           "name": "loop_count",
-          "type": "varint"
+          "type": "zigzag32"
         },
         {
           "name": "handle",

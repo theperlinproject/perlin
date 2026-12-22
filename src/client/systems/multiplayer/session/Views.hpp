@@ -145,7 +145,7 @@ namespace perlin::session {
         std::string entityType;
         bool baby = false, global = false, stopAll = false;
         std::optional<uint64_t> handle;
-        uint32_t loopCount = 0;
+        int32_t loopCount = 0; // Extra plays; negative repeats until stopped.
         bool bypassListenerRangeCheck = false;
         bool serverInitiated = false;
         std::optional<float> playbackPositionSeconds;

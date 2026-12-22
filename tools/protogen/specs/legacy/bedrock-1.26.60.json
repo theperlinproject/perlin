@@ -11306,7 +11306,7 @@
         },
         {
           "name": "loop_count",
-          "type": "varint"
+          "type": "zigzag32"
         },
         {
           "name": "bypass_listener_range_check",
@@ -16733,7 +16733,7 @@
           "type": [
             "mapper",
             {
-              "type": "u8",
+              "type": "varint",
               "mappings": {
                 "0": "stop",
                 "1": "set_volume",
@@ -16745,6 +16745,10 @@
               }
             }
           ]
+        },
+        {
+          "name": "legacy_type",
+          "type": "u8"
         },
         {
           "anon": true,

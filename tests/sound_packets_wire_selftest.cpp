@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdio>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -37,7 +38,8 @@ int main() {
     using Type = proto::SoundDataUpdateType;
     // Independent wire fixtures: these float bytes and tag positions are not
     // produced by the encoder under test. Native 2193 writes seven complete
-    // variants; 2225 writes one uint8-tagged event. Fade is duration, target.
+    // variants; 2225 and later write one variant index, then the uint8 type tag
+    // that every alternative carries. Fade is duration, target.
     const std::array<std::vector<uint8_t>, 7> events{
         std::vector<uint8_t>{0},
         std::vector<uint8_t>{1, 0, 0, 0xa0, 0x3f},                // volume 1.25
@@ -47,10 +49,13 @@ int main() {
         std::vector<uint8_t>{5},
         std::vector<uint8_t>{6},
     };
-    for (int protocol : {2193, 2225}) {
+    for (int protocol : {2193, 2225, 2259}) {
         const net::context::ScopedSettings context({protocol, -1});
         for (size_t i = 0; i < events.size(); ++i) {
-            const auto bytes = PacketBytes(events[i], protocol == 2193 ? 7 : 1);
+            auto event = events[i];
+            if (protocol != 2193)
+                event.insert(event.begin(), static_cast<uint8_t>(i));
+            const auto bytes = PacketBytes(event, protocol == 2193 ? 7 : 1);
             proto::ClientboundUpdateSoundDataPacket received;
             Check(Decode(bytes, received), "literal event decodes through selected protocol facade");
             Check(received.serverSoundHandle == UINT64_C(0x0807060504030201),
@@ -69,6 +74,7 @@ int main() {
             proto::ClientboundUpdateSoundDataPacket sent;
             sent.serverSoundHandle = UINT64_C(0x0807060504030201);
             sent.update.type = static_cast<Type>(i);
+            sent.update.legacyType = static_cast<uint8_t>(i);
             sent.update.volume = 1.25f;
             sent.update.pitch = 2.5f;
             sent.update.duration = 2.0f;
@@ -80,6 +86,26 @@ int main() {
             truncated.pop_back();
             proto::ClientboundUpdateSoundDataPacket rejected;
             Check(!Decode(truncated, rejected), "a truncated final event fails decoding");
+        }
+    }
+    // Loop counts are signed: -1, the endless loop scripts ask for, is the byte 1.
+    const std::array<std::pair<uint8_t, int32_t>, 4> loops{{{0, 0}, {1, -1}, {2, 1}, {6, 3}}};
+    for (int protocol : {2168, 2193, 2225, 2259}) {
+        const net::context::ScopedSettings context({protocol, -1});
+        for (const auto& [encoded, count] : loops) {
+            // Name "a", position (1, -1, 2), volume 1, pitch 2, then the loop count.
+            std::vector<uint8_t> bytes{1, 'a', 2, 1, 4, 0, 0, 0x80, 0x3f, 0, 0, 0, 0x40, encoded};
+            if (protocol >= 2193)
+                bytes.push_back(0); // Listener range check applies.
+            bytes.push_back(0);     // No handle.
+            if (protocol >= 2193)
+                bytes.push_back(0); // No playback position.
+            if (protocol >= 2259)
+                bytes.insert(bytes.end(), {0, 0}); // No start delay, not attached.
+            proto::PlaySoundPacket received;
+            Check(Decode(bytes, received) && received.loopCount == count, "loop count decodes as signed");
+            Check(received.coordinates.y == -1 && received.pitch == 2.0f,
+                  "the fields before the loop count keep their layout");
         }
     }
     {

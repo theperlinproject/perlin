@@ -104,10 +104,14 @@ namespace perlin::selftest {
             play.name = "compat_tone";
             play.volume = play.pitch = 1;
             play.handle = 0; // Zero is a valid server handle, not an absent handle.
-            play.loopCount = UINT32_MAX;
+            play.loopCount = -1;
             inject(play);
             t.Equal(engine.Active(), size_t{1}, "PlaySound creates a handle-addressable voice");
             t.Check(std::fabs(sample() - 0.5f * audio::kMixHeadroom) < 1e-5f, "playback reaches decoded PCM");
+            std::vector<float> passes(size_t{48000} * 2 * 3);
+            engine.Mix(passes.data(), 48000 * 3);
+            t.Check(std::fabs(sample() - 0.5f * audio::kMixHeadroom) < 1e-5f,
+                    "an infinite loop is still playing after several passes");
             proto::ClientboundUpdateSoundDataPacket update;
             update.serverSoundHandle = 0;
             update.update.type = proto::SoundDataUpdateType::SetVolume;

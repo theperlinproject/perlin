@@ -372,7 +372,8 @@ class Bridge:
                     # sound variant seven times, with a varuint32 index for
                     # each copy. Every read assigns the same native variant;
                     # the final copy is the value delivered to the handler.
-                    # r26u6 replaces this with one uint8-tagged Event field.
+                    # r26u6 replaces this with one Event field: a variant index,
+                    # then the uint8 Type each alternative carries.
                     # Keep the legacy wire layout in its schema and preserve
                     # this assignment behavior at the version boundary.
                     fsh, tsh = shape(fg, "SoundDataUpdate"), shape(tg, "SoundDataUpdate")

@@ -443,8 +443,8 @@ namespace perlin::audio {
             voice.range = def.maxDistance;
         if (def.minDistance >= 0 && std::isfinite(def.minDistance))
             voice.minDistance = std::min(def.minDistance, voice.range);
-        voice.loop = playback.loopCount == UINT32_MAX;
-        voice.repeats = voice.loop ? 0 : playback.loopCount;
+        voice.loop = playback.loopCount < 0;
+        voice.repeats = voice.loop ? 0 : static_cast<uint32_t>(playback.loopCount);
         voice.bypassRangeCheck = playback.bypassRangeCheck;
         voice.allowMerge = !playback.distinct;
         if (playback.positionSeconds && std::isfinite(*playback.positionSeconds) &&

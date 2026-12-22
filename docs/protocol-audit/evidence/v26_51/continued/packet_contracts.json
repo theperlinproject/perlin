@@ -169,7 +169,7 @@
         "When bypass is true only that initial distance gate is skipped. Both paths forward the unchanged position/options to SoundPlayerInterface::play(PlaySoundOptions). Bypass does not make audio global or unpositioned.",
         "SoundEngine clamps start volume to [0,1]; zero-volume playback is retained when the optional server handle is present. Muted engine, missing event and same-frame duplicate suppression are additional engine gates.",
         "The signed loop-count bits are copied without addition/subtraction into an FMOD instance. Nonzero counts enable loop mode, and FMOD::Channel::setLoopCount receives the exact signed int32 value.",
-        "FMOD documents count 0 as one shot, positive N as N repetitions after the initial play, and -1 (wire bits 0xFFFFFFFF) as continuous looping.",
+        "FMOD documents count 0 as one shot, positive N as N repetitions after the initial play, and -1 (in-memory bits 0xFFFFFFFF, wire byte 0x01) as continuous looping.",
         "Position reaches FMOD 3D attributes when the chosen sound definition selects spatial playback; the bypass flag does not reach this backend wrapper."
       ],
       "remaining_limits": [

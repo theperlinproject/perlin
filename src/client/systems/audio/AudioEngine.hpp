@@ -68,7 +68,7 @@ namespace perlin::audio {
     };
 
     struct PlaybackOptions {
-        uint32_t loopCount = 0;
+        int32_t loopCount = 0; // Extra plays; negative repeats until stopped.
         bool bypassRangeCheck = false, distinct = false;
         std::optional<float> positionSeconds;
         bool immediate = false;
