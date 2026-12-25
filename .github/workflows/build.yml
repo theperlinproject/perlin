@@ -445,39 +445,10 @@ jobs:
       # The same build in the other shapes people download: a Windows installer and a portable
       # zip, a macOS disk image, a Debian package. The plain zip above stays as it is (the
       # built-in updater downloads it).
-      - name: Windows installer and portable zip
+      - name: Windows installer, MSI and portable zip
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
-          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          if (-not (Test-Path $iscc)) {
-            for ($i = 1; $i -le 3; $i++) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep (20 * $i) }
-            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          }
-          $version = (Get-Content -Raw VERSION).Trim()
-          if ($env:PERLIN_UPDATE_CHANNEL -eq 'nightly') { $version += "-nightly.$env:GITHUB_RUN_NUMBER" }
-          & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "/DOutputDir=$env:GITHUB_WORKSPACE\pkg" `
-            "/DOutputName=Perlin-${{ matrix.name }}-setup" /DArch=x64 "/DAppUrl=https://github.com/${{ github.repository }}" platforms\windows\perlin.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force portable | Out-Null
-          Copy-Item -Recurse dist\* portable\
-          Set-Content -Path portable\portable.txt -Value "Perlin keeps its settings, worlds and downloads in the data folder beside it while this file is here."
-          Push-Location portable; 7z a -tzip -bso0 "$env:GITHUB_WORKSPACE\pkg\Perlin-${{ matrix.name }}-portable.zip" .; Pop-Location
-          Get-ChildItem pkg
-      - name: Windows MSI
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $run = [long]$env:GITHUB_RUN_NUMBER
-          $msiVersion = "1.$([math]::Floor($run / 65536)).$($run % 65536)"
-          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build -arch x64 -d "Version=$msiVersion" -d "AppUrl=https://github.com/${{ github.repository }}" `
-            -bindpath "dist=$env:GITHUB_WORKSPACE\dist" -bindpath "$env:GITHUB_WORKSPACE\platforms\windows" `
-            -o "pkg\Perlin-${{ matrix.name }}.msi" platforms\windows\perlin.wxs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-Item "pkg\Perlin-${{ matrix.name }}.msi"
+        run: tools/package/make-windows.ps1 -Arch x64
       - name: Upload Windows MSI
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
@@ -783,35 +754,9 @@ jobs:
           path: pkg/Perlin-windows-arm64.zip
           archive: false
           if-no-files-found: error
-      - name: Windows installer and portable zip
+      - name: Windows installer, MSI and portable zip
         shell: pwsh
-        run: |
-          $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
-          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
-          if (-not (Test-Path $iscc)) {
-            for ($i = 1; $i -le 3; $i++) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep (20 * $i) }
-            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          }
-          $version = (Get-Content -Raw VERSION).Trim()
-          if ($env:PERLIN_UPDATE_CHANNEL -eq 'nightly') { $version += "-nightly.$env:GITHUB_RUN_NUMBER" }
-          & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$env:GITHUB_WORKSPACE\dist" "/DOutputDir=$env:GITHUB_WORKSPACE\pkg" `
-            /DOutputName=Perlin-windows-arm64-setup /DArch=arm64 "/DAppUrl=https://github.com/${{ github.repository }}" platforms\windows\perlin.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force portable | Out-Null
-          Copy-Item -Recurse dist\* portable\
-          Set-Content -Path portable\portable.txt -Value "Perlin keeps its settings, worlds and downloads in the data folder beside it while this file is here."
-          Push-Location portable; 7z a -tzip -bso0 "$env:GITHUB_WORKSPACE\pkg\Perlin-windows-arm64-portable.zip" .; Pop-Location
-      - name: Windows MSI
-        shell: pwsh
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $run = [long]$env:GITHUB_RUN_NUMBER
-          $msiVersion = "1.$([math]::Floor($run / 65536)).$($run % 65536)"
-          & "$env:USERPROFILE\.dotnet\tools\wix.exe" build -arch arm64 -d "Version=$msiVersion" -d "AppUrl=https://github.com/${{ github.repository }}" `
-            -bindpath "dist=$env:GITHUB_WORKSPACE\dist" -bindpath "$env:GITHUB_WORKSPACE\platforms\windows" `
-            -o pkg\Perlin-windows-arm64.msi platforms\windows\perlin.wxs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: tools/package/make-windows.ps1 -Arch arm64
       - uses: actions/upload-artifact@v7
         with:
           path: pkg/Perlin-windows-arm64.msi
