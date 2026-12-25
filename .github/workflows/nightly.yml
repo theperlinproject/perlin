@@ -1,4 +1,4 @@
-name: Additional builds
+name: Stable release
 
 on:
   push:
@@ -13,30 +13,6 @@ concurrency:
   queue: max
 
 jobs:
-  dispatch:
-    if: ${{ !github.event.deleted }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Queue intermediate nightlies
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          # Build runs directly on push for HEAD so GitHub includes the
-          # platform checks in the commit list. Never dispatch HEAD twice.
-          if [[ "$BEFORE" == 0000000000000000000000000000000000000000 ]]; then
-            exit 0
-          fi
-          git rev-list --reverse --topo-order --first-parent "$BEFORE..$GITHUB_SHA" > "$RUNNER_TEMP/commits"
-          while read -r sha; do
-            [[ "$sha" != "$GITHUB_SHA" ]] || continue
-            gh workflow run build.yml --ref main -f nightly_commit="$sha"
-          done < "$RUNNER_TEMP/commits"
-
   stable-version:
     if: ${{ !github.event.deleted && !github.event.created }}
     runs-on: ubuntu-24.04

@@ -8,11 +8,12 @@ To publish a stable release, change that one value on `main` (for example from
 `v0.1.1` tag and GitHub release. An unchanged value skips stable publication. A lower
 version or an existing tag fails the publication check.
 
-Every commit pushed to `main` gets its own nightly, including commits pushed
-together. The push builds the tip directly so platform checks appear in the
-commit summary. Intermediate commits get separate archive builds that cannot
-replace the rolling nightly. A version bump also produces a separate stable build. The two
-builds follow their own update channels.
+Every push to `main` builds a nightly of its last commit, so platform checks
+appear in the commit summary. A newer push replaces a build that is still
+running. To build another commit of `main`, start the Build workflow by hand
+with its full SHA. It joins the nightly history and cannot replace the rolling
+nightly. A version bump also produces a separate stable build. The two builds
+follow their own update channels.
 The rolling [nightly prerelease](https://github.com/theperlinproject/perlin/releases/tag/nightly)
 contains the latest published packages. Release notes list any missing platforms.
 Pull requests and manual builds without a nightly revision do not publish.
