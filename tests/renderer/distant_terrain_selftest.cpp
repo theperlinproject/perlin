@@ -165,16 +165,16 @@ namespace {
             cache.Select({}, radius, 2048);
             DistantTerrain::Draw draw;
             Tessellator mesh;
-            bool boundary = false, far = false;
+            bool boundary = false, distant = false;
             while (cache.Next(draw, mesh)) {
                 for (const auto& vertex : mesh.Vertices()) {
                     EXPECT_GE(vertex.x, (radius + 1) * 16);
                     boundary |= vertex.x == (radius + 1) * 16;
-                    far |= vertex.x >= 1700 * 16;
+                    distant |= vertex.x >= 1700 * 16;
                 }
             }
             EXPECT_TRUE(boundary);
-            EXPECT_TRUE(far);
+            EXPECT_TRUE(distant);
             cache.Select({}, radius, 2048);
             EXPECT_FALSE(cache.Next(draw, mesh));
             EXPECT_TRUE(cache.Removed().empty());
