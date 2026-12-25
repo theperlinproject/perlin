@@ -102,8 +102,13 @@ namespace perlin {
                     changed = true;
                 }
             }
-            if (!changed && tile.revision)
+            if (!changed && tile.revision) {
+                // Selection starts at the root. Keep the whole path as recent as
+                // the leaf even when its height and appearance have not changed.
+                for (int ancestor = level + 1; ancestor < kLevels; ++ancestor)
+                    layers[ancestor].Touch(Origin(pos, 2 << ancestor));
                 break;
+            }
             tile.revision = ++revision;
             dirty = true;
             if (level + 1 == kLevels)

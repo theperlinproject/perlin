@@ -198,6 +198,19 @@ namespace {
         EXPECT_EQ(draw.level, 1);
     }
 
+    TEST(DistantTerrain, RepeatedVisitsKeepUnchangedTerrainReachableFromTheRoot) {
+        DistantTerrain cache;
+        for (int i = 0; i <= DistantTerrain::kMaxCachedPerLevel; ++i) {
+            cache.Record({6, 0}, Plain(70));
+            cache.Record({4096 + i * (1 << DistantTerrain::kLevels), 0}, Plain(51));
+        }
+        cache.Select({}, 2, 64);
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 70);
+    }
+
     TEST(DistantTerrain, TravelHasBoundedStorageAndDrawWork) {
         DistantTerrain cache;
         Tessellator mesh;
