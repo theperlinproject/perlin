@@ -162,7 +162,7 @@ if(MSVC)
         target_compile_options(Perlin PRIVATE -Wno-unused-parameter -Wno-microsoft-cast -Wno-microsoft-enum-value
                                -Wno-language-extension-token -Wno-c++98-compat -Wno-pragma-pack)
     endif()
-    target_compile_options(Perlin PRIVATE /Zi)
+    target_compile_options(Perlin PRIVATE /Z7)
     target_link_options(Perlin PRIVATE /DEBUG /OPT:REF /OPT:ICF)
     string(REGEX REPLACE "[/-]RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
     set_property(TARGET Perlin PROPERTY MSVC_RUNTIME_CHECKS "")
