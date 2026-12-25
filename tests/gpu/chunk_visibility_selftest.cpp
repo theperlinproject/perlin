@@ -471,6 +471,33 @@ TEST_F(ChunkMeshStoreGpu, ReportsMeshChanges) {
     CheckMeshChanges(gpu);
 }
 
+TEST_F(ChunkMeshStoreGpu, MultiscaleTerrainKeepsSeparateOriginsAndReleasesItsPages) {
+    Store store;
+    store.Init(gpu);
+    Tessellator mesh;
+    // Both tiles have tile-local coordinates (8,0) at their respective scales.
+    MakeMesh(mesh, 64, 0);
+    store.UpdateDistantTile(64, 0, 8, mesh, 1);
+    MakeMesh(mesh, 128, 0);
+    store.UpdateDistantTile(128, 0, 16, mesh, 2);
+    EXPECT_EQ(store.LodTiles(), 2u);
+    Query q;
+    q.radius = 2;
+    q.Apply(store);
+    const auto both = Indices(Runs(store, false));
+    EXPECT_GT(both, 0u);
+    store.Remove(true, 64, 0);
+    q.Apply(store);
+    EXPECT_EQ(Indices(Runs(store, false)) * 2, both);
+    store.Remove(true, 128, 0);
+    EXPECT_TRUE(store.Empty());
+    store.RequestTrim();
+    for (unsigned i = 0; i < 8 + gpu.Frames(); ++i)
+        store.ReleaseEmptyPages();
+    EXPECT_EQ(store.Pages(), 0u);
+    store.Shutdown();
+}
+
 TEST_F(ChunkMeshStoreGpu, CachedRunsMatchForcedOnes) {
     GpuTests(gpu);
 }

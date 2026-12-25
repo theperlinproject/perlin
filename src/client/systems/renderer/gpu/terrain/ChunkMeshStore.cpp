@@ -490,9 +490,8 @@ namespace perlin::gpu {
     void ChunkMeshStore::RecordTrimCopies(conduit::command_list& list) {
         // Only after all terrain consumers in this frame have been recorded.
         // No new page, no CPU readback, no remesh, and at most 8 MiB of copies
-        // per attempt. External extension streams and LOD are excluded.
-        if (!gpu || extBytes || !lods.empty() || pages.size() < 2 ||
-            PERLIN_ENV("PERLIN_NO_TERRAIN_EVACUATION") ||
+        // per attempt. Extension streams cannot be relocated independently.
+        if (!gpu || extBytes || pages.size() < 2 || PERLIN_ENV("PERLIN_NO_TERRAIN_EVACUATION") ||
             (gpu->Api() != conduit::api::vulkan && gpu->Api() != conduit::api::d3d12))
             return;
         // Ordinary streaming can leave sparse pages even without a distance
@@ -510,17 +509,24 @@ namespace perlin::gpu {
         const uint64_t budget = (explicitTrim ? 8ull : memoryPressure ? 4ull : 2ull) << 20;
         size_t source = pages.size();
         uint64_t smallest = budget + 1;
-        std::vector<bool> hasBlend(pages.size(), false);
+        // Only full-detail opaque columns participate in relocation. A distant
+        // tile pins its own page, not every allocation in the terrain arena.
+        std::vector<bool> pinned(pages.size(), false);
+        const auto pin = [&](const Chunk& chunk) {
+            if (chunk.page >= 0 && static_cast<size_t>(chunk.page) < pages.size())
+                pinned[static_cast<size_t>(chunk.page)] = true;
+        };
         for (const Candidate& c : blended)
-            if (c.chunk->page >= 0 && static_cast<size_t>(c.chunk->page) < pages.size())
-                hasBlend[static_cast<size_t>(c.chunk->page)] = true;
+            pin(*c.chunk);
+        for (const auto& [key, tile] : lods)
+            pin(tile);
         std::unordered_map<uint32_t, uint64_t> freeByStride;
         for (const auto& p : pages)
             if (p.live && !p.retiring && !p.vb.Unused())
                 freeByStride[p.vb.ElementBytes()] += p.vb.FreeTotal();
         for (size_t i = pages.size(); i-- > 0;) {
             const auto& p = pages[i];
-            if (!p.live || p.retiring || p.vb.Unused() || hasBlend[i])
+            if (!p.live || p.retiring || p.vb.Unused() || pinned[i])
                 continue;
             const uint32_t live = p.vb.Capacity() - p.vb.FreeTotal();
             const uint64_t bytes = uint64_t{live} * p.vb.ElementBytes();

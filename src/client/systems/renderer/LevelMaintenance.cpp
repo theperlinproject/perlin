@@ -81,7 +81,10 @@ namespace perlin {
             context.ClearChunkMeshes();
         }
         if (!options.HorizonRadius()) {
-            ClearHorizon();
+            if (horizon) {
+                ClearHorizon();
+                context.TrimChunkCaches();
+            }
         } else if (!horizon) {
             // Enabling mid-session needs summaries for columns already uploaded.
             if (!meshKey.empty())
