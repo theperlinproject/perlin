@@ -76,6 +76,15 @@ class BedrockUpdateTests(unittest.TestCase):
         self.assertEqual(status, "unchanged")
         self.assertIn("No packet was flagged", report)
 
+    def test_our_order_of_the_palette_is_kept(self):
+        ours = b'[["minecraft:air", {}], ["minecraft:stone", {}]]\n'
+        (self.root / update.BLOCKS / "block_states.json").write_bytes(ours)
+        theirs = dict(self.assets, **{"block_states.json": b'[["minecraft:stone", {}], ["minecraft:air", {}]]\n'})
+        target = self.release(self.version, self.protocol, assets=theirs)
+        status, _ = update.prepare(self.root, target, self.baseline, write=True)
+        self.assertEqual(status, "unchanged")
+        self.assertEqual((self.root / update.BLOCKS / "block_states.json").read_bytes(), ours)
+
     def test_wire_only_change_has_transitive_handler_and_no_worktree_writes(self):
         target = self.release("99.1.0", self.protocol + 1, payload_kind="u16", assets=self.assets)
         output = self.root.parent / "codecs"

@@ -202,6 +202,11 @@ def validate_palettes(release, legacy_protocols):
         raise ValueError(f"block_versions.json is missing palette deltas for protocols {missing}")
 
 
+def content(name, data):
+    # Our palette keeps the states of a block in the order of the game, see docs/block-palette.md.
+    return sorted(map(json.dumps, json.loads(data))) if name == "block_states.json" else data
+
+
 def prepare(root, release, baseline, spec=None, write=False, output=None):
     version, protocol, legacy = configuration(root)
     if release.protocol < protocol or (release.protocol == protocol and
@@ -217,7 +222,8 @@ def prepare(root, release, baseline, spec=None, write=False, output=None):
     packet_changes = changed(baseline.packets, release.packets) if baseline else []
     type_changes = changed(baseline.types, release.types) if baseline else []
     affected = impacted_packets(baseline, release, packet_changes, set(type_changes)) if baseline else []
-    asset_changes = [name for name, data in release.assets.items() if (root / BLOCKS / name).read_bytes() != data]
+    asset_changes = [name for name, data in release.assets.items()
+                     if content(name, (root / BLOCKS / name).read_bytes()) != content(name, data)]
     newer = release.protocol > protocol
     version_changed = release.version != version
     old = root / SPECS / f"bedrock-{version}.json"
