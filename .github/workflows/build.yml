@@ -50,11 +50,22 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      every_platform: ${{ github.event_name != 'pull_request' || steps.scope.outputs.every_platform == 'true' }}
       lane: ${{ github.event_name == 'push' && github.run_attempt == 1 && 'main' || (inputs.nightly_commit && !inputs.stable_before && 'archive') || github.run_id }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: ${{ inputs.nightly_commit && '0' || '1' }}
+      - name: Check whether a pull request changes platform or build files
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          if git diff --name-only "$BASE_SHA" HEAD | grep -E '^(\.github/|cmake/|CMakeLists\.txt|platforms/|perlite/CMakeLists\.txt|perlite/cmake/|tools/(ci|package|uwp)/|src/(client/)?platform/)'; then
+            echo every_platform=true >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify the requested revision belongs to main before using signing jobs
         if: inputs.nightly_commit != ''
         run: |
@@ -550,6 +561,7 @@ jobs:
       contents: read
       actions: read
     needs: publication
+    if: needs.publication.outputs.every_platform == 'true'
     name: ${{ matrix.name }}
     concurrency:
       group: build-native-${{ matrix.name }}-${{ needs.publication.outputs.lane }}
@@ -624,6 +636,7 @@ jobs:
 
   windows-arm64:
     needs: publication
+    if: needs.publication.outputs.every_platform == 'true'
     name: windows-arm64
     concurrency:
       group: build-windows-arm64-${{ needs.publication.outputs.lane }}
@@ -776,6 +789,7 @@ jobs:
   freebsd:
     name: freebsd-x64
     needs: [publication, shader-pack]
+    if: needs.publication.outputs.every_platform == 'true'
     concurrency:
       group: build-freebsd-${{ needs.publication.outputs.lane }}
       cancel-in-progress: true
@@ -865,6 +879,7 @@ jobs:
     # Experimental native port. A failed build remains visible; release is independent.
     name: openbsd-x64
     needs: [publication, shader-pack]
+    if: needs.publication.outputs.every_platform == 'true'
     concurrency:
       group: build-openbsd-${{ needs.publication.outputs.lane }}
       cancel-in-progress: true
@@ -950,6 +965,7 @@ jobs:
     # Experimental native port. A failed build remains visible; release is independent.
     name: netbsd-x64
     needs: [publication, shader-pack]
+    if: needs.publication.outputs.every_platform == 'true'
     concurrency:
       group: build-netbsd-${{ needs.publication.outputs.lane }}
       cancel-in-progress: true
@@ -1065,6 +1081,7 @@ jobs:
 
   flatpak:
     needs: publication
+    if: needs.publication.outputs.every_platform == 'true'
     # Built straight on the runner. In the flatpak-github-actions container the SDK and runtimes
     # come preinstalled in the image's overlay filesystem, and whenever Flathub has a newer
     # build of them flatpak has to update them in place, which overlayfs refuses ("Invalid
@@ -1633,6 +1650,7 @@ jobs:
   xbox:
     name: xbox
     needs: publication
+    if: needs.publication.outputs.every_platform == 'true'
     concurrency:
       group: build-xbox-${{ needs.publication.outputs.lane }}
       cancel-in-progress: true
