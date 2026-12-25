@@ -248,11 +248,13 @@ namespace perlin {
 
     void DistantTerrain::Build(const Draw& draw, const Tile& tile, Tessellator& mesh) {
         mesh.Begin();
-        // Flat terrain and open water collapse to a single top and four skirts.
-        const bool uniform =
-            draw.mask == ~uint64_t{} && std::ranges::all_of(tile.cells, [&](const SurfaceSample& sample) {
-                return sample == tile.cells.front();
-            });
+        // Fog is evaluated per vertex on some backends. Merging across the
+        // entire fog ramp would tint thousands of blocks before its start.
+        constexpr int maxMergedWidthChunks = 16;
+        const bool uniform = draw.WidthChunks() <= maxMergedWidthChunks && draw.mask == ~uint64_t{} &&
+                             std::ranges::all_of(tile.cells, [&](const SurfaceSample& sample) {
+                                 return sample == tile.cells.front();
+                             });
         const float width = static_cast<float>(kSampleWidth << draw.level) * (uniform ? kTileSide : 1);
         for (uint64_t bits = uniform ? 1 : draw.mask; bits; bits &= bits - 1) {
             const int index = std::countr_zero(bits);

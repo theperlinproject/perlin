@@ -1,6 +1,7 @@
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
+#include "client/systems/renderer/chunk/DistantTerrain.hpp"
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 
@@ -41,11 +42,11 @@ namespace {
     }
 
     FrameParams MakeFrame(const glm::vec3& eye, const glm::vec3& target, const glm::vec3& up, uint32_t w,
-                          uint32_t h) {
+                          uint32_t h, float farPlane = 200.0f) {
         FrameParams f{};
         const glm::mat4 view = glm::lookAt(eye, target, up);
         const glm::mat4 proj = glm::perspectiveRH_ZO(
-            glm::radians(70.0f), static_cast<float>(w) / static_cast<float>(h), 0.1f, 200.0f);
+            glm::radians(70.0f), static_cast<float>(w) / static_cast<float>(h), 0.1f, farPlane);
         const glm::mat4 vp = proj * view;
         std::memcpy(f.viewProjection, glm::value_ptr(vp), sizeof(f.viewProjection));
         std::memcpy(f.skyViewProjection, glm::value_ptr(vp), sizeof(f.skyViewProjection));
@@ -360,6 +361,38 @@ TEST(GpuContext, TopFacesPointUp) {
         for (const Vertex& vertex : tess.Vertices())
             EXPECT_EQ(((vertex.normal >> 8) & 255), 255);
     }
+}
+
+TEST_F(GpuContextTest, DistantTerrainSurvivesFullDetailCullingAndDropsAfterTeleport) {
+    // This plateau spans the fog ramp. The center at 1792 chunks must still be
+    // red even though the back edge is entirely blue. No full-detail terrain is in range.
+    DistantTerrain cache;
+    ChunkSurface plateau;
+    plateau.fill({0, 0xffffffff, PackLight(0, 15)});
+    for (int z = 1536; z < 2048; z += 64)
+        for (int x = 0; x < 512; x += 64)
+            cache.Record({x, z}, plateau);
+    cache.Select({256, 0}, 8, 2048);
+    DistantTerrain::Draw draw;
+    Tessellator mesh;
+    ASSERT_TRUE(cache.Next(draw, mesh));
+    ASSERT_EQ(draw.WidthChunks(), 512);
+    ctx.SetChunkCullRadius(8);
+    ctx.UpdateDistantTile(draw.origin.x, draw.origin.z, draw.WidthChunks(), mesh, 1);
+    auto frame = MakeFrame({4096, 10000, 0}, {4096, 0, 28672}, {0, 1, 0}, 128, 96, 52428.8f);
+    frame.cameraFar = 52428.8f;
+    frame.environmentalFogStart = frame.renderDistanceFogStart = 32512;
+    frame.environmentalFogEnd = frame.renderDistanceFogEnd = 32768;
+    ASSERT_TRUE(Frame(ctx, frame, rgba, w, h));
+    ASSERT_FALSE(rgba.empty());
+    EXPECT_TRUE(Red(At(rgba, w, w / 2, h / 2)));
+    cache.Select({256, -4096}, 8, 2048);
+    ASSERT_EQ(cache.Removed().size(), 1u);
+    for (const auto& pos : cache.Removed())
+        ctx.RemoveDistantTile(pos.x, pos.z);
+    ASSERT_TRUE(Frame(ctx, frame, rgba, w, h));
+    ASSERT_FALSE(rgba.empty());
+    EXPECT_TRUE(Background(At(rgba, w, w / 2, h / 2)));
 }
 
 TEST_F(GpuContextTest, DrawsRebuildsAndPostProcesses) {
