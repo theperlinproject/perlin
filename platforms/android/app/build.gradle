@@ -61,7 +61,8 @@ android {
                         "-DPERLIN_UPDATE_CHANNEL=${project.findProperty('updateChannel') ?: 'nightly'}",
                         "-DPERLIN_UPDATE_RUN=${appVersionCode}"
                 if (useCcache) {
-                    arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+                    arguments '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache',
+                            '-DPERLIN_PRECOMPILED_HEADER=LIBRARIES'
                 }
             }
         }

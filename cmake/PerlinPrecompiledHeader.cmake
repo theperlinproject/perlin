@@ -1,20 +1,25 @@
 # The headers of the session, the player and the mods take longer to compile than most of the files that
 # include them. Clang reads only the parts it needs from a precompiled header. GCC loads all of it into every
 # compiler process, which is slower than no header at all.
-option(PERLIN_PRECOMPILED_HEADER "Precompile the largest client headers (Clang only)" OFF)
+set(PERLIN_PRECOMPILED_HEADER OFF CACHE STRING
+    "Precompile headers (Clang only): ON for the largest client headers, LIBRARIES for the ones that rarely change")
 if(NOT PERLIN_PRECOMPILED_HEADER)
     return()
 endif()
-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR MSVC)
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR MSVC)
     message(WARNING "PERLIN_PRECOMPILED_HEADER needs Clang; building without it")
     return()
 endif()
 
+set(perlin_precompiled_header "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrecompiledHeader.hpp")
+if(PERLIN_PRECOMPILED_HEADER STREQUAL "LIBRARIES")
+    set(perlin_precompiled_header "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrecompiledLibraries.hpp")
+endif()
 foreach(target IN ITEMS Perlin perlin_client_tests)
     if(TARGET ${target})
         target_precompile_headers(${target} PRIVATE
-            "$<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrecompiledHeader.hpp>")
-        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-fpch-instantiate-templates>")
+            "$<$<COMPILE_LANGUAGE:CXX>:${perlin_precompiled_header}>")
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-fpch-instantiate-templates;SHELL:-Xclang -fno-pch-timestamp>")
     endif()
 endforeach()
 
