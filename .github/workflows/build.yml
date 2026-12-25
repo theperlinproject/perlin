@@ -41,6 +41,8 @@ env:
   CCACHE_NOHASHDIR: "true"
   CCACHE_COMPRESS: "true"
   CCACHE_COMPRESSLEVEL: "6"
+  # Without these ccache leaves out every file that uses a precompiled header.
+  CCACHE_SLOPPINESS: pch_defines,time_macros
 
   PERLIN_FFMPEG_CACHE: ${{ github.workspace }}/.ffmpeg-cache
 
@@ -110,13 +112,11 @@ jobs:
             os: ubuntu-24.04
             appimage: x86_64
             cache_size: 1G
-            snapshot: true
 
           - name: linux-arm64
             os: ubuntu-24.04-arm
             appimage: aarch64
             cache_size: 1500M
-            snapshot: true
           - name: macos-arm64
             os: macos-15
 
@@ -226,42 +226,19 @@ jobs:
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.event_name == 'push' && !matrix.snapshot }}
-          restore: ${{ !matrix.snapshot }}
+          save: false
+          restore: false
           verbose: 1
-          key: native-${{ matrix.name }}
           # Avoid Homebrew building the LLVM dependency chain on Intel macOS.
           install: ${{ runner.os == 'macOS' && 'binary' || 'detect' }}
           max-size: ${{ matrix.cache_size || '500M' }}
 
-      # Large object caches compete with all SDKs for the repository cache quota.
-      # Only consume snapshots produced by this workflow's own main pushes.
       - name: Restore recent native compiler snapshot
         id: snapshot
-        if: matrix.snapshot
         continue-on-error: true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SNAPSHOT: compiler-${{ matrix.name }}
-        run: |
-          set -euo pipefail
-          cache_dir=$(ccache --get-config cache_dir)
-          [[ -n "$cache_dir" && "$cache_dir" != / ]] || exit 1
-          echo "dir=$cache_dir" >> "$GITHUB_OUTPUT"
-          api="repos/$GITHUB_REPOSITORY/actions"
-          candidates=$(gh api "$api/artifacts?name=$SNAPSHOT&per_page=20" --jq '
-            .artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and
-            .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id')
-          for run in $candidates; do
-            trusted=$(gh api "$api/runs/$run" --jq '.event == "push" and .path == ".github/workflows/build.yml" and .head_branch == "main"')
-            [[ "$trusted" == true ]] || continue
-            gh run download "$run" -n "$SNAPSHOT" -D "$RUNNER_TEMP/snapshot"
-            mkdir -p "$cache_dir"
-            cp -R "$RUNNER_TEMP/snapshot/." "$cache_dir/"
-            ccache --zero-stats
-            break
-          done
+        uses: ./.github/actions/compiler-snapshot
+        with:
+          name: compiler-${{ matrix.name }}
 
       - name: Use the clang-cl that ships with Visual Studio
         if: runner.os == 'Windows'
@@ -299,6 +276,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
             -DOPENSSL_ROOT_DIR="$env:GITHUB_WORKSPACE/openssl-install/x64-windows-static" `
             -DPERLIN_REQUIRE_FFMPEG=ON `
+            "-DPERLIN_THINLTO_CACHE_DIR=${{ steps.snapshot.outputs.dir && format('{0}/thinlto', steps.snapshot.outputs.dir) }}" `
             @extra
           exit $LASTEXITCODE
 
@@ -310,6 +288,8 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DPERLIN_REQUIRE_FFMPEG=ON \
+            "-DPERLIN_THINLTO_CACHE_DIR=${{ steps.snapshot.outputs.dir && format('{0}/thinlto', steps.snapshot.outputs.dir) }}" \
+            ${{ runner.os == 'macOS' && '-DPERLIN_PRECOMPILED_HEADER=LIBRARIES' || '' }} \
             ${{ env.PERLIN_UPDATE_FLAGS }} \
             ${{ runner.os == 'macOS' && format('-DOPENSSL_ROOT_DIR={0}/ossl-mac -DCMAKE_DISABLE_FIND_PACKAGE_fmt=ON', github.workspace) || '' }}
 
@@ -329,7 +309,7 @@ jobs:
         run: python tools/ci/build_logged.py --log build/native-build.log -- cmake --build build --config Release --parallel ${{ matrix.name == 'macos-arm64' && '3' || '' }} -- -k 0
 
       - name: Save short-lived native compiler snapshot
-        if: github.event_name == 'push' && matrix.snapshot && steps.snapshot.outputs.dir != ''
+        if: github.event_name == 'push' && steps.snapshot.outputs.dir != ''
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -576,7 +556,6 @@ jobs:
             os: macos-15-intel
             cache_size: 500M
             appimage: ""
-            snapshot: true
     steps: *native-steps
 
   shader-pack:
@@ -638,6 +617,9 @@ jobs:
     needs: publication
     if: needs.publication.outputs.every_platform == 'true'
     name: windows-arm64
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: build-windows-arm64-${{ needs.publication.outputs.lane }}
       cancel-in-progress: true
@@ -706,10 +688,16 @@ jobs:
 
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          save: ${{ github.event_name == 'push' }}
+          save: false
+          restore: false
           verbose: 1
-          key: windows-arm64
           max-size: 500M
+      - name: Restore recent compiler snapshot
+        id: snapshot
+        continue-on-error: true
+        uses: ./.github/actions/compiler-snapshot
+        with:
+          name: compiler-windows-arm64
       - name: Configure
         shell: pwsh
         env:
@@ -723,11 +711,24 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
             -DOPENSSL_ROOT_DIR="$env:GITHUB_WORKSPACE/openssl-arm64/arm64-windows-static" `
             -DPERLIN_REQUIRE_FFMPEG=ON `
+            "-DPERLIN_THINLTO_CACHE_DIR=${{ steps.snapshot.outputs.dir && format('{0}/thinlto', steps.snapshot.outputs.dir) }}" `
             @extra
           exit $LASTEXITCODE
       - name: Build
         # Keep independent build errors visible instead of stopping after the first.
         run: cmake --build build --config Release --parallel -- -k 0
+      - name: Save short-lived compiler snapshot
+        if: github.event_name == 'push' && steps.snapshot.outputs.dir != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiler-windows-arm64
+          path: ${{ steps.snapshot.outputs.dir }}
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
       - name: Check completed FFmpeg SDK
         id: ffmpeg-ready
         if: always()
@@ -1224,7 +1225,7 @@ jobs:
       - name: Configure
         run: |
           python3 tools/ci/retry_configure.py -- emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DPERLIN_REQUIRE_FFMPEG=ON \
-            -DCONDUIT_WEBGPU=ON -DCONDUIT_GLES=ON -DPERLIN_WEB_TINT_SELFTEST=ON \
+            -DCONDUIT_WEBGPU=ON -DCONDUIT_GLES=ON -DPERLIN_WEB_TINT_SELFTEST=ON -DPERLIN_PRECOMPILED_HEADER=LIBRARIES \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DOPENSSL_ROOT_DIR="$GITHUB_WORKSPACE/ossl-wasm" \
             -DOPENSSL_INCLUDE_DIR="$GITHUB_WORKSPACE/ossl-wasm/include" \
@@ -1592,7 +1593,7 @@ jobs:
       - name: Configure
         run: |
           python tools/ci/retry_configure.py -- cmake -B build-ios -G Ninja -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache -DCMAKE_BUILD_TYPE=Release -DPERLIN_REQUIRE_FFMPEG=ON \
-              -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+              -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DPERLIN_PRECOMPILED_HEADER=LIBRARIES \
               -DCMAKE_OSX_DEPLOYMENT_TARGET=${{ env.IOS_DEPLOYMENT_TARGET }} \
               -DPERLIN_IOS_DEPLOYMENT_TARGET=${{ env.IOS_DEPLOYMENT_TARGET }} \
               -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \

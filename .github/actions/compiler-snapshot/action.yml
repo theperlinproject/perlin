@@ -1,0 +1,36 @@
+name: Restore a compiler snapshot
+description: Compiler caches as artifacts. They are too large for the cache quota of the repository.
+inputs:
+  name:
+    description: Artifact that a push to main saved
+    required: true
+outputs:
+  dir:
+    description: Folder of ccache. Upload it again after the build.
+    value: ${{ steps.restore.outputs.dir }}
+runs:
+  using: composite
+  steps:
+    - id: restore
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SNAPSHOT: ${{ inputs.name }}
+      run: |
+        set -euo pipefail
+        cache_dir=$(ccache --get-config cache_dir)
+        [[ -n "$cache_dir" && "$cache_dir" != / ]] || exit 1
+        echo "dir=$cache_dir" >> "$GITHUB_OUTPUT"
+        api="repos/$GITHUB_REPOSITORY/actions"
+        candidates=$(gh api "$api/artifacts?name=$SNAPSHOT&per_page=20" --jq '
+          .artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and
+          .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.id')
+        for run in $candidates; do
+          trusted=$(gh api "$api/runs/$run" --jq '.event == "push" and .path == ".github/workflows/build.yml" and .head_branch == "main"')
+          [[ "$trusted" == true ]] || continue
+          gh run download "$run" -n "$SNAPSHOT" -D "$RUNNER_TEMP/snapshot"
+          mkdir -p "$cache_dir"
+          cp -R "$RUNNER_TEMP/snapshot/." "$cache_dir/"
+          ccache --zero-stats
+          break
+        done
