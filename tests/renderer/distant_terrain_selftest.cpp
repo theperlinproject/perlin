@@ -138,6 +138,40 @@ namespace {
         EXPECT_TRUE(cache.Resident().empty());
     }
 
+    TEST(DistantTerrain, RetiresStaleCellsBeforeTheReplacementCanBeUploaded) {
+        DistantTerrain cache;
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        cache.Record({4, 0}, Plain(90));
+        cache.Record({5, 0}, Plain(64));
+        cache.Select({}, 2, 64);
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        ASSERT_EQ(cache.Resident().size(), 1u);
+        cache.Select({2, 0}, 2, 64);
+        // The tall column is now in full detail, but a tight frame can defer the replacement.
+        EXPECT_TRUE(cache.Resident().empty());
+        ASSERT_EQ(cache.Removed().size(), 1u);
+        EXPECT_EQ(cache.Removed().front(), draw.origin);
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 64);
+        for (const auto& vertex : mesh.Vertices())
+            EXPECT_GE(vertex.x, 5 * 16);
+    }
+
+    TEST(DistantTerrain, RevisitingAnEvictedDetailTileUsesItsCoarserSurface) {
+        DistantTerrain cache;
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        cache.Record({6, 0}, Plain(70));
+        // Exceed the first layer's capacity while the parent still has space.
+        for (int i = 0; i < DistantTerrain::kMaxCachedPerLevel; ++i)
+            cache.Record({4096 + i * 2, 0}, Plain(51));
+        cache.Select({}, 2, 64);
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 70);
+        EXPECT_EQ(draw.level, 1);
+    }
+
     TEST(DistantTerrain, TravelHasBoundedStorageAndDrawWork) {
         DistantTerrain cache;
         Tessellator mesh;

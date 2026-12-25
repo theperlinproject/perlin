@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <functional>
 
 namespace perlin {
     namespace {
@@ -142,14 +143,30 @@ namespace perlin {
         // Never coarsen beyond one chunk here: the depth boundary must be exact.
         const int finest = fullRadius >= 64 ? 2 : fullRadius >= 32 ? 1 : 0;
         const int split = std::max(2 * width, fullRadius + 2);
-        if (level > finest && d2 < split * split) {
-            for (int z : {0, width / 2})
-                for (int x : {0, width / 2})
-                    Visit({origin.x + x, origin.z + z}, level - 1);
-            return;
-        }
+        const bool touchesDetail = InJavaViewDistance(0, 0, dx, dz, fullRadius);
         uint64_t mask = it->second.occupancy;
-        if (level == finest && InJavaViewDistance(0, 0, dx, dz, fullRadius)) {
+        if (level > finest && d2 < split * split) {
+            // Fine layers cover less ground and can age out first. Keep the parent
+            // if splitting would lose explored terrain. Only sub-chunk or chunk
+            // cells can be clipped exactly against the full-detail boundary.
+            const auto childrenAvailable = [&] {
+                constexpr uint64_t quadrant = 0x0f0f0f0f;
+                const auto& children = layers[level - 1].tiles;
+                for (int z = 0; z < 2; ++z)
+                    for (int x = 0; x < 2; ++x)
+                        if ((mask & (quadrant << (z * 32 + x * 4))) &&
+                            !children.contains({origin.x + x * (width / 2), origin.z + z * (width / 2)}))
+                            return false;
+                return true;
+            };
+            if ((touchesDetail && width > kTileSide) || childrenAvailable()) {
+                for (int z : {0, width / 2})
+                    for (int x : {0, width / 2})
+                        Visit({origin.x + x, origin.z + z}, level - 1);
+                return;
+            }
+        }
+        if (touchesDetail) {
             const int side = kSamplesPerChunk >> level;
             uint64_t chunkMask = 0;
             for (int row = 0; row < side; ++row)
@@ -204,6 +221,10 @@ namespace perlin {
             if (found == resident.end() || found->second.level != draw.level)
                 return false;
             auto& current = found->second;
+            // A replacement may miss this frame's upload budget. Retire a tile
+            // immediately if any old cells would intrude into the new view.
+            if (current.mask & ~draw.mask)
+                return false;
             current.distanceSquared = draw.distanceSquared;
             return current.revision == draw.revision && current.mask == draw.mask;
         });
@@ -216,7 +237,7 @@ namespace perlin {
     }
 
     bool DistantTerrain::Next(Draw& draw, Tessellator& mesh) {
-        if (pending.empty())
+        if (dirty || pending.empty())
             return false;
         draw = pending.back();
         pending.pop_back();
