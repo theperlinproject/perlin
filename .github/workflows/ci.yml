@@ -60,11 +60,10 @@ jobs:
         run: python tools/ci/audit_java189_client.py --manifest-only
 
       - name: Restore dependency sources from linux-x64
-        uses: actions/cache/restore@v4
+        uses: ./.github/actions/dependency-cache
         with:
-          path: .cpm-cache
-          key: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
-          restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-linux-x64-
+          platform: linux-x64
+          save: 'false'
 
       - name: Cache CI apt packages
         uses: actions/cache@v4

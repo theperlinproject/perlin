@@ -1,0 +1,41 @@
+name: Restore dependency sources
+description: The key follows the files that name a dependency, so other CMake changes reuse the same copy.
+inputs:
+  platform:
+    description: Platform the sources were downloaded for
+    required: true
+  save:
+    description: Let main save a new copy at the end of the job
+    default: 'true'
+outputs:
+  key:
+    description: Key of the copy that fits this commit
+    value: ${{ steps.key.outputs.key }}
+  cache-hit:
+    description: Whether that copy was found
+    value: ${{ steps.saving.outputs.cache-hit || steps.reading.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        PREFIX: deps-${{ env.DEPS_CACHE_VERSION }}-${{ inputs.platform }}-
+      run: |
+        files=$(git grep -l CPMAddPackage -- '*.cmake' '*CMakeLists.txt')
+        echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+        echo "key=$PREFIX$(git hash-object -- $files | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+    - id: saving
+      if: github.ref == 'refs/heads/main' && inputs.save == 'true'
+      uses: actions/cache@v4
+      with:
+        path: .cpm-cache
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    - id: reading
+      if: github.ref != 'refs/heads/main' || inputs.save != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: .cpm-cache
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
