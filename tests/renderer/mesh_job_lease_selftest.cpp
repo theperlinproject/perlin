@@ -1,6 +1,7 @@
 #include "client/systems/renderer/chunk/MeshJobLease.hpp"
 #include <gtest/gtest.h>
 #include <functional>
+#include <utility>
 
 TEST(MeshJobLease, LivesAsLongAsItsJob) {
     auto count = std::make_shared<std::atomic<int>>(0);
@@ -8,7 +9,8 @@ TEST(MeshJobLease, LivesAsLongAsItsJob) {
     EXPECT_EQ(*count, 1);
     {
         auto copy = queued;
-        auto worker = std::move(queued);
+        // A moved-from std::function may still own a copy of its closure.
+        auto worker = std::exchange(queued, nullptr);
         EXPECT_EQ(*count, 2);
         copy = {};
         worker();
