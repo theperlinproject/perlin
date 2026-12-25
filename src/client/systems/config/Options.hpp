@@ -105,7 +105,16 @@ namespace perlin {
         bool discordShowServer = true;
         bool discordJoin = true;
         bool eulaAccepted = false;
+        // The network and full meshes always use renderDistance, even with distant terrain.
         int renderDistance = 8;
+        static constexpr int kMaxHorizonChunks = 2048;
+        bool distantTerrain = false;
+        int horizonChunks = 128;
+        int HorizonRadius() const {
+            return distantTerrain && !savedSceneDistance
+                       ? std::clamp(horizonChunks, renderDistance, kMaxHorizonChunks)
+                       : 0;
+        }
         // Runtime only. The player's own values while a scene or an export overrides them.
         int savedSceneDistance = 0;
         std::optional<std::string> savedShaderPack;

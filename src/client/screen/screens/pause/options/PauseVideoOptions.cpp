@@ -100,12 +100,31 @@ namespace perlin::screen {
             m.Group(settings::Page::Video, "World & Camera");
             if (!m.panel)
                 m.Header("World");
+            m.Toggle("Distant Terrain", options.distantTerrain);
+            m.rows.back().description =
+                "Keep simplified terrain explored during this session beyond the full-detail distance.";
+            const auto renderDistanceLabel = i18n::TrOr("options.renderDistance", "Render Distance");
+            if (options.distantTerrain) {
+                // A logarithmic scale leaves room for small adjustments close to the camera.
+                const int minimum = options.renderDistance;
+                const int distance = std::clamp(options.horizonChunks, minimum, Options::kMaxHorizonChunks);
+                const float octaves = std::log2(static_cast<float>(Options::kMaxHorizonChunks) / minimum);
+                m.Slider(renderDistanceLabel,
+                         std::to_string(distance) + " " + i18n::TrOr("options.chunks", "chunks"),
+                         std::log2(static_cast<float>(distance) / minimum) / octaves,
+                         [&options, minimum, octaves](float f) {
+                             options.horizonChunks = static_cast<int>(
+                                 std::lround(minimum * std::exp2(octaves * std::clamp(f, 0.0f, 1.0f))));
+                         });
+                m.rows.back().description =
+                    "Maximum distance for explored terrain. Does not request extra chunks.";
+            }
             const int maxDistance = platform::RenderDistanceLimit(128);
             const auto distanceToSlider = [maxDistance](int d) {
                 const float t = static_cast<float>(d - 2) / static_cast<float>(maxDistance - 2);
                 return std::sqrt(std::clamp(t, 0.0f, 1.0f));
             };
-            m.Slider(i18n::TrOr("options.renderDistance", "Render Distance"),
+            m.Slider(options.distantTerrain ? "Full Detail Distance" : renderDistanceLabel,
                      std::to_string(options.renderDistance) + " " + i18n::TrOr("options.chunks", "chunks") +
                          (live && live->Loading().GrantedRadius() > 0 &&
                                   live->Loading().GrantedRadius() < options.renderDistance
@@ -124,6 +143,9 @@ namespace perlin::screen {
                              }
                          }
                      });
+            if (options.distantTerrain)
+                m.rows.back().description =
+                    "Chunk radius requested from the server at normal block resolution.";
             // Numeric probing must never send a sequence of live radius requests.
             if (m.panel && live)
                 m.rows.back().numericInput = false;

@@ -124,6 +124,7 @@ namespace perlin::gpu {
         bool Load(Backup&& backup);
 
         void Update(bool lod, int cx, int cz, int size, const Tessellator& tess, uint64_t version);
+        void UpdateDistantTile(int x, int z, int widthChunks, const Tessellator& tess, uint64_t version);
         void Remove(bool lod, int cx, int cz);
         void ReleaseEmptyPages();
         void RequestTrim();
@@ -288,7 +289,7 @@ namespace perlin::gpu {
             target.erase(it);
         }
         void ClearMeshData();
-        void Upload(MeshMap& target, bool lod, int cx, int cz, int size, const Tessellator& tess,
+        void Upload(MeshMap& target, int64_t key, bool lod, int cx, int cz, int size, const Tessellator& tess,
                     uint64_t version);
         void UpdateCave(float camX, float camY, float camZ, double now);
 

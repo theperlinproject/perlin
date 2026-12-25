@@ -200,6 +200,7 @@ namespace perlin {
     }
 
     void LevelRenderer::InvalidateMeshes(bool keepVisible) {
+        ClearHorizon();
         lightRegistry.Invalidate();
         MesherInvalidateCaches();
         meshKey.clear();

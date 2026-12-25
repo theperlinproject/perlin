@@ -132,6 +132,7 @@ namespace perlin {
             for (const std::string& pack : options.texturePacks)
                 key = key * 31 + std::hash<std::string>{}(pack);
             key = key * 31 + static_cast<size_t>(options.renderDistance);
+            key = key * 31 + static_cast<size_t>(options.HorizonRadius());
             key = key * 31 + std::hash<std::string>{}(options.upscaler);
             key = key * 31 + static_cast<size_t>(options.antiAliasing);
             key = key * 31 + static_cast<size_t>(options.renderResolution);

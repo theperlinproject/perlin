@@ -699,6 +699,8 @@ namespace perlin::screen {
             o.gamma = saved.gamma;
             o.fov = saved.fov;
             o.renderDistance = saved.renderDistance;
+            o.distantTerrain = saved.distantTerrain;
+            o.horizonChunks = saved.horizonChunks;
             if (frame.live) {
                 frame.live->Loading().SetChunkRadius(o.renderDistance);
                 frame.live->Loading().maxViewDistance = std::max(32, o.renderDistance);

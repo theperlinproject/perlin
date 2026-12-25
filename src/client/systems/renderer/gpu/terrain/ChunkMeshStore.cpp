@@ -713,7 +713,14 @@ namespace perlin::gpu {
 
     void ChunkMeshStore::Update(bool lod, int cx, int cz, int size, const Tessellator& tess,
                                 uint64_t version) {
-        Upload(lod ? lods : chunks, lod, cx, cz, size, tess, version);
+        Upload(lod ? lods : chunks, Key(cx, cz), lod, cx, cz, size, tess, version);
+    }
+
+    void ChunkMeshStore::UpdateDistantTile(int x, int z, int widthChunks, const Tessellator& tess,
+                                           uint64_t version) {
+        // Adjacent levels can have the same tile indices. Key by the origin in chunks,
+        // while the cullers expect coordinates expressed in multiples of the tile size.
+        Upload(lods, Key(x, z), true, x / widthChunks, z / widthChunks, widthChunks * 16, tess, version);
     }
 
     void ChunkMeshStore::Remove(bool lod, int cx, int cz) {

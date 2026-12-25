@@ -85,6 +85,17 @@ namespace perlin {
             meshes.Update(false, cx, cz, 16, tess, version);
     }
 
+    void RenderContext_rhi::UpdateDistantTile(int x, int z, int widthChunks, const Tessellator& mesh,
+                                              uint64_t version) {
+        if (initialized)
+            meshes.UpdateDistantTile(x, z, widthChunks, mesh, version);
+    }
+
+    void RenderContext_rhi::RemoveDistantTile(int x, int z) {
+        if (initialized)
+            meshes.Remove(true, x, z);
+    }
+
     void RenderContext_rhi::RemoveChunkMesh(int cx, int cz) {
         if (initialized)
             meshes.Remove(false, cx, cz);

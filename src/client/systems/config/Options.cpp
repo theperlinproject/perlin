@@ -99,6 +99,8 @@ namespace perlin {
             bool vsync = Options::kDefaultVsync;
             bool eulaAccepted = false;
             int renderDistance = 0;
+            bool distantTerrain = false;
+            int horizonChunks = 128;
             float fov = 0;
             float gamma = 0;
             std::string shaderPack;
@@ -275,6 +277,8 @@ namespace perlin {
                       o.vsync,
                       o.eulaAccepted,
                       o.renderDistance,
+                      o.distantTerrain,
+                      o.horizonChunks,
                       o.fov,
                       o.gamma,
                       o.shaderPack,
@@ -373,6 +377,8 @@ namespace perlin {
         o.vsync = stored.vsync;
         o.eulaAccepted = stored.eulaAccepted;
         o.renderDistance = std::clamp(stored.renderDistance, 2, platform::RenderDistanceLimit(128));
+        o.distantTerrain = stored.distantTerrain;
+        o.horizonChunks = std::clamp(stored.horizonChunks, 2, Options::kMaxHorizonChunks);
         o.fov = std::clamp(stored.fov, 30.0f, 110.0f);
         o.gamma = std::clamp(stored.gamma, 0.0f, 1.0f);
         o.shaderPack = stored.shaderPack;
@@ -627,6 +633,8 @@ namespace perlin {
                       vsync,
                       eulaAccepted,
                       savedSceneDistance ? savedSceneDistance : renderDistance,
+                      distantTerrain,
+                      horizonChunks,
                       fov,
                       gamma,
                       savedShaderPack.value_or(shaderPack),

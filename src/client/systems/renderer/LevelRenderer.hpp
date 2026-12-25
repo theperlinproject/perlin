@@ -15,6 +15,7 @@
 #include "world/level/lighting/LightRegistry.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 #include "client/systems/renderer/chunk/MeshDemandView.hpp"
+#include "client/systems/renderer/chunk/DistantTerrain.hpp"
 
 #include <cmath>
 #include <atomic>
@@ -97,6 +98,7 @@ namespace perlin {
         }
         void Update(Level* level, float camX, float camZ, const Frustum& frustum, Dimension dimension);
         void RebindLevel(Level* level) {
+            ClearHorizon();
             lastLevel = level;
             lastClear = level ? level->clearCounter.load() : 0;
         }
@@ -189,6 +191,7 @@ namespace perlin {
             uint64_t key;
             uint32_t generation;
             std::shared_ptr<Tessellator> mesh;
+            std::unique_ptr<ChunkSurface> surface{};
         };
 
         struct Pending {
@@ -202,6 +205,10 @@ namespace perlin {
         template <class T> using PosMap = std::unordered_map<ChunkPos, T, ChunkPosHash>;
 
         void UploadFinishedMeshes();
+        void ClearHorizon();
+        void UpdateHorizon();
+        std::unique_ptr<DistantTerrain> horizon;
+        Tessellator horizonMesh;
         void ResetAll(Level& level);
         void ApplyDirty(Level& level);
         void Recompute(const ChunkPos& pos);

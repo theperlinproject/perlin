@@ -143,6 +143,8 @@ namespace perlin {
                                terrainLighting);
                 mesh.End();
                 context.UpdateChunkMesh(job.pos.x, job.pos.z, mesh, ++meshVersion);
+                if (horizon)
+                    horizon->Record(job.pos, SampleTerrain(job.pos, mesh));
                 shown.insert(job.pos);
             }
             return;
@@ -186,7 +188,8 @@ namespace perlin {
             Level* target = &level;
             batch[batchCount++] = {
                 [this, target, job, gen, remesh, cancelled, prioritize = fastBuild, lib = blocks,
-                 tints = biomeTints, lighting = terrainLighting, lease = MeshJobLease(meshJobsOutstanding)] {
+                 tints = biomeTints, lighting = terrainLighting, captureSurface = bool(horizon),
+                 lease = MeshJobLease(meshJobsOutstanding)] {
                     const auto obsolete = [&] {
                         return stopping || generation.load() != gen;
                     };
@@ -214,6 +217,9 @@ namespace perlin {
                         return;
                     mesh->End(true);
                     mesh->ComputeBounds();
+                    std::unique_ptr<ChunkSurface> surface;
+                    if (captureSurface)
+                        surface = std::make_unique<ChunkSurface>(SampleTerrain(job.pos, *mesh));
                     context.PrepareChunkMesh(*mesh);
                     if (cancel())
                         return;
@@ -234,7 +240,7 @@ namespace perlin {
                                     job.pos.z, ms, mesh->Vertices().size());
                     std::lock_guard lock(doneMutex);
                     if (generation.load() == gen && !stopping)
-                        done.push_back({job.pos, job.key, gen, std::move(mesh)});
+                        done.push_back({job.pos, job.key, gen, std::move(mesh), std::move(surface)});
                 },
                 job.raw <= urgentDistanceSquared};
             if (batchCount == batch.size())

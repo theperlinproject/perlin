@@ -78,6 +78,8 @@ namespace perlin {
             else
                 localBreaks.erase(r.pos);
             context.UpdateChunkMesh(r.pos.x, r.pos.z, *r.mesh, ++meshVersion);
+            if (horizon && r.surface)
+                horizon->Record(r.pos, *r.surface);
             shown.insert(r.pos);
             const double elapsed =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - u0).count();

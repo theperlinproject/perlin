@@ -19,9 +19,8 @@
 #include <cstring>
 
 namespace perlin::gpu {
-    void ChunkMeshStore::Upload(MeshMap& target, bool lod, int cx, int cz, int size, const Tessellator& tess,
-                                uint64_t version) {
-        const int64_t key = Key(cx, cz);
+    void ChunkMeshStore::Upload(MeshMap& target, int64_t key, bool lod, int cx, int cz, int size,
+                                const Tessellator& tess, uint64_t version) {
         const auto& verts = tess.Vertices();
         auto it = target.find(key);
         if (verts.empty() || tess.Empty()) {

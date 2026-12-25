@@ -34,6 +34,7 @@ perlin_test_program(perlin_renderer_tests SOURCES
     tests/renderer/menu_blur_selftest.cpp
     tests/renderer/cpu_terrain_indices_selftest.cpp
     tests/renderer/distant_terrain_order_selftest.cpp
+    tests/renderer/distant_terrain_selftest.cpp
     tests/renderer/occlusion_stability_selftest.cpp
     tests/renderer/mesh_job_lease_selftest.cpp
     tests/renderer/metal_presentation_selftest.cpp

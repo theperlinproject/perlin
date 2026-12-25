@@ -469,6 +469,8 @@ namespace perlin {
         virtual void UpdateChunkMesh(int cx, int cz, const Tessellator& tess, uint64_t version) = 0;
         virtual void PrepareChunkMesh(Tessellator&) {}
         virtual void RemoveChunkMesh(int cx, int cz) = 0;
+        virtual void UpdateDistantTile(int, int, int, const Tessellator&, uint64_t) {}
+        virtual void RemoveDistantTile(int, int) {}
         virtual void ClearChunkMeshes() = 0;
         virtual void UnloadLevelResources() {
             ClearChunkMeshes();

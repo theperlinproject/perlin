@@ -150,6 +150,9 @@ namespace perlin::worldview {
                                        static_cast<float>(GraphicsSettings::From(options).cloudRange * 16));
             camera.nearPlane = std::clamp(0.05f + (camera.farPlane - 1500.0f) * 0.00004f, 0.05f,
                                           camera.farPlane > 8000.0f ? 0.4f : 0.25f);
+            // Extending terrain visibility must not clip held items or nearby blocks.
+            camera.farPlane =
+                std::max(camera.farPlane, static_cast<float>(options.HorizonRadius() * 16) * 1.6f);
         }
         if (replayCtl.Playing()) {
             if (replayStudio.FovOverride() > 0)
@@ -187,7 +190,8 @@ namespace perlin::worldview {
         auto& preview = stage.loop.preview;
         auto& waterVisionTime = stage.loop.waterVisionTime;
         FogInput fogInput;
-        fogInput.renderDistanceChunks = stage.levelRenderer.EffectiveDistance();
+        fogInput.renderDistanceChunks =
+            std::max(stage.levelRenderer.EffectiveDistance(), options.HorizonRadius());
         fogInput.cloudRangeChunks = graphics.cloudRange;
         fogInput.forward = camera.Direction();
         fogInput.cameraY = eye.y;

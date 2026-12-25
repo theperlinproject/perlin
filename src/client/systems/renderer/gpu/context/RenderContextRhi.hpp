@@ -242,6 +242,9 @@ namespace perlin {
 
         void UpdateChunkMesh(int cx, int cz, const Tessellator& tess, uint64_t version) override;
         void RemoveChunkMesh(int cx, int cz) override;
+        void UpdateDistantTile(int x, int z, int widthChunks, const Tessellator& mesh,
+                               uint64_t version) override;
+        void RemoveDistantTile(int x, int z) override;
         void ClearChunkMeshes() override;
         void UnloadLevelResources() override;
         void DrawChunkMeshes(const Frustum& frustum, float camX, float camZ) override;

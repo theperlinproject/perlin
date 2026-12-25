@@ -76,8 +76,17 @@ namespace perlin {
         if (level != lastLevel || level->clearCounter.load() != lastClear) {
             lastLevel = level;
             lastClear = level->clearCounter.load();
+            horizon.reset();
             ResetAll(*level);
             context.ClearChunkMeshes();
+        }
+        if (!options.HorizonRadius()) {
+            ClearHorizon();
+        } else if (!horizon) {
+            // Enabling mid-session needs summaries for columns already uploaded.
+            if (!meshKey.empty())
+                InvalidateMeshes(true);
+            horizon = std::make_unique<DistantTerrain>();
         }
         {
             frame::ProfileScope stage(frame::Profiler::MeshDemand);
@@ -106,6 +115,34 @@ namespace perlin {
             UploadFinishedMeshes();
             ApplyDirty(*level);
             Schedule(*level, camX, camZ, frustum);
+        }
+        if (horizon)
+            UpdateHorizon();
+    }
+
+    void LevelRenderer::ClearHorizon() {
+        if (!horizon)
+            return;
+        for (const auto& [pos, draw] : horizon->Resident())
+            context.RemoveDistantTile(pos.x, pos.z);
+        horizon.reset();
+    }
+
+    void LevelRenderer::UpdateHorizon() {
+        using Clock = std::chrono::steady_clock;
+        constexpr auto budget = std::chrono::microseconds(250);
+        constexpr int tilesPerFrame = 4;
+        const auto deadline = std::min(maintenanceDeadline, Clock::now() + budget);
+        horizon->Select({viewChunkX, viewChunkZ}, EffectiveDistance(), options.HorizonRadius());
+        for (ChunkPos pos : horizon->Removed())
+            context.RemoveDistantTile(pos.x, pos.z);
+        DistantTerrain::Draw draw;
+        for (int i = 0; pace == BuildPace::Export || (i < tilesPerFrame && Clock::now() < deadline); ++i) {
+            if (!horizon->Next(draw, horizonMesh))
+                break;
+            context.PrepareChunkMesh(horizonMesh);
+            context.UpdateDistantTile(draw.origin.x, draw.origin.z, draw.WidthChunks(), horizonMesh,
+                                      ++meshVersion);
         }
     }
 
