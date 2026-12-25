@@ -1223,10 +1223,14 @@ jobs:
           path: .cpm-cache
           key: deps-${{ env.DEPS_CACHE_VERSION }}-web-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
           restore-keys: deps-${{ env.DEPS_CACHE_VERSION }}-web-
-      - uses: mymindstorm/setup-emsdk@v14
-        with:
-          version: ${{ env.EMSDK_VERSION }}
-          actions-cache-folder: emsdk-cache
+      # The compiler cache only matches when Emscripten is in the same folder on every runner.
+      - name: Install Emscripten
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$HOME/emsdk/emsdk" activate "$EMSDK_VERSION"
+          echo "EMSDK=$HOME/emsdk" >> "$GITHUB_ENV"
+          printf '%s\n' "$HOME/emsdk" "$HOME/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build python3 perl ccache glslang-tools
       - name: Identify the pinned compiler for ccache
