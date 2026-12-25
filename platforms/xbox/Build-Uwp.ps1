@@ -145,6 +145,8 @@ if ($ApiDir) {
     if (!(Test-Path -LiteralPath (Join-Path $apiSource 'cmake/PerlinApi.cmake'))) { throw 'ApiDir is not a perlin-api source directory.' }
 }
 $bin = Join-Path $BuildDir 'game'
+# Whole-program optimisation takes 22 minutes to link, so nightlies go without it.
+$ltoArgs = if ($env:PERLIN_UPDATE_CHANNEL -eq 'nightly') { '-DPERLIN_LTO=OFF' } else { '' }
 $updateArgs = ($env:PERLIN_UPDATE_FLAGS -split ' ' |
     Where-Object { $_ -match '^-DPERLIN_(UPDATE_[A-Z_]+|BUNDLE_VERSION)=' }) -join ' '
 $batch = Join-Path $BuildDir 'build-game.cmd'
@@ -152,7 +154,7 @@ $batch = Join-Path $BuildDir 'build-game.cmd'
 @echo off
 call "$vcvars" x64 store $SdkVersion
 if errorlevel 1 exit /b 1
-cmake -S "$root" -B "$bin" -G Ninja -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=$SdkVersion -DCMAKE_SYSTEM_PROCESSOR=AMD64 -DCMAKE_BUILD_TYPE=Release -DPERLIN_USE_CLANG_CL=OFF -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DPERLIN_BUILD_TESTS=OFF -DPERLIN_CONDUIT_DIR="$checkout" -DPERLIN_API_SOURCE_DIR="$apiSource" -DOPENSSL_ROOT_DIR="$openssl" -DFFMPEG_ROOT="$ffmpeg" -DPERLIN_REQUIRE_FFMPEG=ON -DPERLIN_BUILD_COMMIT="$commit" -DPERLIN_COMPILER_CACHE=OFF -DPERLIN_UWP_SDL_REPOSITORY="$SdlRepo" -DPERLIN_UWP_SDL_REF="$SdlRef" -DPERLIN_UWP_SDL_SOURCE_DIR="$sdlCheckout" -DPERLIN_UWP_SDL_APPLY_PATCHES=OFF $launcherArgs $updateArgs
+cmake -S "$root" -B "$bin" -G Ninja -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=$SdkVersion -DCMAKE_SYSTEM_PROCESSOR=AMD64 -DCMAKE_BUILD_TYPE=Release -DPERLIN_USE_CLANG_CL=OFF -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DPERLIN_BUILD_TESTS=OFF -DPERLIN_CONDUIT_DIR="$checkout" -DPERLIN_API_SOURCE_DIR="$apiSource" -DOPENSSL_ROOT_DIR="$openssl" -DFFMPEG_ROOT="$ffmpeg" -DPERLIN_REQUIRE_FFMPEG=ON -DPERLIN_BUILD_COMMIT="$commit" -DPERLIN_COMPILER_CACHE=OFF -DPERLIN_UWP_SDL_REPOSITORY="$SdlRepo" -DPERLIN_UWP_SDL_REF="$SdlRef" -DPERLIN_UWP_SDL_SOURCE_DIR="$sdlCheckout" -DPERLIN_UWP_SDL_APPLY_PATCHES=OFF $ltoArgs $launcherArgs $updateArgs
 if errorlevel 1 exit /b 1
 echo Checking shared plugin host adapter with the Xbox compiler...
 cmake --build "$bin" --target perlin_uwp_api_check
