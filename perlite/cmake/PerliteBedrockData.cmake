@@ -30,13 +30,20 @@ else()
             endif()
         endif()
         message(STATUS "perlite: downloading minecraft-data ${PERLITE_MINECRAFT_DATA_VERSION}/${file}")
-        file(DOWNLOAD
-            "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/${PERLITE_MINECRAFT_DATA_COMMIT}/data/bedrock/${PERLITE_MINECRAFT_DATA_VERSION}/${file}"
-            "${target}.part"
-            EXPECTED_HASH SHA256=${hash}
-            STATUS status
-            TLS_VERIFY ON)
-        list(GET status 0 code)
+        # GitHub refuses downloads for a moment when many builds start together. The hash is checked below.
+        foreach(pause IN ITEMS 5 20 60 0)
+            file(DOWNLOAD
+                "https://raw.githubusercontent.com/PrismarineJS/minecraft-data/${PERLITE_MINECRAFT_DATA_COMMIT}/data/bedrock/${PERLITE_MINECRAFT_DATA_VERSION}/${file}"
+                "${target}.part"
+                STATUS status
+                TLS_VERIFY ON)
+            list(GET status 0 code)
+            if(code EQUAL 0 OR pause EQUAL 0)
+                break()
+            endif()
+            message(STATUS "perlite: ${file} was refused, trying again in ${pause} s")
+            execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep ${pause})
+        endforeach()
         if(NOT code EQUAL 0)
             file(REMOVE "${target}.part")
             list(GET status 1 reason)
