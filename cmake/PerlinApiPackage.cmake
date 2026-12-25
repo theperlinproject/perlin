@@ -1,8 +1,8 @@
 include_guard(GLOBAL)
 
 set(PERLIN_API_SOURCE_DIR "" CACHE PATH "Local perlin-api checkout to build against instead of fetching it")
-# The client requires revision 10, which is not yet on perlin-api/main.
-set(_perlin_sdk_revision "e5d4263d0994b8665ae9011faf1f728a2853417f")
+# The client serves revision 10. Later commits of perlin-api add operations that it does not have.
+set(_perlin_sdk_revision "a68397425860443a0fd952d5a73820e948a82b5e")
 set(PERLIN_API_TAG "${_perlin_sdk_revision}" CACHE STRING "perlin-api revision fetched when PERLIN_API_SOURCE_DIR is empty")
 
 if(PERLIN_API_SOURCE_DIR)
@@ -13,7 +13,7 @@ else()
     if(PERLIN_API_TAG STREQUAL _perlin_sdk_revision)
         FetchContent_Declare(perlin_api
             URL "https://codeload.github.com/theperlinproject/perlin-api/tar.gz/${PERLIN_API_TAG}"
-            URL_HASH SHA256=398fe1f4b1513c4e78d10df0a98adb02f2bb275bad18145024606d3485d22918
+            URL_HASH SHA256=53087764e3643aa682f0e9113e6000513c3756d40a2614fe71024b1c17cdf921
             SOURCE_SUBDIR no-cmake-project)
     else()
         FetchContent_Declare(perlin_api
