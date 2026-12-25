@@ -110,6 +110,8 @@ def main() -> int:
         for d in package_dirs(root) - before:
             print(f"::warning::removing {d}, created by the failed attempt")
             remove_tree(d)
+        # It still names the tools in the folders that were just removed.
+        (build_dir(args) / "CMakeCache.txt").unlink(missing_ok=True)
         if attempt == 1:
             report_failed_checks(args)
         if attempt < attempts:
