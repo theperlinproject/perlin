@@ -5,6 +5,10 @@
 #include "client/systems/gfx/Tessellator.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 
+#include "../support/SavedEnvironment.hpp"
+#include "../support/TempDirectory.hpp"
+#include "util/EnvVar.hpp"
+#include "util/FileIo.hpp"
 #include <gtest/gtest.h>
 
 namespace {
@@ -29,6 +33,28 @@ namespace {
         options.savedSceneDistance = before;
         EXPECT_EQ(options.HorizonRadius(), 0);
     }
+
+#ifndef PERLIN_UWP
+    TEST(DistantTerrain, SettingsRoundTripSeparatelyFromFullDetail) {
+        const test::TempDirectory directory;
+        const test::SavedEnvironment environment{"PERLIN_DATA_DIR"};
+        ASSERT_TRUE(env::Set("PERLIN_DATA_DIR", directory.Path().string()));
+        const auto settings = directory.Path() / "options.json";
+        ASSERT_TRUE(file::Write(settings, R"({"renderDistance": 6, "webTuned": true})"));
+        Options options = Options::Load();
+        EXPECT_FALSE(options.distantTerrain);
+        options.distantTerrain = true;
+        options.horizonChunks = 2048;
+        options.Save();
+        const auto loaded = Options::Load();
+        EXPECT_TRUE(loaded.distantTerrain);
+        EXPECT_EQ(loaded.renderDistance, 6);
+        EXPECT_EQ(loaded.HorizonRadius(), 2048);
+        ASSERT_TRUE(file::Write(settings,
+                                R"({"renderDistance": 6, "distantTerrain": true, "horizonChunks": 100000})"));
+        EXPECT_EQ(Options::Load().horizonChunks, 2048);
+    }
+#endif
 
     TEST(DistantTerrain, GreedyTopFacesPreserveTheirAtlasTintAndLightAtNegativeCoordinates) {
         Tessellator mesh;
