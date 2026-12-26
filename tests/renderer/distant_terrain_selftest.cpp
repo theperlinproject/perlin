@@ -198,6 +198,26 @@ namespace {
         EXPECT_EQ(draw.level, 1);
     }
 
+    TEST(DistantTerrain, ReloadingOneChunkPreservesItsEvictedNeighbor) {
+        DistantTerrain cache;
+        cache.Record({6, 0}, Plain(70));
+        for (int i = 0; i < DistantTerrain::kMaxCachedPerLevel; ++i)
+            cache.Record({4096 + i * 2, 0}, Plain(51));
+
+        cache.Record({7, 0}, Plain(50));
+        cache.Select({}, 2, 64);
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 70);
+
+        // A fresh empty column still supersedes the older coarse surface.
+        cache.Record({6, 0}, {});
+        cache.Select({}, 2, 64);
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 50);
+    }
+
     TEST(DistantTerrain, RepeatedVisitsKeepUnchangedTerrainReachableFromTheRoot) {
         DistantTerrain cache;
         for (int i = 0; i <= DistantTerrain::kMaxCachedPerLevel; ++i) {

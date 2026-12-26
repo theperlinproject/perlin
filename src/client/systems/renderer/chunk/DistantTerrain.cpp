@@ -87,8 +87,34 @@ namespace perlin {
         ChunkSurface block = surface;
         int offsetX = (pos.x - origin.x) * kSamplesPerChunk;
         int offsetZ = (pos.z - origin.z) * kSamplesPerChunk;
+        const auto restoreColumns = [&](Tile& tile, int level) {
+            // Recover the other columns of an evicted child from the nearest parent
+            // before replacing a quadrant. Stop at one chunk per sample so
+            // a single explored chunk never fills unvisited neighbors.
+            for (int ancestor = level + 1; (2 << ancestor) <= kTileSide; ++ancestor) {
+                const int width = 2 << ancestor;
+                const auto base = Origin(pos, width);
+                const auto& parents = layers[ancestor].tiles;
+                const auto parent = parents.find(base);
+                if (parent == parents.end())
+                    continue;
+                const int scale = 1 << (ancestor - level);
+                const int x0 = (origin.x - base.x) * kTileSide / width;
+                const int z0 = (origin.z - base.z) * kTileSide / width;
+                for (int i = 0; i < kTileSide * kTileSide; ++i) {
+                    const int x = x0 + (i % kTileSide) / scale;
+                    const int z = z0 + (i / kTileSide) / scale;
+                    tile.cells[i] = parent->second.cells[z * kTileSide + x];
+                    if (tile.cells[i].color)
+                        tile.occupancy |= uint64_t{1} << i;
+                }
+                break;
+            }
+        };
         for (int level = 0; level < kLevels; ++level) {
             Tile& tile = layers[level].Touch(origin);
+            if (!tile.revision)
+                restoreColumns(tile, level);
             bool changed = false;
             for (int z = 0; z < kSamplesPerChunk; ++z) {
                 for (int x = 0; x < kSamplesPerChunk; ++x) {
