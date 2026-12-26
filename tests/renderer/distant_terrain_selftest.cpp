@@ -190,6 +190,38 @@ namespace {
         EXPECT_FLOAT_EQ(mesh.boundsHi, 68);
     }
 
+    TEST(DistantTerrain, CoarseCoastUsesTheLowerNeighborAcrossATileBoundary) {
+        ThreadPool workers(4);
+        DistantTerrain cache;
+        constexpr int shore = 192 * 16;
+        cache.SetSampler([](int x, int, int) {
+            return SurfaceSample{x < shore ? 63.0f : 135.0f, 0xffffffff, 0x0013f000};
+        });
+        cache.Select({}, 40, 240);
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        for (int step = 0; step < 2 * DistantTerrain::kMaxVisible; ++step) {
+            cache.SchedulePreviews(workers);
+            workers.WaitIdle();
+            cache.SchedulePreviews(workers);
+            if (!cache.Next(draw, mesh))
+                break;
+            if (draw.origin != ChunkPos{192, 0})
+                continue;
+            float edge = 0, inland = 0;
+            for (const auto& v : mesh.Vertices()) {
+                if (v.x == shore)
+                    edge = std::max(edge, v.y);
+                inland = std::max(inland, v.y);
+            }
+            EXPECT_GT(edge, 63);
+            EXPECT_LT(edge, 90);
+            EXPECT_FLOAT_EQ(inland, 135);
+            return;
+        }
+        FAIL() << "Missing tile on the far shore";
+    }
+
     TEST(DistantTerrain, MaximumHorizonKeepsAllFourDirectionsWithoutExploration) {
         ThreadPool workers(4);
         DistantTerrain cache;
@@ -200,14 +232,14 @@ namespace {
         cache.Select(camera, 24, 2048);
         Tessellator mesh;
         DistantTerrain::Draw draw;
-        for (int step = 0; step < DistantTerrain::kMaxVisible; ++step) {
+        for (int step = 0; step < 2 * DistantTerrain::kMaxVisible; ++step) {
             cache.SchedulePreviews(workers);
             workers.WaitIdle();
             cache.SchedulePreviews(workers);
             if (!cache.Next(draw, mesh))
                 break;
         }
-        EXPECT_LT(cache.Resident().size(), static_cast<size_t>(DistantTerrain::kMaxVisible));
+        EXPECT_LT(cache.Resident().size(), static_cast<size_t>(2 * DistantTerrain::kMaxVisible));
         for (const ChunkPos offset : {ChunkPos{2000, 0}, {0, 2000}, {-2000, 0}, {0, -2000}}) {
             bool covered = false;
             for (const auto& [pos, tile] : cache.Resident()) {

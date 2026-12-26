@@ -207,7 +207,7 @@ namespace perlin {
 
     void LevelRenderer::UpdateHorizon() {
         using Clock = std::chrono::steady_clock;
-        constexpr auto budget = std::chrono::microseconds(250);
+        const auto budget = std::chrono::microseconds(terrainSeed ? 750 : 250);
         constexpr int tilesPerFrame = 4;
         horizon->Select({viewChunkX, viewChunkZ}, EffectiveDistance(), options.HorizonRadius(), &shown);
         horizon->SchedulePreviews(workers);
@@ -215,7 +215,9 @@ namespace perlin {
             context.RemoveDistantTile(pos.x, pos.z);
         const auto deadline = std::min(maintenanceDeadline, Clock::now() + budget);
         DistantTerrain::Draw draw;
-        for (int i = 0; pace == BuildPace::Export || (i < tilesPerFrame && Clock::now() < deadline); ++i) {
+        for (int i = 0; pace == BuildPace::Export || (i == 0 && terrainSeed) ||
+                        (i < tilesPerFrame && Clock::now() < deadline);
+             ++i) {
             if (!horizon->Next(draw, horizonMesh))
                 break;
             context.PrepareChunkMesh(horizonMesh);

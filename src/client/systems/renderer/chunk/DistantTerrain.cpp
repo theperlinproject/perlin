@@ -3,6 +3,7 @@
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
 #include "util/ThreadPool.hpp"
+#include "util/Platform.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 
 #include <algorithm>
@@ -24,6 +25,10 @@ namespace perlin {
     };
 
     namespace {
+        // A continuous singleplayer horizon needs more tiles than a sparse
+        // travel history. Keep the smaller working set on mobile.
+        constexpr int kPreviewBudget = DistantTerrain::kMaxVisible * (platform::kDesktop ? 2 : 1);
+
         // Vote by material, breaking ties by proximity to the mean surface.
         // A single high leaf or flower must not spread across a whole hillside.
         SurfaceSample Reduce(const SurfaceSample* row) {
@@ -338,15 +343,51 @@ namespace perlin {
                 continue;
             const int stride = 1 << it->level;
             const auto origin = it->origin;
-            auto task = std::make_shared<std::packaged_task<Previews::Cells()>>([sample = cache.sample,
-                                                                                 origin, stride] {
-                Previews::Cells cells;
-                for (int z = 0; z < kTileSide; ++z)
-                    for (int x = 0; x < kTileSide; ++x)
-                        cells[z * kTileSide + x] = sample(origin.x * 16 + x * stride + stride / 2,
-                                                          origin.z * 16 + z * stride + stride / 2, stride);
-                return cells;
-            });
+            auto task = std::make_shared<std::packaged_task<Previews::Cells()>>(
+                [sample = cache.sample, origin, stride] {
+                    Previews::Cells cells;
+                    // The distant spline can jump from sea level to a mountain in
+                    // one sample. Limit the rise over a neighborhood, with a halo
+                    // so that a coastline crossing a tile edge has the same profile.
+                    // Keep actual density samples and recorded chunks untouched.
+                    constexpr int radius = 8;
+                    constexpr int pitch = kTileSide + 2 * radius;
+                    std::array<float, pitch * pitch> heights, next;
+                    const int halo = stride >= 8 ? radius : 0;
+                    for (int z = -halo; z < kTileSide + halo; ++z) {
+                        for (int x = -halo; x < kTileSide + halo; ++x) {
+                            const auto point = sample(origin.x * 16 + x * stride + stride / 2,
+                                                      origin.z * 16 + z * stride + stride / 2, stride);
+                            if (halo)
+                                heights[(z + radius) * pitch + x + radius] = point.height;
+                            if (x >= 0 && z >= 0 && x < kTileSide && z < kTileSide)
+                                cells[z * kTileSide + x] = point;
+                        }
+                    }
+                    if (halo) {
+                        const float rise = std::clamp(stride * 0.55f, 6.0f, 24.0f);
+                        auto* source = heights.data();
+                        auto* target = next.data();
+                        for (int pass = 1; pass <= radius; ++pass) {
+                            for (int z = pass; z < pitch - pass; ++z)
+                                for (int x = pass; x < pitch - pass; ++x) {
+                                    const int i = z * pitch + x;
+                                    const float low = std::min(
+                                        {source[i - 1], source[i + 1], source[i - pitch], source[i + pitch]});
+                                    const float diagonal =
+                                        std::min({source[i - pitch - 1], source[i - pitch + 1],
+                                                  source[i + pitch - 1], source[i + pitch + 1]});
+                                    target[i] = std::min({source[i], low + rise, diagonal + 1.4142f * rise});
+                                }
+                            std::swap(source, target);
+                        }
+                        for (int z = 0; z < kTileSide; ++z)
+                            for (int x = 0; x < kTileSide; ++x)
+                                cells[z * kTileSide + x].height =
+                                    std::round(source[(z + radius) * pitch + x + radius]);
+                    }
+                    return cells;
+                });
             if (!workers.TrySubmitImmediate([task] {
                     (*task)();
                 }))
@@ -389,7 +430,9 @@ namespace perlin {
         // A procedural world fills every direction. Reserve draws for the
         // outer rings rather than dropping the horizon behind the camera.
         constexpr int previewSplit[kLevels] = {0, 0, 18, 46, 68, 88, 160, 320, 640};
-        const int split = std::max(previews ? previewSplit[level] : (level <= 2 ? 3 : 2) * width,
+        constexpr int desktopSplit[kLevels] = {0, 0, 18, 50, 124, 216, 352, 528, 800};
+        const int previewDistance = platform::kDesktop ? desktopSplit[level] : previewSplit[level];
+        const int split = std::max(previews ? previewDistance : (level <= 2 ? 3 : 2) * width,
                                    fullRadius + (previews ? 2 : 5));
         const bool touchesDetail = InJavaViewDistance(0, 0, dx, dz, fullRadius);
         Mask mask;
@@ -468,10 +511,10 @@ namespace perlin {
                 for (int x = start.x; x <= camera.x + horizonRadius; x += rootWidth)
                     Visit({x, z}, kLevels - 1, shown);
         // Pop nearest requests first, dropping the most distant before exceeding the GPU budget.
-        if (pending.size() > kMaxVisible) {
-            std::ranges::nth_element(pending, pending.begin() + kMaxVisible, std::less{},
-                                     &Draw::distanceSquared);
-            pending.resize(kMaxVisible);
+        const size_t budget = previews ? kPreviewBudget : kMaxVisible;
+        if (pending.size() > budget) {
+            std::ranges::nth_element(pending, pending.begin() + budget, std::less{}, &Draw::distanceSquared);
+            pending.resize(budget);
         }
         std::ranges::sort(pending, std::greater{}, &Draw::distanceSquared);
         // The entire tile stays on the same side of each camera plane until

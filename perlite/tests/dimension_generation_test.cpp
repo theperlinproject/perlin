@@ -77,6 +77,37 @@ int main(int argc, char** argv) {
                 CHECK(serial.Payload(*serial.Peek(pos), pos) == parallel.Payload(*parallel.Peek(pos), pos));
             }
     }
+    {
+        ServerConfig mountain = config;
+        mountain.seed = 7550333081580102656ULL;
+        perlin::ThreadPool workers(4);
+        ChunkManager serial(CreateTerrainBackend(mountain, kOverworld), workers, 4, kOverworld);
+        constexpr int cx = -88, cz = 103;
+        Load(serial, cx - 2, cz - 2, cx + 1, cz + 1);
+        // Compare against blocks generated independently by the full backend,
+        // including negative coordinates and both sides of chunk boundaries.
+        const TerrainPreview preview(mountain.seed);
+        int checked = 0, matched = 0, highest = 0, lowest = 320;
+        for (int z = cz * 16 - 32; z < cz * 16 + 32; z += 3)
+            for (int x = cx * 16 - 32; x < cx * 16 + 32; x += 3) {
+                const auto sample = preview.At(x, z, 2);
+                if (sample.material == TerrainPreview::Material::Leaves ||
+                    sample.material == TerrainPreview::Material::Spruce)
+                    continue;
+                const auto& blocks = BlockRegistry::Instance();
+                int y = 319;
+                while (y > 0 && blocks.Name(serial.GetBlock(x, y, z)) == "minecraft:air")
+                    --y;
+                ++checked;
+                highest = std::max(highest, y);
+                lowest = std::min(lowest, y);
+                matched += std::abs(y + 1 - sample.height) <= 1;
+            }
+        std::printf("preview: %d of %d surface heights within one block\n", matched, checked);
+        std::printf("altitude %d to %d\n", lowest, highest);
+        CHECK(highest > 180 && highest - lowest > 10);
+        CHECK(checked > 0 && matched * 10 >= checked * 9);
+    }
     BlockRegistry& reg = BlockRegistry::Instance();
     {
         auto backend = CreateTerrainBackend(config, kEnd);
