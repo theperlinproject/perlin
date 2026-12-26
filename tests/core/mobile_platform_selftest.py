@@ -58,6 +58,14 @@ assert android_fallback.index("conduit::api::gles") < android_fallback.index("!p
     android_fallback.index("conduit::api::vulkan")
 # The host policy test cannot cover Android-only startup and per-frame wiring.
 client = root / "src/client"
+# The HUD must use the pack sprites even when the editor's menu plate is available.
+touch = (client / "systems/input/TouchControlsRender.cpp").read_text()
+hotbar, top = touch.split("if (i == Inventory && hotbarH > 0.0f)", 1)[1].split("const bool topBar", 1)
+assert hotbar.index("nine(") < hotbar.index("Plate(")
+assert "InvButtonP" in hotbar and "icon(Elipses, bx, by," in hotbar
+top = top.split("case Jump:", 1)[0]
+assert "guiTop.Quad(" in top and "frame(l, active, i == Perspective" in top
+assert "Plate(" not in top
 app = (client / "application/ClientApplication.cpp").read_text()
 load = app.split("void ClientApplication::loadConfiguration()", 1)[1].split("runningRenderer =", 1)[0]
 assert load.index("Options::Load()") < load.index("#ifdef __ANDROID__") < load.index("LowMemoryAndroid()") < \

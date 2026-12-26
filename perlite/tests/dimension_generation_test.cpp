@@ -1,5 +1,4 @@
-// The nether's and the End's generated features: the dragon fight's pillars stand where the seed puts
-// them, and the nether has its ores and glowstone.
+// Worker count must not change generated terrain or the features placed across chunk borders.
 #include "server/Config.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
@@ -49,6 +48,19 @@ int main(int argc, char** argv) {
     }
     ServerConfig config;
     config.seed = 12345;
+    for (const int dimension : {kOverworld, kNether, kEnd}) {
+        perlin::ThreadPool workers(4);
+        ChunkManager serial(CreateTerrainBackend(config, dimension), workers, 1, dimension);
+        ChunkManager parallel(CreateTerrainBackend(config, dimension), workers, 4, dimension);
+        CHECK(parallel.Backend().ThreadSafe());
+        Load(serial, -2, -2, 1, 1);
+        Load(parallel, -2, -2, 1, 1);
+        for (int x = -2; x <= 1; ++x)
+            for (int z = -2; z <= 1; ++z) {
+                const perlin::ChunkPos pos{x, z};
+                CHECK(serial.Payload(*serial.Peek(pos), pos) == parallel.Payload(*parallel.Peek(pos), pos));
+            }
+    }
     BlockRegistry& reg = BlockRegistry::Instance();
     {
         auto backend = CreateTerrainBackend(config, kEnd);

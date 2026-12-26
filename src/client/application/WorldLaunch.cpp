@@ -107,10 +107,22 @@ namespace perlin {
 #endif
     }
 
+#ifdef PERLIN_SINGLEPLAYER
+    namespace {
+        unsigned TerrainWorkers(unsigned poolSize) {
+            unsigned count = DefaultRenderWorkers().generation;
+            // Each generation job yields to queued meshes after one chunk. Let terrain use half
+            // the mesh slots on desktop without adding threads to the shared world pool.
+            if (platform::kDesktop && poolSize > count)
+                count = std::min(8u, count + (poolSize - count) / 2);
+            return WorkerOverride(std::getenv("PERLIN_GENERATION_THREADS"), count, 1, 64);
+        }
+    }
+#endif
+
     unsigned ClientApplication::generationThreads() {
 #ifdef PERLIN_SINGLEPLAYER
-        return WorkerOverride(std::getenv("PERLIN_GENERATION_THREADS"), DefaultRenderWorkers().generation, 1,
-                              64);
+        return TerrainWorkers(0);
 #else
         return 0;
 #endif
@@ -125,7 +137,9 @@ namespace perlin {
         if (!singleplayerServer.Running()) {
             const std::string dir = worldDir.empty() ? paths::DataDir() + "/singleplayer" : worldDir;
             paths::EnsureDir(dir);
-            const std::string threads = "\"max_threads\":" + std::to_string(generationThreads());
+            const std::string threads =
+                "\"max_threads\":" +
+                std::to_string(TerrainWorkers(static_cast<unsigned>(worldWorkers->Size())));
             std::string extra;
             if (seed)
                 extra += ",\"seed\":" + std::to_string(static_cast<int64_t>(seed & 0x7FFFFFFFFFFFFFFFull));

@@ -274,7 +274,7 @@ namespace perlin::ui::draw {
                     Ctx c;
                     c.n = &n;
                     c.parent = parent;
-                    // Title buttons and forms contain separate layers of legacy artwork.
+                    // Title buttons contain separate layers of legacy artwork.
                     // Keep their text, icons, tooltips and original hit regions.
                     if (parent >= 0 && arena[parent].bevel) {
                         if (n.src.starts_with("mcres:ui_menu_btn") || HasClass(n, "rim") ||
@@ -282,9 +282,8 @@ namespace perlin::ui::draw {
                             continue;
                     }
                     if (n.kind == SceneNode::Box && !n.children.empty() && n.w >= 5 && n.h >= 7) {
-                        c.bevel = HasClass(n, "bevel") ||
-                                  n.children.front().src.starts_with("mcres:ui_menu_btn") ||
-                                  (scene.theme == Theme::Form && HasClass(n, "btn"));
+                        c.bevel =
+                            HasClass(n, "bevel") || n.children.front().src.starts_with("mcres:ui_menu_btn");
                         if (c.bevel)
                             out.usesHover = true;
                     }
@@ -618,7 +617,8 @@ namespace perlin::ui::draw {
 
             void PaintImage(const Ctx& c) {
                 const SceneNode& n = *c.n;
-                if (PaintStockButton(c))
+                // Bedrock HUD and server forms supply their own normal, hover and pressed artwork.
+                if (scene.theme != Theme::Hud && PaintStockButton(c))
                     return;
                 ImageSpec spec;
                 spec.src = n.src;

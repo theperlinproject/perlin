@@ -119,7 +119,20 @@ TEST(JavaVersionSession, ProtocolRules) {
         contents.U8(0);
     WindowContents update;
     Reader player = In(contents);
-    EXPECT_FALSE(protocol1201.readContents(player, update)) << "the 1.20.1 player container has 46 slots";
+    ASSERT_TRUE(protocol1201.readContents(player, update));
+    EXPECT_EQ(update.window, 0);
+    EXPECT_EQ(update.revision, 7);
+    EXPECT_EQ(update.slots.size(), 2u);
+    EXPECT_TRUE(update.cursor);
+    EXPECT_EQ(player.Remaining(), 0u);
+
+    Writer truncated = contents;
+    truncated.bytes.pop_back();
+    Reader missingCursor = In(truncated);
+    WindowContents incomplete;
+    EXPECT_FALSE(protocol1201.readContents(missingCursor, incomplete))
+        << "a short 1.20.1 inventory still requires the carried item";
+
     contents.bytes[0] = 3;
     update = {};
     Reader chest = In(contents);

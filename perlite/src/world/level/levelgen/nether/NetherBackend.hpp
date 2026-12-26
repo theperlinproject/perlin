@@ -15,6 +15,9 @@ namespace perlin::server::nether {
             return "bedrock/nether";
         }
         void Generate(std::span<const ChunkPos> positions, std::span<ChunkColumn> out) override;
+        bool ThreadSafe() const override {
+            return true;
+        }
         bool Decorates() const override {
             return true;
         }

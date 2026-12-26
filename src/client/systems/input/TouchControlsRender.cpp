@@ -724,28 +724,25 @@ namespace perlin {
                 if (have(HotbarEndCap))
                     icon(HotbarEndCap, x0 + 20.5f * k, y0 + 11.0f * k, 0.5f * k, 11.0f * k, 1.0f);
                 const float bx = x0 + 10.0f * k, by = y0 + 11.0f * k;
-                const int b = active ? InvButtonP : InvButton;
-                if (themed)
-                    Plate(inventoryPlate, bx - 8 * k, by - 8 * k, 16 * k, 16 * k, k, active, alpha);
-                else if (have(b))
+                const int b = active && have(InvButtonP) ? InvButtonP : InvButton;
+                if (have(b))
                     nine(b, bx - 8.0f * k, by - 8.0f * k, bx + 8.0f * k, by + 8.0f * k, k, 0.45f);
-                if (have(Elipses)) {
-                    const float offset = active ? k : -k;
-                    icon(Elipses, bx, by + (themed ? offset : 0.0f), 7.0f * k, 2.0f * k, 0.65f);
-                }
+                else if (themed)
+                    Plate(inventoryPlate, bx - 8 * k, by - 8 * k, 16 * k, 16 * k, k, active, alpha);
+                if (have(Elipses))
+                    icon(Elipses, bx, by, 7.0f * k, 2.0f * k, 0.65f);
                 if (editing && editSelected == i)
                     Disc(discs, l.cx, l.cy, l.r * 1.25f, Pack(1, 1, 0.3f, 0.95f), true);
                 continue;
             }
             const bool topBar =
                 i == Pause || i == Chat || i == Perspective || i == Debug || i == HideHud || i == Players;
-            if (topBar && topTexture) {
+            // The GUI sheet includes the pause and chat glyphs. The perspective
+            // texture supplies the frame for the remaining top-row controls.
+            const bool gui = guiTexture && (i == Pause || i == Chat);
+            if (topBar && (gui || topTexture)) {
                 const float fa = alpha * dim(l.hidden);
-                const bool bevel = themed && (i != Pause || have(PauseIcon)) && (i != Chat || have(ChatIcon));
-                const bool gui = !bevel && guiTexture && (i == Pause || i == Chat);
-                if (bevel) {
-                    Plate(discs, l.cx - l.r, l.cy - l.r, 2 * l.r, 2 * l.r, l.r / 9, active, fa);
-                } else if (gui) {
+                if (gui) {
                     const float u0 = (i == Chat ? 0.5f : 0.0f) + (active ? 0.25f : 0.0f);
                     guiTop.Quad(l.cx - l.r, l.cy - l.r, l.cx + l.r, l.cy + l.r, u0, 0.0f, u0 + 0.25f, 1.0f,
                                 Pack(1, 1, 1, fa));
@@ -753,9 +750,7 @@ namespace perlin {
                     frame(l, active, i == Perspective, fa);
                 }
                 const float k = l.r * 2.0f / static_cast<float>(std::max(1, topH));
-                const float bevelDirection = active ? 1.0f : -1.0f;
-                const float shift = bevel ? bevelDirection * l.r / 9 : 0.0f;
-                const float cy = bevel ? l.cy + shift : l.cy - 1.5f * k;
+                const float cy = l.cy - 1.5f * k;
                 const auto glyphAt = [&](int g) {
                     if (!have(g))
                         return;
@@ -771,33 +766,14 @@ namespace perlin {
                     if (!gui)
                         glyphAt(ChatIcon);
                     break;
-                case Perspective:
-                    if (bevel) {
-                        // The original perspective sprite includes a grey frame.
-                        const float unit = l.r / 9;
-                        const auto eye = [&](int x, int y, int w, int h) {
-                            discs.Quad(l.cx + x * unit, cy + y * unit, l.cx + (x + w) * unit,
-                                       cy + (y + h) * unit, .25f, .5f, .25f, .5f, Pack(1, 1, 1, fa));
-                        };
-                        eye(-3, -4, 6, 1);
-                        eye(-3, 3, 6, 1);
-                        for (int x : {-5, 3}) {
-                            eye(x, -3, 2, 1);
-                            eye(x, 2, 2, 1);
-                        }
-                        eye(-6, -2, 1, 4);
-                        eye(5, -2, 1, 4);
-                        eye(-2, -2, 4, 4);
-                    }
-                    break;
                 case Players:
                     glyphAt(PlayersIcon);
                     break;
                 case Debug:
-                    inked("F3", l.cx, l.cy + shift - 0.5f * k, k, dim(l.hidden));
+                    inked("F3", l.cx, l.cy - 0.5f * k, k, dim(l.hidden));
                     break;
                 case HideHud:
-                    inked("F1", l.cx, l.cy + shift - 0.5f * k, k, dim(l.hidden));
+                    inked("F1", l.cx, l.cy - 0.5f * k, k, dim(l.hidden));
                     break;
                 default:
                     break;

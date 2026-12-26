@@ -231,7 +231,7 @@ TEST(UiCanvas, HitsStayInsideTheButton) {
 TEST(UiCanvas, BeveledButtons) {
     Source source;
     Rendered out;
-    for (auto theme : {Theme::Title, Theme::Options, Theme::Form, Theme::Inventory, Theme::Hud}) {
+    for (auto theme : {Theme::Title, Theme::Options, Theme::Inventory, Theme::Chest}) {
         Scene buttons;
         buttons.theme = theme;
         auto& button = buttons.nodes.emplace_back();
@@ -248,14 +248,13 @@ TEST(UiCanvas, BeveledButtons) {
             } else if (theme == Theme::Inventory) {
                 button.cls = "rbtn bevel";
                 button.h = 18;
-            } else if (theme == Theme::Hud) {
+            } else {
                 button.cls = "bt";
                 art.kind = SceneNode::Image;
                 art.src = "textures/ui/button_default";
                 art.w = 200;
                 art.h = 20;
-            } else
-                art.cls = "rim";
+            }
         }
         for (int state = 0; state < 3; ++state) {
             HoverSet hover;
@@ -281,4 +280,66 @@ TEST(UiCanvas, BeveledButtons) {
                 << "Button face colour";
         }
     }
+}
+
+TEST(UiCanvas, ServerFormUsesThePackTextureForEachButtonState) {
+    struct Pack : TextureSource {
+        TexInfo Get(const std::string& key) override {
+            if (key == "textures/ui/button_default")
+                return {11, 16, 16};
+            if (key == "textures/ui/button_hover")
+                return {12, 16, 16};
+            if (key == "textures/ui/button_pressed")
+                return {13, 16, 16};
+            return {};
+        }
+        int Device() const override {
+            return 2;
+        }
+    } pack;
+    Scene scene;
+    scene.theme = Theme::Hud;
+    auto& button = scene.nodes.emplace_back();
+    button.cls = "bt";
+    button.w = 120;
+    button.h = 20;
+    for (auto [state, texture] : {std::pair{"df", "default"}, {"hv up", "hover"}, {"pr", "pressed"}}) {
+        auto& layer = button.children.emplace_back();
+        layer.cls = state;
+        layer.w = button.w;
+        layer.h = button.h;
+        auto& art = layer.children.emplace_back();
+        art.kind = SceneNode::Image;
+        art.src = std::string("textures/ui/button_") + texture;
+        art.w = button.w;
+        art.h = button.h;
+    }
+    Rendered out;
+    HoverSet hover;
+    for (unsigned state = 0; state < 3; ++state) {
+        if (state)
+            hover.insert(&button);
+        out.primaryDown = state == 2;
+        RenderScene(scene, hover, pack, 320, 240, out);
+        ASSERT_EQ(out.batches.size(), 1u);
+        EXPECT_EQ(out.batches.front().texture, 11u + state);
+    }
+}
+
+TEST(UiCanvas, BuiltInFormKeepsItsOwnButtonLayers) {
+    Scene scene;
+    scene.theme = Theme::Form;
+    auto& button = scene.nodes.emplace_back();
+    button.cls = "btn";
+    button.w = 120;
+    button.h = 20;
+    auto& face = button.children.emplace_back();
+    face.cls = "face";
+    face.w = 116;
+    face.h = 15;
+    Source source;
+    Rendered out;
+    RenderScene(scene, {}, source, 320, 240, out);
+    ASSERT_EQ(out.batches.size(), 1u);
+    EXPECT_EQ(out.batches.front().vertices.back().abgr, PackPremultiplied(Rgb(0x6f6f6f)));
 }
