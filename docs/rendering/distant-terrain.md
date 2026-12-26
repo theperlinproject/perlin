@@ -8,7 +8,9 @@ The settings persist. The terrain cache lives in memory for the current world an
 
 ## Renderer checks
 
-The mesh worker samples upward-facing surfaces. The render thread updates nine levels of detail, with up to 1,536 cached tiles per level and 512 visible tiles in total. Near the camera, the selection excludes the full-detail region. Further away, each sample can cover up to 64 × 64 chunks.
+The mesh worker keeps skylit faces and the first 24 blocks of exposed surfaces underneath for the closest ring and samples one surface per block. The exterior cache holds up to 96 MiB of face data. Chunks with more than 2,048 retained faces and evicted entries use the surface grid. The grid preserves the most common material when combining four samples and repeats textures at block scale. Small objects and overhangs can disappear as the grid becomes coarser.
+
+The render thread excludes the full-detail region and selects from nine levels, with up to 512 cached tiles per level and 512 visible tiles in total. Each 32 × 32 tile covers two chunks per side at the finest level and 512 at the coarsest. The largest cells cover 16 × 16 chunks.
 
 With tests enabled, run the following filters from the build directory.
 

@@ -434,6 +434,25 @@ namespace perlin {
         return {nx, ny, nz, static_cast<float>(axis * 2 + (hand < 0.0f ? 0 : 1))};
     }
 
+    void Tessellator::AppendFace(const Vertex* face, RenderLayer pass, bool flipped) {
+        const auto base = static_cast<uint32_t>(vertices.size());
+        vertices.insert(vertices.end(), face, face + 4);
+        auto& out = indices[static_cast<size_t>(pass)];
+        for (const uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+            out.push_back(base + ((i + flipped) & 3u));
+    }
+
+    void Tessellator::RepeatLastFace(float u, float v) {
+        if (vertices.size() < 4)
+            return;
+        for (auto it = vertices.end() - 4; it != vertices.end(); ++it) {
+            it->u *= u;
+            it->v *= v;
+            it->midU *= u;
+            it->midV *= v;
+        }
+    }
+
     void Tessellator::AddQuad(const float v[4][3], const float c[4][3], const float uv[4][2], bool flip,
                               const float light[4][2], const float* ao, float shade, float alpha) {
         if (!building)

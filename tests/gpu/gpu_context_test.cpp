@@ -369,8 +369,10 @@ TEST_F(GpuContextTest, DistantTerrainSurvivesFullDetailCullingAndDropsAfterTelep
     DistantTerrain cache;
     ChunkSurface plateau;
     plateau.fill({0, 0xffffffff, PackLight(0, 15)});
-    for (int z = 1536; z < 2048; z += 64)
-        for (int x = 0; x < 512; x += 64)
+    // Seed every cell of the coarsest tile to keep the plateau continuous.
+    constexpr int stride = (1 << DistantTerrain::kLevels) / DistantTerrain::kTileSide;
+    for (int z = 1536; z < 2048; z += stride)
+        for (int x = 0; x < 512; x += stride)
             cache.Record({x, z}, plateau);
     cache.Select({256, 0}, 8, 2048);
     DistantTerrain::Draw draw;

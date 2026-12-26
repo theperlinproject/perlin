@@ -137,6 +137,10 @@ namespace perlin {
         void AddQuad(const float v[4][3], const float c[4][3], const float uv[4][2], bool flip, float block,
                      float sky);
 
+        // For unsectioned batches of previously tessellated terrain.
+        void AppendFace(const Vertex* face, RenderLayer pass, bool flipped);
+        void RepeatLastFace(float u, float v);
+
         const std::vector<Vertex>& Vertices() const {
             return vertices;
         }

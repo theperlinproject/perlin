@@ -76,6 +76,63 @@ namespace {
         EXPECT_EQ(SampleTerrain({0, 2}, mesh), ChunkSurface{});
     }
 
+    TEST(DistantTerrain, NearRingRetainsOriginalWaterFacesAndSkipsBuriedGeometry) {
+        Tessellator source;
+        source.Begin();
+        const float colors[4][3] = {{1, 1, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        float u0, v0, u1, v1;
+        BlockLibrary::TileUV(13, u0, v0, u1, v1);
+        const float uv[4][2] = {{u0, v0}, {u0, v1}, {u1, v1}, {u1, v0}};
+        const float top[4][3] = {{160, 62, 0}, {161, 62.5f, 0}, {161, 62.5f, 1}, {160, 62, 1}};
+        source.SetLayer(RenderLayer::Translucent);
+        source.SetMaterial(0.7f, false);
+        source.AddQuad(top, colors, uv, true, 3, 14);
+        source.SetLayer(RenderLayer::Solid);
+        source.SetMaterial(1, false);
+        const float cave[4][3] = {{160, 0, 0}, {161, 0, 0}, {161, 0, 1}, {160, 0, 1}};
+        source.AddQuad(cave, colors, uv, false, 1, 0);
+        source.End();
+
+        DistantTerrain cache;
+        cache.Record({10, 0}, SampleTerrain({10, 0}, source));
+        cache.Select({}, 8, 128);
+        DistantTerrain::Draw draw;
+        Tessellator mesh;
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        ASSERT_EQ(draw.level, 0);
+        ASSERT_EQ(mesh.Vertices().size(), 4u);
+        EXPECT_TRUE(mesh.Indices(RenderLayer::Solid).empty());
+        EXPECT_EQ(mesh.Indices(RenderLayer::Translucent), source.Indices(RenderLayer::Translucent));
+        for (size_t i = 0; i < 4; ++i) {
+            const Vertex& v = mesh.Vertices()[i];
+            const Vertex& expected = source.Vertices()[i];
+            EXPECT_EQ(v.rgba, expected.rgba);
+            EXPECT_EQ(v.light, expected.light);
+            EXPECT_EQ(v.normal, expected.normal);
+            EXPECT_EQ(v.y, expected.y);
+            EXPECT_EQ(v.u, expected.u);
+            EXPECT_EQ(v.v, expected.v);
+        }
+    }
+
+    TEST(DistantTerrain, DistantMajorityMaterialWinsOverOneHighOutlier) {
+        auto samples = Plain(64);
+        samples[0] = {75, 0xffffffff, 0x001af000};
+        DistantTerrain cache;
+        cache.Record({18, 0}, samples);
+        cache.Select({}, 8, 128);
+        DistantTerrain::Draw draw;
+        Tessellator mesh;
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        ASSERT_EQ(draw.level, 1);
+        EXPECT_EQ(mesh.boundsHi, 64);
+        ASSERT_FALSE(mesh.Vertices().empty());
+        for (const auto& v : mesh.Vertices())
+            EXPECT_EQ(v.light >> 16, 19u);
+        EXPECT_FLOAT_EQ(mesh.Vertices()[1].u - mesh.Vertices()[0].u, 16.0f);
+        EXPECT_LT(mesh.Vertices().size(), 8u * 8 * 4);
+    }
+
     TEST(DistantTerrain, ReusesStableMeshesAndReplacesEditedHeights) {
         DistantTerrain cache;
         Tessellator mesh;
@@ -141,6 +198,8 @@ namespace {
         ASSERT_EQ(mesh.Vertices().size(), 20u);
         EXPECT_FLOAT_EQ(mesh.Vertices()[2].x, 96.0f);
         EXPECT_FLOAT_EQ(mesh.Vertices()[2].z, 32.0f);
+        EXPECT_FLOAT_EQ(mesh.Vertices()[2].u, 32.0f);
+        EXPECT_FLOAT_EQ(mesh.Vertices()[2].v, 32.0f);
         EXPECT_EQ((mesh.Vertices()[4].normal >> 16) & 255, 0u);
         EXPECT_EQ(mesh.Vertices()[8].normal & 255, 255u);
         EXPECT_EQ((mesh.Vertices()[12].normal >> 16) & 255, 255u);
@@ -243,7 +302,8 @@ namespace {
         bool hasDistant = false;
         while (cache.Next(draw, mesh)) {
             hasDistant |= draw.distanceSquared >= 1500 * 1500;
-            EXPECT_LE(mesh.Vertices().size(), 64u * 5 * 4);
+            EXPECT_LE(mesh.Vertices().size(),
+                      DistantTerrain::kTileSide * DistantTerrain::kTileSide * 5u * 4u);
         }
         EXPECT_TRUE(hasDistant);
         EXPECT_LE(cache.Resident().size(), static_cast<size_t>(DistantTerrain::kMaxVisible));
