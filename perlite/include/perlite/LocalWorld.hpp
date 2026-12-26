@@ -38,6 +38,8 @@ namespace perlin::server {
         // Saves the world.
         void Close();
 
+        // The resolved seed of a vanilla overworld, after storage has loaded.
+        std::optional<uint64_t> TerrainSeed();
         void Leave();
         void SetPaused(bool paused);
         // The transport's Info() waits for the end of Start.
@@ -54,6 +56,7 @@ namespace perlin::server {
         std::condition_variable startEnded;
         std::unique_ptr<Server> server;
         std::optional<std::expected<void, std::string>> started;
+        std::optional<uint64_t> terrainSeed;
         bool leaving = false;
     };
 }

@@ -2,11 +2,13 @@
 
 #include "client/systems/blocks/BlockLibrary.hpp"
 #include "client/systems/gfx/Tessellator.hpp"
+#include "util/ThreadPool.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <future>
 
 namespace perlin {
     struct TerrainShell {
@@ -83,6 +85,11 @@ namespace perlin {
             return shell;
         }
 
+        constexpr std::array<ChunkPos, 4> directions = {{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}};
+        ChunkPos Neighbor(ChunkPos origin, int width, int side) {
+            return {origin.x + width * directions[side].x, origin.z + width * directions[side].z};
+        }
+
         constexpr int kSamplesPerChunk = 16;
         constexpr int kSampleWidth = 16 / kSamplesPerChunk;
 
@@ -97,7 +104,7 @@ namespace perlin {
         }
     }
 
-    ChunkSurface SampleTerrain(ChunkPos pos, const Tessellator& mesh) {
+    ChunkSurface SampleTerrainGrid(ChunkPos pos, const Tessellator& mesh) {
         ChunkSurface samples{};
         const float ox = pos.x * 16.0f, oz = pos.z * 16.0f;
         const auto& vertices = mesh.Vertices();
@@ -129,6 +136,40 @@ namespace perlin {
                 for (int x = first(x0 - ox); x < end(x1 - ox); ++x)
                     Include(samples[z * kSamplesPerChunk + x], face);
         }
+        // A cliff can expose a different tile from its top (grass, logs,
+        // pillars). Match only the uppermost wall against its owning column.
+        for (size_t i = 0; i + 3 < vertices.size(); i += 4) {
+            const Vertex* v = vertices.data() + i;
+            const int nx = v->normal & 255, nz = (v->normal >> 16) & 255;
+            const bool alongZ = nx == 0 || nx == 255;
+            if ((!alongZ && nz != 0 && nz != 255) || !(v->rgba >> 24))
+                continue;
+            const float high = std::max(v[0].y, v[2].y);
+            const float plane = alongZ ? v->x - ox : v->z - oz;
+            const float a = alongZ ? v->z - oz : v->x - ox;
+            const float b = alongZ ? v[2].z - oz : v[2].x - ox;
+            if (!(plane >= 0 && plane <= 16 && a >= 0 && a <= 16 && b >= 0 && b <= 16))
+                continue;
+            const int fixed = static_cast<int>(plane) - ((alongZ ? nx : nz) == 255);
+            if (fixed < 0 || fixed >= 16)
+                continue;
+            for (int j = static_cast<int>(std::min(a, b)); j < std::max(a, b); ++j) {
+                auto& cell = samples[alongZ ? j * 16 + fixed : fixed * 16 + j];
+                const auto tile = static_cast<uint16_t>(v->light >> 16);
+                if (cell.color && high == cell.height && tile && tile != cell.light >> 16 && !cell.sideTile) {
+                    cell.sideTile = tile;
+                    const uint32_t rgb = v->rgba;
+                    cell.untintedSide =
+                        (rgb & 255) == ((rgb >> 8) & 255) && (rgb & 255) == ((rgb >> 16) & 255);
+                }
+            }
+        }
+        return samples;
+    }
+
+    ChunkSurface SampleTerrain(ChunkPos pos, const Tessellator& mesh) {
+        auto samples = SampleTerrainGrid(pos, mesh);
+        const float ox = pos.x * 16.0f, oz = pos.z * 16.0f;
         if (std::ranges::any_of(samples, [](auto c) {
                 return c.color != 0;
             }))
@@ -249,10 +290,73 @@ namespace perlin {
             offsetZ = origin.z == parent.z ? 0 : kSamplesPerChunk;
             origin = parent;
         }
-        RecordDetail(pos, surface);
+        if (!previews)
+            RecordDetail(pos, surface);
     }
 
-    void DistantTerrain::Visit(ChunkPos origin, int level) {
+    // Worker jobs own only a sampler and their result. Closing or switching
+    // worlds drops the futures without waiting on generation or retaining the renderer.
+    struct DistantTerrain::Previews {
+        using Cells = std::array<SurfaceSample, kTileSide * kTileSide>;
+        struct Entry {
+            std::future<Cells> result;
+            std::unique_ptr<Cells> ready;
+            uint64_t visit = 0;
+        };
+        std::array<std::unordered_map<ChunkPos, Entry, ChunkPosHash>, kLevels> layers;
+        Sampler sample;
+        uint64_t visit = 0;
+    };
+
+    void DistantTerrain::SetSampler(Sampler sampler) {
+        previews = std::make_shared<Previews>();
+        previews->sample = std::move(sampler);
+        dirty = true;
+    }
+
+    void DistantTerrain::SchedulePreviews(ThreadPool& workers) {
+        if (!previews || pending.empty() || !workers.Size())
+            return;
+        auto& cache = *previews;
+        size_t active = 0;
+        for (auto& level : cache.layers) {
+            for (auto& [pos, entry] : level) {
+                if (!entry.result.valid())
+                    continue;
+                if (entry.result.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                    entry.ready = std::make_unique<Previews::Cells>(entry.result.get());
+                else
+                    ++active;
+            }
+        }
+        // Keep room for real terrain and meshes in the shared pool.
+        const auto limit = std::clamp<size_t>(workers.Size() / 2, 1, 4);
+        for (auto it = pending.rbegin(); it != pending.rend() && active < limit; ++it) {
+            auto& entry = cache.layers[it->level][it->origin];
+            entry.visit = cache.visit;
+            if (entry.ready || entry.result.valid())
+                continue;
+            const int stride = 1 << it->level;
+            const auto origin = it->origin;
+            auto task = std::make_shared<std::packaged_task<Previews::Cells()>>([sample = cache.sample,
+                                                                                 origin, stride] {
+                Previews::Cells cells;
+                for (int z = 0; z < kTileSide; ++z)
+                    for (int x = 0; x < kTileSide; ++x)
+                        cells[z * kTileSide + x] = sample(origin.x * 16 + x * stride + stride / 2,
+                                                          origin.z * 16 + z * stride + stride / 2, stride);
+                return cells;
+            });
+            if (!workers.TrySubmitImmediate([task] {
+                    (*task)();
+                }))
+                break;
+            entry.result = task->get_future();
+            ++active;
+        }
+    }
+
+    void DistantTerrain::Visit(ChunkPos origin, int level, const Columns* shown) {
         const int width = 2 << level;
         const auto gap = [width](int at, int start) {
             return std::max({start - at, at - (start + width - 1), 0});
@@ -263,22 +367,36 @@ namespace perlin {
             return;
         const auto& tiles = layers[level].tiles;
         const auto it = tiles.find(origin);
-        if (it == tiles.end() || it->second.occupancy.none())
+        if (!previews && (it == tiles.end() || it->second.occupancy.none()))
             return;
         // Don't walk subtrees entirely under the full-detail disc.
         const int outerX = std::max(std::abs(origin.x - camera.x), std::abs(origin.x + width - 1 - camera.x));
         const int outerZ = std::max(std::abs(origin.z - camera.z), std::abs(origin.z + width - 1 - camera.z));
-        if (InJavaViewDistance(0, 0, outerX, outerZ, fullRadius))
+        const bool interior = InJavaViewDistance(0, 0, outerX, outerZ, fullRadius);
+        if ((!previews || !shown) && interior)
             return;
         // A wide full-detail disc has a long perimeter. At 32/64 chunks use
         // two/four-block cells at its edge so the ring fits the tile budget.
         // Never coarsen beyond one chunk here: the depth boundary must be exact.
-        const int finest = fullRadius >= 64 ? 2 : fullRadius >= 32 ? 1 : 0;
+        const int finest = previews ? (fullRadius >= 96                 ? 3
+                                       : (interior || fullRadius >= 52) ? 2
+                                                                        : 1)
+                                    : (fullRadius >= 64   ? 2
+                                       : fullRadius >= 32 ? 1
+                                                          : 0);
         // Give the first two rings more detail without exhausting the visible
         // tile budget before the farthest levels can be selected.
-        const int split = std::max((level <= 2 ? 3 : 2) * width, fullRadius + 5);
+        // A procedural world fills every direction. Reserve draws for the
+        // outer rings rather than dropping the horizon behind the camera.
+        constexpr int previewSplit[kLevels] = {0, 0, 18, 46, 68, 88, 160, 320, 640};
+        const int split = std::max(previews ? previewSplit[level] : (level <= 2 ? 3 : 2) * width,
+                                   fullRadius + (previews ? 2 : 5));
         const bool touchesDetail = InJavaViewDistance(0, 0, dx, dz, fullRadius);
-        Mask mask = it->second.occupancy;
+        Mask mask;
+        if (previews)
+            mask.set();
+        else
+            mask = it->second.occupancy;
         if (level > finest && d2 < split * split) {
             // Fine layers cover less ground and can age out first. Keep the parent
             // if splitting would lose explored terrain. Only sub-chunk or chunk
@@ -299,10 +417,10 @@ namespace perlin {
                             return false;
                 return true;
             };
-            if ((touchesDetail && width > kTileSide) || childrenAvailable()) {
+            if (previews || (touchesDetail && width > kTileSide) || childrenAvailable()) {
                 for (int z : {0, width / 2})
                     for (int x : {0, width / 2})
-                        Visit({origin.x + x, origin.z + z}, level - 1);
+                        Visit({origin.x + x, origin.z + z}, level - 1, shown);
                 return;
             }
         }
@@ -313,7 +431,8 @@ namespace perlin {
                 chunkMask |= Mask((1u << side) - 1) << (row * kTileSide);
             for (int z = 0; z < width; ++z)
                 for (int x = 0; x < width; ++x)
-                    if (InJavaViewDistance(camera.x, camera.z, origin.x + x, origin.z + z, fullRadius))
+                    if (InJavaViewDistance(camera.x, camera.z, origin.x + x, origin.z + z, fullRadius) &&
+                        (!previews || !shown || shown->contains({origin.x + x, origin.z + z})))
                         mask &= ~(chunkMask << ((z * kTileSide + x) * side));
         }
         if (outerX * outerX + outerZ * outerZ > horizonRadius * horizonRadius) {
@@ -330,10 +449,10 @@ namespace perlin {
             }
         }
         if (mask.any())
-            pending.push_back({origin, level, it->second.revision, mask, d2});
+            pending.push_back({origin, level, it == tiles.end() ? 0 : it->second.revision, mask, d2});
     }
 
-    void DistantTerrain::Select(ChunkPos nextCamera, int nextFull, int nextHorizon) {
+    void DistantTerrain::Select(ChunkPos nextCamera, int nextFull, int nextHorizon, const Columns* shown) {
         removed.clear();
         if (!dirty && camera == nextCamera && fullRadius == nextFull && horizonRadius == nextHorizon)
             return;
@@ -347,7 +466,7 @@ namespace perlin {
         if (horizonRadius > fullRadius)
             for (int z = start.z; z <= camera.z + horizonRadius; z += rootWidth)
                 for (int x = start.x; x <= camera.x + horizonRadius; x += rootWidth)
-                    Visit({x, z}, kLevels - 1);
+                    Visit({x, z}, kLevels - 1, shown);
         // Pop nearest requests first, dropping the most distant before exceeding the GPU budget.
         if (pending.size() > kMaxVisible) {
             std::ranges::nth_element(pending, pending.begin() + kMaxVisible, std::less{},
@@ -355,6 +474,45 @@ namespace perlin {
             pending.resize(kMaxVisible);
         }
         std::ranges::sort(pending, std::greater{}, &Draw::distanceSquared);
+        // The entire tile stays on the same side of each camera plane until
+        // the camera crosses its bounds. No view direction or per-frame rebuild.
+        std::unordered_map<ChunkPos, size_t, ChunkPosHash> selected;
+        selected.reserve(pending.size());
+        for (size_t i = 0; i < pending.size(); ++i)
+            selected.emplace(pending[i].origin, i);
+        for (Draw& draw : pending) {
+            const int w = draw.WidthChunks();
+            const auto o = draw.origin;
+            draw.visibleSides = (camera.z < o.z + w ? 1 : 0) | (camera.x >= o.x ? 2 : 0) |
+                                (camera.z >= o.z ? 4 : 0) | (camera.x < o.x + w ? 8 : 0);
+            for (int side = 0; side < 4; ++side) {
+                if (!(draw.visibleSides & (1 << side)))
+                    continue;
+                const auto pos = Neighbor(o, w, side);
+                const auto it = selected.find(pos);
+                if (it == selected.end())
+                    continue;
+                const auto& neighbor = pending[it->second];
+                if (neighbor.level != draw.level || !neighbor.mask.all())
+                    continue;
+                draw.adjacent |= 1 << side;
+                const auto& layer = layers[draw.level].tiles;
+                if (auto t = layer.find(pos); t != layer.end())
+                    draw.revision = std::max(draw.revision, t->second.revision);
+            }
+        }
+        if (previews) {
+            ++previews->visit;
+            for (const Draw& draw : pending) {
+                auto& level = previews->layers[draw.level];
+                if (auto found = level.find(draw.origin); found != level.end())
+                    found->second.visit = previews->visit;
+            }
+            for (auto& level : previews->layers)
+                std::erase_if(level, [&](const auto& pair) {
+                    return pair.second.visit != previews->visit;
+                });
+        }
         for (auto& [pos, draw] : resident)
             draw.distanceSquared = -1;
         std::erase_if(pending, [&](const Draw& draw) {
@@ -367,7 +525,8 @@ namespace perlin {
             if ((current.mask & ~draw.mask).any())
                 return false;
             current.distanceSquared = draw.distanceSquared;
-            return current.revision == draw.revision && current.mask == draw.mask;
+            return current.revision == draw.revision && current.mask == draw.mask &&
+                   current.visibleSides == draw.visibleSides && current.adjacent == draw.adjacent;
         });
         std::erase_if(resident, [&](const auto& entry) {
             if (entry.second.distanceSquared >= 0)
@@ -381,8 +540,24 @@ namespace perlin {
         if (dirty || pending.empty())
             return false;
         draw = pending.back();
+        const auto& tiles = layers[draw.level].tiles;
+        if (previews) {
+            const auto& level = previews->layers[draw.level];
+            const auto found = level.find(draw.origin);
+            if (found == level.end() || !found->second.ready)
+                return false;
+            Tile combined;
+            combined.cells = *found->second.ready;
+            // Received geometry is authoritative, including edits and buildings.
+            if (const auto actual = tiles.find(draw.origin); actual != tiles.end())
+                for (size_t i = 0; i < combined.cells.size(); ++i)
+                    if (actual->second.occupancy[i])
+                        combined.cells[i] = actual->second.cells[i];
+            Build(draw, combined, mesh);
+        } else {
+            Build(draw, tiles.at(draw.origin), mesh);
+        }
         pending.pop_back();
-        Build(draw, layers[draw.level].tiles.at(draw.origin), mesh);
         resident.insert_or_assign(draw.origin, draw);
         return true;
     }
@@ -392,7 +567,7 @@ namespace perlin {
         Mask remaining = draw.mask;
         // The near ring can reuse the original exterior, including non-cubes,
         // transparency and individual sides. Never copy a horizon-clipped chunk.
-        if (draw.level == 0) {
+        if (draw.level == 0 && !previews) {
             for (int z = 0; z < 2; ++z) {
                 for (int x = 0; x < 2; ++x) {
                     const auto it = details.find({draw.origin.x + x, draw.origin.z + z});
@@ -404,18 +579,73 @@ namespace perlin {
                         chunk |= Mask(0xffffu) << (first + row * kTileSide);
                     if ((remaining & chunk).none())
                         continue;
-                    for (const auto& face : it->second.shell->faces)
+                    for (const auto& face : it->second.shell->faces) {
+                        if (SplitSlot(face.layer) >= 0) {
+                            const auto normal = face.corners.front().normal;
+                            const int nx = normal & 255, nz = (normal >> 16) & 255;
+                            if (((normal >> 8) & 255) == 128 &&
+                                ((nx == 128 && ((nz == 0 && !(draw.visibleSides & 1)) ||
+                                                (nz == 255 && !(draw.visibleSides & 4)))) ||
+                                 (nz == 128 && ((nx == 0 && !(draw.visibleSides & 8)) ||
+                                                (nx == 255 && !(draw.visibleSides & 2))))))
+                                continue;
+                        }
                         mesh.AppendFace(face.corners.data(), face.layer, face.flipped);
+                    }
                     remaining &= ~chunk;
                 }
             }
         }
+        // Match the exact neighboring column across tile boundaries. The
+        // full skirt remains only where the other surface is unknown.
+        std::array<const Tile*, 4> adjacent{};
+        std::array<const Previews::Cells*, 4> generated{};
+        for (int side = 0; side < 4; ++side) {
+            if (!(draw.adjacent & (1 << side)))
+                continue;
+            const auto pos = Neighbor(draw.origin, draw.WidthChunks(), side);
+            const auto& tiles = layers[draw.level].tiles;
+            if (const auto it = tiles.find(pos); it != tiles.end())
+                adjacent[side] = &it->second;
+            if (previews) {
+                const auto& entries = previews->layers[draw.level];
+                if (auto it = entries.find(pos); it != entries.end())
+                    generated[side] = it->second.ready.get();
+            }
+        }
+        const auto across = [&](int edge, int nx, int nz, float fallback) {
+            const int indexAcross = (nz & (kTileSide - 1)) * kTileSide + (nx & (kTileSide - 1));
+            if (adjacent[edge] && adjacent[edge]->occupancy[indexAcross])
+                return adjacent[edge]->cells[indexAcross].height;
+            if (generated[edge])
+                return (*generated[edge])[indexAcross].height;
+            return fallback;
+        };
+        // A whole flat tile can still use one quad per edge if that edge's
+        // neighbor height is constant, including a completely buried edge.
+        const auto flatEdges = [&] {
+            for (int edge = 0; edge < 4; ++edge) {
+                if (!(draw.adjacent & (1 << edge)))
+                    continue;
+                const int dx = directions[edge].x;
+                const int dz = directions[edge].z;
+                const int nx = dx > 0 ? kTileSide : dx;
+                const int nz = dz > 0 ? kTileSide : dz;
+                const float start = across(edge, nx, nz, -64);
+                for (int i = 1; i < kTileSide; ++i)
+                    if (across(edge, dx ? nx : i, dz ? nz : i, -64) != start)
+                        return false;
+            }
+            return true;
+        };
         // Keep texture density independent of the sampling interval. A flat
         // plateau needs one tiled quad even when it spans several chunks.
         const bool uniform = draw.WidthChunks() <= 16 && remaining.all() &&
-                             std::ranges::all_of(tile.cells, [&](const SurfaceSample& sample) {
-                                 return sample == tile.cells.front();
-                             });
+                             std::ranges::all_of(tile.cells,
+                                                 [&](const SurfaceSample& sample) {
+                                                     return sample == tile.cells.front();
+                                                 }) &&
+                             flatEdges();
         const float width = static_cast<float>(kSampleWidth << draw.level) * (uniform ? kTileSide : 1);
         Mask tops = remaining;
         for (int index = 0; index < (uniform ? 1 : kTileSide * kTileSide); ++index) {
@@ -462,11 +692,18 @@ namespace perlin {
                 mesh.RepeatLastFace(run * width, rows * width);
             }
             const auto wall = [&](int nx, int nz, int edge) {
-                float bottom = y - std::clamp(width * 2, 8.0f, 64.0f);
+                if (!(draw.visibleSides & (1 << edge)))
+                    return;
+                // Preview elevations can differ substantially from a loaded cliff.
+                // Seal open edges down to the world floor without changing shared faces.
+                float bottom = previews ? -64.0f : y - std::clamp(width * 2, 8.0f, 64.0f);
                 if (!uniform && nx >= 0 && nz >= 0 && nx < kTileSide && nz < kTileSide) {
                     const int neighbor = nz * kTileSide + nx;
                     if (draw.mask[neighbor])
                         bottom = tile.cells[neighbor].height;
+                } else if (draw.adjacent & (1 << edge)) {
+                    bottom = across(edge, uniform && nx > 0 ? kTileSide : nx,
+                                    uniform && nz > 0 ? kTileSide : nz, bottom);
                 }
                 if (bottom >= y)
                     return;
@@ -477,9 +714,12 @@ namespace perlin {
                 float shade[4][3];
                 for (auto& rgb : shade)
                     for (int i = 0; i < 3; ++i)
-                        rgb[i] = color[0][i] * (edge % 2 ? 0.6f : 0.8f);
-                mesh.AddQuad(side, shade, uv, false, light, sky);
-                mesh.RepeatLastFace(y - bottom, width);
+                        rgb[i] = (sample.untintedSide ? 1.0f : color[0][i]) * (edge % 2 ? 0.6f : 0.8f);
+                if (sample.sideTile && sample.sideTile != atlas)
+                    BlockLibrary::TileUV(sample.sideTile, u0, v0, u1, v1);
+                const float sideUv[4][2] = {{u0, v0}, {u0, v1}, {u1, v1}, {u1, v0}};
+                mesh.AddQuad(side, shade, sideUv, false, light, sky);
+                mesh.RepeatLastFace(width, y - bottom);
             };
             wall(x, z - 1, 0);
             wall(x + 1, z, 1);

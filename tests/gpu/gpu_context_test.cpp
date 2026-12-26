@@ -363,6 +363,42 @@ TEST(GpuContext, TopFacesPointUp) {
     }
 }
 
+TEST_F(GpuContextTest, DistantTerrainKeepsTexturePatternUnderMinification) {
+    // At this altitude one block is smaller than a pixel. An unrestricted
+    // mip chain collapses the red and green halves to a single average color.
+    for (size_t i = 0; i < tile.size(); i += 4) {
+        const bool right = (i / 4) % 16 >= 8;
+        tile[i] = right ? 0 : 255;
+        tile[i + 1] = right ? 255 : 0;
+    }
+    ctx.UploadAtlas(tile.data(), 16, 1);
+    DistantTerrain cache;
+    ChunkSurface plateau;
+    plateau.fill({0, 0xffffffff, PackLight(0, 15)});
+    for (int z = 0; z < 2; ++z)
+        for (int x = 4; x < 6; ++x)
+            cache.Record({x, z}, plateau);
+    cache.Select({}, 2, 64);
+    DistantTerrain::Draw draw;
+    Tessellator mesh;
+    ASSERT_TRUE(cache.Next(draw, mesh));
+    ctx.UpdateDistantTile(draw.origin.x, draw.origin.z, draw.WidthChunks(), mesh, 1);
+    auto frame = MakeFrame({80, 90, 16}, {80, 0, 16}, {0, 0, -1}, 128, 96);
+    for (bool rgss : {false, true}) {
+        frame.rgss = rgss;
+        ASSERT_TRUE(Frame(ctx, frame, rgba, w, h));
+        ASSERT_FALSE(rgba.empty());
+        int red = 0, green = 0;
+        for (uint32_t x = w / 2 - 9; x < w / 2 + 9; ++x) {
+            const auto pixel = At(rgba, w, x, h / 2);
+            red += Red(pixel);
+            green += pixel.g > 150 && pixel.r < 90 && pixel.b < 90;
+        }
+        EXPECT_GT(red, 2) << rgss;
+        EXPECT_GT(green, 2) << rgss;
+    }
+}
+
 TEST_F(GpuContextTest, DistantTerrainSurvivesFullDetailCullingAndDropsAfterTeleport) {
     // This plateau spans the fog ramp. The center at 1792 chunks must still be
     // red even though the back edge is entirely blue. No full-detail terrain is in range.

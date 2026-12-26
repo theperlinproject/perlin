@@ -121,6 +121,8 @@ namespace perlin::server {
         const auto result = Load(dataDir, configJson, workers, onStep);
         {
             std::lock_guard lock(mutex);
+            if (result && (server->config.generator == "bedrock" || server->config.generator == "vanilla"))
+                terrainSeed = server->config.seed;
             started = result;
         }
         startEnded.notify_all();
@@ -164,6 +166,11 @@ namespace perlin::server {
 
     void LocalWorld::Close() {
         server->Stop();
+    }
+
+    std::optional<uint64_t> LocalWorld::TerrainSeed() {
+        std::lock_guard lock(mutex);
+        return leaving ? std::nullopt : terrainSeed;
     }
 
     void LocalWorld::Leave() {

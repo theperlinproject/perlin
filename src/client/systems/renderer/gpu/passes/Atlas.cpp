@@ -295,7 +295,11 @@ namespace perlin {
                  atlas.used && std::has_single_bit(tile) ? static_cast<float>(std::bit_width(tile)) : 0.0f,
                  atlas.used && std::has_single_bit(tile) ? static_cast<float>(tile) : 0.0f);
         const auto side = static_cast<float>(atlasGrid);
-        uni.Vec4("u_atlasGrid", side, 1.0f / side, side * side, 0.0f);
+        // Preserve at least a 4x4 pattern when the terrain includes distant tiles.
+        // Store the limit plus one so zero means the normal, unrestricted chain.
+        const float mipCount =
+            meshes.LodTiles() ? static_cast<float>(std::max(1, std::bit_width(tile) - 2)) : 0.0f;
+        uni.Vec4("u_atlasGrid", side, 1.0f / side, side * side, mipCount);
         static constexpr const char* names[kAtlasMaxPages] = {"s_atlas", "s_atlas2", "s_atlas3", "s_atlas4"};
         for (int page = 0; page < kAtlasMaxPages; page++) {
             const TexRec& rec = AtlasPage(page);

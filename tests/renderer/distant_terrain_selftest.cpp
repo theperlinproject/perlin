@@ -9,6 +9,7 @@
 #include "../support/TempDirectory.hpp"
 #include "util/EnvVar.hpp"
 #include "util/FileIo.hpp"
+#include "util/ThreadPool.hpp"
 #include <gtest/gtest.h>
 
 namespace {
@@ -76,6 +77,30 @@ namespace {
         EXPECT_EQ(SampleTerrain({0, 2}, mesh), ChunkSurface{});
     }
 
+    TEST(DistantTerrain, GreedyCliffPreservesOnlyTheExposedTopBlocksSideTile) {
+        Tessellator mesh;
+        mesh.Begin();
+        const float colors[4][3] = {{1, 1, 1}, {1, 1, 1}, {1, 1, 1}, {1, 1, 1}};
+        const auto quad = [&](int tile, const float positions[4][3]) {
+            float u0, v0, u1, v1;
+            BlockLibrary::TileUV(tile, u0, v0, u1, v1);
+            const float uv[4][2] = {{u0, v0}, {u0, v1}, {u1, v1}, {u1, v0}};
+            mesh.AddQuad(positions, colors, uv, false, 0, 15);
+        };
+        const float top[4][3] = {{-16, 64, 32}, {0, 64, 32}, {0, 64, 48}, {-16, 64, 48}};
+        const float wall[4][3] = {{-16, 64, 32}, {-16, 63, 32}, {0, 63, 32}, {0, 64, 32}};
+        const float lower[4][3] = {{-16, 63, 32}, {-16, 62, 32}, {0, 62, 32}, {0, 63, 32}};
+        quad(7, lower);
+        quad(9, wall);
+        quad(13, top);
+        mesh.End();
+        const auto surface = SampleTerrainGrid({-1, 2}, mesh);
+        for (size_t i = 0; i < surface.size(); ++i) {
+            EXPECT_EQ(surface[i].light >> 16, 13u);
+            EXPECT_EQ(surface[i].sideTile, i < 16 ? 9 : 0);
+        }
+    }
+
     TEST(DistantTerrain, NearRingRetainsOriginalWaterFacesAndSkipsBuriedGeometry) {
         Tessellator source;
         source.Begin();
@@ -133,6 +158,68 @@ namespace {
         EXPECT_LT(mesh.Vertices().size(), 8u * 8 * 4);
     }
 
+    TEST(DistantTerrain, PreviewCoversUnvisitedLandAndYieldsToRealBlocks) {
+        ThreadPool workers(2);
+        DistantTerrain cache;
+        cache.SetSampler([](int, int, int) {
+            return SurfaceSample{68, 0xffffffff, 0x0013f000};
+        });
+        cache.Select({}, 24, 32);
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        const auto drain = [&] {
+            for (int step = 0; step < DistantTerrain::kMaxVisible + 2; ++step) {
+                cache.SchedulePreviews(workers);
+                workers.WaitIdle();
+                cache.SchedulePreviews(workers);
+                if (!cache.Next(draw, mesh))
+                    break;
+            }
+        };
+        drain();
+        ASSERT_FALSE(cache.Resident().empty());
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 68);
+        cache.Record({26, 0}, Plain(119));
+        cache.Select({}, 24, 32);
+        drain();
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 119);
+        cache.Select({-500, 300}, 24, 32);
+        EXPECT_TRUE(cache.Resident().empty());
+        drain();
+        EXPECT_FALSE(cache.Resident().empty());
+        EXPECT_FLOAT_EQ(mesh.boundsHi, 68);
+    }
+
+    TEST(DistantTerrain, MaximumHorizonKeepsAllFourDirectionsWithoutExploration) {
+        ThreadPool workers(4);
+        DistantTerrain cache;
+        cache.SetSampler([](int, int, int) {
+            return SurfaceSample{64, 0xffffffff, 0x0013f000};
+        });
+        const ChunkPos camera{79, -288};
+        cache.Select(camera, 24, 2048);
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        for (int step = 0; step < DistantTerrain::kMaxVisible; ++step) {
+            cache.SchedulePreviews(workers);
+            workers.WaitIdle();
+            cache.SchedulePreviews(workers);
+            if (!cache.Next(draw, mesh))
+                break;
+        }
+        EXPECT_LT(cache.Resident().size(), static_cast<size_t>(DistantTerrain::kMaxVisible));
+        for (const ChunkPos offset : {ChunkPos{2000, 0}, {0, 2000}, {-2000, 0}, {0, -2000}}) {
+            bool covered = false;
+            for (const auto& [pos, tile] : cache.Resident()) {
+                const int dx = camera.x + offset.x - pos.x, dz = camera.z + offset.z - pos.z;
+                const int width = tile.WidthChunks();
+                if (dx >= 0 && dz >= 0 && dx < width && dz < width)
+                    covered |= tile.mask[(dz * 32 / width) * 32 + dx * 32 / width];
+            }
+            EXPECT_TRUE(covered);
+        }
+    }
+
     TEST(DistantTerrain, ReusesStableMeshesAndReplacesEditedHeights) {
         DistantTerrain cache;
         Tessellator mesh;
@@ -185,7 +272,7 @@ namespace {
         EXPECT_TRUE(cache.Resident().empty());
     }
 
-    TEST(DistantTerrain, UniformTileIsOneSurfaceWithFourOutwardSkirts) {
+    TEST(DistantTerrain, UniformTileDropsTheWallFacingAwayFromTheCamera) {
         DistantTerrain cache;
         Tessellator mesh;
         DistantTerrain::Draw draw;
@@ -195,15 +282,103 @@ namespace {
         cache.Select({}, 2, 64);
         ASSERT_TRUE(cache.Next(draw, mesh));
         ASSERT_EQ(draw.level, 0);
-        ASSERT_EQ(mesh.Vertices().size(), 20u);
+        ASSERT_EQ(mesh.Vertices().size(), 16u);
         EXPECT_FLOAT_EQ(mesh.Vertices()[2].x, 96.0f);
         EXPECT_FLOAT_EQ(mesh.Vertices()[2].z, 32.0f);
         EXPECT_FLOAT_EQ(mesh.Vertices()[2].u, 32.0f);
         EXPECT_FLOAT_EQ(mesh.Vertices()[2].v, 32.0f);
         EXPECT_EQ((mesh.Vertices()[4].normal >> 16) & 255, 0u);
-        EXPECT_EQ(mesh.Vertices()[8].normal & 255, 255u);
-        EXPECT_EQ((mesh.Vertices()[12].normal >> 16) & 255, 255u);
-        EXPECT_EQ(mesh.Vertices()[16].normal & 255, 0u);
+        EXPECT_EQ((mesh.Vertices()[8].normal >> 16) & 255, 255u);
+        EXPECT_EQ(mesh.Vertices()[12].normal & 255, 0u);
+    }
+
+    TEST(DistantTerrain, WallsUseUprightSideTexturesWithoutGrassTopTint) {
+        DistantTerrain cache;
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        auto surface = Plain(64);
+        for (auto& sample : surface) {
+            sample.sideTile = 27;
+            sample.untintedSide = true;
+        }
+        for (int z = 0; z < 2; ++z)
+            for (int x = 4; x < 6; ++x)
+                cache.Record({x, z}, surface);
+        cache.Select({}, 2, 64);
+        ASSERT_TRUE(cache.Next(draw, mesh));
+        const auto& vertices = mesh.Vertices();
+        ASSERT_EQ(vertices.size(), 16u);
+        EXPECT_EQ(vertices[0].light >> 16, 19u);
+        EXPECT_EQ(vertices[0].rgba, surface[0].color);
+        for (size_t i = 4; i < vertices.size(); i += 4) {
+            const auto& top = vertices[i];
+            const auto& bottom = vertices[i + 1];
+            EXPECT_EQ(top.light >> 16, 27u);
+            EXPECT_EQ(top.rgba & 255, (top.rgba >> 16) & 255);
+            EXPECT_FLOAT_EQ(top.u, bottom.u);
+            EXPECT_FLOAT_EQ(bottom.v - top.v, top.y - bottom.y);
+            EXPECT_FLOAT_EQ(vertices[i + 3].u - top.u, 32.0f);
+        }
+    }
+
+    TEST(DistantTerrain, NeighboringTilesCullSharedWallsAndRefreshAfterCameraCrosses) {
+        DistantTerrain cache;
+        Tessellator mesh;
+        DistantTerrain::Draw draw;
+        for (int z = 4; z < 6; ++z)
+            for (int x = 4; x < 8; ++x)
+                cache.Record({x, z}, Plain(64));
+        cache.Select({}, 2, 128);
+        size_t triangles = 0;
+        while (cache.Next(draw, mesh)) {
+            triangles += mesh.Indices(RenderLayer::Solid).size() / 3;
+            for (const auto& v : mesh.Vertices()) {
+                const auto nx = v.normal & 255;
+                if (nx == 0 || nx == 255)
+                    EXPECT_EQ(v.x, 64);
+            }
+        }
+        // Two tops, two north walls and one west wall. Without culling the
+        // pair would have ten quads, including the two shared interior walls.
+        EXPECT_EQ(triangles, 10u);
+        cache.Select({11, 0}, 2, 128);
+        size_t reverse = 0;
+        while (cache.Next(draw, mesh)) {
+            reverse += mesh.Indices(RenderLayer::Solid).size() / 3;
+            for (const auto& v : mesh.Vertices()) {
+                const auto nx = v.normal & 255;
+                if (nx == 0 || nx == 255)
+                    EXPECT_EQ(v.x, 128);
+            }
+        }
+        EXPECT_EQ(reverse, 10u);
+    }
+
+    TEST(DistantTerrain, RequestedColumnsStayCoveredUntilTheirMeshIsShown) {
+        ThreadPool workers(2);
+        DistantTerrain cache;
+        cache.SetSampler([](int, int, int) {
+            return SurfaceSample{64, 0xffffffff, 0x0013f000};
+        });
+        DistantTerrain::Columns shown;
+        const auto covered = [&] {
+            cache.Select({}, 8, 12, &shown);
+            DistantTerrain::Draw draw;
+            Tessellator mesh;
+            for (int i = 0; i < 128; ++i) {
+                cache.SchedulePreviews(workers);
+                workers.WaitIdle();
+                cache.SchedulePreviews(workers);
+                if (!cache.Next(draw, mesh))
+                    break;
+            }
+            const auto it = cache.Resident().find({0, 0});
+            return it != cache.Resident().end() && it->second.mask[0];
+        };
+        ASSERT_TRUE(covered());
+        cache.Record({0, 0}, Plain(77));
+        shown.insert({0, 0});
+        EXPECT_FALSE(covered());
     }
 
     TEST(DistantTerrain, RadiusChangesClipACoarseTileWithoutMovingTheCamera) {

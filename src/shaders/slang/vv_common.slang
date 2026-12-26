@@ -72,6 +72,14 @@ float linearFog(float distance, float fogStart, float fogEnd)
 // their original evaluation and edge behavior.
 float frameFogRamp(float distance, float start, float end, float invRange)
 {
+    // Extended overworld views need aerial perspective long before the
+    // last ring. Leave weather, custom fog and the final clip ramp intact.
+    [branch] if (end > 2048.0 && end == u_fogEnv.w && start == 0.0)
+    {
+        float depth = max(distance - 160.0, 0.0);
+        float span = end - 160.0;
+        return saturate(depth * (span + 1350.0) / (span * (depth + 1350.0)));
+    }
     [branch] if (invRange > 0.0) return saturate((distance - start) * invRange);
     return linearFog(distance, start, end);
 }

@@ -1,5 +1,6 @@
 // Worker count must not change generated terrain or the features placed across chunk borders.
 #include "server/Config.hpp"
+#include "perlite/TerrainPreview.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 #include "world/level/block/Blocks.hpp"
 #include "util/ThreadPool.hpp"
@@ -48,6 +49,21 @@ int main(int argc, char** argv) {
     }
     ServerConfig config;
     config.seed = 12345;
+    {
+        const TerrainPreview first(config.seed), same(config.seed), other(config.seed + 1);
+        bool different = false;
+        for (int x = -2048; x <= 2048; x += 64) {
+            const auto a = first.At(x, -x, 4);
+            const auto b = same.At(x, -x, 4);
+            const auto c = other.At(x, -x, 4);
+            CHECK(a.height >= 63 && a.height < 320);
+            CHECK(a.material == b.material && a.height == b.height && a.biome == b.biome);
+            CHECK(a.biome >= 0 && a.biome < TerrainPreview::BiomeCount());
+            CHECK(TerrainPreview::BiomeName(a.biome)[0]);
+            different |= a.height != c.height || a.material != c.material;
+        }
+        CHECK(different);
+    }
     for (const int dimension : {kOverworld, kNether, kEnd}) {
         perlin::ThreadPool workers(4);
         ChunkManager serial(CreateTerrainBackend(config, dimension), workers, 1, dimension);

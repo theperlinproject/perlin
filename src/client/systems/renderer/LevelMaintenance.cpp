@@ -2,12 +2,77 @@
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "util/RenderWorkerBudget.hpp"
 #include "util/Env.hpp"
+#ifdef PERLIN_SINGLEPLAYER
+#include "perlite/TerrainPreview.hpp"
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <thread>
 
 namespace perlin {
+#ifdef PERLIN_SINGLEPLAYER
+    namespace {
+        DistantTerrain::Sampler OverworldSampler(const BlockLibrary& blocks, const BiomeTints& tints,
+                                                 bool bedrock, uint64_t seed) {
+            using Preview = server::TerrainPreview;
+            using Material = Preview::Material;
+            using Palette = std::array<SurfaceSample, static_cast<size_t>(Material::Count)>;
+            Palette tiles{};
+            const auto bind = [&](Material type, const char* name, const char* alias = nullptr) {
+                const auto* app = blocks.LookByName(name);
+                if (alias && (!app || !app->top))
+                    app = blocks.LookByName(alias);
+                const auto tile = app ? static_cast<uint32_t>(app->top ? app->top : app->side) : 0u;
+                const auto side = static_cast<uint16_t>(app ? app->side : 0);
+                tiles[static_cast<size_t>(type)] = {0, 0xffffffffu, (tile << 16) | PackLight(0, 15), side,
+                                                    type == Material::Grass && side && side != tile};
+            };
+            bind(Material::Grass, "minecraft:grass_block", "minecraft:grass");
+            bind(Material::Stone, "minecraft:stone");
+            bind(Material::Snow, "minecraft:snow", "minecraft:snow_block");
+            bind(Material::Sand, "minecraft:sand");
+            bind(Material::Water, "minecraft:water", "minecraft:flowing_water");
+            bind(Material::Leaves, "minecraft:oak_leaves", "minecraft:leaves");
+            bind(Material::Spruce, "minecraft:spruce_leaves");
+            bind(Material::Clay, "minecraft:terracotta", "minecraft:hardened_clay");
+
+            // Snapshot the active pack before handing the sampler to mesh workers.
+            std::vector<Palette> palettes(Preview::BiomeCount(), tiles);
+            for (int i = 0; i < Preview::BiomeCount(); ++i) {
+                const std::string biome = std::string("minecraft:") + Preview::BiomeName(i);
+                const auto tint = [&](Material type, std::array<float, 3> rgb) {
+                    palettes[i][static_cast<size_t>(type)].color = PackColor(rgb[0], rgb[1], rgb[2]);
+                };
+                tint(Material::Grass, tints.Grass(biome, 0, 0, bedrock));
+                tint(Material::Water, tints.Water(biome));
+                tint(Material::Leaves, tints.Foliage(biome, bedrock));
+                tint(Material::Spruce, tints.FoliageFor(FoliageTintKind::Evergreen, biome, bedrock));
+            }
+            return [terrain = Preview(seed), palettes = std::make_shared<const std::vector<Palette>>(
+                                                 std::move(palettes))](int x, int z, int stride) {
+                const auto point = terrain.At(x, z, stride);
+                auto sample = (*palettes)[point.biome][static_cast<size_t>(point.material)];
+                sample.height = static_cast<float>(point.height);
+                return sample;
+            };
+        }
+    }
+#endif
+
+    int LevelRenderer::RequestedDistance() const {
+        if (terrainSeed && platform::kDesktop)
+            return std::max(options.renderDistance, std::min(options.HorizonRadius(), 40));
+        return options.renderDistance;
+    }
+
+    void LevelRenderer::SetTerrainSeed(std::optional<uint64_t> seed) {
+        if (terrainSeed == seed)
+            return;
+        ClearHorizon();
+        terrainSeed = seed;
+    }
+
     void LevelRenderer::Update(Level* level, float camX, float camZ, const Frustum& frustum,
                                Dimension dimension) {
         constexpr double unattendedBudgetMs = 250.0;
@@ -80,7 +145,11 @@ namespace perlin {
             ResetAll(*level);
             context.ClearChunkMeshes();
         }
-        if (!options.HorizonRadius()) {
+        // A seed preview snapshots atlas handles for the lifetime of the cache.
+        // Wait for the same resources as the chunk mesh workers.
+        const bool loadingPalette =
+            terrainSeed && (!atlasUploaded || !blocks->Complete() || !biomeTints->Ready());
+        if (!options.HorizonRadius() || loadingPalette) {
             if (horizon) {
                 ClearHorizon();
                 context.TrimChunkCaches();
@@ -90,6 +159,11 @@ namespace perlin {
             if (!meshKey.empty())
                 InvalidateMeshes(true);
             horizon = std::make_unique<DistantTerrain>();
+#ifdef PERLIN_SINGLEPLAYER
+            if (terrainSeed && dimension == Dimension::Overworld && workers.Size())
+                horizon->SetSampler(
+                    OverworldSampler(*blocks, *biomeTints, UsesBedrockStyle(terrainLighting), *terrainSeed));
+#endif
         }
         {
             frame::ProfileScope stage(frame::Profiler::MeshDemand);
@@ -135,10 +209,11 @@ namespace perlin {
         using Clock = std::chrono::steady_clock;
         constexpr auto budget = std::chrono::microseconds(250);
         constexpr int tilesPerFrame = 4;
-        const auto deadline = std::min(maintenanceDeadline, Clock::now() + budget);
-        horizon->Select({viewChunkX, viewChunkZ}, EffectiveDistance(), options.HorizonRadius());
+        horizon->Select({viewChunkX, viewChunkZ}, EffectiveDistance(), options.HorizonRadius(), &shown);
+        horizon->SchedulePreviews(workers);
         for (ChunkPos pos : horizon->Removed())
             context.RemoveDistantTile(pos.x, pos.z);
+        const auto deadline = std::min(maintenanceDeadline, Clock::now() + budget);
         DistantTerrain::Draw draw;
         for (int i = 0; pace == BuildPace::Export || (i < tilesPerFrame && Clock::now() < deadline); ++i) {
             if (!horizon->Next(draw, horizonMesh))

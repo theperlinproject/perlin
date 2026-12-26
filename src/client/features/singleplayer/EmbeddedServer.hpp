@@ -3,6 +3,7 @@
 #include "network/Transport.hpp"
 
 #include <future>
+#include <optional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,6 +34,7 @@ namespace perlin {
         void Stop();
         bool SetPaused(bool paused);
         bool Running() const;
+        std::optional<uint64_t> TerrainSeed() const;
         SetupStatus Status() const;
         std::unique_ptr<Transport> Connect();
 

@@ -9,6 +9,7 @@
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
 #include "client/systems/blocks/BiomeTints.hpp"
 #include "client/systems/blocks/BlockLibrary.hpp"
+#include "util/Platform.hpp"
 #include "util/ThreadPool.hpp"
 #include "util/ReusableObjectPool.hpp"
 #include "world/level/Level.hpp"
@@ -24,6 +25,7 @@
 #include <deque>
 #include <future>
 #include <memory>
+#include <optional>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -152,8 +154,10 @@ namespace perlin {
         void SetServerRadius(int chunks) {
             serverRadius = chunks;
         }
+        void SetTerrainSeed(std::optional<uint64_t> seed);
+        int RequestedDistance() const;
         int EffectiveDistance() const {
-            return EffectiveViewDistance(options.renderDistance, serverRadius);
+            return EffectiveViewDistance(RequestedDistance(), serverRadius);
         }
 
     private:
@@ -304,6 +308,7 @@ namespace perlin {
         size_t queueHead = 0;
         std::chrono::steady_clock::time_point queueBuilt{};
         int queueCamX = 0x7fffffff, queueCamZ = 0, queueRadius = -1;
+        std::optional<uint64_t> terrainSeed;
         int serverRadius = 0;
         uint64_t remapSeen = 0, pluginLightingSeen = 0;
         TerrainLighting terrainLighting = TerrainLighting::Java;

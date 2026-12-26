@@ -21,7 +21,7 @@ Perlin is independently built in C++, with its own renderer, networking, and gam
 - Bedrock-compatible multiplayer over NetherNet.
 - Singleplayer powered by Perlite.
 - Cross-platform hardware-accelerated rendering through Conduit.
-- [Distant Terrain](docs/rendering/distant-terrain.md) for explored landscapes up to 2,048 chunks away.
+- [Distant Terrain](docs/rendering/distant-terrain.md) for landscapes up to 2,048 chunks away, including unexplored terrain in singleplayer.
 - Resource packs, shader packs, and server-provided interfaces.
 - WebAssembly-based modding through the Perlin API.
 - Replay Studio for recording, editing, and exporting gameplay.

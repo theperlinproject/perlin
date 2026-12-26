@@ -102,7 +102,7 @@ namespace perlin::screen {
                 m.Header("World");
             m.Toggle("Distant Terrain", options.distantTerrain);
             m.rows.back().description =
-                "Keep simplified terrain explored during this session beyond the full-detail distance.";
+                "Preview the singleplayer Overworld beyond loaded chunks. On servers, keep terrain received this session.";
             const auto renderDistanceLabel = i18n::TrOr("options.renderDistance", "Render Distance");
             if (options.distantTerrain) {
                 // A logarithmic scale leaves room for small adjustments close to the camera.
@@ -116,8 +116,7 @@ namespace perlin::screen {
                              options.horizonChunks = static_cast<int>(
                                  std::lround(minimum * std::exp2(octaves * std::clamp(f, 0.0f, 1.0f))));
                          });
-                m.rows.back().description =
-                    "Maximum distance for explored terrain. Does not request extra chunks.";
+                m.rows.back().description = "How far to draw the landscape, including distant terrain.";
             }
             const int maxDistance = platform::RenderDistanceLimit(128);
             const auto distanceToSlider = [maxDistance](int d) {
@@ -145,7 +144,7 @@ namespace perlin::screen {
                      });
             if (options.distantTerrain)
                 m.rows.back().description =
-                    "Chunk radius requested from the server at normal block resolution.";
+                    "Desktop singleplayer keeps up to the first 40 chunks at full detail even with a lower setting.";
             // Numeric probing must never send a sequence of live radius requests.
             if (m.panel && live)
                 m.rows.back().numericInput = false;

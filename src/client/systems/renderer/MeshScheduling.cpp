@@ -189,6 +189,7 @@ namespace perlin {
             batch[batchCount++] = {
                 [this, target, job, gen, remesh, cancelled, prioritize = fastBuild, lib = blocks,
                  tints = biomeTints, lighting = terrainLighting, captureSurface = bool(horizon),
+                 sample = terrainSeed ? SampleTerrainGrid : SampleTerrain,
                  lease = MeshJobLease(meshJobsOutstanding)] {
                     const auto obsolete = [&] {
                         return stopping || generation.load() != gen;
@@ -219,7 +220,7 @@ namespace perlin {
                     mesh->ComputeBounds();
                     std::unique_ptr<ChunkSurface> surface;
                     if (captureSurface)
-                        surface = std::make_unique<ChunkSurface>(SampleTerrain(job.pos, *mesh));
+                        surface = std::make_unique<ChunkSurface>(sample(job.pos, *mesh));
                     context.PrepareChunkMesh(*mesh);
                     if (cancel())
                         return;

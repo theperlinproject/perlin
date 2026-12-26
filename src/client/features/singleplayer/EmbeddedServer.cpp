@@ -197,6 +197,10 @@ namespace perlin {
                 .progress = static_cast<float>(current->step) / static_cast<float>(StartStep::Ready)};
     }
 
+    std::optional<uint64_t> EmbeddedServer::TerrainSeed() const {
+        return current ? current->local->TerrainSeed() : std::nullopt;
+    }
+
     bool EmbeddedServer::Running() const {
         return current && current->Now() <= World::Phase::Playing;
     }

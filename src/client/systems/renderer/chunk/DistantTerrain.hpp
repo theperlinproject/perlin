@@ -5,13 +5,16 @@
 #include <array>
 #include <bitset>
 #include <memory>
+#include <functional>
 #include <cstdint>
 #include <list>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace perlin {
     class Tessellator;
+    class ThreadPool;
 
     // Extracted by mesh workers. The atlas index, tint and light come from the same
     // top face, so packs, biome colors and time-of-day lighting still apply.
@@ -19,12 +22,15 @@ namespace perlin {
         float height = 0;
         uint32_t color = 0;
         uint32_t light = 0;
+        uint16_t sideTile = 0; // Zero inherits the top tile and tint.
+        bool untintedSide = false;
         bool operator==(const SurfaceSample&) const = default;
     };
     struct TerrainShell;
     struct ChunkSurface : std::array<SurfaceSample, 256> {
         std::shared_ptr<const TerrainShell> shell;
     };
+    ChunkSurface SampleTerrainGrid(ChunkPos pos, const Tessellator& mesh);
     ChunkSurface SampleTerrain(ChunkPos pos, const Tessellator& mesh);
 
     // One session's explored terrain. Only the render thread mutates the pyramid.
@@ -47,13 +53,19 @@ namespace perlin {
             uint64_t revision;
             Mask mask;
             int distanceSquared;
+            uint8_t visibleSides = 15;
+            uint8_t adjacent = 0;
             int WidthChunks() const {
                 return 2 << level;
             }
         };
 
+        using Sampler = std::function<SurfaceSample(int x, int z, int stride)>;
+        void SetSampler(Sampler sampler);
+        void SchedulePreviews(ThreadPool& workers);
         void Record(ChunkPos pos, const ChunkSurface& surface);
-        void Select(ChunkPos camera, int fullRadius, int horizonRadius);
+        using Columns = std::unordered_set<ChunkPos, ChunkPosHash>;
+        void Select(ChunkPos camera, int fullRadius, int horizonRadius, const Columns* shown = nullptr);
         // Removed before new uploads so parent and child meshes never overlap.
         const std::vector<ChunkPos>& Removed() const {
             return removed;
@@ -65,6 +77,8 @@ namespace perlin {
         size_t CachedTiles() const;
 
     private:
+        struct Previews;
+        std::shared_ptr<Previews> previews;
         struct Tile {
             std::array<SurfaceSample, kTileSide * kTileSide> cells{};
             Mask occupancy;
@@ -93,7 +107,7 @@ namespace perlin {
         std::list<ChunkPos> recentDetails;
         size_t detailBytes = 0;
         void RecordDetail(ChunkPos pos, const ChunkSurface& surface);
-        void Visit(ChunkPos origin, int level);
+        void Visit(ChunkPos origin, int level, const Columns* shown);
         void Build(const Draw& draw, const Tile& tile, Tessellator& mesh) const;
     };
 }

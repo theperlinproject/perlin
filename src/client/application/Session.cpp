@@ -283,9 +283,15 @@ namespace perlin {
                                     : options.glass == "connectedClear" ? 2
                                     : options.glass == "clear"          ? 3
                                                                         : 0);
-        if (live && live->Loading().RequestedRadius() != options.renderDistance) {
-            live->Loading().SetChunkRadius(options.renderDistance);
-            live->Loading().maxViewDistance = std::max(32, options.renderDistance);
+#ifdef PERLIN_SINGLEPLAYER
+        const bool localTerrain =
+            live && options.HorizonRadius() && live->World().DimensionId() == 0 && !replayCtl.Playing();
+        levelRenderer->SetTerrainSeed(localTerrain ? singleplayerServer.TerrainSeed() : std::nullopt);
+#endif
+        const int requested = levelRenderer->RequestedDistance();
+        if (live && live->Loading().RequestedRadius() != requested) {
+            live->Loading().SetChunkRadius(requested);
+            live->Loading().maxViewDistance = std::max(32, requested);
             live->RequestChunkRadiusNow();
         }
         levelRenderer->SetServerRadius(live ? live->Loading().GrantedRadius() : 0);
