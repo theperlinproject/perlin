@@ -458,36 +458,29 @@ namespace perlin {
 
 #if PERLIN_API_REVISION >= 15
         {
-            std::unique_ptr<discord::Client> retired;
+            std::optional<Deps::DiscordPresence> next;
+            bool send = false;
             {
                 std::lock_guard lock(modHooks.mutex);
                 const auto& [until, d] = modHooks.discordPresence;
                 const bool active = d.enabled && !d.appId.empty() && now < until;
                 if (!active) {
-                    if (modHooks.discordClient && modHooks.discordLast.has_value()) {
-                        modHooks.discordClient->Set(std::nullopt);
+                    if (modHooks.discordLast.has_value()) {
                         modHooks.discordLast.reset();
+                        send = true;
                     }
                 } else {
-                    if (modHooks.discordAppId != d.appId) {
-                        retired = std::move(modHooks.discordClient);
-                        modHooks.discordAppId = d.appId;
-                        modHooks.discordLast.reset();
-                        modHooks.discordClient = std::make_unique<discord::Client>(d.appId);
-                    }
-                    discord::Presence p;
-                    p.details = d.details;
-                    p.state = d.state;
-                    p.largeImage = d.largeImage;
-                    p.largeText = d.largeText;
-                    p.smallImage = d.smallImage;
-                    p.smallText = d.smallText;
+                    Deps::DiscordPresence p{d.appId,      d.details,   d.state,
+                                            d.largeImage, d.largeText, d.smallImage, d.smallText};
                     if (!modHooks.discordLast || *modHooks.discordLast != p) {
                         modHooks.discordLast = p;
-                        modHooks.discordClient->Set(std::move(p));
+                        next = std::move(p);
+                        send = true;
                     }
                 }
             }
+            if (send && deps.setDiscordPresence)
+                deps.setDiscordPresence(next);
         }
 #endif
 

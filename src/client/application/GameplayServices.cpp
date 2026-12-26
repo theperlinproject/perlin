@@ -190,6 +190,30 @@ namespace perlin {
                 return args.headless;
             },
             &packManager.Lights(),
-            &notifications}};
+            &notifications
+#if PERLIN_API_REVISION >= 15
+            ,
+            [client = std::shared_ptr<discord::Client>{}, appId = std::string{}](
+                const std::optional<ModHost::Deps::DiscordPresence>& next) mutable {
+                if (!next) {
+                    if (client)
+                        client->Set(std::nullopt);
+                    return;
+                }
+                if (appId != next->appId) {
+                    appId = next->appId;
+                    client = std::make_shared<discord::Client>(appId);
+                }
+                discord::Presence p;
+                p.details = next->details;
+                p.state = next->state;
+                p.largeImage = next->largeImage;
+                p.largeText = next->largeText;
+                p.smallImage = next->smallImage;
+                p.smallText = next->smallText;
+                client->Set(std::move(p));
+            }
+#endif
+        }};
     }
 }

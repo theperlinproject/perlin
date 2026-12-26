@@ -26,9 +26,6 @@
 #include "client/systems/renderer/Fog.hpp"
 #include "client/ui/Hud.hpp"
 #include "util/ModSocket.hpp"
-#if PERLIN_API_REVISION >= 15
-#include "client/services/discord/DiscordRpc.hpp"
-#endif
 
 #include <array>
 #include <atomic>
@@ -129,6 +126,19 @@ namespace perlin {
             std::function<bool()> headless;
             LightRegistry* lighting = nullptr;
             ui::Notifications* notifications = nullptr;
+#if PERLIN_API_REVISION >= 15
+            struct DiscordPresence {
+                std::string appId;
+                std::string details;
+                std::string state;
+                std::string largeImage;
+                std::string largeText;
+                std::string smallImage;
+                std::string smallText;
+                bool operator==(const DiscordPresence&) const = default;
+            };
+            std::function<void(const std::optional<DiscordPresence>&)> setDiscordPresence;
+#endif
         };
 
         explicit ModHost(Deps d) : deps(std::move(d)) {}
@@ -295,9 +305,7 @@ namespace perlin {
             std::pair<TimePoint, abi::HotbarSelectionData> hotbarSelection;
 #if PERLIN_API_REVISION >= 15
             std::pair<TimePoint, abi::DiscordPresenceData> discordPresence;
-            std::string discordAppId;
-            std::unique_ptr<discord::Client> discordClient;
-            std::optional<discord::Presence> discordLast;
+            std::optional<Deps::DiscordPresence> discordLast;
 #endif
             std::pair<TimePoint, abi::ClientTimeData> time;
             std::pair<TimePoint, abi::ClientWeatherData> weather;
