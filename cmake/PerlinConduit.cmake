@@ -10,6 +10,12 @@ if(NOT TARGET conduit::conduit)
     set(PERLIN_CONDUIT_DIR "${_local_default}" CACHE PATH "Optional separate local Conduit checkout")
     unset(_local_default)
     set(_perlin_conduit_revision "9e93195074579fd6ccd52b1936299f394dc4e4d6")
+    # An older build folder keeps the commit that was pinned then. Follow the pin unless another tag was chosen.
+    if(PERLIN_CONDUIT_TAG STREQUAL PERLIN_CONDUIT_PINNED
+            OR PERLIN_CONDUIT_TAG STREQUAL "b1a9baf232691263d12b4e3ec6fb2e987be7c264")
+        unset(PERLIN_CONDUIT_TAG CACHE)
+    endif()
+    set(PERLIN_CONDUIT_PINNED "${_perlin_conduit_revision}" CACHE INTERNAL "The Conduit commit that Perlin pins")
     set(PERLIN_CONDUIT_TAG "${_perlin_conduit_revision}" CACHE STRING "Conduit Git commit, branch or tag")
     set(CONDUIT_BUILD_TESTS OFF CACHE BOOL "Build Conduit tests")
     set(CONDUIT_INSTALL OFF CACHE BOOL "Generate Conduit install target")
