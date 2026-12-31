@@ -108,6 +108,7 @@ namespace perlin::heldbuild {
 
     void HeldBuild::Stop() {
         hasDirection = hasLastBuilt = false;
+        purpose = Purpose::None;
         attempt.reset();
     }
 

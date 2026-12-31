@@ -777,7 +777,8 @@ void AppPlatform_SDL::PumpFrame() {
         while (game->GetInput().TakeFinger(finger))
             ApplyFinger(finger, game->GetInput());
         touch.Update(game->GetInput());
-        game->GetInput().SetTouchInteract(touchMode && touch.TouchInteraction());
+        // A captured mouse always aims at the crosshair, also while a key mapper sends touches.
+        game->GetInput().SetTouchInteract(touchMode && !cursorCaptured && touch.TouchInteraction());
     }
 
     if (game) {

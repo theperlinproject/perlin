@@ -247,6 +247,11 @@ TEST(HeldBuild, TheFirstClickDecidesWhatTheHeldButtonDoes) {
     EXPECT_TRUE(build.BuildsOnUsableBlocks()) << "a line of blocks goes on over a door";
     build.Used(3400 * ms, true);
     EXPECT_TRUE(build.MayBuild()) << "only the first click counts";
+
+    build.Start(60, true);
+    build.Used(4000 * ms, false);
+    build.Stop();
+    EXPECT_TRUE(build.MayBuild()) << "a new press may build, also when it began with another item";
 }
 
 TEST(HeldBuild, FastPlayersBuildFaster) {
