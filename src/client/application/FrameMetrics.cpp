@@ -1,6 +1,7 @@
 #include "client/application/ClientApplication.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/platform/crash/CrashHandler.hpp"
+#include "client/systems/diagnostics/FrameBound.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -41,6 +43,7 @@ namespace perlin {
             std::chrono::steady_clock::time_point start{}, last{};
             double cpuStart = 0, gpuSum = 0;
             uint32_t gpuFrames = 0;
+            RenderContext::DriverWork driver;
             std::string settings;
         };
         static Window w;
@@ -55,6 +58,7 @@ namespace perlin {
         if (w.last.time_since_epoch().count() == 0) {
             w.start = w.last = now;
             w.cpuStart = performance::CurrentThreadCpuMilliseconds();
+            w.driver = renderer->TotalDriverWork();
             w.frameMs.reserve(4096);
             return;
         }
@@ -92,14 +96,33 @@ namespace perlin {
         const double frameMs = total / frames;
         const double cpuMs = (cpuNow - w.cpuStart) / frames;
         const double sampledGpuMs = renderer->TakeLogGpuMs();
+        const auto driver = renderer->TotalDriverWork();
+        if (driver.draws < w.driver.draws) // another graphics device started again at 0
+            w.driver = {};
+        const auto spent = [](uint64_t now, uint64_t before, double count) {
+            return count > 0 ? static_cast<double>(now - before) * 1e-6 / count : -1.0;
+        };
+        const double timedGpuMs =
+            spent(driver.gpuNs, w.driver.gpuNs, static_cast<double>(driver.gpuFrames - w.driver.gpuFrames));
         // The other times may be left over from a measurement that ended long ago.
-        const double gpuMs = sampledGpuMs >= 0 ? sampledGpuMs : w.gpuFrames ? w.gpuSum / w.gpuFrames : -1.0;
+        const double gpuMs = sampledGpuMs >= 0 ? sampledGpuMs
+                             : timedGpuMs >= 0 ? timedGpuMs
+                             : w.gpuFrames     ? w.gpuSum / w.gpuFrames
+                                               : -1.0;
+        const double driverMs = driver.threadNs ? spent(driver.threadNs, w.driver.threadNs, frames) : -1.0;
+        const double swapMs = driver.presentNs ? spent(driver.presentNs, w.driver.presentNs, frames) : -1.0;
         const int cap = effectiveFrameLimit();
-        const bool limited = options.vsync || cap > 0 || (loop->frameStatsAway && options.backgroundFps > 0);
-        const char* bound = limited && frameMs > std::max(cpuMs, gpuMs) * 1.3 ? "fps limit"
-                            : gpuMs < 0                                       ? "unknown"
-                            : gpuMs >= cpuMs * 0.9                            ? "gpu"
-                                                                              : "cpu";
+        const double refreshHz = platform ? platform->DisplayRefreshHz() : 0.0;
+        const auto period = [](double perSecond) {
+            return perSecond > 0 ? 1000.0 / perSecond : 0.0;
+        };
+        const char* bound = diagnostics::FrameBound(
+            {.frame = frameMs,
+             .cpu = cpuMs,
+             .gpu = gpuMs,
+             .driver = driverMs,
+             .shortest = std::max({period(cap), options.vsync ? period(refreshHz) : 0.0,
+                                   loop->frameStatsAway ? period(options.backgroundFps) : 0.0})});
         // Log checks its format string at compile time: numbers are rounded here, not with {:.1f}.
         char line[256];
         std::snprintf(
@@ -116,9 +139,20 @@ namespace perlin {
             "vsync={} refresh_hz={} max_fps={} effective_cap={} away={} background_fps={}",
             line, renderer->RendererName(), uptime, profiler.Summary().Take(), layout.passes,
             layout.controls / passes, layout.rebuilt / passes, levelRenderer->MeshedChunks(),
-            loop->frameEntities.size(), sysinfo::ProcessMemory() >> 20, options.vsync,
-            platform ? platform->DisplayRefreshHz() : 0.0, options.maxFps, cap, loop->frameStatsAway,
-            options.backgroundFps);
+            loop->frameEntities.size(), sysinfo::ProcessMemory() >> 20, options.vsync, refreshHz,
+            options.maxFps, cap, loop->frameStatsAway, options.backgroundFps);
+        const auto each = [&](uint64_t now, uint64_t before) {
+            return static_cast<uint64_t>(std::llround(static_cast<double>(now - before) / frames));
+        };
+        std::snprintf(line, sizeof line, "driver thread %.2f ms, swap %.2f ms, gpu %.2f ms", driverMs, swapMs,
+                      gpuMs);
+        Log("perf",
+            "graphics per frame: {}; {} draws, {} pipelines, {} bind groups, {} submits; "
+            "buffers {} MB, textures {} MB; thermal {}, power saver {}, game mode {}",
+            line, each(driver.draws, w.driver.draws), each(driver.pipelineBinds, w.driver.pipelineBinds),
+            each(driver.groupBinds, w.driver.groupBinds), each(driver.submits, w.driver.submits),
+            driver.bufferBytes >> 20, driver.textureBytes >> 20, gameSignals.thermal, gameSignals.saver,
+            gameSignals.mode);
         if (auto settings = DescribeGraphics(options); settings != w.settings) {
             Log("perf", "settings: {}", settings);
             w.settings = std::move(settings);
@@ -131,6 +165,7 @@ namespace perlin {
         w.gpuFrames = 0;
         w.start = now;
         w.cpuStart = cpuNow;
+        w.driver = driver;
     }
 
     void ClientApplication::recordFrameStats(bool submitted) {

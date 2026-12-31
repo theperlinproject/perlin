@@ -39,6 +39,8 @@
         android:resizeableActivity="true"
         android:theme="@style/PerlinGame">
 
+        <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
+
         <activity
             android:name=".LauncherActivity"
             android:label="@string/app_name"

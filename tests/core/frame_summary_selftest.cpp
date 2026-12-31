@@ -1,4 +1,5 @@
 #include "client/systems/diagnostics/FrameProfiler.hpp"
+#include "client/systems/diagnostics/FrameBound.hpp"
 #include "client/systems/diagnostics/FrameSummary.hpp"
 
 #include <gtest/gtest.h>
@@ -83,4 +84,14 @@ TEST(FrameSummary, StagesCountWithoutTheOnesInside) {
     EXPECT_EQ(text.find("entities"), std::string::npos) << text;
     EXPECT_EQ(text.find("hud"), std::string::npos) << "only the thread that draws counts: " << text;
     EXPECT_NE(text.find("other"), std::string::npos) << text;
+}
+
+TEST(FrameBound, NamesWhatTheFrameWaitsFor) {
+    using perlin::diagnostics::FrameBound;
+    EXPECT_STREQ(FrameBound({.frame = 8.4, .cpu = 2, .gpu = 5, .shortest = 8.33}), "fps limit");
+    EXPECT_STREQ(FrameBound({.frame = 12.6, .cpu = 5.3, .shortest = 3.47}), "unknown")
+        << "far slower than the limit, and nothing explains it";
+    EXPECT_STREQ(FrameBound({.frame = 12.6, .cpu = 3, .gpu = 11.9, .driver = 4, .shortest = 3.47}), "gpu");
+    EXPECT_STREQ(FrameBound({.frame = 12.6, .cpu = 3, .gpu = 5, .driver = 11}), "driver");
+    EXPECT_STREQ(FrameBound({.frame = 12.6, .cpu = 12, .gpu = 5, .driver = 6}), "cpu");
 }

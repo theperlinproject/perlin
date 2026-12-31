@@ -226,6 +226,22 @@ namespace perlin {
         return initialized ? const_cast<gpu::Gpu&>(gpu).Caps().adapter.name : std::string();
     }
 
+    RenderContext::DriverWork RenderContext_rhi::TotalDriverWork() const {
+        if (!initialized)
+            return {};
+        const auto s = const_cast<gpu::Gpu&>(gpu).Dev().stats();
+        return {.draws = s.draws,
+                .submits = s.submits,
+                .pipelineBinds = s.pipeline_binds,
+                .groupBinds = s.bind_group_binds,
+                .threadNs = s.driver_thread_ns,
+                .presentNs = s.present_ns,
+                .gpuNs = s.gpu_time_ns,
+                .gpuFrames = s.gpu_time_frames,
+                .bufferBytes = s.buffer_bytes,
+                .textureBytes = s.texture_bytes};
+    }
+
     bool RenderContext_rhi::Initialize(RenderSurface& p, const Options& options) {
         surface = &p;
 #if defined(_WIN32) && !defined(PERLIN_UWP)

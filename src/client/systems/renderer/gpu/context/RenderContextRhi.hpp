@@ -189,6 +189,7 @@ namespace perlin {
         GpuWork LastGpuWork() const override {
             return lastGpuWork;
         }
+        DriverWork TotalDriverWork() const override;
         bool PresentGenerated(int index, int total, double phase) override;
         bool CanGenerateFrames() const override {
             return initialized && !offscreen && !fgenBlocked && ProgramIndex(Program::FrameGen) >= 0;

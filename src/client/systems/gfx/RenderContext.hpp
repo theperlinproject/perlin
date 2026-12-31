@@ -406,6 +406,16 @@ namespace perlin {
         virtual GpuWork LastGpuWork() const {
             return {};
         }
+        // Totals since the graphics device was made. What a backend cannot tell stays 0.
+        struct DriverWork {
+            uint64_t draws = 0, submits = 0, pipelineBinds = 0, groupBinds = 0;
+            uint64_t threadNs = 0, presentNs = 0; // of the thread that runs the driver
+            uint64_t gpuNs = 0, gpuFrames = 0;
+            uint64_t bufferBytes = 0, textureBytes = 0; // right now
+        };
+        virtual DriverWork TotalDriverWork() const {
+            return {};
+        }
         // phase: how far past the last real frame this one is shown, in real-frame cycles (index/total when unknown)
         virtual bool PresentGenerated(int, int, double) {
             return false;

@@ -241,6 +241,9 @@ namespace perlin::gpu {
         dop.merge_adjacent_indirect_draws = false;
         dop.async_pipelines = s.asyncPipelines && !s.offscreen && !gfxdebug::Attached();
         dop.allow_async_compute = s.allowAsyncCompute;
+#ifdef __ANDROID__
+        dop.sample_gpu_time = true;
+#endif
         ApplyPipelineWorkers(dop, s.pipelineThreads);
         settings.ringChunkBytes = std::clamp<uint64_t>(s.ringChunkBytes, 1ull << 20, 16ull << 20);
         device = instance->create_device(dop);

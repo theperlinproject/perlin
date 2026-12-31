@@ -9,7 +9,7 @@ if(NOT TARGET conduit::conduit)
     endif()
     set(PERLIN_CONDUIT_DIR "${_local_default}" CACHE PATH "Optional separate local Conduit checkout")
     unset(_local_default)
-    set(_perlin_conduit_revision "b1a9baf232691263d12b4e3ec6fb2e987be7c264")
+    set(_perlin_conduit_revision "9e93195074579fd6ccd52b1936299f394dc4e4d6")
     set(PERLIN_CONDUIT_TAG "${_perlin_conduit_revision}" CACHE STRING "Conduit Git commit, branch or tag")
     set(CONDUIT_BUILD_TESTS OFF CACHE BOOL "Build Conduit tests")
     set(CONDUIT_INSTALL OFF CACHE BOOL "Generate Conduit install target")
@@ -19,7 +19,7 @@ if(NOT TARGET conduit::conduit)
         include(FetchContent)
         set(_perlin_conduit_repository "https://github.com/theperlinproject/conduit.git")
         if(PERLIN_CONDUIT_TAG STREQUAL _perlin_conduit_revision)
-            # A fresh clone can fetch the pinned commit from the source branch of Conduit PR #16.
+            # A fresh clone can fetch the pinned commit from the source branch of the Conduit PR.
             set(_perlin_conduit_repository "https://github.com/NaySurGithub/conduit.git")
         endif()
         FetchContent_Declare(conduit
