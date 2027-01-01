@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <initializer_list>
 #include <map>
 #include <mutex>
@@ -96,6 +97,9 @@ namespace perlin {
         }
 
         bool ApplyCustom(const std::string& vanillaRpRoot, double budgetMs = 0);
+        // Reads the lists of all server packs on a thread of its own, which takes up to a second on a phone.
+        // ApplyCustom does not wait for a disk once this is true.
+        bool PrepareCustom(const std::string& vanillaRpRoot);
         static int CustomBuildDone() {
             return customBuildDone.load(std::memory_order_relaxed);
         }
@@ -274,8 +278,6 @@ namespace perlin {
         mutable std::unordered_map<int32_t, bool> unknownLogged;
         mutable std::vector<const BlockAppearance*> localLook;
         mutable std::mutex lookMutex;
-        void BuildCustomContext(const std::string& vanillaRpRoot, const std::vector<std::string>& serverDirs,
-                                const std::string& ctxKey);
         int ResolveCustomFace(const CustomBlockDef& def, const std::map<std::string, std::string>& faceTex,
                               std::initializer_list<const char*> faces, std::string& pathOut,
                               const std::string& vanillaRpRoot);
@@ -295,6 +297,12 @@ namespace perlin {
             std::unordered_map<std::string, std::map<std::string, std::string>> legacyFaces;
             std::unordered_map<std::string, Flipbook> flipbooks;
         } customCtx;
+        static CustomContext ReadCustomContext(const std::string& vanillaRpRoot,
+                                               const std::vector<std::string>& serverDirs, std::string key);
+        static std::string CustomContextKey(const std::string& vanillaRpRoot,
+                                            const std::vector<std::string>& serverDirs);
+        void UseCustomContext(CustomContext context);
+        std::future<CustomContext> customCtxJob;
         mutable std::shared_mutex alphaMutex;
     };
 

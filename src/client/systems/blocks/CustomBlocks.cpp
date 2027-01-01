@@ -146,19 +146,20 @@ namespace perlin {
         }
     }
 
-    void BlockLibrary::BuildCustomContext(const std::string& vanillaRpRoot,
-                                          const std::vector<std::string>& serverDirs,
-                                          const std::string& ctxKey) {
-        customCtx = CustomContext{};
-        localTextureReads.Clear();
-        customCtx.key = ctxKey;
-        // Decode server images only when a block actually references them. A
-        // large server pack may include hundreds of unrelated cosmetics and
-        // decorative sheets; scanning them all eagerly delays the first frame.
-        serverTextureReads.Clear();
-        serverTextureIndex.Clear();
-        texturePackDirsValid = false;
-        ReadServerTexturePaths(serverDirs, customCtx.pathByKey);
+    std::string BlockLibrary::CustomContextKey(const std::string& vanillaRpRoot,
+                                               const std::vector<std::string>& serverDirs) {
+        std::string key = vanillaRpRoot;
+        for (const std::string& dir : serverDirs)
+            key += "|" + dir;
+        return key;
+    }
+
+    BlockLibrary::CustomContext BlockLibrary::ReadCustomContext(const std::string& vanillaRpRoot,
+                                                                const std::vector<std::string>& serverDirs,
+                                                                std::string key) {
+        CustomContext context;
+        context.key = std::move(key);
+        ReadServerTexturePaths(serverDirs, context.pathByKey);
         for (const auto& dir : serverDirs) {
             const auto doc =
                 json::Document::Parse(file::Read(dir + "/textures/flipbook_textures.json"), true);
@@ -167,12 +168,41 @@ namespace perlin {
             for (const auto def : doc->root().items()) {
                 auto animation = ParseFlipbook(def);
                 if (!animation.atlasTile.empty() && !animation.path.empty())
-                    customCtx.flipbooks.insert_or_assign(animation.atlasTile, std::move(animation));
+                    context.flipbooks.insert_or_assign(animation.atlasTile, std::move(animation));
             }
         }
-        ReadVanillaTexturePaths(vanillaRpRoot, customCtx.vanillaPathByKey);
-        ReadLegacyFaces(serverDirs, customCtx.legacyFaces);
-        ScanTextureStems(serverDirs, customCtx.stems);
+        ReadVanillaTexturePaths(vanillaRpRoot, context.vanillaPathByKey);
+        ReadLegacyFaces(serverDirs, context.legacyFaces);
+        ScanTextureStems(serverDirs, context.stems);
+        return context;
+    }
+
+    void BlockLibrary::UseCustomContext(CustomContext context) {
+        customCtx = std::move(context);
+        localTextureReads.Clear();
+        // Decode server images only when a block actually references them. A
+        // large server pack may include hundreds of unrelated cosmetics and
+        // decorative sheets; scanning them all eagerly delays the first frame.
+        serverTextureReads.Clear();
+        serverTextureIndex.Clear();
+        texturePackDirsValid = false;
+    }
+
+    bool BlockLibrary::PrepareCustom(const std::string& vanillaRpRoot) {
+        if (customCtxJob.valid()) {
+            if (customCtxJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return false;
+            UseCustomContext(customCtxJob.get());
+        }
+        std::vector<std::string> dirs = serverPacks.Directories();
+        std::string key = CustomContextKey(vanillaRpRoot, dirs);
+        if (customCtx.key == key)
+            return true;
+        customCtxJob = std::async(std::launch::async,
+                                  [vanillaRpRoot, dirs = std::move(dirs), key = std::move(key)]() mutable {
+                                      return ReadCustomContext(vanillaRpRoot, dirs, std::move(key));
+                                  });
+        return false;
     }
 
     int BlockLibrary::FetchCustomAnimation(const std::string& atlasTile, const std::string& path,
@@ -324,11 +354,8 @@ namespace perlin {
         std::vector<CustomBlockDef> defs = serverBlocks.Take();
 
         const std::vector<std::string> serverDirs = serverPacks.Directories();
-        std::string ctxKey = vanillaRpRoot;
-        for (const std::string& dir : serverDirs)
-            ctxKey += "|" + dir;
-        if (customCtx.key != ctxKey)
-            BuildCustomContext(vanillaRpRoot, serverDirs, ctxKey);
+        if (std::string key = CustomContextKey(vanillaRpRoot, serverDirs); customCtx.key != key)
+            UseCustomContext(ReadCustomContext(vanillaRpRoot, serverDirs, std::move(key)));
         const auto& stems = customCtx.stems;
         bool any = false;
         const BlockGeometry::FetchFn fetchGeometry =

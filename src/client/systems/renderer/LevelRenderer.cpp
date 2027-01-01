@@ -297,7 +297,8 @@ namespace perlin {
             const bool packsSettling = serverPackReloadPending || serverPacks.Mounting();
             const bool wantCustomBuild =
                 !packsSettling && serverBlocks.Pending() &&
-                (fastBuild || now - lastCustomBuild >= std::chrono::milliseconds(60));
+                (fastBuild || now - lastCustomBuild >= std::chrono::milliseconds(60)) &&
+                blocks->PrepareCustom(options.bedrockSamplesDir + "/repo/resource_pack");
             // ApplyCustom grows the live appearance table, geometry and atlas
             // that mesh workers read without a lock. Running it while workers
             // are meshing corrupted memory and crashed on servers with many
