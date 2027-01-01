@@ -137,9 +137,11 @@ namespace perlin {
             action.log = "Benchmark timed out waiting for the generated world";
         } else
             action = benchmark->Step(seen);
+        // Far views take minutes to generate. A kept world lets the next test start from the saved one.
+        const bool keepWorld = scene && PERLIN_ENV("PERLIN_SCENE_TEST_KEEP_WORLD");
         if (action.join)
             joinSingleplayer(paths::DataDir() + (scene ? "/benchmarks/scene-world" : "/benchmark-world"),
-                             action.join->seed, action.join->mode, false);
+                             action.join->seed, action.join->mode, keepWorld);
         for (const std::string& command : action.commands)
             session->SendCommand(command);
         if (action.log)

@@ -59,6 +59,7 @@ The terrain comes from the embedded server. Test actors are local render inputs 
 | PERLIN_SCENE_TEST_WARMUP | 15 | 0 to 600 seconds |
 | PERLIN_SCENE_TEST_SEED | 8675309 | 1 to 9223372036854775807 |
 | PERLIN_SCENE_TEST_OUTPUT | automatic | JSON file path |
+| PERLIN_SCENE_TEST_KEEP_WORLD | unset | Set to 1 to save the world in `benchmarks/scene-world` and start from it next time |
 
 Large radii and tens of thousands of actors can consume several GB. The warmup timer starts after world entry. Generation continues during recording if the world has not settled. Review the actual granted and effective distances, uploaded columns at start and end, and peak pending work. Increase warmup when measuring a stationary fully loaded view. Use a short warmup to study streaming stalls.
 
