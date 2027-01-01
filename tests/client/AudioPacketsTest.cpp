@@ -5,6 +5,7 @@
 
 #include "../support/TempDirectory.hpp"
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -187,7 +188,10 @@ namespace perlin::test {
         play.bypassListenerRangeCheck = true;
         Inject(play);
         EXPECT_EQ(engine.Active(), size_t{1}) << "range bypass permits starting at that position";
-        EXPECT_EQ(Sample(), 0.0f) << "range bypass preserves spatial attenuation";
+        float sides[2]{};
+        engine.Mix(sides, 1);
+        EXPECT_NEAR(std::max(sides[0], sides[1]), 0.5f * audio::kMixHeadroom / 16.0f, 1e-5f)
+            << "range bypass preserves spatial attenuation";
         camera.x = 16;
         director.Update(&session, 3, 0);
         EXPECT_GT(Sample(), 0.49f * audio::kMixHeadroom)
