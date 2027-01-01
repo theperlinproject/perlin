@@ -1,7 +1,7 @@
 #include "client/systems/blocks/BeaconShape.hpp"
 
 #include "world/level/Level.hpp"
-#include "world/level/block/BlockRegistry.hpp"
+#include "world/level/block/Blocks.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
 
 #include <algorithm>
