@@ -931,8 +931,9 @@ namespace perlin::ui {
                     }
             }
             // Vines and sculk veins cover the faces of a block, but the item is one flat picture of them.
-            if (display.found && display.kind == itemdisplay::Entry::Kind::Flat && s && s->block &&
-                !s->generic && blocks && blocks->Ready()) {
+            constexpr std::string_view kCovers[] = {"vine", "glow_lichen", "sculk_vein", "resin_clump"};
+            if (std::ranges::contains(kCovers, base) && s && s->block && !s->generic && blocks &&
+                blocks->Ready()) {
                 const BlockAppearance* look = blocks->LookByName("minecraft:" + base);
                 const int tile = !look ? 0 : look->side ? look->side : look->top;
                 if (tile > 0 && blocks->TilePixels(tile, out.pixels)) {
