@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <random>
 #include <thread>
@@ -272,6 +273,83 @@ TEST(RenderMemory, RegionalMeshTest) {
     for (const auto index : indices)
         EXPECT_LT(index, vertices.size());
 }
+namespace {
+    // A lake of 16x16 blocks that is 8/9 of a block deep. `slope` lowers one corner of the last block.
+    void AddLake(Tessellator& tess, float y, bool slope = false) {
+        const float c[4][3] = {
+            {0.2f, 0.4f, 0.8f}, {0.2f, 0.4f, 0.8f}, {0.2f, 0.4f, 0.8f}, {0.2f, 0.4f, 0.8f}};
+        constexpr float lo = (1.0f / 32) / 128, hi = (31.0f / 32) / 128;
+        const float uv[4][2] = {{lo, lo}, {lo, hi}, {hi, hi}, {hi, lo}};
+        const float light[4][2] = {{0, 15}, {0, 15}, {0, 15}, {0, 15}};
+        const float top = y + 8.0f / 9.0f;
+        for (int z = 0; z < 16; ++z)
+            for (int x = 0; x < 16; ++x) {
+                const float a = float(x), b = float(z);
+                // The average of several equal heights is off by a rounding error.
+                const float rough = x % 3 ? top : std::nextafter(top, 0.0f);
+                const float last = slope && x == 15 && z == 15 ? top - 0.2f : top;
+                const float v[4][3] = {{a, rough, b}, {a + 1, top, b}, {a + 1, last, b + 1}, {a, top, b + 1}};
+                tess.AddQuad(v, c, uv, false, light, nullptr, 1.0f, 0.6f);
+            }
+    }
+}
+
+TEST(RenderMemory, FlatWaterBecomesOneFace) {
+    Tessellator tess;
+    tess.Begin();
+    tess.SetLayer(RenderLayer::TranslucentCull);
+    tess.EnterSection(3);
+    AddLake(tess, 62.0f);
+    tess.EnterSection(4);
+    AddLake(tess, 70.0f, true);
+    tess.End();
+    ASSERT_EQ(tess.Sections().size(), 2u);
+    const auto layer = static_cast<size_t>(RenderLayer::TranslucentCull);
+    EXPECT_EQ(tess.Sections()[0].count[layer], 6u);
+    const auto& q = tess.Vertices();
+    float west = 16, east = 0, north = 16, south = 0, uHigh = 0, vHigh = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        west = std::min(west, q[i].x);
+        east = std::max(east, q[i].x);
+        north = std::min(north, q[i].z);
+        south = std::max(south, q[i].z);
+        uHigh = std::max(uHigh, q[i].u);
+        vHigh = std::max(vHigh, q[i].v);
+        EXPECT_NEAR(q[i].y, 62.0f + 8.0f / 9.0f, 1e-3f);
+    }
+    EXPECT_EQ(west, 0.0f);
+    EXPECT_EQ(east, 16.0f);
+    EXPECT_EQ(north, 0.0f);
+    EXPECT_EQ(south, 16.0f);
+    EXPECT_NEAR(uHigh, 16.0f, 1e-2f);
+    EXPECT_NEAR(vHigh, 16.0f, 1e-2f);
+    // The sloped block stays as it is, and the rest of its lake still merges.
+    EXPECT_GE(tess.Sections()[1].count[layer], 12u);
+    EXPECT_LE(tess.Sections()[1].count[layer], 24u);
+}
+
+TEST(RenderMemory, WaterKeepsItsFacesWhenOrderMatters) {
+    const auto layer = static_cast<size_t>(RenderLayer::TranslucentCull);
+    Tessellator tess;
+    tess.Begin();
+    tess.SetLayer(RenderLayer::TranslucentCull);
+    tess.EnterSection(3);
+    AddLake(tess, 50.0f);
+    AddLake(tess, 54.0f);
+    tess.End();
+    EXPECT_EQ(tess.Sections()[0].count[layer], 2u * 256u * 6u);
+
+    Tessellator::SetMergeWater(false);
+    Tessellator packed;
+    packed.Begin();
+    packed.SetLayer(RenderLayer::TranslucentCull);
+    packed.EnterSection(3);
+    AddLake(packed, 62.0f);
+    packed.End();
+    Tessellator::SetMergeWater(true);
+    EXPECT_EQ(packed.Sections()[0].count[layer], 256u * 6u);
+}
+
 TEST(RenderMemory, HalfLayoutTest) {
     Tessellator tess;
     std::mt19937 rng(48259);

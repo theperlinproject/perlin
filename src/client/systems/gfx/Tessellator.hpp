@@ -85,6 +85,13 @@ namespace perlin {
         static bool MergeFaces() {
             return mergeFaces.load(std::memory_order_relaxed);
         }
+        // Shader packs move the corners of water, so they need one face for each block.
+        static void SetMergeWater(bool on) {
+            mergeWater.store(on, std::memory_order_relaxed);
+        }
+        static bool MergeWater() {
+            return mergeWater.load(std::memory_order_relaxed);
+        }
         size_t MergedAway() const {
             return mergedAway;
         }
@@ -237,7 +244,8 @@ namespace perlin {
         std::vector<QuadInfo> quads;
         std::array<std::array<std::vector<uint32_t>, kFaceGroups>, kSplitLayers> pending;
         void FlushFaces();
-        void MergeGroup(std::vector<uint32_t>& group, int normalGroup);
+        void MergeGroup(std::vector<uint32_t>& group, int normalGroup, const float* level = nullptr);
+        void MergeWaterSurface(size_t first);
         void TurnQuad(size_t quad, int turns);
         void Compact();
         std::vector<uint8_t> dead;
@@ -246,6 +254,7 @@ namespace perlin {
         size_t mergedAway = 0;
         bool merging = false;
         static inline std::atomic<bool> mergeFaces{true};
+        static inline std::atomic<bool> mergeWater{true};
         struct QuadEdges {
             float e0[3], e1[3];
             float d0u, d0v, d1u, d1v;

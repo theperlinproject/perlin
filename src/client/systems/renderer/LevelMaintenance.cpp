@@ -41,6 +41,10 @@ namespace perlin {
             cullLeavesApplied = options.cullInnerLeaves;
             InvalidateMeshes(true);
         }
+        if (const bool mergeWater = options.shaderPack.empty(); mergeWater != Tessellator::MergeWater()) {
+            Tessellator::SetMergeWater(mergeWater);
+            InvalidateMeshes(true);
+        }
         {
             const auto now = std::chrono::steady_clock::now();
             if (lastUpdate.time_since_epoch().count() != 0) {

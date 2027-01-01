@@ -219,7 +219,8 @@ namespace perlin {
             q[i].tangent = frame.tangent + Ao(q[i]);
     }
 
-    void Tessellator::MergeGroup(std::vector<uint32_t>& group, int normalGroup) {
+    // With `level` only the faces at exactly that height merge, and they may lie inside a block.
+    void Tessellator::MergeGroup(std::vector<uint32_t>& group, int normalGroup, const float* level) {
         static constexpr int kNormalAxis[kFaceGroups] = {0, 1, 2, -1, 2, 1, 0};
         const int n = kNormalAxis[normalGroup];
         const size_t quadCount = group.size() / 6;
@@ -260,7 +261,8 @@ namespace perlin {
                     minA = std::min(minA, p[a]);
                     minB = std::min(minB, p[b]);
                 }
-                ok = ok && minA == std::floor(minA) && minB == std::floor(minB) && p0[n] == std::floor(p0[n]);
+                ok = ok && minA == std::floor(minA) && minB == std::floor(minB) &&
+                     p0[n] == (level ? *level : std::floor(p0[n]));
                 int seen = 0, ub[4] = {0, 0, 0, 0}, vb[4] = {0, 0, 0, 0};
                 const Vertex* corners[4] = {q, q, q, q};
                 for (int i = 0; i < 4 && ok; i++) {
@@ -289,7 +291,7 @@ namespace perlin {
                                                 (vb[1] << 4) | (vb[2] << 5) | (flat ? kFlatCode : 0) |
                                                 (turnsOf(quadIndex) ? kTurnedCode : 0));
                     const int along = static_cast<int>(p0[n]);
-                    plane = (positive ? along - 1 : along) & 15;
+                    plane = level ? 0 : (positive ? along - 1 : along) & 15;
                     la = static_cast<int>(minA) & 15;
                     lb = static_cast<int>(minB) & 15;
                     ok = scratch.grid[plane][lb * 16 + la] == 0;
@@ -662,6 +664,50 @@ namespace perlin {
                 group.clear();
             }
         }
+        if (merging && MergeWater())
+            MergeWaterSurface(cur.start[static_cast<size_t>(RenderLayer::TranslucentCull)]);
+    }
+
+    // The flat top of a lake is one face for each block, which the GPU draws far slower than a few big ones.
+    // Blended faces must stay in order, so this needs a section with nothing else to blend: a single
+    // surface seen from above never covers itself.
+    void Tessellator::MergeWaterSurface(size_t first) {
+        constexpr float kSameHeight = 1e-4f;
+        constexpr uint32_t kMostlyUp = 224;
+        auto& list = indices[static_cast<size_t>(RenderLayer::TranslucentCull)];
+        if (list.size() < first + 12)
+            return;
+        const float block = std::floor(vertices[list[first]].y);
+        const float* level = nullptr;
+        for (size_t i = first; i < list.size(); i += 6) {
+            const Vertex* q = &vertices[list[i] & ~3u];
+            if ((q->normal >> 8 & 0xFF) < kMostlyUp)
+                return;
+            bool flat = true;
+            for (int corner = 0; corner < 4; ++corner) {
+                if (q[corner].y < block || q[corner].y > block + 1.0f)
+                    return;
+                flat &= std::fabs(q[corner].y - q[0].y) < kSameHeight;
+            }
+            if (flat && !level)
+                level = &q[0].y;
+        }
+        if (!level)
+            return;
+        // The corners are averages of the blocks around them and differ in the last digit.
+        const float height = *level;
+        for (size_t i = first; i < list.size(); i += 6) {
+            Vertex* q = &vertices[list[i] & ~3u];
+            for (int corner = 0; corner < 4; ++corner)
+                if (std::fabs(q[corner].y - height) < kSameHeight)
+                    q[corner].y = height;
+        }
+        constexpr int kUpGroup = 1;
+        static thread_local std::vector<uint32_t> surface;
+        surface.assign(list.begin() + static_cast<std::ptrdiff_t>(first), list.end());
+        MergeGroup(surface, kUpGroup, &height);
+        list.resize(first);
+        list.insert(list.end(), surface.begin(), surface.end());
     }
 
     void Tessellator::EnterSection(int sy) {
