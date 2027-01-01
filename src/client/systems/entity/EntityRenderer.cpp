@@ -1071,9 +1071,17 @@ namespace perlin::entity {
                 DrawDroppedItem(e, v, in);
         } else if (look.model == ActorModel::ExperienceOrb)
             DrawExperienceOrb(e, look, v, in);
-        else {
+        else if (v.modelDrawn || in.newModelsMs <= 0.0) {
             DrawModelEntity(e, actor, visibility.distanceSquared, in);
             DrawCargo(e, look, v, in);
+        } else if (newModelsSpent < in.newModelsMs) {
+            // A lobby full of players would otherwise load all of their skins in one frame.
+            const auto start = std::chrono::steady_clock::now();
+            DrawModelEntity(e, actor, visibility.distanceSquared, in);
+            DrawCargo(e, look, v, in);
+            v.modelDrawn = true;
+            newModelsSpent +=
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         }
     }
 
@@ -1172,6 +1180,7 @@ namespace perlin::entity {
         if (!BeginFrame())
             return {};
         ++frameSerial;
+        newModelsSpent = 0.0;
         ChooseAnimations(in);
         std::vector<const Entity*> hooks, bolts, crystals;
         const auto draw = [&](std::span<const Entity> actors, bool world) {

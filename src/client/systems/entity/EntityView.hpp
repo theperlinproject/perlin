@@ -16,6 +16,7 @@
 namespace perlin::entity {
     struct EntityRenderer::View {
         uint64_t trackingBatch = 0;
+        bool modelDrawn = false; // its skin, geometry and textures are loaded
         bool init = false;
         EntityTraits traits;
         glm::dvec3 pos{0.0}, lastPos{0.0};

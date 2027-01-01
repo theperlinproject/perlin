@@ -115,6 +115,9 @@ namespace perlin::entity {
 
             float partialTick = 1.0f;
             bool replay = false;
+            // How long the models that appear for the first time may take. Once it is used up, the others
+            // wait for the next frames. Zero draws them all at once.
+            double newModelsMs = 0.0;
             // The local game is paused: hold every pose, cape, hurt flash and
             // limb swing exactly where it was.
             bool paused = false;
@@ -531,6 +534,7 @@ namespace perlin::entity {
         bool WarnOnce(const std::string& key);
         std::vector<uint32_t> retiredSkins;
         uint64_t frameSerial = 0;
+        double newModelsSpent = 0.0;
         void DrawModelEntity(const Entity& e, const PreparedActor& actor, double distanceSquared,
                              const FrameIn& in);
         static void ReportProfile();

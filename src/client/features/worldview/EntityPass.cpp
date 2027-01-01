@@ -159,6 +159,8 @@ namespace perlin::worldview {
         ein.damageTint = options.entityDamageTint;
         ein.time = f.gameSeconds;
         ein.replay = replayCtl.Playing();
+        constexpr double kNewModelsMs = 2.0;
+        ein.newModelsMs = ein.replay ? 0.0 : kNewModelsMs; // an exported picture shows everybody
         ein.paused = f.localPaused && !ein.replay;
         if (ein.replay) {
             ein.time = replayCtl.TimeMs() / 1000.0;
