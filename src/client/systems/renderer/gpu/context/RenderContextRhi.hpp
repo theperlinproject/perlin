@@ -658,6 +658,8 @@ namespace perlin {
             std::vector<View> views;
             bool clearColor = false, clearDepth = false;
             float clear[4] = {0, 0, 0, 1};
+            // A draw gives this colour to every pixel that nothing opaque covers, instead of the clear.
+            bool filled = false;
             conduit::texture_handle copySrc, copyDst;
             bool copyDepth = false;
             bool discardDepth = false;
@@ -962,6 +964,7 @@ namespace perlin {
         void DestroyUi();
 
         bool DrawDepthSkyBackground();
+        void FillBehindTerrain();
         void SetHorizon(bool own);
         void DrawSky(bool afterTerrain = false, bool drawBackground = true);
         View skyView = View::World;

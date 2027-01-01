@@ -76,7 +76,9 @@ namespace perlin {
         // A requested clear must initialize the whole attachment, even if a
         // terrain or sky draw is missing, clipped or still compiling. A reused
         // swapchain image or offscreen target may contain an older frame.
-        rd.colors[0].load = stage.clearColor ? conduit::load_op::clear : keep;
+        rd.colors[0].load = !stage.clearColor                ? keep
+                            : stage.filled && !target.color1 ? conduit::load_op::dont_care
+                                                             : conduit::load_op::clear;
         rd.colors[0].store = conduit::store_op::store;
         rd.colors[0].clear = {stage.clear[0], stage.clear[1], stage.clear[2], stage.clear[3]};
         if (target.color1) {
