@@ -267,7 +267,20 @@ namespace perlin::ui {
                 if (const std::string icon = PackIcon(id); !icon.empty())
                     flat = FlatSprite(icon, aux, sprite, dye, icon);
         } else {
-            flat = FlatSprite(name, aux, sprite, dye);
+            // A loaded crossbow shows its arrow or its rocket.
+            constexpr std::string_view loadedTag = "!loaded=";
+            if (const size_t loadedAt = key.find(loadedTag); loadedAt != std::string::npos) {
+                const bool rocket = key.compare(loadedAt + loadedTag.size(), 6, "rocket") == 0;
+                LoadItemTextureTable();
+                const auto frames = itemTextures.find("crossbow_pulling");
+                const size_t frame = rocket ? 4 : 3;
+                if (frames != itemTextures.end() && frame < frames->second.size())
+                    flat = FlatSprite(name, 0, sprite, dye, frames->second[frame]);
+                else
+                    flat = FlatSprite(rocket ? "crossbow_firework" : "crossbow_arrow", 0, sprite, dye);
+            }
+            if (!flat)
+                flat = FlatSprite(name, aux, sprite, dye);
         }
         constexpr std::string_view trimTag = "!trim=";
         if (const size_t trimAt = key.find(trimTag); flat && trimAt != std::string::npos)

@@ -129,4 +129,12 @@ namespace {
         EXPECT_NE(plain, trimmed);
         EXPECT_EQ(trimmed.Key(), plain.Key() + "!trim=iron_darker");
     }
+
+    TEST(ItemIcons, LoadedCrossbowsLookDifferent) {
+        ui::HudItem empty{.name = "minecraft:crossbow", .count = 1}, arrow = empty, rocket = empty;
+        arrow.crossbow.projectile = CrossbowState::Projectile::Arrow;
+        rocket.crossbow.projectile = CrossbowState::Projectile::Rocket;
+        EXPECT_EQ(arrow.Key(), empty.Key() + "!loaded=arrow");
+        EXPECT_EQ(rocket.Key(), empty.Key() + "!loaded=rocket");
+    }
 }

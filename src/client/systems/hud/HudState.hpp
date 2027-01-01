@@ -66,6 +66,9 @@ namespace perlin::ui {
                 k.append("!d").append(std::to_string(dial));
             if (!trim.Empty())
                 k.append("!trim=").append(TrimPalette(name, trim.material));
+            if (crossbow.projectile != CrossbowState::Projectile::None)
+                k.append(crossbow.projectile == CrossbowState::Projectile::Rocket ? "!loaded=rocket"
+                                                                                  : "!loaded=arrow");
             if (!headTexture.empty())
                 k.append("!head=").append(headTexture);
         }
