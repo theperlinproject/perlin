@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <future>
 #include <mutex>
+#include <shared_mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -313,6 +314,27 @@ namespace {
         announce(0);
         EXPECT_EQ(look(6), 8) << "a column announced outside the view leaves at the next update";
         EXPECT_EQ(look(40), 0);
+    }
+
+    TEST_F(ChunkPipelineTest, AReplayThatJumpsBackKeepsItsWorld) {
+        Rig rig(kBedrockProtocol);
+        constexpr ChunkPos target{20, 0};
+        auto& level = rig.session.NetLevel();
+        level.EnsureChunk(target.x, target.z, true, false);
+        const auto look = [&](int x) {
+            proto::NetworkChunkPublisherUpdatePacket view;
+            view.coordinates = {x * 16, 64, 0};
+            view.radius = 32;
+            rig.Send(view);
+            std::shared_lock lock(level.mutex);
+            return level.chunks.contains(target);
+        };
+        // The packets since the start of the recording run again, and the player was elsewhere then.
+        rig.session.Observers().worldRetained = true;
+        EXPECT_TRUE(look(0));
+        rig.session.Observers().worldRetained = false;
+        EXPECT_TRUE(look(20));
+        EXPECT_FALSE(look(0));
     }
 
     TEST_F(ChunkPipelineTest, QueuedUpdatesOutliveTheirBatchesWithAndWithoutRecording) {

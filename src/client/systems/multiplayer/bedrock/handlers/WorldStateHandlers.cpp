@@ -40,7 +40,9 @@ namespace perlin {
             if (logged++ < 6)
                 Log("chunk", "publisher centre ({},{},{}) radius {} blocks, {} server-built chunks listed",
                     p.coordinates.x, p.coordinates.y, p.coordinates.z, p.radius, p.savedChunks.size());
-            if (radius > 0)
+            // While a replay jumps back, its world is already the one of the target. The places that the
+            // player saw before must not take chunks out of it, because nothing sends them again.
+            if (radius > 0 && !game.Observers().worldRetained)
                 game.chunkPipeline.PruneChunks(cx, cz, radius + 2);
         });
 
