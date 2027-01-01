@@ -320,7 +320,7 @@ namespace perlin {
         bool padInvertY = false;
         bool padVibration = true;
         static constexpr float kMinPadSensitivity = 0.02f;
-        static constexpr float kMaxPadSensitivity = 10.0f;
+        static constexpr float kMaxPadSensitivity = 10.5f;
         static constexpr float kMinMouseSensitivity = 0.005f;
         // The pointer that a gamepad moves in menus. What it points at is lit either way.
         bool padHideCursor = false;

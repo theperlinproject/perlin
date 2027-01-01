@@ -85,7 +85,7 @@ namespace perlin::screen {
                               [](float, bool) {}});
             m.rows.back().locked = true;
             // 100% is the fastest of the game. Some players want more.
-            static constexpr float kFastestStick = 1.5f;
+            static constexpr float kFastestStick = 1.6f;
             m.Slider("Look Sensitivity", Percent(services.options.PadSlider()),
                      services.options.PadSlider() / kFastestStick, [this](float f) {
                          services.options.SetPadSlider(
