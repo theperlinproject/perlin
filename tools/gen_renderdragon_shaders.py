@@ -193,7 +193,7 @@ def generate(root, out):
         body = re.sub(r'texture2D\(s_MatTexture,\s*v_texcoord0\)', 'sampleBlock(v_texcoord0, v_layer)', body)
         prefix = """#include "rd_block_sampling.slang"
 vec4 rdLightmap(vec2 uv) {
-#ifdef PERLIN_TERRAIN_IMPLICIT_LOD
+#if defined(PERLIN_TERRAIN_IMPLICIT_LOD) || defined(PERLIN_TERRAIN_INDEXED_LOD)
     return texture2DLod(s_lightmap, uv, 0.0);
 #else
     return texture2D(s_lightmap, uv);

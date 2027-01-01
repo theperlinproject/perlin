@@ -129,8 +129,15 @@ namespace perlin {
                 program = specialist.program;
             }
         }
-        if (const int variant = gpu.IndexedAtlasProgram(program);
-            !pipeline && variant >= 0 && !PackRunning()) {
+        // The sampler picks the mip level of a tile for much less than the shader does, on any page.
+        const bool samplerLod = terrainProgram < terrainHardwareLodPrograms.size() && !frame.rgss &&
+                                atlasGrid == 1 && atlasTiles > kAtlasPageTiles && !javaActive &&
+                                !packActive && gpu::SafeModeLevel().load() == 0 && !CanCacheStockTerrain();
+        for (const int variant :
+             {samplerLod ? gpu.IndexedAtlasProgram(terrainHardwareLodPrograms[terrainProgram]) : -1,
+              gpu.IndexedAtlasProgram(program)}) {
+            if (pipeline || variant < 0 || PackRunning())
+                continue;
             // The indexed shader uses one sampler for all four atlas pages.
             // Do not change sampling semantics for nonstandard bindings.
             const bool compatible = std::ranges::all_of(gpu::kAtlasSlots, [&](uint32_t slot) {

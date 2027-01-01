@@ -5,6 +5,12 @@
 #define PERLIN_TERRAIN_SINGLE_PAGE 1
 #endif
 
+// An atlas of several pages, where the sampler picks the mip level. Each layer holds one tile.
+#if defined(PERLIN_TERRAIN_INDEXED_IMPLICIT_LOD) || defined(PERLIN_TERRAIN_INDEXED_HARDWARE_LOD)
+#define PERLIN_TERRAIN_INDEXED_LOD 1
+#define PERLIN_INDEXED_ATLAS 1
+#endif
+
 #define PERLIN_ATLAS_PAGE_LAYERS 2048.0
 #ifdef PERLIN_INDEXED_ATLAS
 [[vk::binding(96, 1)]] Texture2DArray<float4> perlinAtlasPages[5] : register(t96, space1);
@@ -142,6 +148,21 @@ float4 perlinAtlasRgss(float2 uv, float layer, float pixelSize, float lod, int t
 
 float4 perlinAtlas(float3 uvl)
 {
+#ifdef PERLIN_TERRAIN_INDEXED_LOD
+    float2 du = ddx(uvl.xy);
+    float2 dv = ddy(uvl.xy);
+    float tile = floor(uvl.z + 0.5);
+    float page = floor(tile * (1.0 / PERLIN_ATLAS_PAGE_LAYERS));
+    float layer = tile - page * PERLIN_ATLAS_PAGE_LAYERS;
+    uint index = perlinAtlasPageIndex(page);
+#ifdef PERLIN_TERRAIN_INDEXED_IMPLICIT_LOD
+    // A turned tile jumps at each block edge, so it needs the gradients of the whole face.
+    [branch] if (uvl.x < PERLIN_TURNED_FROM)
+        return perlinAtlasPages[NonUniformResourceIndex(index)].Sample(s_atlas_s, float3(uvl.xy, layer));
+#endif
+    float2 uv = perlinTurnedUv(uvl.xy, du, dv);
+    return perlinAtlasPages[NonUniformResourceIndex(index)].SampleGrad(s_atlas_s, float3(uv, layer), du, dv);
+#else
 #ifdef PERLIN_TERRAIN_SINGLE_PAGE
     float2 du = ddx(uvl.xy);
     float2 dv = ddy(uvl.xy);
@@ -176,6 +197,7 @@ float4 perlinAtlas(float3 uvl)
     if (page < 2.5)
         return s_atlas3.SampleGrad(s_atlas3_s, local, gx, gy);
     return s_atlas4.SampleGrad(s_atlas4_s, local, gx, gy);
+#endif
 #endif
 #endif
 }

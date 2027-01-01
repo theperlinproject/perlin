@@ -123,6 +123,12 @@ if(PERLIN_BUILD_INDEXED_ATLAS AND (CONDUIT_VULKAN OR CONDUIT_D3D12))
                      vv_shadow vv_shadow_cutout vv_shadow_glass)
         list(APPEND _atlas_variants --variant "${_program}:_indexed_atlas:PERLIN_INDEXED_ATLAS:spirv,dxil")
     endforeach()
+    # Named after the single page programs that they stand in for when the atlas has more pages.
+    foreach(_program terrain_solid terrain_cutout terrain_translucent)
+        list(APPEND _atlas_variants
+            --optional-variant "${_program}:_implicit_lod_indexed_atlas:PERLIN_TERRAIN_INDEXED_IMPLICIT_LOD:dxil"
+            --optional-variant "${_program}:_hardware_lod_indexed_atlas:PERLIN_TERRAIN_INDEXED_HARDWARE_LOD:spirv")
+    endforeach()
     if(PERLIN_BUILD_SOFTWARE_RT)
         foreach(_program pt_terrain_solid pt_terrain_cutout pt_terrain_translucent pt_shadow_cutout pt_shadow_glass)
             list(APPEND _atlas_variants --optional-variant "${_program}:_indexed_atlas:PERLIN_INDEXED_ATLAS:spirv,dxil")
