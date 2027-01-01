@@ -24,6 +24,7 @@ perlin_test_program(perlin_renderer_tests SOURCES
     tests/renderer/terrain_work_selftest.cpp
     tests/renderer/terrain_bucket_bounds_selftest.cpp
     tests/renderer/near_stream_plan_selftest.cpp
+    tests/renderer/record_order_selftest.cpp
     tests/renderer/streaming_pacer_selftest.cpp
     tests/renderer/streaming_work_selftest.cpp
     tests/renderer/cull_work_policy_selftest.cpp

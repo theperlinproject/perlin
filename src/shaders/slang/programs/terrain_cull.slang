@@ -86,6 +86,8 @@ struct TerrainTile
 };
 [[vk::binding(9, 0)]] StructuredBuffer<TerrainTile> tiles : register(t9, space0);
 [[vk::binding(10, 0)]] RWStructuredBuffer<uint> commandsShadow : register(u10, space0);
+// Every record index once, nearest first. The draws come out in about this order.
+[[vk::binding(11, 0)]] StructuredBuffer<uint> recordOrder : register(t11, space0);
 
 struct PushData
 {
@@ -110,6 +112,7 @@ static const uint kOptNearFirst = 16u;
 static const uint kOptReuseCoarse = 32u;
 static const uint kOptFineDepth = 128u;
 static const uint kOptPackedCorners = 256u;
+static const uint kOptOrdered = 1024u;
 // Ordinary early compute visits every previously visible section, so its
 // existing one bit already certifies acceptance. Only rejects need a marker.
 static const uint kEarlyAccepted = 1u;
@@ -546,6 +549,8 @@ void csMain(uint3 id : SV_DispatchThreadID)
     }
     if (i >= params.recordCount)
         return;
+    if ((params.options & kOptOrdered) != 0u)
+        i = recordOrder[i];
     // The early occlusion pass only emits previously visible sections.
     // Read the compact history first, before fetching a 64-byte record
     // or testing its radius, cave visibility and frustum.

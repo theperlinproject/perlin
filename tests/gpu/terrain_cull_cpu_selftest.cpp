@@ -82,6 +82,8 @@ namespace {
         b.shadow.resize(size_t{d.commandCapacity} * 5);
         g.commandsShadow_0 = {b.shadow.data(), b.shadow.size()};
         g.counts_0 = {b.counts.data(), b.counts.size()};
+        std::vector<uint32_t> order(d.recordOrder.begin(), d.recordOrder.end());
+        g.recordOrder_0 = {order.data(), order.size()};
         if (b.hiz.empty())
             b.hiz.push_back(0.0f);
         g.hiz_0 = {b.hiz.data(), b.hiz.size()};

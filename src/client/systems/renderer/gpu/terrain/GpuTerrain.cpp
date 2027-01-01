@@ -135,6 +135,7 @@ namespace perlin::gpu {
             {8, conduit::binding_type::uniform_buffer, cs},
             {9, conduit::binding_type::storage_buffer, cs},
             {10, conduit::binding_type::storage_buffer_rw, cs},
+            {11, conduit::binding_type::storage_buffer, cs},
         };
         conduit::bind_layout_desc bl;
         bl.entries = cullEntries;
@@ -343,7 +344,7 @@ namespace perlin::gpu {
             dev.destroy(graphPipeline);
             for (conduit::buffer_handle b :
                  {recordBuffer, visibility, bucketBuffer, caveBuffer, commandsEarly, commandsLate, counts,
-                  hiz, chunkTable, commandsShadow, probeReadback, probeCells, probeIdReadback,
+                  hiz, chunkTable, commandsShadow, orderBuffer, probeReadback, probeCells, probeIdReadback,
                   probeMaskBuffer, probeMaskReadback})
                 if (b) {
                     gpu->ForgetBuffer(b);
@@ -380,21 +381,27 @@ namespace perlin::gpu {
         auto nextRecords =
             MakeBuffer(*gpu, uint64_t{size} * sizeof(TerrainWire), storage, sizeof(TerrainWire), "terrain records");
         auto nextVisibility = MakeBuffer(*gpu, uint64_t{size} * 4, storage, 4, "terrain visibility");
-        if (!nextRecords || !nextVisibility) {
+        auto nextOrder = MakeBuffer(*gpu, uint64_t{size} * 4, storage, 4, "terrain record order");
+        if (!nextRecords || !nextVisibility || !nextOrder) {
             Drop(*gpu, nextRecords);
             Drop(*gpu, nextVisibility);
+            Drop(*gpu, nextOrder);
             return wanted <= recordCapacity;
         }
         const uint64_t bytes = uint64_t{size} * sizeof(uint32_t);
         if (!gpu->StageZero(nextVisibility, conduit::state::shader_write, 0, bytes)) {
             Drop(*gpu, nextRecords);
             Drop(*gpu, nextVisibility);
+            Drop(*gpu, nextOrder);
             return wanted <= recordCapacity;
         }
         Drop(*gpu, recordBuffer);
         Drop(*gpu, visibility);
+        Drop(*gpu, orderBuffer);
         recordBuffer = nextRecords;
         visibility = nextVisibility;
+        orderBuffer = nextOrder;
+        recordOrder.Clear();
         recordCapacity = size;
         mirror.resize(size, Record{});
         if (trim)
@@ -561,6 +568,7 @@ namespace perlin::gpu {
                 {8, 0, {paramBuffers[i], 0, sizeof(Params)}, {}, {}},
                 {9, 0, {chunkTable, 0, 0}, {}, {}},
                 {10, 0, {commandsShadow, 0, 0}, {}, {}},
+                {11, 0, {orderBuffer, 0, 0}, {}, {}},
             };
             conduit::bind_group_desc bg;
             bg.layout = cullLayout;

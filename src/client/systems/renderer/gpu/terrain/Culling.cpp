@@ -32,7 +32,8 @@ namespace perlin::gpu {
     namespace {
         constexpr uint32_t kFlagLod = 1u;
         constexpr uint32_t kOptFaces = 1u, kOptCave = 2u, kOptHiz = 4u, kOptReuseCoarse = 32u;
-        constexpr uint32_t kOptFineDepth = 128u, kOptPackedCorners = 256u;
+        constexpr uint32_t kOptFineDepth = 128u, kOptPackedCorners = 256u, kOptOrdered = 1024u;
+        constexpr uint32_t kOrderedRecords = 256;
         constexpr float kFaceMargin = 0.5f;
         bool BucketFrustumEnabled() {
             static const bool enabled = !PERLIN_ENV("PERLIN_NO_BUCKET_FRUSTUM");
@@ -389,6 +390,11 @@ namespace perlin::gpu {
         }
         if (limitCommands && (spatial || (recordChanges && nearFirst)))
             nearPlan.LimitByCells(nearGrid, in.frustum.planes, bucketCount);
+        static const bool allowOrder = !PERLIN_ENV("PERLIN_NO_TERRAIN_ORDER");
+        const bool ordered =
+            allowOrder && !graphPipeline && highWater >= kOrderedRecords &&
+            (api == conduit::api::d3d12 || api == conduit::api::vulkan || api == conduit::api::none) &&
+            UploadOrder(in.camera, recordChanges);
         if (groupsDirty)
             RebuildGroups();
         frameSlot = gpu->FrameSlot();
@@ -421,7 +427,7 @@ namespace perlin::gpu {
                     (occluding ? kOptHiz : 0u) | (localIndices ? kOptLocalIndices : 0u) |
                     (nearFirst ? kOptNearFirst : 0u) | (reuseCoarse ? kOptReuseCoarse : 0u) |
                     (occluding && hizPaired ? kOptPackedCorners : 0u) |
-                    (tilesValid ? 64u : 0u) | (refine ? 512u : 0u) |
+                    (tilesValid ? 64u : 0u) | (refine ? 512u : 0u) | (ordered ? kOptOrdered : 0u) |
                     (occluding && (api == conduit::api::d3d12 || refine) ? kOptFineDepth : 0u);
         std::memcpy(p.hizOffsets, hizOffsets.data(), sizeof(p.hizOffsets));
         static_assert(sizeof(p) == sizeof(currentCull.params));
@@ -461,6 +467,22 @@ namespace perlin::gpu {
         return prepared;
     }
 
+    bool GpuTerrain::UploadOrder(const float (&camera)[3], bool edited) {
+        const size_t first =
+            recordOrder.Update(std::span<const Record>(mirror.data(), highWater), camera, edited);
+        const auto changed = recordOrder.Indices().subspan(first);
+        if (changed.empty())
+            return true;
+        void* dest = gpu->StageBuffer(orderBuffer, conduit::state::shader_read_other,
+                                      uint64_t{first} * sizeof(uint32_t), changed.size_bytes());
+        if (!dest) {
+            recordOrder.Clear();
+            return false;
+        }
+        std::memcpy(dest, changed.data(), changed.size_bytes());
+        return true;
+    }
+
     bool GpuTerrain::TryRecordEarlyAsync() {
         if (!prepared || (cacheValid && !occluding && !shadowPending && currentCull == cachedCull) ||
             graphPipeline || frameSlot >= paramBuffers.size())
@@ -472,7 +494,7 @@ namespace perlin::gpu {
         const std::array resources{recordBuffer, bucketBuffer,  caveBuffer,
                                    visibility,   commandsEarly, commandsLate,
                                    counts,       hiz,           paramBuffers[frameSlot],
-                                   chunkTable,   commandsShadow};
+                                   chunkTable,   commandsShadow, orderBuffer};
         auto* list = gpu->AcquireTerrainCompute(resources, highWater);
         if (!list)
             return false;

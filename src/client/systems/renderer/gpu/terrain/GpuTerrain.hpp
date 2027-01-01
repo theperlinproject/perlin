@@ -7,6 +7,7 @@
 #include "client/systems/renderer/gpu/terrain/OcclusionTuner.hpp"
 #include "client/systems/renderer/gpu/terrain/StaticDepthGrid.hpp"
 #include "client/systems/renderer/gpu/terrain/NearStreamPlan.hpp"
+#include "client/systems/renderer/gpu/terrain/RecordOrder.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainProbeCache.hpp"
 
 #include <glm/glm.hpp>
@@ -15,6 +16,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -156,6 +158,7 @@ namespace perlin::gpu {
             const void* params = nullptr;
             std::vector<uint32_t> buckets;
             const std::vector<uint32_t>* caveBits = nullptr;
+            std::span<const uint32_t> recordOrder;
             uint32_t bucketCount = 0, commandCapacity = 0, hizLevels = 0;
             std::array<uint32_t, 16> hizOffsets{};
         };
@@ -167,6 +170,7 @@ namespace perlin::gpu {
                 d.buckets.push_back(bucketCap[b]);
             }
             d.caveBits = &caveBits;
+            d.recordOrder = recordOrder.Indices();
             d.bucketCount = bucketCount;
             d.commandCapacity = commandCapacity;
             d.hizLevels = hizLevels;
@@ -228,6 +232,7 @@ namespace perlin::gpu {
         void Release(const Key& key, bool replacing = false);
         void Place(const Key& key, const ChunkMeshStore::Chunk& g, bool replace = false);
         void UploadRange(uint32_t first, uint32_t count);
+        bool UploadOrder(const float (&camera)[3], bool edited);
         void Layout();
         void UploadCave();
         void FullResync();
@@ -248,7 +253,7 @@ namespace perlin::gpu {
         std::vector<std::array<uint32_t, 12>> previousTiles, previousChunks;
 
         conduit::buffer_handle recordBuffer, visibility, bucketBuffer, caveBuffer, commandsEarly,
-            commandsLate, counts, hiz, commandsShadow;
+            commandsLate, counts, hiz, commandsShadow, orderBuffer;
         bool shadowPending = false;
         float shadowPlanes[6][4] = {};
         uint32_t shadowFirst = 0, shadowEnd = 0;
@@ -268,6 +273,7 @@ namespace perlin::gpu {
 
         std::vector<Record> mirror;
         NearStreamPlan nearPlan;
+        RecordOrder recordOrder;
         NearStreamGrid<RecordBlock> nearGrid;
         uint32_t highWater = 0, liveRecords = 0;
         bool trimRequested = false;
