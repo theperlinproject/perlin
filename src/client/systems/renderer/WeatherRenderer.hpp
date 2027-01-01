@@ -43,6 +43,7 @@ namespace perlin {
         int refreshX = 0, refreshZ = 0, refreshRadius = 0;
         double nextRefresh = 0, lastDraw = 0;
         uint32_t rainTexture = 0, snowTexture = 0;
+        std::vector<SheetPiece> rainPieces, snowPieces;
         bool texturesTried = false;
         bool clientAssetsReady = false;
         uint64_t packGeneration = 0, levelGeneration = 0, climateRevision = 0;

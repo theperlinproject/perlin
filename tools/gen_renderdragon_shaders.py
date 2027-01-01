@@ -158,6 +158,7 @@ PROGRAMS = {
     'particle_instances': ('vs_particle_instances', 'fs_particle', 'varying_particle_instances'),
     'particle_cutout_instances': ('vs_particle_instances', 'fs_particle_cutout', 'varying_particle_instances'),
     'weather': ('vs_ui', 'fs_weather', 'varying_ui'),
+    'weather_sheets': ('vs_weather_sheets', 'fs_weather', 'varying_particle_instances'),
     'cracks': ('vs_flat_ui', 'fs_cracks', 'varying_ui'),
     'nametag': ('vs_flat_ui', 'fs_nametag', 'varying_ui'),
 }
@@ -265,6 +266,21 @@ void main()
     v_fogAmount = rdFog(relative);
     v_uiParams = vec4(u_particleParams.x, 0.0, u_particleParams.zw);
     v_uiOverlay = u_particleOverlay;
+}
+''')
+    # An instance is one upright sheet: its left top corner, its two edges, and (texture shift, height in
+    # textures). The vertices are the pieces of the texture that show something, repeated down the sheet.
+    write('vs_weather_sheets.sc', '$input a_position, a_color0, i_data0, i_data1, i_data2, i_data3\n$output ' + UI_STAGE_IO + '\n' + COMMON + UI_UNIFORMS + '''
+void main()
+{
+    vec2 at = vec2(clamp(a_position.x - i_data3.x, 0.0, 1.0), clamp(a_position.y - i_data3.y, 0.0, i_data3.z));
+    vec3 relative = i_data0 + i_data1 * at.x + i_data2 * (at.y / i_data3.z);
+    gl_Position = mul(u_viewProj, vec4(relative, 1.0));
+    v_color0 = a_color0;
+    v_texcoord0 = at + i_data3.xy;
+    v_fogAmount = rdFog(relative);
+    v_uiParams = vec4(u_particleParams.x, 0.0, 0.0, 0.0);
+    v_uiOverlay = vec4_splat(0.0);
 }
 ''')
     samples = {'s_MatTexture0': 'rdBase', 's_MatTexture1': 'rdGlint', 's_GlyphTexture': 'rdBase', 's_ParticleTexture': 'rdBase', 's_CracksTexture': 'rdBase'}

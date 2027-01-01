@@ -546,6 +546,12 @@ namespace perlin {
         virtual bool UiSubmitParticleQuads(UiLayer, const UiDraw&, std::span<const ParticleQuadInstance>) {
             return false;
         }
+        // Upright sheets of one repeating texture, as rain is. Draws only the pieces of the texture that show
+        // something, which must not overlap. On false, draw the quads themselves.
+        virtual bool UiSubmitSheets(UiLayer, const UiDraw&, std::span<const UiVertex>,
+                                    std::span<const SheetPiece>) {
+            return false;
+        }
         virtual void FramebufferSize(int& width, int& height) const = 0;
 
         // On failure the previously published mesh stays drawable.

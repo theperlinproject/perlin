@@ -48,6 +48,11 @@ namespace perlin {
         int8_t blockLight, skyLight;
     };
 
+    // A part of a texture, in texture coordinates.
+    struct SheetPiece {
+        float u0, v0, u1, v1;
+    };
+
     // HudDoll: the HUD paper doll, composited right after the HUD (Gui) as part of it. Debug: the F3 debug
     // screen, drawn over the HUD and its paper doll. Doll (the inventory player preview) stays above the GUI
     // it belongs to.

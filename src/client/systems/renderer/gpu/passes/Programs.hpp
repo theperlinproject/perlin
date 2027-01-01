@@ -44,6 +44,7 @@ namespace perlin {
         JavaFinal,
         ParticleInstances,
         ParticleCutoutInstances,
+        WeatherSheets,
         FrameGenMotion,
         TerrainDepth,
         TerrainVisibility,

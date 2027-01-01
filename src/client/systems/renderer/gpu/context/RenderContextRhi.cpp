@@ -121,6 +121,7 @@ namespace perlin {
             {nullptr, nullptr, gpu::VertexLayout::Position, "java_final"},
             {"particle_instances", nullptr, gpu::VertexLayout::ParticleInstanced},
             {"particle_cutout_instances", nullptr, gpu::VertexLayout::ParticleInstanced},
+            {"weather_sheets", nullptr, gpu::VertexLayout::ParticleInstanced},
             {"framegen_motion", nullptr, gpu::VertexLayout::Position},
             {"terrain_depth", "vv_terrain_depth", gpu::VertexLayout::Terrain},
             {"terrain_visibility", nullptr, gpu::VertexLayout::Terrain},

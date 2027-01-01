@@ -841,6 +841,99 @@ namespace perlin {
         return ready;
     }
 
+    bool RenderContext_rhi::UiSubmitSheets(UiLayer layer, const UiDraw& draw, std::span<const UiVertex> quads,
+                                           std::span<const SheetPiece> pieces) {
+        if (!initialized || !frameOpen || quads.empty() || quads.size() % kVerticesPerQuad ||
+            pieces.empty() || PackRunning() || packActive || javaActive ||
+            draw.material != DrawMaterial::Weather || layer != UiLayer::WorldLate ||
+            PERLIN_ENV("PERLIN_NO_WEATHER_SHEETS"))
+            return false;
+        if (ProgramIndex(Program::WeatherSheets) < 0 ||
+            !conduit::has(gpu.Caps().format_support(conduit::format::rgb32_float),
+                          conduit::format_use::vertex))
+            return false;
+        const auto* texture = LookupUiTexture(draw.texture);
+        if (!texture)
+            return false;
+        const auto fraction = [](float value) {
+            return value - std::floor(value);
+        };
+        // The pieces start one texture above the sheet, so that every shift finds them. A sheet that is
+        // shifted sideways shows the left part of the texture once more on its right.
+        float tallest = 0.0f;
+        bool sideways = false;
+        for (size_t i = 0; i < quads.size(); i += kVerticesPerQuad) {
+            tallest = std::max(tallest, quads[i + 2].v - quads[i].v);
+            sideways |= fraction(quads[i].u) > 0.0f;
+        }
+        const auto rows = static_cast<size_t>(std::ceil(tallest)) + 1;
+        const size_t columns = sideways ? 2 : 1;
+        const size_t sheets = quads.size() / kVerticesPerQuad, parts = pieces.size() * rows * columns;
+        constexpr size_t kMostParts = 4096;
+        if (!(tallest > 0.0f) || parts > kMostParts)
+            return false;
+
+        using Corner = std::array<float, 3>;
+        const size_t cornerBytes = parts * kVerticesPerQuad * sizeof(Corner);
+        const size_t indexCount = parts * kIndicesPerQuad;
+        const gpu::RingSlice verts = gpu.Ring(cornerBytes + sheets * sizeof(ParticleInstance), 4);
+        const gpu::RingSlice inds = gpu.IndexRing(indexCount * sizeof(uint32_t), kUiIndexAlignment);
+        if (!verts.data || !inds.data)
+            return false;
+        std::vector<Corner> corners;
+        std::vector<uint32_t> indices;
+        corners.reserve(parts * kVerticesPerQuad);
+        indices.reserve(indexCount);
+        for (size_t row = 0; row < rows; ++row)
+            for (size_t column = 0; column < columns; ++column)
+                for (const SheetPiece& piece : pieces) {
+                    const auto first = static_cast<uint32_t>(corners.size());
+                    const auto x = static_cast<float>(column), y = static_cast<float>(row);
+                    corners.push_back({x + piece.u0, y + piece.v0, 0.0f});
+                    corners.push_back({x + piece.u1, y + piece.v0, 0.0f});
+                    corners.push_back({x + piece.u1, y + piece.v1, 0.0f});
+                    corners.push_back({x + piece.u0, y + piece.v1, 0.0f});
+                    for (const uint32_t corner : {0u, 1u, 2u, 0u, 2u, 3u})
+                        indices.push_back(first + corner);
+                }
+        std::memcpy(verts.data, corners.data(), cornerBytes);
+        std::memcpy(inds.data, indices.data(), indexCount * sizeof(uint32_t));
+        const glm::dvec3 camera(frame.cameraPosition[0], frame.cameraPosition[1], frame.cameraPosition[2]);
+        for (size_t i = 0; i < sheets; ++i) {
+            const auto* quad = quads.data() + i * kVerticesPerQuad;
+            const auto at = [&](int corner) {
+                return glm::dvec3(quad[corner].x, quad[corner].y, quad[corner].z);
+            };
+            const glm::vec3 values[4] = {
+                glm::vec3(at(0) - camera), glm::vec3(at(1) - at(0)), glm::vec3(at(3) - at(0)),
+                glm::vec3(fraction(quad[0].u), fraction(quad[0].v), quad[2].v - quad[0].v)};
+            ParticleInstance sheet{};
+            static_assert(sizeof(sheet.positions) == sizeof(values));
+            std::memcpy(sheet.positions, values, sizeof(values));
+            sheet.abgr = quad[0].abgr;
+            std::memcpy(verts.data + cornerBytes + i * sizeof(sheet), &sheet, sizeof(sheet));
+        }
+
+        DrawState state = Base(Program::WeatherSheets, draw.depth, draw.depthWrite, ToRhi(draw.depthFunc));
+        state.layout = gpu::VertexLayout::ParticleInstanced;
+        ApplyUiBlend(state, draw, false);
+        state.cull = conduit::cull_mode::none;
+        uni.Vec4("u_particleParams", draw.alphaCutoff, 0.0f, 0.0f, 0.0f);
+        BindTexture("s_uiTex", texture->handle, texture->sampler);
+        DrawCall dc;
+        const bool ready = Prepare(View::Late, state, dc);
+        if (ready) {
+            const Source v{verts.buffer, verts.offset}, i{inds.buffer, inds.offset};
+            dc.instances = verts.buffer;
+            dc.instanceOffset = verts.offset + cornerBytes;
+            dc.instanceCount = static_cast<uint32_t>(sheets);
+            dc.compactParticles = true;
+            Push(View::Late, dc, v, &i, conduit::index_type::u32, 0, static_cast<uint32_t>(indexCount));
+        }
+        ResetBindings();
+        return ready;
+    }
+
     namespace {
         View UiView(UiLayer layer) {
             switch (layer) {

@@ -265,6 +265,8 @@ namespace perlin {
             dollOpacity = opacity;
         }
         bool UiSubmitParticleQuads(UiLayer, const UiDraw&, std::span<const ParticleQuadInstance>) override;
+        bool UiSubmitSheets(UiLayer, const UiDraw&, std::span<const UiVertex>,
+                            std::span<const SheetPiece>) override;
         void FramebufferSize(int& w, int& h) const override {
             w = width;
             h = height;

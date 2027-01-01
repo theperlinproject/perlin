@@ -1,8 +1,11 @@
 #pragma once
 #include "client/systems/gfx/FrustumPlanes.hpp"
+#include "render/UiPrimitives.hpp"
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace perlin::weather_visuals {
@@ -62,6 +65,94 @@ namespace perlin::weather_visuals {
         }
         return rgba;
     }
+
+    // Rectangles that hold every texel a sheet can show, without any overlap. Nothing when the texture is
+    // so full that whole sheets cost less.
+    inline std::vector<SheetPiece> VisiblePieces(const std::vector<uint8_t>& rgba, int width, int height,
+                                                 size_t most) {
+        struct Box {
+            int x0, y0, x1, y1;
+            int Area() const {
+                return (x1 - x0) * (y1 - y0);
+            }
+            bool Touches(const Box& o) const {
+                return x0 < o.x1 && o.x0 < x1 && y0 < o.y1 && o.y0 < y1;
+            }
+            Box With(const Box& o) const {
+                return {std::min(x0, o.x0), std::min(y0, o.y0), std::max(x1, o.x1), std::max(y1, o.y1)};
+            }
+        };
+        constexpr size_t kMostBoxes = 256;
+        // A sheet only makes the texture fainter, so the texels below the cutoff are never seen.
+        const auto seen = [&](int x, int y) {
+            return static_cast<float>(rgba[(static_cast<size_t>(y) * width + x) * 4 + 3]) / 255.0f >=
+                   AlphaCutoff;
+        };
+        std::vector<Box> boxes;
+        std::vector<size_t> open, next; // those that reach the row above
+        for (int y = 0; y < height; ++y) {
+            next.clear();
+            for (int x = 0; x < width; ++x) {
+                if (!seen(x, y))
+                    continue;
+                const int start = x;
+                while (x < width && seen(x, y))
+                    ++x;
+                const auto above = std::find_if(open.begin(), open.end(), [&](size_t i) {
+                    return boxes[i].x0 == start && boxes[i].x1 == x;
+                });
+                if (above != open.end()) {
+                    boxes[*above].y1 = y + 1;
+                    next.push_back(*above);
+                } else {
+                    if (boxes.size() == kMostBoxes)
+                        return {};
+                    next.push_back(boxes.size());
+                    boxes.push_back({start, y, x, y + 1});
+                }
+            }
+            open.swap(next);
+        }
+        // Join those that add the fewest empty texels.
+        while (boxes.size() > std::max<size_t>(most, 1)) {
+            size_t first = 0, second = 1;
+            int least = std::numeric_limits<int>::max();
+            for (size_t i = 0; i < boxes.size(); ++i)
+                for (size_t j = i + 1; j < boxes.size(); ++j) {
+                    const int added = boxes[i].With(boxes[j]).Area() - boxes[i].Area() - boxes[j].Area();
+                    if (added < least) {
+                        least = added;
+                        first = i;
+                        second = j;
+                    }
+                }
+            Box joined = boxes[first].With(boxes[second]);
+            for (bool grew = true; grew;) {
+                grew = false;
+                for (size_t i = 0; i < boxes.size();) {
+                    if (!joined.Touches(boxes[i])) {
+                        ++i;
+                        continue;
+                    }
+                    joined = joined.With(boxes[i]);
+                    boxes.erase(boxes.begin() + static_cast<std::ptrdiff_t>(i));
+                    grew = true;
+                }
+            }
+            boxes.push_back(joined);
+        }
+        int covered = 0;
+        std::vector<SheetPiece> pieces;
+        for (const Box& box : boxes) {
+            covered += box.Area();
+            pieces.push_back({static_cast<float>(box.x0) / width, static_cast<float>(box.y0) / height,
+                              static_cast<float>(box.x1) / width, static_cast<float>(box.y1) / height});
+        }
+        if (covered > width * height / 3)
+            return {};
+        return pieces;
+    }
+
     // Java int arithmetic wraps modulo 2^32, including negative world coordinates.
     inline uint32_t ColumnSeed(int x, int z) {
         const uint32_t columnX = static_cast<uint32_t>(x), columnZ = static_cast<uint32_t>(z);

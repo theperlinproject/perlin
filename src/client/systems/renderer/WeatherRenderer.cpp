@@ -99,7 +99,10 @@ namespace perlin {
                     t.pixels = weather_visuals::FallbackTile(snow);
                 }
             }
-            Log("weather", "{}: {} ({}x{})", name, source, t.width, t.height);
+            // Snow drifts sideways and shows each of its pieces twice.
+            auto& pieces = snow ? snowPieces : rainPieces;
+            pieces = weather_visuals::VisiblePieces(t.pixels, t.width, t.height, snow ? 32 : 48);
+            Log("weather", "{}: {} ({}x{}, {} pieces)", name, source, t.width, t.height, pieces.size());
             return renderer.UiCreateTexture(t.width, t.height, t.pixels.data(), false, true);
         };
         rainTexture = load(false);
@@ -269,16 +272,12 @@ namespace perlin {
             rainBounds = {};
             snowBounds = {};
         }
-        const auto submit = [&](const std::vector<UiVertex>& vertices, uint32_t texture, MeshSphere& bounds) {
+        const auto submit = [&](const std::vector<UiVertex>& vertices, uint32_t texture, MeshSphere& bounds,
+                                const std::vector<SheetPiece>& pieces) {
             if (!texture || vertices.empty())
-                return;
-            const uint32_t mesh = in.renderer->UiCreateFrameQuadMesh(
-                vertices.data(), static_cast<uint32_t>(vertices.size()), &bounds);
-            if (!mesh)
                 return;
             UiDraw draw;
             draw.material = DrawMaterial::Weather;
-            draw.mesh = mesh;
             draw.texture = texture;
             draw.premultiplied = false;
             draw.alphaCutoff = weather_visuals::AlphaCutoff;
@@ -288,9 +287,15 @@ namespace perlin {
             draw.depthWrite = false;
             constexpr uint8_t fullbright = 2;
             draw.emissive = fullbright;
-            in.renderer->UiSubmit(UiLayer::WorldLate, draw);
+            // Nearly all of a sheet is empty, and the screen is covered by a dozen of them.
+            if (in.renderer->UiSubmitSheets(UiLayer::WorldLate, draw, vertices, pieces))
+                return;
+            draw.mesh = in.renderer->UiCreateFrameQuadMesh(vertices.data(),
+                                                           static_cast<uint32_t>(vertices.size()), &bounds);
+            if (draw.mesh)
+                in.renderer->UiSubmit(UiLayer::WorldLate, draw);
         };
-        submit(geometry.Rain(), rainTexture, rainBounds);
-        submit(geometry.Snow(), snowTexture, snowBounds);
+        submit(geometry.Rain(), rainTexture, rainBounds, rainPieces);
+        submit(geometry.Snow(), snowTexture, snowBounds, snowPieces);
     }
 }

@@ -285,3 +285,28 @@ TEST(WeatherVisuals, FadingStormCrossesVisibilityCutoffWithinOneCameraCell) {
     EXPECT_TRUE(geometry.Update(columns, view, nullptr, 0.75));
     ExpectSheets(geometry, columns, view, nullptr, 0.75);
 }
+
+TEST(WeatherVisuals, PiecesHoldEveryTexelOnce) {
+    for (const bool snow : {false, true}) {
+        const auto tile = FallbackTile(snow);
+        const auto pieces = VisiblePieces(tile, TileWidth, TileHeight, 24);
+        ASSERT_FALSE(pieces.empty());
+        EXPECT_LE(pieces.size(), 24u);
+        std::vector<int> hits(TileWidth * TileHeight);
+        for (const auto& piece : pieces)
+            for (int y = std::lround(piece.v0 * TileHeight); y < std::lround(piece.v1 * TileHeight); ++y)
+                for (int x = std::lround(piece.u0 * TileWidth); x < std::lround(piece.u1 * TileWidth); ++x)
+                    ++hits[y * TileWidth + x];
+        size_t drawn = 0;
+        for (size_t i = 0; i < hits.size(); ++i) {
+            const bool seen = static_cast<float>(tile[i * 4 + 3]) / 255.0f >= AlphaCutoff;
+            EXPECT_LE(hits[i], 1);
+            EXPECT_TRUE(!seen || hits[i]) << i;
+            drawn += hits[i];
+        }
+        EXPECT_LT(drawn, hits.size() / 3);
+    }
+    EXPECT_TRUE(VisiblePieces(std::vector<uint8_t>(16 * 16 * 4, 255), 16, 16, 24).empty())
+        << "a full texture is drawn whole";
+    EXPECT_TRUE(VisiblePieces(std::vector<uint8_t>(16 * 16 * 4, 0), 16, 16, 24).empty());
+}

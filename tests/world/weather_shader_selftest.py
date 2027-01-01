@@ -20,6 +20,9 @@ with tempfile.TemporaryDirectory() as temp:
     assert 'mix(color.rgb, u_fogColor.rgb, v_fogAmount)' in shader
     assert 'color.a *=' not in shader
     assert 'rdOcclusion' not in shader
+    sheets = (root / 'out' / 'weather_sheets.slang').read_text()
+    assert 'rdBase(v_texcoord0) * v_color0' in sheets and 'color.a < u_uiParams.x' in sheets
+    assert 'output.v_fogAmount' in sheets
     for name in ('entity', 'particle', 'particle_instances', 'nametag', 'ui', 'entity_glint'):
         stage = (root / 'out' / (name + '.slang')).read_text()
         if name == 'particle_instances':
