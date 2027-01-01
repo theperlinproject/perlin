@@ -106,10 +106,13 @@ namespace perlin {
         conduit::pipeline_handle pipeline;
         conduit::bind_group_handle textureGroup;
         const auto terrainProgram = static_cast<size_t>(state.program);
-        const auto& variants = atlasGrid == 1 ? terrainHardwareLodPrograms : terrainCellLodPrograms;
+        const bool severalPages = atlasTiles > kAtlasPageTiles;
+        const auto& variants = severalPages     ? terrainPagedLodPrograms
+                               : atlasGrid == 1 ? terrainHardwareLodPrograms
+                                                : terrainCellLodPrograms;
         int specialistProgram = -1;
         if (terrainProgram < variants.size() && variants[terrainProgram] >= 0 && !frame.rgss &&
-            atlasTiles > 0 && atlasTiles <= kAtlasPageTiles && !javaActive && !packActive && !PackRunning() &&
+            atlasTiles > 0 && !javaActive && !packActive && !PackRunning() &&
             gpu::SafeModeLevel().load() == 0 && !CanCacheStockTerrain())
             specialistProgram = variants[terrainProgram];
         else if (state.program == Program::Temporal)

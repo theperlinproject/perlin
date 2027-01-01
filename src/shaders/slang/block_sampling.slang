@@ -35,7 +35,7 @@ vec2 nearestUv(vec2 uv, float pixelSize, vec2 screenSize2)
 vec4 sampleBlock(vec2 uv, float layer)
 {
 #if defined(PERLIN_TERRAIN_HARDWARE_LOD) || defined(PERLIN_TERRAIN_HARDWARE_LOD_CELLS) || defined(PERLIN_TERRAIN_IMPLICIT_LOD) || \
-    defined(PERLIN_TERRAIN_INDEXED_LOD)
+    defined(PERLIN_TERRAIN_INDEXED_LOD) || defined(PERLIN_TERRAIN_PAGED_LOD)
     return perlinAtlas(vec3(uv, layer));
 #else
     float pixelSize = u_textureInfo.x;

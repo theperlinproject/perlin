@@ -738,6 +738,18 @@ namespace perlin {
         terrainCellLodPrograms = {gpu.Program("terrain_solid_hardware_lod_cells"),
                                    gpu.Program("terrain_cutout_hardware_lod_cells"),
                                    gpu.Program("terrain_translucent_hardware_lod_cells")};
+        // Intel's compiler loops over the pixels of a group when each may pick its own texture.
+        const auto& adapter = gpu.Caps().adapter;
+        const bool indexed = gpu.IndexedAtlasProgram(gpu.Program("terrain_solid")) >= 0;
+        const bool pages = PERLIN_ENV("PERLIN_ATLAS_PAGES") ||
+                           (!PERLIN_ENV("PERLIN_ATLAS_INDEX") &&
+                            (!indexed || (adapter.vendor_id == conduit::vendor_id::intel &&
+                                          adapter.type == conduit::adapter_type::integrated)));
+        terrainPagedLodPrograms.fill(-1);
+        if (pages)
+            terrainPagedLodPrograms = {gpu.Program("terrain_solid_paged_lod"),
+                                       gpu.Program("terrain_cutout_paged_lod"),
+                                       gpu.Program("terrain_translucent_paged_lod")};
         if (packActive && !javaActive) {
             for (Program required : {Program::TerrainSolid, Program::TerrainCutout, Program::TerrainTranslucent, Program::Sky}) {
                 if (!gpu.GraphicsProgramAvailable(programIds[static_cast<size_t>(required)])) {

@@ -1187,6 +1187,8 @@ namespace perlin {
         uint64_t surfaceAtlasRevision = 0;
         std::array<int, 3> terrainHardwareLodPrograms{-1, -1, -1};
         std::array<int, 3> terrainCellLodPrograms{-1, -1, -1};
+        // For an atlas of several pages where one index per pixel is slow or not possible.
+        std::array<int, 3> terrainPagedLodPrograms{-1, -1, -1};
         int postGatherProgram = -1, temporalGatherProgram = -1;
         std::array<uint16_t, 32> changingCutoutTextures{};
         size_t changingCutoutCount = 0;

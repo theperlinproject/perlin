@@ -146,40 +146,43 @@ float4 perlinAtlasRgss(float2 uv, float layer, float pixelSize, float lod, int t
 }
 #undef PERLIN_ROTATED_TAPS
 
+// The mip level that the sampler would take for this footprint. Giving it costs less than giving the gradients,
+// which Intel and phone chips sample at a part of their speed, and a quarter turn of a tile does not change it.
+float perlinAtlasMip(float2 uv)
+{
+    float2 du = ddx(uv);
+    float2 dv = ddy(uv);
+    float texel = u_textureInfo.x;
+    return 0.5 * log2(max(max(dot(du, du), dot(dv, dv)) / (texel * texel), 1.0));
+}
+
 float4 perlinAtlas(float3 uvl)
 {
-#ifdef PERLIN_TERRAIN_INDEXED_LOD
-    float2 du = ddx(uvl.xy);
-    float2 dv = ddy(uvl.xy);
+#if defined(PERLIN_TERRAIN_INDEXED_LOD)
+    float lod = perlinAtlasMip(uvl.xy);
     float tile = floor(uvl.z + 0.5);
     float page = floor(tile * (1.0 / PERLIN_ATLAS_PAGE_LAYERS));
     float layer = tile - page * PERLIN_ATLAS_PAGE_LAYERS;
     uint index = perlinAtlasPageIndex(page);
 #ifdef PERLIN_TERRAIN_INDEXED_IMPLICIT_LOD
-    // A turned tile jumps at each block edge, so it needs the gradients of the whole face.
+    // A turned tile jumps at each block edge, where the sampler would see a far too large footprint.
     [branch] if (uvl.x < PERLIN_TURNED_FROM)
         return perlinAtlasPages[NonUniformResourceIndex(index)].Sample(s_atlas_s, float3(uvl.xy, layer));
 #endif
-    float2 uv = perlinTurnedUv(uvl.xy, du, dv);
-    return perlinAtlasPages[NonUniformResourceIndex(index)].SampleGrad(s_atlas_s, float3(uv, layer), du, dv);
-#else
-#ifdef PERLIN_TERRAIN_SINGLE_PAGE
-    float2 du = ddx(uvl.xy);
-    float2 dv = ddy(uvl.xy);
-    float2 uv = perlinTurnedUv(uvl.xy, du, dv);
-#endif
-#ifdef PERLIN_TERRAIN_HARDWARE_LOD_CELLS
-    // The flat tile ID was rounded in the terrain vertex shader.
-    float3 local = perlinAtlasPlace(uv, uvl.z);
-    return s_atlas.SampleGrad(s_atlas_s, local, du * u_atlasGrid.y, dv * u_atlasGrid.y);
-#elif defined(PERLIN_TERRAIN_IMPLICIT_LOD)
-    // A turned tile jumps at each block edge, so it needs the gradients of the whole face.
-    [branch] if (uvl.x >= PERLIN_TURNED_FROM)
-        return s_atlas.SampleGrad(s_atlas_s, float3(uv, uvl.z), du, dv);
-    // The terrain vertex shader emits the integer tile ID with flat interpolation.
-    return s_atlas.Sample(s_atlas_s, uvl);
+    return perlinAtlasPages[NonUniformResourceIndex(index)].SampleLevel(
+        s_atlas_s, float3(perlinTurnedUv(uvl.xy), layer), lod);
+#elif defined(PERLIN_TERRAIN_PAGED_LOD)
+    // With a given level the pages can sit behind branches, without one index per pixel.
+    float lod = perlinAtlasMip(uvl.xy);
+    return perlinAtlasLod(float3(perlinTurnedUv(uvl.xy), uvl.z), lod);
 #elif defined(PERLIN_TERRAIN_SINGLE_PAGE)
-    return s_atlas.SampleGrad(s_atlas_s, float3(uv, floor(uvl.z + 0.5)), du, dv);
+    float lod = perlinAtlasMip(uvl.xy);
+#if defined(PERLIN_TERRAIN_IMPLICIT_LOD)
+    // The terrain vertex shader emits the integer tile ID with flat interpolation.
+    [branch] if (uvl.x < PERLIN_TURNED_FROM)
+        return s_atlas.Sample(s_atlas_s, uvl);
+#endif
+    return s_atlas.SampleLevel(s_atlas_s, perlinAtlasPlace(perlinTurnedUv(uvl.xy), floor(uvl.z + 0.5)), lod);
 #else
     float scale = u_atlasGrid.x > 1.0 ? u_atlasGrid.y : 1.0;
     float2 gx = ddx(uvl.xy) * scale;
@@ -197,7 +200,6 @@ float4 perlinAtlas(float3 uvl)
     if (page < 2.5)
         return s_atlas3.SampleGrad(s_atlas3_s, local, gx, gy);
     return s_atlas4.SampleGrad(s_atlas4_s, local, gx, gy);
-#endif
 #endif
 #endif
 }
