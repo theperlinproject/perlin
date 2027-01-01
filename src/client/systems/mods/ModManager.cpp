@@ -15,6 +15,7 @@
 #include <set>
 #include <utility>
 #include "util/Log.hpp"
+#include "util/RemoveEntry.hpp"
 #include "util/FileIo.hpp"
 #include "util/ZipFile.hpp"
 
@@ -327,6 +328,32 @@ namespace perlin::mods {
         if (std::ranges::find(reloadNames, name) == reloadNames.end())
             reloadNames.push_back(name);
         lastScan = {};
+    }
+
+    bool ModManager::RemoveMod(const std::string& name, std::string& error) {
+        Plugin* mod = running && !tlsPlugin ? Find(name) : nullptr;
+        if (!mod || mod->source.empty()) {
+            error = "This mod is no longer there.";
+            return false;
+        }
+        const fs::path source = mod->source;
+        Unload(*mod);
+        {
+            std::lock_guard lock(mutex);
+            lastScan = {};
+        }
+        if (!paths::RemoveEntry(source, error)) {
+            Log("mods", "{} could not be deleted: {}", name, error);
+            return false;
+        }
+        std::error_code ec;
+        if (IsLuau(source))
+            for (const char* ext : {".json", ".png"})
+                fs::remove(fs::path(source).replace_extension(ext), ec);
+        else
+            fs::remove_all(fs::path(directory) / ".unpacked" / name, ec);
+        Log("mods", "deleted {}", name);
+        return true;
     }
 
     void ModManager::Start(const std::string& dir) {

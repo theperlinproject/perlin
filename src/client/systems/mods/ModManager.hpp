@@ -117,6 +117,9 @@ namespace perlin::mods {
         }
         void ReloadAll();
         void ReloadMod(const std::string& name);
+        // Stops a mod and deletes it from the folder of mods. What the mod saved stays. For the thread that
+        // calls Update. When the files cannot be deleted, the mod starts again and the error says why.
+        bool RemoveMod(const std::string& name, std::string& error);
         void SetAutoReload(bool value) {
             autoReload = value;
         }

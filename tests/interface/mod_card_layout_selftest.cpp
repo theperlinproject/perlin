@@ -60,6 +60,8 @@ TEST(ModCardLayout, CardsFitEveryWidth) {
         EXPECT_LE(layout.SwitchBox().y + 20, layout.Category(0).y);
         for (int i = 1; i < 4; i++)
             EXPECT_LT(layout.Action(i - 1).x + layout.Action(i - 1).w, layout.Action(i).x);
+        EXPECT_LT(layout.Action(0).x + layout.Action(0).w, layout.RemoveButton().x);
+        EXPECT_LT(layout.RemoveButton().x + layout.RemoveButton().w, layout.Action(1).x);
     }
 }
 

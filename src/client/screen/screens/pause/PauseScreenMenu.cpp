@@ -69,6 +69,7 @@ namespace perlin::screen {
         reportForm.Focus(report_form::Field::None);
         myReports = {};
         packUi.browser.focused = false;
+        packUi.removing.clear();
         packUi.shaderPendingInit = packUi.closeWhenLoaded = false;
         optionsUi.bindCapture = optionsUi.typingRow = optionsUi.drag = -1;
         optionsUi.touchEditing = optionsUi.touchEditSeen = false;
@@ -405,6 +406,11 @@ namespace perlin::screen {
                     }
                 } else if (this->view == pause_view::kMods) {
                     ui::TextEdit::Focused().Apply(t, packUi.modSearch, ui::TextLimits{.maxBytes = 40});
+                }
+                if (!packUi.removing.empty()) {
+                    if (!t.character && t.key == Key::Escape)
+                        packUi.removing.clear();
+                    continue;
                 }
                 if (!t.character && t.key == Key::Escape &&
                     now - this->openedAt > std::chrono::milliseconds(100)) {

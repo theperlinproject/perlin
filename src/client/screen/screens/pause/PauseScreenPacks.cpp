@@ -1,5 +1,6 @@
 #include "client/screen/PauseNavigation.hpp"
 #include "util/PackPath.hpp"
+#include "util/RemoveEntry.hpp"
 #include "client/screen/screens/ScreenInternal.hpp"
 #include "client/screen/screens/pause/PauseFrame.hpp"
 #include <system_error>
@@ -37,6 +38,7 @@ namespace perlin::screen {
     }
 
     void PauseScreen::LeavePackMenu(PauseFrame& f) {
+        packUi.removing.clear();
         services.commitTexturePacks();
         services.options.Save();
         packUi.shaderPendingInit = false;
@@ -67,6 +69,9 @@ namespace perlin::screen {
             } catch (const std::system_error&) {
                 continue;
             }
+            // What is left of a deleted pack that another program still had open.
+            if (name.starts_with(".removed"))
+                continue;
             if (entry.is_directory(e) || ext == ".zip" || (allowMcpack && ext == ".mcpack"))
                 packUi.foundCache.push_back(std::move(name));
         }
@@ -157,6 +162,7 @@ namespace perlin::screen {
             e.canUnselect = true;
             e.canUp = i > 0;
             e.canDown = true;
+            e.removable = true;
             e.adjustable = services.packChoices && m.options.Adjustable();
             sel.push_back(e);
         }
@@ -177,11 +183,51 @@ namespace perlin::screen {
             e.desc = m.description;
             e.icon = PackIconSource(dir, name, m, "textures/blocks/stone");
             e.canSelect = true;
+            e.removable = true;
             avail.push_back(e);
             availNames.push_back(name);
         }
         const ui::PackScreenLayout l = ui::ComputePackScreenLayout(static_cast<int>(avail.size()),
                                                                    static_cast<int>(sel.size()), guiW, guiH);
+        const ui::PackRemovalLayout question(guiW, guiH);
+        ui::PackRemoval removal;
+        if (!packUi.removing.empty()) {
+            const std::string name = packUi.removing;
+            const bool there = std::ranges::contains(packUi.foundCache, name);
+            const auto pressed = [&](float x) {
+                return click && inside(x, question.buttonY, question.buttonW, 20.0f);
+            };
+            if (!there || pressed(question.cancelX)) {
+                packUi.removing.clear();
+            } else if (pressed(question.confirmX)) {
+                // The game lets go of a pack in use before its file is deleted.
+                std::erase(packUi.pending, name);
+                if (std::ranges::contains(services.options.texturePacks, name))
+                    services.commitTexturePacks();
+                packUi.removeError.clear();
+                if (paths::TryPack(dir, name, packUi.removeError, [&](const std::filesystem::path& native) {
+                        return paths::RemoveEntry(native, packUi.removeError);
+                    })) {
+                    packUi.removing.clear();
+                    packUi.metaCache.erase(dir + "/" + name);
+                }
+                packUi.foundAt = {};
+                optionsUi.signature.clear();
+                this->leftDown = down;
+                return;
+            } else {
+                const PackMeta& m = PackMetaFor(dir, name);
+                removal.name = EnsureUtf8(m.name.empty() ? name : m.name);
+                removal.title = i18n::TrOr("perlin.packs.delete", "Delete this resource pack?");
+                removal.text = packUi.removeError.empty()
+                                   ? i18n::TrOr("perlin.packs.deleteHint", "Its file is deleted for good.")
+                                   : packUi.removeError;
+                removal.cancel = i18n::TrOr("gui.cancel", "Cancel");
+                removal.confirm = i18n::TrOr("perlin.packs.deleteConfirm", "Delete");
+            }
+            // Nothing behind the question reacts.
+            click = false;
+        }
         const bool overLeft = inside(l.leftX, l.top, l.panelW, l.bottom - l.top);
         const bool overRight = inside(l.rightX, l.top, l.panelW, l.bottom - l.top);
         if (overLeft)
@@ -207,6 +253,7 @@ namespace perlin::screen {
         signature += "#";
         for (const auto& e : sel)
             signature += "|" + e.name + e.desc + e.icon + (e.canUp ? "u" : "") + (e.adjustable ? "g" : "");
+        signature += "#" + removal.name + "|" + removal.text;
         if (signature != optionsUi.signature || !hud.Overlay().HasOverlay()) {
             optionsUi.signature = signature;
             SubmitPackOverlay(
@@ -217,7 +264,7 @@ namespace perlin::screen {
                     i18n::TrOr("perlin.packs.available", "Available"),
                     i18n::TrOr("perlin.packs.selected", "Selected"),
                     i18n::TrOr("perlin.packs.openFolder", "Open Pack Folder"), i18n::TrOr("gui.done", "Done"),
-                    packUi.scrollActive, packUi.scrollAvailable, guiW, guiH),
+                    packUi.scrollActive, packUi.scrollAvailable, guiW, guiH, removal),
                 "resource packs");
         }
         hud.Overlay().MouseMove(gx, gy);
@@ -225,6 +272,15 @@ namespace perlin::screen {
         if (click) {
             const float sbA = l.maxScrollA > 0 ? 6.0f : 0.0f, sbS = l.maxScrollB > 0 ? 6.0f : 0.0f;
             bool changed = false;
+            const auto onTrash = [&](float x, float rowY) {
+                return inside(x, rowY + ui::PackScreenLayout::kGearY, ui::PackScreenLayout::kGear,
+                              ui::PackScreenLayout::kGear);
+            };
+            const auto askRemoval = [&](const std::string& name) {
+                packUi.removing = name;
+                packUi.removeError.clear();
+                this->leftDown = down;
+            };
             if (inside(l.openX, l.btnY, l.btnW, 20.0f)) {
                 OpenPackFolder(dir);
             } else if (inside(l.doneX, l.btnY, l.btnW, 20.0f)) {
@@ -240,6 +296,10 @@ namespace perlin::screen {
                         OpenPackSettings(packUi.pending[static_cast<size_t>(i)]);
                         hud.Overlay().ClearOverlay();
                         this->leftDown = down;
+                        return;
+                    }
+                    if (onTrash(l.TrashX(true, sel[static_cast<size_t>(i)].adjustable), y)) {
+                        askRemoval(packUi.pending[static_cast<size_t>(i)]);
                         return;
                     }
                     const float ix = l.rightX + 4.0f, iy = y + 1.0f;
@@ -259,12 +319,17 @@ namespace perlin::screen {
                     }
                     changed = true;
                 }
-                for (int i = 0; i < static_cast<int>(avail.size()) && !changed; i++)
+                for (int i = 0; i < static_cast<int>(avail.size()) && !changed; i++) {
+                    if (onTrash(l.TrashX(false, false), l.RowY(i, packUi.scrollActive))) {
+                        askRemoval(availNames[static_cast<size_t>(i)]);
+                        return;
+                    }
                     if (inside(l.leftX + 4.0f, l.RowY(i, packUi.scrollActive) + 1.0f, 32.0f, 32.0f) &&
                         inside(l.leftX, l.top, l.panelW - sbA, l.bottom - l.top)) {
                         packUi.pending.insert(packUi.pending.begin(), availNames[static_cast<size_t>(i)]);
                         changed = true;
                     }
+                }
             }
             if (changed)
                 optionsUi.signature.clear();

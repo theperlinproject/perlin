@@ -81,7 +81,7 @@ namespace perlin::ui {
                              const std::string& title, const std::string& subtitle,
                              const std::string& availableLabel, const std::string& selectedLabel,
                              const std::string& open, const std::string& done, float scrollA, float scrollB,
-                             int guiW, int guiH) {
+                             int guiW, int guiH, const PackRemoval& removal) {
         const PackScreenLayout l = ComputePackScreenLayout(static_cast<int>(available.size()),
                                                            static_cast<int>(selected.size()), guiW, guiH);
         const float h = l.bottom - l.top;
@@ -119,8 +119,10 @@ namespace perlin::ui {
                 if (y + l.rowH < 0.0f || y > h)
                     continue;
                 const PackEntry& e = items[static_cast<size_t>(i)];
-                const float textW = (e.adjustable ? l.GearX() - x - 42.0f : l.panelW - 44.0f) -
-                                    (!e.adjustable && maxScroll > 0 ? 8.0f : 0.0f);
+                const float trashX = l.TrashX(prefix == 's', e.adjustable) - x;
+                const float textW = e.removable ? trashX - 42.0f
+                                                : (e.adjustable ? l.GearX() - x - 42.0f : l.panelW - 44.0f) -
+                                                      (!e.adjustable && maxScroll > 0 ? 8.0f : 0.0f);
                 kit::Box(b, 2, y, l.panelW - 4.0f - (maxScroll > 0 ? 6.0f : 0.0f), 34, "prow",
                          std::string(1, prefix) + "p" + std::to_string(i));
                 Img(b, e.icon, 4, y + 1, 32);
@@ -131,6 +133,9 @@ namespace perlin::ui {
                 if (e.adjustable)
                     kit::Image(b, l.GearX() - x, y + PackScreenLayout::kGearY, PackScreenLayout::kGear,
                                PackScreenLayout::kGear, "textures/ui/settings_glyph_color_2x");
+                if (e.removable)
+                    kit::Image(b, trashX, y + PackScreenLayout::kGearY, PackScreenLayout::kGear,
+                               PackScreenLayout::kGear, "mcres:ui/wardrobe/trash.png");
                 const auto zone = [&](const std::string& zid, float zx, float zy, float zw, float zh,
                                       char dir, float cx, float cy) {
                     kit::Begin(b, zx, zy, zw, zh, "zone", zid);
@@ -162,6 +167,20 @@ namespace perlin::ui {
         column(selected, l.rightX, scrollB, l.maxScrollB, selectedLabel, 's');
         Btn(b, "packopen", l.openX, l.btnY, l.btnW, open, false);
         Btn(b, "packdone", l.doneX, l.btnY, l.btnW, done, false);
+        if (!removal.name.empty()) {
+            const PackRemovalLayout ask(guiW, guiH);
+            kit::Begin(b, 0, 0, static_cast<float>(guiW), static_cast<float>(guiH), "clip", "packremove",
+                       "40");
+            kit::Dim(b, static_cast<float>(guiW), static_cast<float>(guiH), 162);
+            kit::Rect(b, ask.x, ask.y, ask.w, ask.h, "#08090b");
+            kit::Rect(b, ask.x + 1, ask.y + 1, ask.w - 2, ask.h - 2, "#191b21");
+            Text(b, ask.x + 8, ask.y + 8, ask.w - 16, removal.title, "");
+            FormattedText(b, ask.x + 8, ask.y + 24, ask.w - 16, removal.name);
+            Text(b, ask.x + 8, ask.y + 38, ask.w - 16, removal.text, "g");
+            Btn(b, "packkeep", ask.cancelX, ask.buttonY, ask.buttonW, removal.cancel, false);
+            Btn(b, "packdelete", ask.confirmX, ask.buttonY, ask.buttonW, removal.confirm, false);
+            b.End();
+        }
         return doc;
     }
 

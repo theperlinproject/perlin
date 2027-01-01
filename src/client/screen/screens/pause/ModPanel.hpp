@@ -7,7 +7,7 @@
 
 namespace perlin::screen::mod_panel {
     enum Tab { Settings, Details, Permissions };
-    enum Popup { None, Sort, Approve, Revoke, Reset };
+    enum Popup { None, Sort, Approve, Revoke, Reset, Remove };
     struct Rect {
         int x, y, w, h = 20;
         bool Has(float a, float b) const {
@@ -41,12 +41,14 @@ namespace perlin::screen::mod_panel {
         // Values when the editor opened, of settings that need a reload.
         std::unordered_map<std::string, std::string> opened;
         unsigned requested = 0;
+        std::string failure;
         void Dismiss() {
             held = {};
             popup = None;
             drag = dropdown = -1;
             control.clear();
             target.clear();
+            failure.clear();
         }
         void Select(int next) {
             Dismiss();
@@ -73,7 +75,7 @@ namespace perlin::screen::mod_panel {
             width = end - right;
             list = top + mix(47, 58);
             body = top + (h < 235 ? 57 : mix(68, 80));
-            button = std::min(110, (w - 2 * margin - 12) / 4);
+            button = std::min(110, (w - 2 * margin - 16) / 5);
         }
         Rect Filter(int i) const {
             int n = (left - 2 * pad + 2) / 3;
@@ -85,6 +87,9 @@ namespace perlin::screen::mod_panel {
         }
         Rect Action(int i) const {
             return {i == 0 ? margin : end - button - (3 - i) * (button + 4), footer, button};
+        }
+        Rect RemoveButton() const {
+            return {end - button - 3 * (button + 4), footer, button};
         }
         Rect SortBox() const {
             return {margin + left - std::min(89, left / 2) - pad, list - 21, std::min(89, left / 2)};

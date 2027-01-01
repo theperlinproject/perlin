@@ -321,6 +321,7 @@ namespace perlin::screen {
             if (free) {
                 for (int i = 0; i < 4; ++i)
                     test(l.Action(i));
+                test(l.RemoveButton());
                 for (int i = 0; i < 3; ++i) {
                     test(l.Filter(i));
                     if (info)
@@ -366,6 +367,25 @@ namespace perlin::screen {
             if (click && ok.Has(x, y)) {
                 auto action = s.popup;
                 s.Dismiss();
+                if (action == Remove) {
+                    CloseModEditor();
+                    if (std::string failure; !mm.RemoveMod(id, failure)) {
+                        ask(Remove);
+                        s.failure = std::move(failure);
+                        return;
+                    }
+                    // A mod that comes back later starts like a new one.
+                    std::erase(opts.favoriteMods, id);
+                    std::erase(opts.disabledMods, id);
+                    std::erase_if(opts.approvedMods, [&](const auto& a) {
+                        return a.starts_with(id + "=");
+                    });
+                    mm.SetDisabled(opts.disabledMods);
+                    mm.SetApproved(opts.approvedMods);
+                    opts.Save();
+                    optionsUi.signature.clear();
+                    return;
+                }
                 if (action == Reset && editor)
                     mm.ResetSettings(id);
                 if (action == Approve && info->needsApproval)
@@ -459,6 +479,10 @@ namespace perlin::screen {
                 }
                 if (l.Action(1).Has(x, y) && editor)
                     ask(Reset);
+                if (l.RemoveButton().Has(x, y)) {
+                    ask(Remove);
+                    return;
+                }
                 if (l.Action(2).Has(x, y) && info->enabled) {
                     close();
                     mm.ReloadMod(id);
@@ -516,7 +540,7 @@ namespace perlin::screen {
                     2 ==
                 0;
         std::string sig = "mods|" + search + "|" + id + "|" + text + "|" + detail.author + "|" + detail.body +
-                          "|" + s.control;
+                          "|" + s.control + "|" + s.failure;
         auto add = [&](auto n) {
             sig += '|';
             sig += std::to_string(n);
@@ -677,13 +701,19 @@ namespace perlin::screen {
                 Text(b, l.right + 10, l.top + 30, l.width - 20, "Select a mod to see its settings.",
                      "#b4b7bf");
             }
-            Button(b, l.Action(0), "mdopen", l.button < 94 ? "Mods Folder" : "Open Mods Folder");
+            const bool tight = l.button < 75;
+            Button(b, l.Action(0), "mdopen",
+                   tight           ? "Folder"
+                   : l.button < 94 ? "Mods Folder"
+                                   : "Open Mods Folder");
+            Button(b, l.RemoveButton(), "mddelete", tight ? "Delete" : "Delete Mod", !info);
             Button(b, l.Action(1), "mdreset",
-                   editButton      ? "Edit Script"
+                   editButton      ? (tight ? "Edit" : "Edit Script")
                    : l.button < 85 ? "Reset"
                                    : "Reset Settings",
                    !editor && !editButton);
-            Button(b, l.Action(2), "mdreload", "Reload Mod", !detail.toggleEnabled || !info);
+            Button(b, l.Action(2), "mdreload", tight ? "Reload" : "Reload Mod",
+                   !detail.toggleEnabled || !info);
             Button(b, l.Action(3), "mddone", i18n::TrOr("gui.done", "Done"));
             if (s.popup == Sort) {
                 kit::Begin(b, choices.x, choices.y, choices.w, choices.h, "clip", "modOrder", "30");
@@ -704,18 +734,22 @@ namespace perlin::screen {
                 FrameBox(b, modal, "#191b21");
                 Text(b, modal.x + 8, modal.y + 8, dw - 16,
                      s.popup == Reset     ? "Reset settings?"
+                     : s.popup == Remove  ? "Delete this mod?"
                      : s.popup == Approve ? "Allow requested access?"
                                           : "Revoke access?",
                      "#ffffff", true);
                 Text(b, modal.x + 8, modal.y + 24, dw - 16, detail.name);
                 Text(b, modal.x + 8, modal.y + 38, dw - 16,
-                     s.popup == Reset     ? "Restore this mod's default settings."
+                     !s.failure.empty()   ? s.failure
+                     : s.popup == Reset   ? "Restore this mod's default settings."
+                     : s.popup == Remove  ? "Deletes its files. Its settings are kept."
                      : s.popup == Approve ? "Enable this mod with the listed permissions."
                                           : "This will also disable the mod.",
                      "#c6c9d0");
                 Button(b, cancel, "modCancel", "Cancel");
                 Button(b, ok, "modConfirmAction",
                        s.popup == Reset     ? "Reset"
+                       : s.popup == Remove  ? "Delete"
                        : s.popup == Approve ? "Allow & Enable"
                                             : "Revoke");
                 b.End();

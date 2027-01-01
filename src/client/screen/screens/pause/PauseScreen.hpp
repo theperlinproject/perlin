@@ -146,6 +146,7 @@ namespace perlin::ui {
         std::string name, desc, icon;
         bool movable = false;
         bool canSelect = false, canUnselect = false, canUp = false, canDown = false, adjustable = false;
+        bool removable = false;
     };
     struct PackScreenLayout {
         float panelW = 200, leftX = 0, rightX = 0, top = 36, bottom = 0, rowH = 36, btnY = 0, btnW = 200,
@@ -159,13 +160,35 @@ namespace perlin::ui {
         float GearX() const {
             return rightX + panelW - kGear - (maxScrollB > 0 ? 13.0f : 7.0f);
         }
+        // The button that deletes a pack, at the left of the gear when there is one.
+        float TrashX(bool selected, bool adjustable) const {
+            if (selected)
+                return GearX() - (adjustable ? kGear + 4.0f : 0.0f);
+            return leftX + panelW - kGear - (maxScrollA > 0 ? 13.0f : 7.0f);
+        }
+    };
+    // The question before a pack is deleted. It is not shown without a name.
+    struct PackRemoval {
+        std::string name, title, text, cancel, confirm;
+    };
+    struct PackRemovalLayout {
+        float x, y, w, h = 84, buttonY, buttonW, cancelX, confirmX;
+        PackRemovalLayout(int guiW, int guiH) : w(std::min(270.0f, static_cast<float>(guiW) - 14.0f)) {
+            x = std::floor((static_cast<float>(guiW) - w) / 2.0f);
+            y = std::floor((static_cast<float>(guiH) - h) / 2.0f);
+            buttonY = y + 57.0f;
+            buttonW = std::floor((w - 18.0f) / 2.0f);
+            cancelX = x + 7.0f;
+            confirmX = cancelX + buttonW + 4.0f;
+        }
     };
     PackScreenLayout ComputePackScreenLayout(int available, int selected, int guiW, int guiH);
     ui::SceneDoc BuildPackScreen(const std::vector<PackEntry>& available,
                                  const std::vector<PackEntry>& selected, const std::string& title,
                                  const std::string& subtitle, const std::string& availableLabel,
                                  const std::string& selectedLabel, const std::string& open,
-                                 const std::string& done, float scrollA, float scrollB, int guiW, int guiH);
+                                 const std::string& done, float scrollA, float scrollB, int guiW, int guiH,
+                                 const PackRemoval& removal = {});
 
     struct ShaderScreenLayout {
         float colX = 0, colW = 300, listTop = 32, listBottom = 0, rowH = 22, contentH = 0, maxScroll = 0;
@@ -388,6 +411,8 @@ namespace perlin::screen {
             TimePoint foundAt;
             std::vector<std::string> pending;
             bool pendingInit = false;
+            // The pack a player wants to delete, until the question is answered, and why it did not work.
+            std::string removing, removeError;
             std::vector<std::string> modRowTips;
             // The pack whose settings page is open, and whether it has to open again for them.
             std::string adjusted;

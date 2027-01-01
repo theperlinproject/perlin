@@ -50,6 +50,38 @@ namespace perlin::mods {
         EXPECT_TRUE(manager.List().empty());
     }
 
+    TEST(ModManager, DeletesAModAndKeepsWhatItSaved) {
+        namespace fs = std::filesystem;
+        const test::TempDirectory dir;
+        for (const char* folder : {"packed", "packed.data", "packed2"})
+            fs::create_directory(dir.Path() / folder);
+        const auto script = "papi.on('Tick', function() end)";
+        std::ofstream(dir.Path() / "packed" / "main.luau") << script;
+        std::ofstream(dir.Path() / "packed.data" / "saved.txt") << "1";
+        std::ofstream(dir.Path() / "packed2" / "main.luau") << script;
+        std::ofstream(dir.Path() / "single.luau") << script;
+        std::ofstream(dir.Path() / "single.json") << "{}";
+        ModManager manager;
+        manager.Start(dir.Path().string());
+        manager.Update();
+        ASSERT_EQ(manager.List().size(), 3u);
+        std::string error;
+        EXPECT_TRUE(manager.RemoveMod("packed", error)) << error;
+        EXPECT_TRUE(manager.RemoveMod("single", error)) << error;
+        EXPECT_FALSE(manager.RemoveMod("nothing", error));
+        EXPECT_FALSE(error.empty());
+        manager.Update();
+        const auto left = manager.List();
+        ASSERT_EQ(left.size(), 1u);
+        EXPECT_EQ(left.front().name, "packed2");
+        EXPECT_EQ(left.front().state, "running") << left.front().error;
+        EXPECT_FALSE(fs::exists(dir.Path() / "packed"));
+        EXPECT_FALSE(fs::exists(dir.Path() / "single.luau"));
+        EXPECT_FALSE(fs::exists(dir.Path() / "single.json"));
+        EXPECT_FALSE(fs::exists(dir.Path() / ".removed"));
+        EXPECT_TRUE(fs::exists(dir.Path() / "packed.data" / "saved.txt"));
+    }
+
     TEST(ModManager, LuauReloadTellsOnlyTheNewInstance) {
         const test::TempDirectory dir;
         const auto file = dir.Path() / "again.luau";
