@@ -141,10 +141,14 @@ namespace perlin {
         modHost.PumpMods(live, live ? &live->NetLevel() : previewLevel.get(), hud.get(), dt);
         if (!live)
             return;
-        live->Update();
-        live->RequestChunks(256);
+        {
+            frame::ProfileScope packets(frame::Profiler::Packets);
+            live->Update();
+            live->RequestChunks(256);
+        }
         player.ReadEquipment(*live);
         const auto snapshotEntities = [&] {
+            frame::ProfileScope snapshot(frame::Profiler::ActorSnapshot);
             live->Entities().Snapshot(frameEntities, workers.get());
             if (!live->Spectator())
                 std::erase_if(frameEntities, [](const entity::Entity& e) {
@@ -175,6 +179,7 @@ namespace perlin {
                 player.RequestCameraControlPitchReset();
         }
         if (!replayCtl.Playing()) {
+            frame::ProfileScope movement(frame::Profiler::PlayerMovement);
             player.SetFovEffects(options.fovEffects);
             player.Update(*live, inputManager, camera, levelRenderer->Blocks(),
                           live->Rules().catchesUpLongFrames ? f.javaSimulationDt : dt, [&] {

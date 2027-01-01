@@ -70,6 +70,9 @@ namespace perlin::frame {
             DeviceBegin,
             SurfaceAcquire,
             BlockEntities,
+            Packets,
+            PlayerMovement,
+            ActorSnapshot,
             kStages
         };
 
@@ -299,7 +302,10 @@ namespace perlin::frame {
                                                         "post setup",
                                                         "device begin",
                                                         "surface acquire",
-                                                        "block entities"};
+                                                        "block entities",
+                                                        "packets",
+                                                        "player movement",
+                                                        "actor snapshot"};
         bool enabled = diagnostics::Profile().enabled;
         double total[kStages] = {};
         double worst[kStages] = {};
