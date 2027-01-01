@@ -2,6 +2,7 @@
 
 namespace perlin {
     // Bedrock's number for each system, sent in the Login and when a server is looked up.
+    // Every computer says Windows.
     enum class DeviceOs : int {
         Android = 1,
         Ios = 2,

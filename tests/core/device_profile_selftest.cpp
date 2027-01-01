@@ -26,14 +26,8 @@ namespace {
     static_assert(DefaultInput(DeviceClass::Console) == InputDevice::Gamepad);
 }
 
-TEST(DeviceProfile, KnowsTheSystem) {
-#if defined(_WIN32)
-    EXPECT_EQ(CurrentDeviceOs(), DeviceOs::Win32) << "Windows reports Windows";
-#elif defined(__APPLE__)
-    EXPECT_EQ(CurrentDeviceOs(), DeviceOs::MacOs) << "macOS reports macOS";
-#else
-    EXPECT_EQ(CurrentDeviceOs(), DeviceOs::Linux) << "Linux and the BSDs report Linux";
-#endif
+TEST(DeviceProfile, EveryComputerSaysWindows) {
+    EXPECT_EQ(CurrentDeviceOs(), DeviceOs::Win32);
 }
 
 TEST(DeviceProfile, HasAModelName) {
