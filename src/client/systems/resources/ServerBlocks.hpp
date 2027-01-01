@@ -71,6 +71,8 @@ namespace perlin {
 
         std::vector<std::pair<int, int>> TakeWaitingChunks();
         bool Pending() const;
+        // The names of the textures that the blocks of the server use, each one once.
+        std::vector<std::string> TextureNames() const;
         bool HasWaiting() const;
 
         void Requeue();

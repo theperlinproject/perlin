@@ -7,6 +7,7 @@
 #include "util/Json.hpp"
 #include "world/level/block/BlockPalette.hpp"
 #include "util/FileIo.hpp"
+#include "util/ThreadPool.hpp"
 
 #include <algorithm>
 #include <array>
@@ -208,19 +209,12 @@ namespace perlin {
         }
     }
 
-    void BlockGeometry::LoadGeometries(const std::string& dir) {
-        std::error_code ec;
-        if (!fs::exists(dir, ec))
-            return;
-        for (const auto& entry : fs::recursive_directory_iterator(dir, ec)) {
-            if (!entry.is_regular_file())
-                continue;
-
-            if (entry.path().extension() != ".json")
-                continue;
-            const auto doc = json::Document::Parse(file::Read(entry.path()), true);
+    void BlockGeometry::ReadModelFile(const std::string& text,
+                                      std::vector<std::pair<std::string, Geometry>>& out) {
+        {
+            const auto doc = json::Document::Parse(text, true);
             if (!doc)
-                continue;
+                return;
             const json::View root = doc->root();
             auto addGeometry = [&](const std::string& id, const json::View g, bool legacy) {
                 Geometry geo;
@@ -278,7 +272,7 @@ namespace perlin {
                         ReadPolyMesh(mesh, bone);
                     geo.bones.push_back(std::move(bone));
                 }
-                geometries[id] = std::move(geo);
+                out.emplace_back(id, std::move(geo));
             };
             if (root["minecraft:geometry"].isArray()) {
                 for (const json::View g : root["minecraft:geometry"].items()) {
@@ -292,6 +286,34 @@ namespace perlin {
                         addGeometry(m.key, m.value, true);
             }
         }
+    }
+
+    BlockGeometry::Models BlockGeometry::ReadModels(const std::string& packRoot, ThreadPool& pool) {
+        std::vector<fs::path> files;
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(packRoot + "/models", ec), end; !ec && it != end;
+             it.increment(ec))
+            if (std::error_code unreadable;
+                it->path().extension() == ".json" && it->is_regular_file(unreadable))
+                files.push_back(it->path());
+        std::vector<std::vector<std::pair<std::string, Geometry>>> read(files.size());
+        pool.ParallelFor(files.size(), [&](size_t i) {
+            ReadModelFile(file::Read(files[i]), read[i]);
+        });
+        Models models;
+        for (auto& part : read)
+            std::ranges::move(part, std::back_inserter(models.list));
+        return models;
+    }
+
+    void BlockGeometry::KeepModels(const std::string& packRoot, Models models) {
+        std::unique_lock lock(mutex);
+        keptModels.insert_or_assign(packRoot, std::move(models));
+    }
+
+    void BlockGeometry::AddModels(Models models) {
+        for (auto& [id, geometry] : models.list)
+            geometries[id] = std::move(geometry);
 
         {
             Geometry full;
@@ -427,7 +449,10 @@ namespace perlin {
 
     void BlockGeometry::ScanPack(const std::string& packRoot, const std::string& blocksDir,
                                  const FetchFn& fetch) {
-        LoadGeometries(packRoot + "/models");
+        {
+            ThreadPool pool(BackgroundThreads(), true);
+            AddModels(ReadModels(packRoot, pool));
+        }
         if (geometries.empty())
             return;
 
@@ -796,6 +821,7 @@ namespace perlin {
         byId.clear();
         withoutModel.clear();
         loadedPacks.clear();
+        keptModels.clear();
         terrainKey.clear();
         customTerrain.clear();
     }
@@ -817,7 +843,12 @@ namespace perlin {
         for (const std::string& root : packRoots) {
             if (std::ranges::find(loadedPacks, root) == loadedPacks.end()) {
                 loadedPacks.push_back(root);
-                LoadGeometries(root + "/models");
+                if (auto kept = keptModels.extract(root)) {
+                    AddModels(std::move(kept.mapped()));
+                } else {
+                    ThreadPool pool(BackgroundThreads(), true);
+                    AddModels(ReadModels(root, pool));
+                }
                 for (auto& [other, block] : blocks) {
                     block.cut = false;
                     ForgetBaked(block);

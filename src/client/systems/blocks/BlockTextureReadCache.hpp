@@ -38,6 +38,16 @@ namespace perlin {
             }
             return &scratch;
         }
+        // A picture that was read ahead. Without room for it, it is read again when it is needed.
+        void Put(const std::string& path, Texture texture) {
+            if (texture.width <= 0 || texture.height <= 0 || texture.pixels.empty() ||
+                texture.pixels.size() > kMaxBytes - bytes)
+                return;
+            const size_t size = texture.pixels.size();
+            if (images.emplace(Key(path), std::move(texture)).second)
+                bytes += size;
+        }
+        static constexpr size_t kMaxBytes = 64u << 20;
         void Clear() {
             decltype(images){}.swap(images);
             decltype(misses){}.swap(misses);
@@ -45,7 +55,6 @@ namespace perlin {
         }
 
     private:
-        static constexpr size_t kMaxBytes = 64u << 20;
         size_t bytes = 0;
         std::unordered_map<std::string, Texture> images;
         std::unordered_set<std::string> misses;

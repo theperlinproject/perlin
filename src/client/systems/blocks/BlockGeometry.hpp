@@ -18,6 +18,7 @@ namespace perlin::json {
 }
 
 namespace perlin {
+    class ThreadPool;
 
     class BlockGeometry {
         friend struct MesherTestAccess;
@@ -58,6 +59,12 @@ namespace perlin {
         static std::vector<ModelQuad> CarriedCube(const std::array<int, 6>& tiles);
         std::vector<ModelQuad> ItemQuads(const std::string& name, uint32_t runtimeId);
 
+        class Models;
+        // Reads every model of a pack. It needs no library, so a server's packs can be read ahead.
+        static Models ReadModels(const std::string& packRoot, ThreadPool& pool);
+        // The models that AddCustom takes for this pack instead of reading its files.
+        void KeepModels(const std::string& packRoot, Models models);
+
     private:
         struct Cube {
             float origin[3] = {0, 0, 0}, size[3] = {0, 0, 0};
@@ -89,6 +96,14 @@ namespace perlin {
             float tw = 16, th = 16;
             std::vector<Bone> bones;
         };
+
+    public:
+        class Models {
+            friend class BlockGeometry;
+            std::vector<std::pair<std::string, Geometry>> list; // a later one replaces an earlier one
+        };
+
+    private:
         struct Components {
             bool hasGeometry = false;
             std::string geometry;
@@ -108,7 +123,9 @@ namespace perlin {
             std::vector<uint16_t> baked;
         };
 
-        void LoadGeometries(const std::string& dir);
+        static void ReadModelFile(const std::string& text,
+                                  std::vector<std::pair<std::string, Geometry>>& out);
+        void AddModels(Models models);
         // The states of a block that changes are baked again.
         void ForgetBaked(Block& block);
         // False when a geometry or a tile is still missing.
@@ -118,6 +135,7 @@ namespace perlin {
         const Geometry* ResolveGeometry(const std::string& identifier) const;
 
         std::unordered_map<std::string, Geometry> geometries;
+        std::unordered_map<std::string, Models> keptModels;
         std::unordered_map<std::string, Block> blocks;
 
         mutable std::shared_mutex mutex;

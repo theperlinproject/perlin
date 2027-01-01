@@ -6,7 +6,10 @@
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 
 #include <gtest/gtest.h>
+#include <chrono>
 #include <fstream>
+#include <thread>
+#include <tuple>
 
 namespace perlin {
     struct MesherTestAccess {
@@ -256,6 +259,49 @@ namespace perlin::test {
         ASSERT_TRUE(blocks.TilePixels(look->side, pixels));
         ASSERT_FALSE(pixels.empty());
         EXPECT_EQ(pixels[0], 90) << "the picture of the pack, not a generated one";
+    }
+
+    TEST(ServerBlockItems, PacksReadAheadGiveTheSameBlocks) {
+        TempDataDir data;
+        const auto low = data.Path() / "low", high = data.Path() / "high";
+        WritePack(low);
+        // Both packs have the model and the picture. The order of the packs decides, not who is read first.
+        for (const auto& [pack, width] : {std::pair(low, 4), std::pair(high, 8)}) {
+            WriteImage(pack / "textures/blocks/post.tga", static_cast<char>(width * 10));
+            std::filesystem::create_directories(pack / "models/blocks");
+            std::ofstream(pack / "textures/terrain_texture.json")
+                << R"({"texture_data":{"post":{"textures":"textures/blocks/post"}}})";
+            std::ofstream(pack / "models/blocks/post.json")
+                << R"({"minecraft:geometry":[{"description":{"identifier":"geometry.post","texture_width":16,
+                    "texture_height":16},"bones":[{"name":"post","cubes":[{"origin":[-8,0,-8],"size":[)"
+                << width << R"(,16,16],"uv":{"up":{"uv":[0,0],"uv_size":[16,16]}}}]}]}]})";
+            G().serverPacks.AddDirectory(pack.string());
+        }
+        const std::string look = R"({"components":{"minecraft:geometry":{"identifier":"geometry.post"},
+            "minecraft:material_instances":{"mappings":{},"materials":{"*":{ "texture" : "post"}}}}})";
+        G().serverBlocks.Replace({{.name = "test:post", .json = look}}, {});
+        EXPECT_EQ(G().serverBlocks.TextureNames(), std::vector<std::string>{"post"});
+        const std::string root = data.Path().string();
+        const auto describe = [&](BlockLibrary& blocks) {
+            std::vector<uint8_t> pixels;
+            const auto quads = blocks.Geometry().ItemQuads("test:post", 0);
+            EXPECT_EQ(quads.size(), 1u);
+            if (!quads.empty())
+                EXPECT_TRUE(blocks.TilePixels(quads[0].tile, pixels));
+            return std::tuple(quads.empty() ? 0.0f : std::abs(quads[0].pos[0][0] - quads[0].pos[2][0]),
+                              pixels.empty() ? 0 : pixels[0]);
+        };
+        BlockLibrary direct, ahead;
+        MesherTestAccess::MakeReady(direct);
+        MesherTestAccess::MakeReady(ahead);
+        direct.ApplyCustom(root, 0);
+        G().serverBlocks.Requeue();
+        EXPECT_FALSE(ahead.PrepareCustom(root)) << "the packs are read on another thread";
+        while (!ahead.PrepareCustom(root))
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ahead.ApplyCustom(root, 40);
+        EXPECT_EQ(describe(ahead), describe(direct));
+        EXPECT_NE(std::get<1>(describe(ahead)), 0);
     }
 
     TEST(ServerBlockItems, ModelsRunWestAlongTheirXAxis) {

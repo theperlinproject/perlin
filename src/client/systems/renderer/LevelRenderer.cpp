@@ -317,6 +317,10 @@ namespace perlin {
                         context.UploadAtlas(blocks->AtlasPixels().data(), BlockLibrary::TilePx(), tiles);
                     uploadedTiles = tiles;
                 }
+                // Behind the loading screen the workers stay free until every block is built. Each slice
+                // had to wait for the chunks that were handed out after the one before, and those had to
+                // be built again.
+                customBuildDraining = fastBuild && serverBlocks.Pending();
             } else {
                 customBuildDraining = false;
             }

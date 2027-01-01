@@ -2,6 +2,9 @@
 #include "util/Strings.hpp"
 #include "world/item/Items.hpp"
 
+#include <set>
+#include <string_view>
+
 namespace perlin {
     ServerBlocks& ServerBlocks::Instance() {
         static ServerBlocks instance;
@@ -85,6 +88,30 @@ namespace perlin {
     bool ServerBlocks::Pending() const {
         std::lock_guard lock(mutex);
         return !pending.empty();
+    }
+
+    std::vector<std::string> ServerBlocks::TextureNames() const {
+        std::lock_guard lock(mutex);
+        std::set<std::string> names;
+        for (const CustomBlockDef& def : all) {
+            for (const auto& [face, texture] : def.faceTexture)
+                names.insert(texture);
+            // Wherever a definition names a texture, in its materials or in a permutation.
+            constexpr std::string_view key = "\"texture\"";
+            for (size_t at = 0; (at = def.json.find(key, at)) != std::string::npos;) {
+                at = def.json.find_first_not_of(" \t\r\n:", at + key.size());
+                if (at == std::string::npos)
+                    break;
+                if (def.json[at] != '"')
+                    continue;
+                const size_t end = def.json.find('"', at + 1);
+                if (end == std::string::npos)
+                    break;
+                names.insert(def.json.substr(at + 1, end - at - 1));
+                at = end + 1;
+            }
+        }
+        return {names.begin(), names.end()};
     }
 
     bool ServerBlocks::HasWaiting() const {

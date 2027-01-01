@@ -4,8 +4,11 @@
 #include "client/systems/resources/ServerPacks.hpp"
 #include "util/JsonValue.hpp"
 #include "client/systems/blocks/BiomeTints.hpp"
+#include "client/systems/blocks/TextureSources.hpp"
 #include <cstring>
 #include <map>
+#include <atomic>
+#include <set>
 #include <unordered_set>
 #include <algorithm>
 #include "world/level/block/Blocks.hpp"
@@ -146,21 +149,63 @@ namespace perlin {
         }
     }
 
-    std::string BlockLibrary::CustomContextKey(const std::string& vanillaRpRoot,
-                                               const std::vector<std::string>& serverDirs) {
-        std::string key = vanillaRpRoot;
-        for (const std::string& dir : serverDirs)
-            key += "|" + dir;
-        return key;
+    namespace {
+        // The pictures of the blocks. A disk, and a virus scanner even more, gives many files at once much
+        // faster than one after the other.
+        void ReadBlockTextures(const std::vector<std::string>& dirs, const std::vector<std::string>& stems,
+                               bool fancy, ThreadPool& pool, BlockTextureDirectoryIndex& index,
+                               BlockTextureReadCache& textures) {
+            constexpr size_t mostBytes = BlockTextureReadCache::kMaxBytes;
+            std::vector<std::vector<std::string>> places(stems.size());
+            for (size_t i = 0; i < stems.size(); ++i) {
+                const auto candidates = block_textures::BlockTextureCandidates(stems[i], fancy);
+                for (const std::string& dir : dirs)
+                    for (const std::string& candidate : candidates)
+                        if (std::string path = dir + "/" + candidate; index.MaybeContains(path))
+                            places[i].push_back(std::move(path));
+            }
+            struct Found {
+                std::string path;
+                Texture texture;
+            };
+            std::vector<Found> found(stems.size());
+            std::atomic<size_t> bytes{0};
+            pool.ParallelFor(stems.size(), [&](size_t i) {
+                for (std::string& path : places[i]) {
+                    if (bytes.load(std::memory_order_relaxed) >= mostBytes)
+                        return;
+                    if (!LoadTexture(path, found[i].texture))
+                        continue;
+                    bytes.fetch_add(found[i].texture.pixels.size(), std::memory_order_relaxed);
+                    found[i].path = std::move(path);
+                    return;
+                }
+            });
+            for (Found& entry : found)
+                if (!entry.path.empty())
+                    textures.Put(entry.path, std::move(entry.texture));
+        }
     }
 
-    BlockLibrary::CustomContext BlockLibrary::ReadCustomContext(const std::string& vanillaRpRoot,
-                                                                const std::vector<std::string>& serverDirs,
-                                                                std::string key) {
-        CustomContext context;
-        context.key = std::move(key);
-        ReadServerTexturePaths(serverDirs, context.pathByKey);
-        for (const auto& dir : serverDirs) {
+    BlockLibrary::CustomRequest BlockLibrary::RequestCustom(const std::string& vanillaRpRoot) const {
+        CustomRequest request;
+        request.vanillaRpRoot = request.key = vanillaRpRoot;
+        request.generation = serverPacks.Generation();
+        request.dirs = serverPacks.Directories();
+        for (const std::string& dir : request.dirs)
+            request.key += "|" + dir;
+        request.fancy = fancy;
+        return request;
+    }
+
+    BlockLibrary::CustomSources BlockLibrary::ReadCustomSources(const CustomRequest& request) {
+        CustomSources sources;
+        sources.dirs = request.dirs;
+        sources.generation = request.generation;
+        CustomContext& context = sources.context;
+        context.key = request.key;
+        ReadServerTexturePaths(request.dirs, context.pathByKey);
+        for (const auto& dir : request.dirs) {
             const auto doc =
                 json::Document::Parse(file::Read(dir + "/textures/flipbook_textures.json"), true);
             if (!doc)
@@ -171,37 +216,54 @@ namespace perlin {
                     context.flipbooks.insert_or_assign(animation.atlasTile, std::move(animation));
             }
         }
-        ReadVanillaTexturePaths(vanillaRpRoot, context.vanillaPathByKey);
-        ReadLegacyFaces(serverDirs, context.legacyFaces);
-        ScanTextureStems(serverDirs, context.stems);
-        return context;
+        ReadVanillaTexturePaths(request.vanillaRpRoot, context.vanillaPathByKey);
+        ReadLegacyFaces(request.dirs, context.legacyFaces);
+        ScanTextureStems(request.dirs, context.stems);
+
+        ThreadPool pool(BackgroundThreads(), true);
+        for (const auto& dir : request.dirs)
+            sources.models.emplace_back(dir, BlockGeometry::ReadModels(dir, pool));
+        // Only what a block names. A pack also has hundreds of pictures of hats and other decoration.
+        std::set<std::string> stems;
+        const auto add = [&](const std::string& name) {
+            if (const auto path = context.pathByKey.find(name); path != context.pathByKey.end())
+                stems.insert(path->second.substr(0, path->second.find('#')));
+        };
+        for (const std::string& name : request.textures)
+            add(name);
+        for (const auto& [block, faces] : context.legacyFaces)
+            for (const auto& [face, name] : faces)
+                add(name);
+        ReadBlockTextures(request.dirs, {stems.begin(), stems.end()}, request.fancy, pool, sources.index,
+                          sources.textures);
+        return sources;
     }
 
-    void BlockLibrary::UseCustomContext(CustomContext context) {
-        customCtx = std::move(context);
+    void BlockLibrary::UseCustomSources(CustomSources sources) {
+        customCtx = std::move(sources.context);
+        for (auto& [dir, models] : sources.models)
+            geometry.KeepModels(dir, std::move(models));
         localTextureReads.Clear();
-        // Decode server images only when a block actually references them. A
-        // large server pack may include hundreds of unrelated cosmetics and
-        // decorative sheets; scanning them all eagerly delays the first frame.
-        serverTextureReads.Clear();
-        serverTextureIndex.Clear();
-        texturePackDirsValid = false;
+        serverTextureReads = std::move(sources.textures);
+        serverTextureIndex = std::move(sources.index);
+        texturePackDirs = std::move(sources.dirs);
+        texturePackGeneration = sources.generation;
+        texturePackDirsValid = true;
     }
 
     bool BlockLibrary::PrepareCustom(const std::string& vanillaRpRoot) {
-        if (customCtxJob.valid()) {
-            if (customCtxJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        if (customSourcesJob.valid()) {
+            if (customSourcesJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                 return false;
-            UseCustomContext(customCtxJob.get());
+            UseCustomSources(customSourcesJob.get());
         }
-        std::vector<std::string> dirs = serverPacks.Directories();
-        std::string key = CustomContextKey(vanillaRpRoot, dirs);
-        if (customCtx.key == key)
+        CustomRequest request = RequestCustom(vanillaRpRoot);
+        if (customCtx.key == request.key)
             return true;
-        customCtxJob = std::async(std::launch::async,
-                                  [vanillaRpRoot, dirs = std::move(dirs), key = std::move(key)]() mutable {
-                                      return ReadCustomContext(vanillaRpRoot, dirs, std::move(key));
-                                  });
+        request.textures = ServerBlocks::Instance().TextureNames();
+        customSourcesJob = std::async(std::launch::async, [request = std::move(request)] {
+            return ReadCustomSources(request);
+        });
         return false;
     }
 
@@ -353,9 +415,11 @@ namespace perlin {
         ServerBlocks& serverBlocks = ServerBlocks::Instance();
         std::vector<CustomBlockDef> defs = serverBlocks.Take();
 
+        if (CustomRequest request = RequestCustom(vanillaRpRoot); customCtx.key != request.key) {
+            request.textures = serverBlocks.TextureNames();
+            UseCustomSources(ReadCustomSources(request));
+        }
         const std::vector<std::string> serverDirs = serverPacks.Directories();
-        if (std::string key = CustomContextKey(vanillaRpRoot, serverDirs); customCtx.key != key)
-            UseCustomContext(ReadCustomContext(vanillaRpRoot, serverDirs, std::move(key)));
         const auto& stems = customCtx.stems;
         bool any = false;
         const BlockGeometry::FetchFn fetchGeometry =

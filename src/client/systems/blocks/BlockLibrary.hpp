@@ -297,12 +297,25 @@ namespace perlin {
             std::unordered_map<std::string, std::map<std::string, std::string>> legacyFaces;
             std::unordered_map<std::string, Flipbook> flipbooks;
         } customCtx;
-        static CustomContext ReadCustomContext(const std::string& vanillaRpRoot,
-                                               const std::vector<std::string>& serverDirs, std::string key);
-        static std::string CustomContextKey(const std::string& vanillaRpRoot,
-                                            const std::vector<std::string>& serverDirs);
-        void UseCustomContext(CustomContext context);
-        std::future<CustomContext> customCtxJob;
+        // Everything the blocks of a server need from its packs.
+        struct CustomSources {
+            CustomContext context;
+            std::vector<std::string> dirs;
+            uint32_t generation = 0;
+            std::vector<std::pair<std::string, BlockGeometry::Models>> models;
+            BlockTextureDirectoryIndex index;
+            BlockTextureReadCache textures;
+        };
+        struct CustomRequest {
+            std::string vanillaRpRoot, key;
+            std::vector<std::string> dirs, textures;
+            uint32_t generation = 0;
+            bool fancy = false;
+        };
+        static CustomSources ReadCustomSources(const CustomRequest& request);
+        CustomRequest RequestCustom(const std::string& vanillaRpRoot) const;
+        void UseCustomSources(CustomSources sources);
+        std::future<CustomSources> customSourcesJob;
         mutable std::shared_mutex alphaMutex;
     };
 

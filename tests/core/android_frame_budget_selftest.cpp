@@ -153,7 +153,7 @@ TEST(AndroidFrameBudget, UploadBudget) {
             ASSERT_LE((layers - tiles) * tilePx * tilePx * 4, (12 << 20));
         }
     }
-    EXPECT_EQ(CustomBlockBudgetMs(true), 8);
+    EXPECT_EQ(CustomBlockBudgetMs(true), 40);
     EXPECT_EQ(CustomBlockBudgetMs(false), 2);
 }
 

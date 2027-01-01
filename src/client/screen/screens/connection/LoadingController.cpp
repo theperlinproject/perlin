@@ -19,6 +19,8 @@ namespace perlin::screen {
     namespace {
         // A world whose terrain is all drawn by then is shown, even without the place of the player.
         constexpr std::chrono::seconds kSettledAfter{8};
+        // Then the world is shown, and the last blocks of the server appear in it.
+        constexpr std::chrono::seconds kLongestBlockBuild{20};
 
         std::string LoadingTr(const char* key, const char* fallback,
                               const std::vector<std::string>& args = {}) {
@@ -134,7 +136,7 @@ namespace perlin::screen {
         const bool assets =
             levelRenderer && levelRenderer->Blocks().Complete() && levelRenderer->TexturesLoaded() &&
             !levelRenderer->AssetsBusy() &&
-            (levelRenderer->ServerBlocksSettled() || now - loading.startAt > std::chrono::seconds(90));
+            (levelRenderer->ServerBlocksSettled() || now - loading.startAt > kLongestBlockBuild);
         const bool waitsForTerrain = session->Rules().waitsForSpawnTerrain;
         const auto waited = now - loading.startAt;
         // Old recordings lack the terrain that the client had in its cache, which can be that around the

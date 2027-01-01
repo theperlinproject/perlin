@@ -11,8 +11,9 @@ namespace perlin::platform {
     }
 
     constexpr double CustomBlockBudgetMs(bool loading) {
-        // Leave time for sheet extraction, atlas uploads and drawing on every platform.
-        return loading ? 8.0 : 2.0;
+        // Leave time for sheet extraction, atlas uploads and drawing on every platform. Nobody plays behind
+        // the loading screen, so there the picture may move less.
+        return loading ? 40.0 : 2.0;
     }
 
     constexpr int AtlasBatchEnd(int uploaded, int tiles, int tilePx) {
