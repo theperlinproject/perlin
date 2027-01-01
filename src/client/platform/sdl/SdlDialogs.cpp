@@ -198,7 +198,8 @@ void AppPlatform_SDL::OpenUrl(const std::string& url) {
     SDL_RunOnMainThread(
         [](void* data) {
             std::unique_ptr<std::string> u(static_cast<std::string*>(data));
-            SDL_OpenURL(u->c_str());
+            if (!SDL_OpenURL(u->c_str()))
+                perlin::Log("desktop", "could not open {}: {}", *u, SDL_GetError());
         },
         new std::string(url), false);
 }
