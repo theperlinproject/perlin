@@ -57,6 +57,8 @@ namespace perlin::screen {
 
     private:
         struct Page;
+        // The next tab that there is, in the direction of the gamepad's shoulder button.
+        void StepTab(const Page& page, int by);
         // What the shown cells were chosen by.
         struct Listing {
             int tab;
@@ -113,6 +115,7 @@ namespace perlin::screen {
         bool Scrollable() const;
         int FirstRow() const;
         void OpenTab(GameSession& live);
+        void ShowTab(int next);
         void Press(InventoryFrame& frame, glm::ivec2 panel, const Target& target, bool cursorEmpty);
         void Drag(InventoryFrame& frame, const Target& target);
         void Click(GameSession& live, const Target& target, int button, bool shift) const;

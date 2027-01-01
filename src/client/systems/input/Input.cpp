@@ -46,7 +46,7 @@ namespace perlin {
         // notification must not restart item use or placement on another frame.
         if (buttons[button].exchange(true, std::memory_order_relaxed))
             return;
-        events.enqueue({InputEvent::MouseDown, button, mouseX, mouseY, physical, IsKeyDown(Key::Shift),
+        events.enqueue({InputEvent::MouseDown, button, mouseX, mouseY, physical, QuickMoveHeld(),
                         IsKeyDown(Key::Control)});
     }
 
@@ -55,7 +55,7 @@ namespace perlin {
             return;
         if (!buttons[button].exchange(false, std::memory_order_relaxed))
             return;
-        events.enqueue({InputEvent::MouseUp, button, mouseX, mouseY, physical, IsKeyDown(Key::Shift),
+        events.enqueue({InputEvent::MouseUp, button, mouseX, mouseY, physical, QuickMoveHeld(),
                         IsKeyDown(Key::Control)});
     }
 
@@ -85,6 +85,8 @@ namespace perlin {
             k = false;
         for (auto& b : buttons)
             b = false;
+        padQuickMove = false;
+        padTabs = 0;
     }
 
     bool Input::IsKeyDown(int key) const {

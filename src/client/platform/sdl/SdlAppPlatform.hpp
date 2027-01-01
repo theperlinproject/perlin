@@ -89,6 +89,11 @@ private:
     struct SDL_Gamepad* gamepad = nullptr;
     bool padState[perlin::Pad::kCount] = {};
     void SetPadButton(perlin::Input& input, int code, bool pressed);
+    // Clicks of the gamepad in menus.
+    void PressPadClick(perlin::Input& input, int code);
+    void ReleasePadClick(perlin::Input& input);
+    void StepPointer(perlin::Input& input, int code);
+    void SyncPadCursor(const perlin::Input& input);
     void ReleasePadButtons(perlin::Input& input);
     std::chrono::steady_clock::time_point padLast;
     float padScroll = 0.0f;
@@ -136,7 +141,9 @@ private:
     std::optional<perlin::platform::CursorPosition> cursorReturn;
 #endif
     bool textActive = false;
-    bool padUiClick = false;
+    // The button of the gamepad that holds a mouse button down in a menu, or -1.
+    int padClick = -1;
+    bool padCursorHidden = false;
     bool keyboardShown = false;
 #ifdef PERLIN_MOBILE
     int tvClick = 0;

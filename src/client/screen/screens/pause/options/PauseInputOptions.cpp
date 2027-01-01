@@ -85,9 +85,10 @@ namespace perlin::screen {
                               [](float, bool) {}});
             m.rows.back().locked = true;
             m.Slider("Look Sensitivity", Percent(services.options.padSensitivity),
-                     services.options.padSensitivity / 4.0f, [this](float f) {
+                     services.options.padSensitivity / Options::kMaxPadSensitivity, [this](float f) {
+                         constexpr float most = Options::kMaxPadSensitivity;
                          services.options.padSensitivity =
-                             std::round(std::clamp(f, 0.025f, 1.0f) * 400.0f) / 100.0f;
+                             std::max(0.1f, std::round(std::clamp(f, 0.0f, 1.0f) * most * 20.0f) / 20.0f);
                      });
             m.Slider("Stick Dead Zone", Percent(services.options.padDeadzone),
                      services.options.padDeadzone / 0.6f, [this](float f) {
@@ -96,6 +97,7 @@ namespace perlin::screen {
                      });
             m.Toggle("Invert Look Y", services.options.padInvertY);
             m.Toggle("Vibration", services.options.padVibration);
+            m.Toggle("Hide Controller Cursor", services.options.padHideCursor);
             bindsRow("Controller Binds...", 1);
         } else {
             m.TouchSensitivitySlider(services.options.touchSensitivity);
@@ -359,8 +361,11 @@ namespace perlin::screen {
         { m.Header(i18n::TrOr("perlin.options.header.skin", "Skin Layers")); }
         m.Toggle(i18n::TrOr("options.modelPart.cape", "Cape"), services.options.skinParts.cape);
         m.Choice("Java Cape Priority", services.options.javaCapeProvider,
-                 {{"vanilla", "Vanilla"}, {"optifine", "OptiFine"}, {"labymod", "LabyMod"},
-                  {"minecraftcapes", "MinecraftCapes"}, {"all", "All"}});
+                 {{"vanilla", "Vanilla"},
+                  {"optifine", "OptiFine"},
+                  {"labymod", "LabyMod"},
+                  {"minecraftcapes", "MinecraftCapes"},
+                  {"all", "All"}});
         m.Toggle("Provider Cape on Elytra", services.options.providerElytra);
         m.Choice("Cape Physics", services.options.capePhysics,
                  {{"noshoulder", "No Shoulder"}, {"shoulder", "Shoulder"}, {"off", "Off"}});

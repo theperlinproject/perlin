@@ -231,6 +231,8 @@ namespace perlin::screen {
             if (pointer.drag.Active())
                 Drag(frame, pointer);
         }
+        if (const int by = frame.host.input.TakePadTabs())
+            StepTab(page, by);
         if (!frame.left.down)
             thumbGrip.reset();
         if (thumbGrip && page.scrollable)
@@ -250,6 +252,15 @@ namespace perlin::screen {
             overlay.MouseMove(frame.pointer.x, frame.pointer.y);
         }
         frame.FollowPointer();
+    }
+
+    void BedrockCreative::StepTab(const Page& page, int by) {
+        int next = tab;
+        do
+            next = (next + (by < 0 ? ui::kCreativeTabs - 1 : 1)) % ui::kCreativeTabs;
+        while (next != tab && !page.tabs[static_cast<size_t>(next)]);
+        if (next != tab)
+            SelectTab(next);
     }
 
     void BedrockCreative::Press(InventoryFrame& frame, const Page& page, const ui::HudItem& cursor,

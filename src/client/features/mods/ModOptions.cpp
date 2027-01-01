@@ -103,6 +103,7 @@ namespace perlin::mods {
         boolean("paperDollAlways", options.paperDollAlways);
         boolean("padInvertY", options.padInvertY);
         boolean("padVibration", options.padVibration);
+        boolean("padHideCursor", options.padHideCursor);
         boolean("touchDpad", options.touchDpad);
         boolean("touchAutoSprint", options.touchAutoSprint);
         boolean("touchFloatingStick", options.touchFloatingStick);
@@ -170,7 +171,7 @@ namespace perlin::mods {
         real("hand.scale", options.hand.scale, 0.25f, 2.0f);
         real("hand.armScale", options.hand.armScale, 0.1f, 4.0f);
         real("hand.itemScale", options.hand.itemScale, 0.1f, 4.0f);
-        real("padSensitivity", options.padSensitivity, 0.1f, 4.0f);
+        real("padSensitivity", options.padSensitivity, 0.1f, Options::kMaxPadSensitivity);
         real("touchSensitivity", options.touchSensitivity, Options::kMinTouchSensitivity,
              Options::kMaxTouchSensitivity);
         real("zoom.inSeconds", options.zoom.inSeconds, 0.0f, 5.0f);

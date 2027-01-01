@@ -156,6 +156,8 @@ namespace perlin::screen {
         if (frame.left.pressed || frame.right.pressed || frame.middle.pressed)
             Press(frame, panel, target, inventory.cursor.Empty());
         Drag(frame, target);
+        if (const int by = frame.host.input.TakePadTabs())
+            ShowTab((tab + (by < 0 ? java::creative::kTabCount - 1 : 1)) % java::creative::kTabCount);
         if (!frame.left.down)
             draggingThumb = false;
         if (draggingThumb && scrollable)
@@ -187,16 +189,20 @@ namespace perlin::screen {
         java::Of(live).javaScreens.ClickCreative(tab, target.kind, target.index, button, mode);
     }
 
+    void JavaCreative::ShowTab(int next) {
+        if (next == tab)
+            return;
+        tab = next;
+        scroll = 0.0f;
+        search.clear();
+    }
+
     void JavaCreative::Press(InventoryFrame& frame, glm::ivec2 panel, const Target& target,
                              bool cursorEmpty) {
         const auto* control = std::get_if<ui::ControlRef>(&hover.target);
         if (frame.left.pressed && control && control->kind == ui::ControlKind::CreativeTab) {
             // setCurrentCreativeTab (on release in the reference client; no packets).
-            if (control->index != tab) {
-                tab = control->index;
-                scroll = 0.0f;
-                search.clear();
-            }
+            ShowTab(control->index);
             return;
         }
         if (frame.left.pressed && Scrollable() &&

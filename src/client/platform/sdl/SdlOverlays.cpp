@@ -37,7 +37,7 @@ namespace {
 }
 
 void AppPlatform_SDL::DrawPointerOverlay(perlin::RenderContext& renderer) {
-    if (!pointerShown || !game || !game->GetInput().TextMode())
+    if (!pointerShown || !game || !game->GetInput().TextMode() || game->GetInput().HidesPadCursor())
         return;
     if (!pointerTexture) {
         const auto pixels = PointerPixels();

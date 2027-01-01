@@ -190,6 +190,7 @@ namespace perlin {
             float padDeadzone = 0.15f;
             bool padInvertY = false;
             bool padVibration = true;
+            bool padHideCursor = false;
             int mobileTune = 0;
             bool fullscreen = false;
             bool centerCursor = false;
@@ -617,10 +618,11 @@ namespace perlin {
             o.maxFps = 0;
         o.mobileTune = std::max(o.mobileTune, 5);
 #endif
-        o.padSensitivity = std::clamp(stored.padSensitivity, 0.1f, 4.0f);
+        o.padSensitivity = std::clamp(stored.padSensitivity, 0.1f, kMaxPadSensitivity);
         o.padDeadzone = std::clamp(stored.padDeadzone, 0.0f, 0.6f);
         o.padInvertY = stored.padInvertY;
         o.padVibration = stored.padVibration;
+        o.padHideCursor = stored.padHideCursor;
         o.touchSensitivity = std::clamp(extra.touchSensitivity, kMinTouchSensitivity, kMaxTouchSensitivity);
         o.touchScale = std::clamp(extra.touchScale, 0.5f, 1.8f);
         o.touchOpacity = std::clamp(extra.touchOpacity, 0.2f, 1.0f);
@@ -790,6 +792,7 @@ namespace perlin {
         stored.padDeadzone = padDeadzone;
         stored.padInvertY = padInvertY;
         stored.padVibration = padVibration;
+        stored.padHideCursor = padHideCursor;
         StoredExtra extra;
         extra.touchSensitivity = touchSensitivity;
         extra.touchScale = touchScale;

@@ -658,4 +658,25 @@ namespace {
         manager.SetBlocked(false);
         EXPECT_FALSE(manager.Pressed(Action::Attack)); // a menu swallows the press
     }
+
+    TEST(InputPress, TheQuickMoveButtonOfAGamepadClicksWithShift) {
+        Input input;
+        input.SetPadQuickMove(true);
+        EXPECT_TRUE(input.QuickMoveHeld());
+        input.OnMouseDown(Mouse::Left, false);
+        input.OnMouseUp(Mouse::Left, false);
+        input.SetPadQuickMove(false);
+        input.OnMouseDown(Mouse::Right, false);
+        InputEvent event;
+        ASSERT_TRUE(input.events.try_dequeue(event));
+        EXPECT_TRUE(event.shift);
+        ASSERT_TRUE(input.events.try_dequeue(event));
+        ASSERT_TRUE(input.events.try_dequeue(event));
+        EXPECT_FALSE(event.shift) << "X takes half a stack";
+
+        input.StepPadTab(1);
+        input.StepPadTab(1);
+        EXPECT_EQ(input.TakePadTabs(), 2);
+        EXPECT_EQ(input.TakePadTabs(), 0);
+    }
 }

@@ -272,7 +272,7 @@ void AppPlatform_SDL::OnFocusLost(const SDL_Event& e, perlin::Input* input) {
         input->TakeTouchTaps();
         touch.Cancel(*input);
     }
-    padUiClick = false;
+    padClick = -1;
 #if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
     padLast = {};
     std::fill(std::begin(padState), std::end(padState), false);
@@ -314,14 +314,51 @@ void AppPlatform_SDL::OnGamepadRemoved(const SDL_Event& e, perlin::Input* input)
     gamepad = nullptr;
     if (!input)
         return;
-    if (padUiClick) {
-        input->OnMouseUp(perlin::Mouse::Left, false);
-        padUiClick = false;
-    }
+    ReleasePadClick(*input);
     input->SetPadConnected(false);
     input->SetPadMove(0, 0);
     input->SetPadLook(0, 0);
     ReleasePadButtons(*input);
+}
+
+void AppPlatform_SDL::PressPadClick(perlin::Input& input, int code) {
+    ReleasePadClick(input);
+    padClick = code;
+    input.SetPadQuickMove(code == perlin::Pad::Y);
+    input.OnMouseDown(code == perlin::Pad::X ? perlin::Mouse::Right : perlin::Mouse::Left, false);
+}
+
+void AppPlatform_SDL::ReleasePadClick(perlin::Input& input) {
+    const int code = std::exchange(padClick, -1);
+    if (code < 0)
+        return;
+    input.OnMouseUp(code == perlin::Pad::X ? perlin::Mouse::Right : perlin::Mouse::Left, false);
+    input.SetPadQuickMove(false);
+}
+
+void AppPlatform_SDL::StepPointer(perlin::Input& input, int code) {
+    const float pitch = input.SlotPitch();
+    const float step = pitch > 0.0f ? pitch : PointerStep();
+    const float dx = code == perlin::Pad::DpadLeft ? -step : code == perlin::Pad::DpadRight ? step : 0.0f;
+    const float dy = code == perlin::Pad::DpadUp ? -step : code == perlin::Pad::DpadDown ? step : 0.0f;
+    if (virtualPointer) {
+        MovePointer(dx, dy);
+        return;
+    }
+    float x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
+    SDL_WarpMouseInWindow(window, x + dx / windowMetrics.X(1.0f), y + dy / windowMetrics.Y(1.0f));
+}
+
+void AppPlatform_SDL::SyncPadCursor(const perlin::Input& input) {
+    const bool hide = input.TextMode() && input.HidesPadCursor();
+    if (hide == padCursorHidden)
+        return;
+    padCursorHidden = hide;
+    if (hide)
+        SDL_HideCursor();
+    else
+        SDL_ShowCursor();
 }
 
 void AppPlatform_SDL::SetPadButton(perlin::Input& input, int code, bool pressed) {
@@ -356,31 +393,26 @@ void AppPlatform_SDL::OnGamepadButton(const SDL_Event& e, perlin::Input* input) 
         input->NoteDevice(perlin::InputDevice::Gamepad);
     if (pressed && touchMode)
         SetTouchMode(false);
-    if (!pressed && code == perlin::Pad::A && padUiClick) {
-        padUiClick = false;
-        input->OnMouseUp(perlin::Mouse::Left, false);
+    if (!pressed && code == padClick) {
+        ReleasePadClick(*input);
         return;
     }
     if (input->TextMode() && !input->PadCapture()) {
-        if (virtualPointer && pressed && code >= perlin::Pad::DpadUp && code <= perlin::Pad::DpadRight) {
-            const float step = PointerStep();
-            MovePointer(code == perlin::Pad::DpadLeft    ? -step
-                        : code == perlin::Pad::DpadRight ? step
-                                                         : 0.0f,
-                        code == perlin::Pad::DpadUp     ? -step
-                        : code == perlin::Pad::DpadDown ? step
-                                                        : 0.0f);
+        if (pressed && code >= perlin::Pad::DpadUp && code <= perlin::Pad::DpadRight) {
+            StepPointer(*input, code);
             return;
         }
-        if (code == perlin::Pad::A) {
+        // Bedrock takes half a stack with X, moves one at once with Y and turns the tabs with the shoulders.
+        const bool slots = input->SlotPitch() > 0.0f;
+        if (slots && pressed && (code == perlin::Pad::LeftShoulder || code == perlin::Pad::RightShoulder)) {
+            input->StepPadTab(code == perlin::Pad::LeftShoulder ? -1 : 1);
+        } else if (code == perlin::Pad::A || (slots && (code == perlin::Pad::X || code == perlin::Pad::Y))) {
 #if defined(PERLIN_UWP) || defined(PERLIN_MOBILE)
             if (pressed && virtualPointer && !pointerShown)
                 MovePointer(0, 0);
 #endif
-            if (pressed) {
-                padUiClick = true;
-                input->OnMouseDown(perlin::Mouse::Left, false);
-            }
+            if (pressed)
+                PressPadClick(*input, code);
         } else if ((code == perlin::Pad::B || code == perlin::Pad::Start) && pressed) {
             input->OnKeyDown(perlin::Key::Escape);
             input->OnKeyUp(perlin::Key::Escape);
@@ -896,6 +928,7 @@ void AppPlatform_SDL::PumpGamepad() {
             ? 0.0f
             : std::min(maxPollSeconds, std::chrono::duration<float>(now - padLast).count());
     padLast = now;
+    SyncPadCursor(in);
     if (!gamepad) {
         in.SetPadMove(0, 0);
         in.SetPadLook(0, 0);

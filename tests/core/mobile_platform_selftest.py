@@ -52,7 +52,7 @@ assert pump.index("SDL_LockProperties") < pump.index("SDL_PROP_WINDOW_ANDROID_WI
     pump.index("RetainAndroidWindow") < pump.index("SDL_UnlockProperties")
 assert "SDL_EVENT_WINDOW_SAFE_AREA_CHANGED" in sdl and "SDL_GetWindowSafeArea" in sdl
 assert "input->TextMode() && !input->Keyboard()" in sdl
-assert "if (!text && padUiClick)" in pump
+assert "if (!text)" in pump and pump.index("if (!text)") < pump.index("ReleasePadClick(in)")
 assert "wantSoft = wantText && in.Keyboard()" in pump
 assert "SDL_HINT_ANDROID_BLOCK_ON_PAUSE" in sdl
 screens = (root / "src/client/application/WorldRender.cpp").read_text()

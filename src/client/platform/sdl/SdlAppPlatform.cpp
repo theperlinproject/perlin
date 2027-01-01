@@ -791,10 +791,8 @@ void AppPlatform_SDL::PumpFrame() {
         const bool text = in.TextMode() || devices.WantsText();
         if (text != textActive) {
             textActive = text;
-            if (!text && padUiClick) {
-                in.OnMouseUp(perlin::Mouse::Left, false);
-                padUiClick = false;
-            }
+            if (!text)
+                ReleasePadClick(in);
 #ifdef PERLIN_UWP
             // Keep the most recent screen/gameplay capture request. Ending
             // text entry in a menu must not forcibly grab the physical mouse.

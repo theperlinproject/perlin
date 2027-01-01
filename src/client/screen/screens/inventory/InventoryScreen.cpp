@@ -147,6 +147,8 @@ namespace perlin::screen {
 
     void InventoryScreen::Leave(GameSession* live) {
         OverlayScreen::Leave(live);
+        host.input.SetSlotPitch(0.0f);
+        host.input.TakePadTabs();
         // The next world may already have opened a window of its own.
         if (live && !live->Carried().ContainerJustOpened())
             live->Inventory().Close();
@@ -331,6 +333,8 @@ namespace perlin::screen {
         hud.Overlay().MapPanelPointer(position.x, position.y);
         mouseX = position.x;
         mouseY = position.y;
+        constexpr int slotSize = 18;
+        host.input.SetSlotPitch(static_cast<float>(slotSize * viewport.scale));
         return {.host = host,
                 .hud = hud,
                 .live = live,
@@ -343,7 +347,7 @@ namespace perlin::screen {
                 .left = button(Mouse::Left, leftDown),
                 .right = button(Mouse::Right, rightDown),
                 .middle = button(Mouse::Middle, middleDown),
-                .shift = host.input.IsKeyDown(Key::Shift)};
+                .shift = host.input.QuickMoveHeld()};
     }
 
     void InventoryScreen::ReadLecternPage(ui::InventoryView& view) const {

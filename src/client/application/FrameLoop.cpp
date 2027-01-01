@@ -503,6 +503,7 @@ namespace perlin {
             dt = frame::kDefaultFrameDelta;
 
         input.SetPadDeadzone(options.padDeadzone);
+        input.SetHidePadCursor(options.padHideCursor);
         controlBridge.Poll(ControlContext());
         auto& mouseMods = mods::ModManager::Instance();
         inputManager.SetPluginGrab(mouseMods.GrabsMouse(), mouseMods.GrabsKeyboard());

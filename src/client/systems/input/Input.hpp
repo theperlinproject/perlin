@@ -121,6 +121,32 @@ namespace perlin {
         float PadLookY() const {
             return padLookY;
         }
+        // A screen with item slots is open. A gamepad steps from slot to slot there; zero without one.
+        void SetSlotPitch(float pixels) {
+            slotPitch = pixels;
+        }
+        float SlotPitch() const {
+            return slotPitch;
+        }
+        // The button that moves a stack at once. It counts as a click with Shift.
+        void SetPadQuickMove(bool on) {
+            padQuickMove = on;
+        }
+        bool QuickMoveHeld() const {
+            return padQuickMove || IsKeyDown(Key::Shift);
+        }
+        void StepPadTab(int by) {
+            padTabs += by;
+        }
+        int TakePadTabs() {
+            return padTabs.exchange(0);
+        }
+        void SetHidePadCursor(bool on) {
+            hidePadCursor = on;
+        }
+        bool HidesPadCursor() const {
+            return hidePadCursor && ActiveDevice() == InputDevice::Gamepad;
+        }
         void SetPadCapture(bool on) {
             padCapture = on;
         }
@@ -370,6 +396,9 @@ namespace perlin {
         std::atomic<bool> menuTap{false};
         std::atomic<bool> padWatch{false}, fingerWatch{false};
         std::atomic<bool> padAxisMuted[kPadAxisCount]{};
+        std::atomic<float> slotPitch{0.0f};
+        std::atomic<bool> padQuickMove{false}, hidePadCursor{false};
+        std::atomic<int> padTabs{0};
         std::atomic<int> fingersWaiting{0};
         moodycamel::ConcurrentQueue<FingerEvent> fingersIn, fingersOut;
         // Polling wraps to the low bits. Mouse events reject out-of-range codes instead.
