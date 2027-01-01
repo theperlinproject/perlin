@@ -7,7 +7,7 @@
 namespace perlin::server {
     class BlockRuleTable;
     class PlayerList;
-    class WorldClock;
+    struct WorldClock;
 
     // A beacon on one to four layers of metal or gems. Every four seconds it gives the players
     // around it the powers that were paid for, while nothing shuts out its light.
