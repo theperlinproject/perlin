@@ -250,6 +250,8 @@ namespace perlin {
         if (game.Carried().inventory.smithingOpen)
             for (int slot = 0; slot < inventory::kSmithingSlots; ++slot)
                 held.push_back(inventory::kChest0 + slot);
+        if (game.Carried().inventory.beaconOpen)
+            held.push_back(inventory::kChest0);
         for (const int src : held) {
             Enqueue([this, src](ItemStackRequest& request) {
                 InventoryMover mover{*this, request};

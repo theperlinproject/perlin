@@ -903,6 +903,21 @@ namespace perlin {
         return false;
     }
 
+    void java::InventoryActions::SelectBeaconEffect(int button) {
+        game.javaScreens.SelectBeaconEffect(button);
+    }
+
+    // These two close the screen themselves.
+    bool java::InventoryActions::ConfirmBeacon() {
+        game.javaScreens.ConfirmBeacon();
+        return false;
+    }
+
+    bool java::InventoryActions::CancelBeacon() {
+        game.javaScreens.CancelBeacon();
+        return false;
+    }
+
     perlin::session::FurnaceProgress java::InventoryActions::Furnace() const {
         perlin::session::FurnaceProgress out;
         if (game.javaPlay.inventory.kind != java::WindowKind::Furnace)

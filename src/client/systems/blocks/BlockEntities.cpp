@@ -80,6 +80,9 @@ namespace perlin {
             be.skullType = static_cast<int>(type->NumberOr(-1));
         if (const auto* facing = nbt.Find("facing"))
             be.facing = static_cast<int>(facing->NumberOr(-1));
+        for (const auto& [key, effect] : {std::pair{"primary", 0}, std::pair{"secondary", 1}})
+            if (const auto* paid = nbt.Find(key))
+                be.beaconEffects[static_cast<size_t>(effect)] = static_cast<int>(paid->NumberOr(0));
         if (const auto* rotation = nbt.Find("Rot"))
             be.rotation = static_cast<float>(static_cast<int>(rotation->NumberOr(0)) & 15) * 22.5f;
         if (const json::Value* id = nbt.Find("id"))

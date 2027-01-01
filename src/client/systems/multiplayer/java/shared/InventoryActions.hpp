@@ -63,6 +63,9 @@ namespace perlin::java {
         bool SwapSlots(int a, int b) override;
         perlin::session::FurnaceProgress Furnace() const override;
         void ClickSlot(int addr, bool right) override;
+        void SelectBeaconEffect(int button) override;
+        bool ConfirmBeacon() override;
+        bool CancelBeacon() override;
         bool SelectHotbarSlot(int slot) override;
         void HotbarKey(int addr, int hotbar) override;
         void SwapOffhand() override;

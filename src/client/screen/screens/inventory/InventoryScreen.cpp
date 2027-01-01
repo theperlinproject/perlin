@@ -616,7 +616,7 @@ namespace perlin::screen {
                 edition->RecipeBookToggled(live, book.open);
                 book.Expire();
             } else if (!book.Press(*control, view, live)) {
-                window->Press(*control, {live, view, !secondary, menuPage});
+                window->Press(*control, {live, view, !secondary, menuPage, closeClicked});
             }
         } else if (const auto slot = pointer.Slot()) {
             frame.ClickSlot(*slot, secondary, frame.shift);

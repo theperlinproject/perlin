@@ -440,6 +440,11 @@ namespace perlin {
                 slot = inventory::kSmithingUiSlots[a - inventory::kChest0];
                 return true;
             }
+            if (game.Carried().inventory.beaconOpen && a == inventory::kChest0) {
+                window = static_cast<int>(WindowID::Ui);
+                slot = inventory::kBeaconUiSlot;
+                return true;
+            }
             if (a >= inventory::kChest0 && a < inventory::kTotal && chestWindow >= 0) {
                 window = chestWindow;
                 slot = a - inventory::kChest0;

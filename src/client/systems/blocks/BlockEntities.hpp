@@ -38,6 +38,7 @@ namespace perlin {
         std::string headTexture;
         int skullType = -1;
         int facing = -1;
+        std::array<int, 2> beaconEffects{}; // what was paid for, 0 for none
         // A block that a piston is moving: what it is, and where the piston stands.
         struct Moving {
             std::string name;

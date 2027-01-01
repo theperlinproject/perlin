@@ -67,6 +67,15 @@ namespace perlin::screen {
             Convert(inventory.chest | std::views::take(view.chestItems.size()), view.chestItems);
         }
 
+        void ReadBeacon(ui::InventoryView& view, const session::InventoryView& inventory) {
+            view.window = &ui::beaconWindow;
+            view.chestItems.resize(1);
+            Convert(inventory.chest | std::views::take(view.chestItems.size()), view.chestItems);
+            const auto& chosen = inventory.beacon;
+            view.java.beacon = java::BeaconButtons(chosen.layers, chosen.primary, chosen.secondary);
+            view.java.beaconConfirm = chosen.primary > 0 && !view.chestItems.front().Empty();
+        }
+
         void ReadSession(ui::InventoryView& view, const session::InventoryView& inventory, GameSession& live,
                          const ui::InventoryWindow& player) {
             Convert(inventory.hotbar, view.slots);
@@ -84,6 +93,8 @@ namespace perlin::screen {
                 ReadFurnace(view, inventory, live);
             else if (inventory.smithingOpen)
                 ReadSmithing(view, inventory);
+            else if (inventory.beaconOpen)
+                ReadBeacon(view, inventory);
             else if (inventory.chestOpen)
                 ReadChest(view, inventory);
             else if (inventory.horseOpen)

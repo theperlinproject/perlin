@@ -289,6 +289,11 @@ namespace perlin::session {
         bool known = false;
     };
 
+    // The layers below the open beacon, and the effects that are chosen in its window.
+    struct BeaconChoice {
+        int layers = 0, primary = 0, secondary = 0;
+    };
+
     struct InventoryView {
         ItemStackInfo hotbar[inventory::kHotbarCount];
         ItemStackInfo main[inventory::kMainCount];
@@ -314,6 +319,8 @@ namespace perlin::session {
         int furnaceKind = -1;
         // The template, the piece and the material are the container. The result is `output`.
         bool smithingOpen = false;
+        bool beaconOpen = false;
+        BeaconChoice beacon;
     };
 
     struct FurnaceProgress {

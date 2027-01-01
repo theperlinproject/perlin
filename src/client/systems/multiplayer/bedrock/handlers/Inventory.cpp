@@ -171,6 +171,8 @@ namespace perlin {
                 else if (const int input = inventory::SmithingInputAddress(slot);
                          input >= 0 && game.Carried().inventory.smithingOpen)
                     addr = input;
+                else if (slot == inventory::kBeaconUiSlot && game.Carried().inventory.beaconOpen)
+                    addr = inventory::kChest0;
                 else if (type == ContainerSlotType::CraftingOutput ||
                          type == ContainerSlotType::CreativeOutput)
                     addr = inventory::kOutput;
@@ -319,7 +321,7 @@ namespace perlin {
                                 before, perlin::inventory::ResponseAddress(
                                             c.slotType.containerId, s.slot,
                                             {slots.chestOpen, slots.horseOpen, slots.furnaceKind,
-                                             slots.chestSlots, slots.smithingOpen}));
+                                             slots.chestSlots, slots.smithingOpen, slots.beaconOpen}));
                             if (slot < 0) {
                                 resolved = false;
                                 continue;
@@ -541,6 +543,8 @@ namespace perlin {
                 return "horse";
             case WindowType::SmithingTable:
                 return "smithing_table";
+            case WindowType::Beacon:
+                return "beacon";
             default:
                 return "chest";
             }
@@ -598,7 +602,12 @@ namespace perlin {
             slots.chestCustomName.clear();
             slots.furnaceKind = -1;
             slots.smithingOpen = p.windowType == WindowType::SmithingTable;
+            slots.beaconOpen = p.windowType == WindowType::Beacon;
             items.chestWindow = -1;
+            if (slots.beaconOpen) {
+                contents.block = {p.coordinates.x, p.coordinates.y, p.coordinates.z};
+                items.OpenBeacon(p.coordinates.x, p.coordinates.y, p.coordinates.z);
+            }
             if (slots.smithingOpen) {
                 slots.chestTitle = "container.smithing_table";
                 contents.block = {p.coordinates.x, p.coordinates.y, p.coordinates.z};
@@ -643,7 +652,7 @@ namespace perlin {
                                         wt == WindowType::Dropper || wt == WindowType::Dispenser ||
                                         actorInventory;
             if (!plainContainer && !ownInventory && wt != WindowType::Horse && wt != WindowType::Workbench &&
-                slots.furnaceKind < 0 && !slots.smithingOpen)
+                slots.furnaceKind < 0 && !slots.smithingOpen && !slots.beaconOpen)
                 Log("bedrock", "container open window {} type {} (unhandled)", static_cast<int>(p.windowId),
                     static_cast<int>(wt));
             if (plainContainer) {
@@ -730,6 +739,7 @@ namespace perlin {
             game.Carried().inventory.horseOpen = false;
             game.Carried().inventory.furnaceKind = -1;
             game.Carried().inventory.smithingOpen = false;
+            game.Carried().inventory.beaconOpen = false;
             items.chestSlotType = ContainerSlotType::VirtualContainer;
             game.Carried().contents.type = "virtual";
             game.Carried().contents.block.reset();

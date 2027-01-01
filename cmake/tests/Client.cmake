@@ -12,6 +12,7 @@ perlin_test_program(perlin_client_tests SOURCES
     tests/client/AudioDirectorTest.cpp
     tests/client/AudioPacketsTest.cpp
     tests/client/BeaconShapeTest.cpp
+    tests/client/BeaconWindowTest.cpp
     tests/client/CameraEffectsPacketsTest.cpp
     tests/client/ChunkPipelineTest.cpp
     tests/client/ConnectionControllersTest.cpp

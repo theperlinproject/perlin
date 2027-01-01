@@ -33,9 +33,10 @@ namespace perlin::test {
             return view.chest[address - inventory::kChest0].count;
         };
         const auto list = [&](const proto::StackRequestSlotInfo& at) {
-            const int address = inventory::ResponseAddress(
-                at.slotType.containerId, at.slot,
-                {view.chestOpen, view.horseOpen, view.furnaceKind, view.chestSlots, view.smithingOpen});
+            const int address =
+                inventory::ResponseAddress(at.slotType.containerId, at.slot,
+                                           {view.chestOpen, view.horseOpen, view.furnaceKind, view.chestSlots,
+                                            view.smithingOpen, view.beaconOpen});
             if (address < 0 || address == inventory::kOutput)
                 return;
             proto::ItemStackResponsesEntryContainersEntry container;

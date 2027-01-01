@@ -1,8 +1,8 @@
 #include "client/screen/screens/inventory/windows/WindowDrawing.hpp"
-#include "client/systems/multiplayer/java/GameSession.hpp"
 
 #include "client/systems/i18n/Lang.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
+#include "client/systems/multiplayer/session/InventoryActions.hpp"
 
 #include <algorithm>
 
@@ -80,11 +80,11 @@ namespace perlin::ui {
                 if (!press.left)
                     return;
                 if (control.kind == ControlKind::BeaconConfirm)
-                    java::Of(press.live).javaScreens.ConfirmBeacon();
+                    press.close |= press.live.Inventory().ConfirmBeacon();
                 else if (control.kind == ControlKind::BeaconCancel)
-                    java::Of(press.live).javaScreens.CancelBeacon();
+                    press.close |= press.live.Inventory().CancelBeacon();
                 else if (control.kind == ControlKind::BeaconEffect)
-                    java::Of(press.live).javaScreens.SelectBeaconEffect(control.index);
+                    press.live.Inventory().SelectBeaconEffect(control.index);
             }
         };
 

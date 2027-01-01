@@ -20,6 +20,14 @@ namespace perlin::session {
         virtual void ClickSlot(int addr, bool right) = 0;
         virtual void ShiftClick(int addr) = 0;
         virtual void AutoPlaceOne(int) {}
+        virtual void SelectBeaconEffect(int /*button*/) {}
+        // Whether the window has to be closed after the button.
+        virtual bool ConfirmBeacon() {
+            return false;
+        }
+        virtual bool CancelBeacon() {
+            return true;
+        }
         virtual bool SelectHotbarSlot(int slot) = 0;
         virtual void HotbarKey(int addr, int hotbar) = 0;
         virtual void SwapOffhand(int addr) = 0;

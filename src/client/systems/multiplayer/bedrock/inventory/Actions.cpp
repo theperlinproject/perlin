@@ -90,6 +90,9 @@ namespace perlin {
             constexpr C types[]{C::SmithingTableTemplate, C::SmithingTableInput, C::SmithingTableMaterial};
             type = types[a - inventory::kChest0];
             slot = inventory::kSmithingUiSlots[a - inventory::kChest0];
+        } else if (slots.beaconOpen && a == inventory::kChest0) {
+            type = C::BeaconPayment;
+            slot = inventory::kBeaconUiSlot;
         } else if (a >= inventory::kChest0 && a < inventory::kTotal) {
             type = chestSlotType;
             slot = a - inventory::kChest0;
@@ -113,6 +116,8 @@ namespace perlin {
     bool bedrock::InventoryState::Refuses(int address, const session::ItemStackInfo& item) const {
         if (address < inventory::kChest0 || address >= inventory::kTotal || item.Empty())
             return false;
+        if (game.Carried().inventory.beaconOpen)
+            return address != inventory::kChest0 || !PaysBeacon(item);
         if (game.Carried().inventory.smithingOpen) {
             const auto slot = static_cast<size_t>(address - inventory::kChest0);
             return slot >= inventory::kSmithingSlots ||
@@ -137,7 +142,7 @@ namespace perlin {
             (!destinationInfo.Empty() && !SameStack(sourceRaw, destinationRaw)))
             return false;
         n = inventory::TransferCount(n, sourceInfo.count, destinationInfo.count,
-                                     inventory::SlotCapacity(dst, StackLimit(sourceInfo.name)));
+                                     items.CapacityOf(dst, StackLimit(sourceInfo.name)));
         if (n == 0)
             return false;
         ItemStackRequestActionsEntry action;
@@ -188,8 +193,8 @@ namespace perlin {
             items.Raw(b).count != items.Info(b).count || LockedInSlot(items.Raw(a)) ||
             LockedInSlot(items.Raw(b)) || items.Refuses(b, items.Info(a)) ||
             items.Refuses(a, items.Info(b)) ||
-            items.Info(a).count > inventory::SlotCapacity(b, StackLimit(items.Info(a).name)) ||
-            items.Info(b).count > inventory::SlotCapacity(a, StackLimit(items.Info(b).name)))
+            items.Info(a).count > items.CapacityOf(b, StackLimit(items.Info(a).name)) ||
+            items.Info(b).count > items.CapacityOf(a, StackLimit(items.Info(b).name)))
             return false;
         ItemStackRequestActionsEntry act;
         act.typeId = ItemStackRequestActionsEntryTypeId::Swap;

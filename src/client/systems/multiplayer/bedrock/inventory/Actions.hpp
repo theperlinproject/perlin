@@ -35,7 +35,8 @@ namespace perlin {
 
         inline bool ContainerSlotAvailable(const session::InventoryView& view, int address) {
             if (address >= inventory::kChest0) {
-                const bool open = view.chestOpen || view.furnaceKind >= 0 || view.smithingOpen;
+                const bool open =
+                    view.chestOpen || view.furnaceKind >= 0 || view.smithingOpen || view.beaconOpen;
                 const int slot = address - inventory::kChest0;
                 return open && slot < view.chestSlots;
             }

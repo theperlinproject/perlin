@@ -165,6 +165,8 @@ namespace perlin {
             } else if (const int target = addr < inventory::kInventoryCount ? SmithingSlotFor(slotItem) : -1;
                        target >= 0) {
                 ok = mover.QuickMove(addr, {{target, target}});
+            } else if (addr < inventory::kInventoryCount && slots.beaconOpen && PaysBeacon(slotItem)) {
+                ok = mover.QuickMove(addr, {{inventory::kChest0, inventory::kChest0}});
             } else if (addr < inventory::kInventoryCount && slots.chestOpen && slots.chestSlots > 0) {
                 ok = mover.QuickMove(addr, {{inventory::kChest0, inventory::kChest0 + slots.chestSlots - 1}});
             } else if (addr >= inventory::kHorse0) {

@@ -186,6 +186,10 @@ namespace perlin::bedrock {
         bool FeedsOutput(int address) const;
         // The smithing slot that takes the item, or -1.
         int SmithingSlotFor(const session::ItemStackInfo& item) const;
+        // A beacon takes one ingot or gem for a change of its effects.
+        void OpenBeacon(int x, int y, int z);
+        static bool PaysBeacon(const session::ItemStackInfo& item);
+        int CapacityOf(int address, int itemCapacity) const;
         // The slots that the shown output is made from.
         struct SlotRange {
             int first, count;
@@ -228,6 +232,8 @@ namespace perlin::bedrock {
         void ClickSlot(int addr, bool right) override;
         void ShiftClick(int addr) override;
         void AutoPlaceOne(int addr) override;
+        void SelectBeaconEffect(int button) override;
+        bool ConfirmBeacon() override;
         bool SelectHotbarSlot(int slot) override;
         void HotbarKey(int addr, int hotbar) override;
         void SwapOffhand(int addr) override;

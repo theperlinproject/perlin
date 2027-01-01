@@ -19,6 +19,7 @@ namespace perlin::ui {
         const InventoryView& view;
         bool left;
         int& menuPage;
+        bool& close;
     };
 
     // One kind of window: its slots, its background, its widgets and what their clicks do.

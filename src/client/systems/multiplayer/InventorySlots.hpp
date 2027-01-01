@@ -50,6 +50,9 @@ namespace perlin::inventory {
         return -1;
     }
 
+    // The payment of a beacon is the only slot of its container.
+    inline constexpr int kBeaconUiSlot = 27;
+
     // The container address of a smithing slot of the UI container, or -1.
     constexpr int SmithingInputAddress(int slot) {
         for (int i = 0; i < kSmithingSlots; ++i)
@@ -80,6 +83,7 @@ namespace perlin::inventory {
         int furnaceKind = -1;
         int chestSlots = kChestCount;
         bool smithingOpen = false;
+        bool beaconOpen = false;
     };
 
     // A single slot update establishes a lower bound, not the size of the whole window.
@@ -125,6 +129,8 @@ namespace perlin::inventory {
         case C::SmithingTableInput:
         case C::SmithingTableMaterial:
             return state.smithingOpen ? SmithingInputAddress(slot) : -1;
+        case C::BeaconPayment:
+            return state.beaconOpen && slot == kBeaconUiSlot ? kChest0 : -1;
         case C::HorseEquip:
             return state.horseOpen && slot < kHorseEquipmentCount ? kHorse0 + slot : -1;
         case C::Container:
