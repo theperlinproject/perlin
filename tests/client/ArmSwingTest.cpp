@@ -12,6 +12,7 @@
 #include <chrono>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace perlin {
@@ -374,5 +375,41 @@ namespace perlin {
         for (size_t tick = 2; tick < ticks.size(); ++tick) {
             EXPECT_TRUE(ticks[tick].empty()) << tick;
         }
+    }
+
+    TEST_F(ArmSwing, TheServerSwingsTheOwnArm) {
+        begin();
+        const auto inject = [&](const auto& packet) {
+            const net::context::ScopedSettings context({session.Connection().Protocol(), -1});
+            session.InjectIncoming(packet.kId, net::Encode(packet));
+        };
+        proto::AnimatePacket swing;
+        swing.actionId = proto::AnimatePacketActionId::SwingArm;
+        swing.runtimeEntityId = 7;
+        swing.hasSwingSource = true;
+        swing.swingSource = "attack";
+        const auto shown = [&] {
+            return std::exchange(session.Events().ownSwing, std::nullopt);
+        };
+        inject(swing);
+        EXPECT_EQ(shown(), false);
+        EXPECT_EQ(ticks.back(), Packets{"attack"}) << "the game tells the server of this swing too";
+        draw(false);
+        inject(swing);
+        EXPECT_EQ(shown(), std::nullopt) << "an echo does not start the arm again";
+        EXPECT_TRUE(ticks.back().empty());
+        for (int i = 0; i < 8; ++i)
+            draw(false);
+
+        swing.hand = 1;
+        inject(swing);
+        EXPECT_EQ(shown(), std::nullopt) << "the offhand swings only with its experiment";
+
+        proto::EntityEventPacket event;
+        event.runtimeEntityId = 7;
+        event.eventId = proto::EntityEventPacketEventId::ArmSwing;
+        inject(event);
+        EXPECT_EQ(shown(), false);
+        EXPECT_EQ(ticks.back(), Packets{"attack"});
     }
 }

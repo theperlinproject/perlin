@@ -675,6 +675,13 @@ namespace {
             swing.actionId = AnimatePacketActionId::SwingArm;
             entity::Entity actor;
             const net::context::ScopedSettings context({protocol, -1});
+            if (protocol >= 2225) {
+                swing.hand = 1;
+                Inject(session, swing);
+                EXPECT_TRUE(session.Entities().Find(8, actor));
+                EXPECT_EQ(actor.swingSerial, 0u) << "the offhand swings only with its experiment";
+            }
+            session.Carried().offhandParity = true;
             for (const uint8_t hand : {0, 1, 2}) {
                 swing.hand = hand;
                 Inject(session, swing);

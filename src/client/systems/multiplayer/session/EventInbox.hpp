@@ -3,6 +3,7 @@
 #include "client/systems/multiplayer/session/Views.hpp"
 #include "network/java/JavaChat.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,8 @@ namespace perlin::session {
         std::vector<java::RichChat> chat;
         std::vector<SoundRequest> sounds;
         std::vector<ParticleEvent> particles;
+        // The hand that the server let the player swing, true for the offhand.
+        std::optional<bool> ownSwing;
         // The server sends "perlin:<channel>" messages to client mods. The others belong to the scripting API.
         ModChannelQueue scriptMessages;
     };

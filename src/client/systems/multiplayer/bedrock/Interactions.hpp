@@ -8,6 +8,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <string_view>
 #include <utility>
 
 namespace perlin {
@@ -52,6 +53,8 @@ namespace perlin::bedrock {
 
         bool SendMove(const movement::MoveInput& input) override;
         bool SendSwingArm(const char* source) override;
+        // The server asked the player's own arm to swing.
+        void SwingForServer(std::string_view source, bool offhand);
         void SendEmote(emotes::Id id);
         bool SendBreakAction(uint32_t action, int bx, int by, int bz, int face) override;
         bool RequestRespawn() override;
@@ -93,6 +96,7 @@ namespace perlin::bedrock {
         bool ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous, uint64_t generation);
         void TickPredictionSync();
         int SwingTicks() const;
+        bool Swing(std::string_view source, bool offhand);
         void SendBreakTransaction(int x, int y, int z, int face);
         GameSession& game;
         Pointed pointed;

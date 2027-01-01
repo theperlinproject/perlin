@@ -383,9 +383,19 @@ namespace perlin::interaction {
         actor.remove<ReportedBreak>();
     }
 
-    void Player::SwingHand() {
-        handRenderer.Swing(options.hand);
+    void Player::SwingHand(bool offhand) {
+        if (offhand)
+            handRenderer.SwingOffhand();
+        else
+            handRenderer.Swing(options.hand);
         selfSwing++;
+    }
+
+    // A replay shows the swings from the packets that the recorded client sent.
+    void Player::ShowServerSwing(GameSession& live) {
+        const auto offhand = std::exchange(live.Events().ownSwing, std::nullopt);
+        if (offhand && !replayPlaying())
+            SwingHand(*offhand);
     }
 
     void Player::DropSelected(GameSession& live, bool wholeStack) {

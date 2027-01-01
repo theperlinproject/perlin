@@ -155,17 +155,31 @@ namespace perlin {
 
     // The server hears of a swing when the arm starts one, not of every click.
     bool bedrock::Interactions::SendSwingArm(const char* source) {
+        const std::string_view kind(source);
+        const bool offhand = (kind == "attack" || kind == "mine")
+                                 ? game.Carried().attackOffhand
+                                 : kind != "dropitem" && game.Carried().useOffhand;
+        return Swing(kind, offhand);
+    }
+
+    bool bedrock::Interactions::Swing(std::string_view source, bool offhand) {
         auto& motion = game.Movement();
+        if (!motion.armSwing.begin(SwingTicks(), offhand))
+            return false;
         AnimatePacket packet;
         packet.actionId = AnimatePacketActionId::SwingArm;
         packet.runtimeEntityId = motion.runtimeId;
         packet.hasSwingSource = true;
         packet.swingSource = source;
-        const std::string_view kind(source);
-        packet.hand = (kind == "attack" || kind == "mine") ? (game.Carried().attackOffhand ? 1 : 0)
-                      : kind == "dropitem"                 ? 0
-                                                           : (game.Carried().useOffhand ? 1 : 0);
-        return motion.armSwing.begin(SwingTicks(), packet.hand != 0) && game.Send(packet);
+        packet.hand = offhand ? 1 : 0;
+        return game.Send(packet);
+    }
+
+    // The game answers with a packet of its own, as for a click. A swing in its first half goes on, so the
+    // echo of the player's own swing changes nothing.
+    void bedrock::Interactions::SwingForServer(std::string_view source, bool offhand) {
+        if (Swing(source, offhand))
+            game.Events().ownSwing = offhand;
     }
 
     bool bedrock::Interactions::SendUseItemOnBlock(int bx, int by, int bz, int face, const float click[3],

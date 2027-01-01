@@ -111,6 +111,8 @@ namespace perlin::interaction {
         auto& live = f.live;
         if (inputManager.Pressed(Action::ToggleHud))
             options.showHud = !options.showHud;
+        if (live)
+            ShowServerSwing(*live);
         if (f.localPaused || !(live || view.preview) || !input.Captured() || input.TextMode() ||
             replayPlaying()) {
             LoseInput(f);
@@ -517,11 +519,7 @@ namespace perlin::interaction {
         if (spawns)
             heldBuild.Built(target.cell, false, BuildTime(), !pressed, local);
         if (places || use == blockuse::Use::Interact || use == blockuse::Use::Bucket || spawns) {
-            if (player.Actor().get<HeldItem>().hand == Hand::Off)
-                handRenderer.SwingOffhand();
-            else
-                handRenderer.Swing(options.hand);
-            selfSwing++;
+            SwingHand(player.Actor().get<HeldItem>().hand == Hand::Off);
             if (live)
                 live->Actions().SendSwingArm(places ? "build" : "interact");
         }
@@ -539,11 +537,7 @@ namespace perlin::interaction {
     }
 
     void Player::SwingUsedHand(GameSession& live, const char* source) {
-        if (player.Actor().get<HeldItem>().hand == Hand::Off)
-            handRenderer.SwingOffhand();
-        else
-            handRenderer.Swing(options.hand);
-        selfSwing++;
+        SwingHand(player.Actor().get<HeldItem>().hand == Hand::Off);
         live.Actions().SendSwingArm(source);
     }
 

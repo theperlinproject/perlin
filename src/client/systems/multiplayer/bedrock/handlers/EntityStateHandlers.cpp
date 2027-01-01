@@ -186,11 +186,18 @@ namespace perlin {
                     game.Entities().WakePlayer(p.runtimeEntityId);
                 return;
             }
-            if (p.actionId == AnimatePacketActionId::SwingArm && !self) {
+            if (p.actionId == AnimatePacketActionId::SwingArm) {
                 std::optional<bool> offhand;
                 if (game.Connection().Protocol() >= kAnimateHandProtocol && p.hand <= 1)
                     offhand = p.hand == 1;
-                game.Entities().Swing(p.runtimeEntityId, offhand);
+                // Only worlds with the offhand experiment know a swing of that hand.
+                if (offhand.value_or(false) && !game.Carried().offhandParity)
+                    return;
+                if (self)
+                    game.bedrockPlayer.SwingForServer(p.swingSource.value_or("none"),
+                                                      offhand.value_or(false));
+                else
+                    game.Entities().Swing(p.runtimeEntityId, offhand);
             }
             if (p.actionId == AnimatePacketActionId::CriticalHit ||
                 p.actionId == AnimatePacketActionId::MagicCriticalHit) {
@@ -227,8 +234,12 @@ namespace perlin {
             if (p.eventId == EntityEventPacketEventId::DeathAnimation && !self)
                 entities.Die(p.runtimeEntityId);
 
-            if (p.eventId == EntityEventPacketEventId::ArmSwing && !self)
-                entities.Swing(p.runtimeEntityId);
+            if (p.eventId == EntityEventPacketEventId::ArmSwing) {
+                if (self)
+                    game.bedrockPlayer.SwingForServer("attack", false);
+                else
+                    entities.Swing(p.runtimeEntityId);
+            }
             if (p.eventId == EntityEventPacketEventId::VibrationDetected)
                 entities.DetectVibration(p.runtimeEntityId);
             if (p.eventId == EntityEventPacketEventId::EatGrassAnimation)

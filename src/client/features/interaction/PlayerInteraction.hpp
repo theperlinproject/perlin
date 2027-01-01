@@ -114,7 +114,8 @@ namespace perlin::interaction {
         void StopItemUse();
         void SlowForItemUse(const GameSession* live);
         void StopBreaking(GameSession* live);
-        void SwingHand();
+        void SwingHand(bool offhand = false);
+        void ShowServerSwing(GameSession& live);
         void DropSelected(GameSession& live, bool wholeStack);
         void StopHeldBuild() {
             heldBuild.Stop();
