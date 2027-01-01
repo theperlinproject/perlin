@@ -614,7 +614,8 @@ namespace perlin {
             game.Update();
             game.FlushPackets();
             const uint64_t received = game.Stats().ReceiveTotals().packets;
-            if (received != seenPackets) {
+            // The server has nothing to say while its packs come from the web.
+            if (received != seenPackets || packs.WebPending()) {
                 seenPackets = received;
                 start = std::chrono::steady_clock::now();
             }

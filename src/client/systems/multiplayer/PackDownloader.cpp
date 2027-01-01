@@ -4,6 +4,8 @@
 #include "util/Strings.hpp"
 #include "client/systems/multiplayer/PackStackOrder.hpp"
 
+#include <memory>
+#include <thread>
 #include <miniz.h>
 #include <openssl/evp.h>
 
@@ -89,6 +91,7 @@ namespace perlin {
     }
 
     void PackDownloader::Reset() {
+        webJobs.clear();
         awaiting.clear();
         currentKey.clear();
         queuedKeys.clear();
@@ -131,11 +134,15 @@ namespace perlin {
         receipt << offeredSize << ' ' << actualSize << '\n';
     }
 
-    bool PackDownloader::Store(const std::string& fileName, std::span<const uint8_t> bytes) {
+    bool PackDownloader::Store(const std::string& directory, const std::string& fileName,
+                               std::span<const uint8_t> bytes) {
         std::error_code ec;
         std::filesystem::create_directories(directory, ec);
         const auto path = std::filesystem::path(directory) / fileName;
-        const auto tmp = std::filesystem::path(directory) / (fileName + ".part");
+        // A download of an earlier visit can still be running.
+        static std::atomic<unsigned> serial{0};
+        const auto tmp =
+            std::filesystem::path(directory) / (fileName + "." + std::to_string(++serial) + ".part");
         {
             std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
             if (!out)
@@ -172,29 +179,59 @@ namespace perlin {
                 uint16_t port = 443;
                 if (SplitUrl(pack.cdnUrl, tls, host, port, path)) {
                     Log("packs", "{} from {}", uuid, pack.cdnUrl);
-                    auto resp = http::Request(host, port, tls, "GET", path, {}, {}, {}, 60);
-                    // An error page or a cut download would leave the player without this pack.
-                    if (resp.status >= 200 && resp.status < 300 && IsArchive(resp.body)) {
-                        if (Store(fileName,
-                                  {reinterpret_cast<const uint8_t*>(resp.body.data()), resp.body.size()})) {
-                            downloaded++;
-                            donePacks++;
+                    const auto state = std::make_shared<WebJob::State>();
+                    webJobs.push_back({uuid, pack.version, fileName, pack.size, state});
+                    std::thread([state, tls, host, port, path, uuid, fileName, folder = directory] {
+                        const auto resp = http::Request(host, port, tls, "GET", path, {}, {}, {}, 60);
+                        // An error page or a cut download would leave the player without this pack.
+                        const bool whole = resp.status >= 200 && resp.status < 300 && IsArchive(resp.body);
+                        state->stored = whole && Store(folder, fileName,
+                                                       {reinterpret_cast<const uint8_t*>(resp.body.data()),
+                                                        resp.body.size()});
+                        if (state->stored)
                             Log("packs", "{} downloaded ({} bytes)", uuid, resp.body.size());
-                            continue;
-                        }
-                    }
-                    Log("packs", "CDN download failed (HTTP {}), asking the server instead", resp.status);
+                        else
+                            Log("packs", "CDN download failed (HTTP {}), asking the server instead",
+                                resp.status);
+                        state->done = true;
+                    }).detach();
+                    continue;
                 }
             }
-            awaiting.insert(str::Lower(uuid));
-            fileFor[str::Lower(uuid)] = fileName;
-            offeredSizes[str::Lower(uuid)] = pack.size;
+            Await(uuid, fileName, pack.size);
             request.push_back(uuid + "_" + pack.version);
         }
         // The game asks for a sorted set.
         std::ranges::sort(request);
         request.erase(std::unique(request.begin(), request.end()), request.end());
         return request;
+    }
+
+    void PackDownloader::Await(const std::string& uuid, const std::string& fileName, uint64_t size) {
+        const std::string key = str::Lower(uuid);
+        awaiting.insert(key);
+        fileFor[key] = fileName;
+        offeredSizes[key] = size;
+    }
+
+    PackDownloader::WebProgress PackDownloader::PollWeb() {
+        WebProgress progress;
+        const size_t before = webJobs.size();
+        std::erase_if(webJobs, [&](const WebJob& job) {
+            if (!job.state->done)
+                return false;
+            if (job.state->stored) {
+                downloaded++;
+                donePacks++;
+            } else {
+                Await(job.uuid, job.fileName, job.size);
+                progress.request.push_back(job.uuid + "_" + job.version);
+            }
+            return true;
+        });
+        progress.finished = before && webJobs.empty();
+        std::ranges::sort(progress.request);
+        return progress;
     }
 
     std::vector<PackDownloader::PackFile> PackDownloader::Files() const {
@@ -268,7 +305,7 @@ namespace perlin {
         if (a.chunkCount == 0) {
             r.step = Step::PackDone;
             r.packId = info.packId;
-            if (a.size != 0 || !Store(a.fileName, a.data)) {
+            if (a.size != 0 || !Store(directory, a.fileName, a.data)) {
                 r.step = Step::Failed;
                 r.message = "could not store empty pack " + a.packId;
                 return r;
@@ -389,7 +426,7 @@ namespace perlin {
         const bool hashMatches = a.hash.empty() || Sha256(a.data) == a.hash;
         if (!hashMatches)
             Log("packs", "warning: {} does not match the SHA-256 the server announced", a.packId);
-        if (!Store(a.fileName, a.data)) {
+        if (!Store(directory, a.fileName, a.data)) {
             r.step = Step::Failed;
             r.message = "could not write " + a.fileName + " to " + directory;
             return r;

@@ -115,11 +115,31 @@ namespace perlin {
             if (!game.Send(ResourcePackChunkRequestPacket{.packId = id, .chunkIndex = index}))
                 Log("packs", "could not send request for chunk {} of {}", index, id);
         }
-        if (finished && packs.AllReceived()) {
-            MountPacks();
-            if (packs.ReadyToMount() && !game.Connection().Failed())
-                CompletePackNegotiation();
-        }
+        if (finished && packs.AllReceived())
+            FinishPackDownloads();
+    }
+
+    void bedrock::Session::FinishPackDownloads() {
+        MountPacks();
+        if (packs.ReadyToMount() && !game.Connection().Failed())
+            CompletePackNegotiation();
+    }
+
+    void bedrock::Session::AskForPacks(std::vector<std::string> ids) {
+        proto::ResourcePackClientResponsePacket ask;
+        ask.responseStatus = PackStatus::SendPacks;
+        ask.responseStatusName = "downloading";
+        Log("bedrock", "asking the server for {} resource pack(s)", ids.size());
+        ask.resourcepackids = std::move(ids);
+        game.Send(ask);
+    }
+
+    void bedrock::Session::PollWebPacks() {
+        auto web = packs.PollWeb();
+        if (!web.request.empty())
+            AskForPacks(std::move(web.request));
+        else if (web.finished && packs.AllReceived())
+            FinishPackDownloads();
     }
 
     void bedrock::Session::AdvertiseCache() {
@@ -221,16 +241,10 @@ namespace perlin {
             game.Connection().stage = session::ConnectionStage::ResourcePacks;
             packsCompletedSent = false;
             std::vector<std::string> wanted = packs.Plan(info.texturePacks);
-            if (wanted.empty()) {
+            if (!wanted.empty())
+                AskForPacks(std::move(wanted));
+            else if (packs.AllReceived())
                 MountPacks();
-            } else {
-                proto::ResourcePackClientResponsePacket ask;
-                ask.responseStatus = PackStatus::SendPacks;
-                ask.responseStatusName = "downloading";
-                ask.resourcepackids = wanted;
-                Log("bedrock", "asking the server for {} resource pack(s)", wanted.size());
-                game.Send(ask);
-            }
         });
 
         game.On<ResourcePackDataInfoPacket>([this](const ResourcePackDataInfoPacket& info) {

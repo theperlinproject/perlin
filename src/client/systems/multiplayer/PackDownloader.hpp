@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <set>
 #include <span>
 #include <string>
@@ -19,7 +20,17 @@ namespace perlin {
         }
         void Reset();
 
+        // The packs that the server has to send. Those it offers on the web are fetched on threads of their
+        // own, so that the connection stays alive meanwhile.
         std::vector<std::string> Plan(const std::vector<proto::TexturePackInfosEntry>& offered);
+        struct WebProgress {
+            bool finished = false;            // the last one of them was settled by this call
+            std::vector<std::string> request; // the server has to send these after all
+        };
+        WebProgress PollWeb();
+        bool WebPending() const {
+            return !webJobs.empty();
+        }
 
         enum class Step { Ignore, RequestChunk, PackDone, Failed };
         struct Result {
@@ -50,7 +61,7 @@ namespace perlin {
         };
         std::vector<PackFile> Files() const;
         bool AllReceived() const {
-            return awaiting.empty() && active.empty();
+            return awaiting.empty() && active.empty() && webJobs.empty();
         }
         size_t Downloaded() const {
             return downloaded;
@@ -109,7 +120,20 @@ namespace perlin {
         std::map<std::string, Active> active;
         size_t downloaded = 0, cached = 0;
 
-        bool Store(const std::string& fileName, std::span<const uint8_t> bytes);
+        struct WebJob {
+            std::string uuid, version, fileName;
+            uint64_t size = 0;
+            // Shared with the thread, which goes on when the player leaves before it is done.
+            struct State {
+                std::atomic<bool> done{false}, stored{false};
+            };
+            std::shared_ptr<State> state;
+        };
+        std::vector<WebJob> webJobs;
+        void Await(const std::string& uuid, const std::string& fileName, uint64_t size);
+
+        static bool Store(const std::string& directory, const std::string& fileName,
+                          std::span<const uint8_t> bytes);
         bool Have(const std::string& fileName, uint64_t size) const;
         void RecordCompleted(const std::string& fileName, uint64_t offeredSize, uint64_t actualSize);
     };

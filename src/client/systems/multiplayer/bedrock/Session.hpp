@@ -58,6 +58,9 @@ namespace perlin::bedrock {
         void ResetNegotiation();
         void MountPacks();
         void HandlePackDownload(const PackDownloader::Result& result);
+        void FinishPackDownloads();
+        void AskForPacks(std::vector<std::string> ids);
+        void PollWebPacks();
         void CompletePackNegotiation();
         int PlannedChunkRadius() const;
         bool RequestChunkRadius();

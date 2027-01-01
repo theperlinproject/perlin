@@ -204,6 +204,7 @@ namespace perlin {
         // The packets just read may complete the arrival. The server waits for this answer.
         AcknowledgeDimensionIfReady();
         if (game.Connection().stage == session::ConnectionStage::ResourcePacks) {
+            PollWebPacks();
             const auto again = packs.Tick();
             if (again.step == PackDownloader::Step::Failed) {
                 game.Connection().Lose("resource pack download failed: " + again.message);

@@ -9,6 +9,7 @@
 #include <iterator>
 #include <map>
 #include <random>
+#include <thread>
 
 // This test exercises the actual downloader without network or pack mounting.
 namespace perlin::http {
@@ -56,7 +57,19 @@ TEST(PackDownloadRetry, AsksTheServerWhenTheCdnSendsNoArchive) {
         http::cdnReply = {};
         http::cdnReply.status = 200;
         http::cdnReply.body = body;
-        EXPECT_EQ(packs.Plan({offer}).size(), asked);
+        EXPECT_TRUE(packs.Plan({offer}).empty()) << "the connection goes on while the web answers";
+        EXPECT_TRUE(packs.WebPending());
+        EXPECT_FALSE(packs.AllReceived());
+        PackDownloader::WebProgress web;
+        for (int wait = 0; wait < 5000 && packs.WebPending(); ++wait) {
+            web = packs.PollWeb();
+            std::this_thread::sleep_for(1ms);
+        }
+        EXPECT_TRUE(web.finished);
+        EXPECT_EQ(web.request.size(), asked);
+        EXPECT_EQ(packs.AllReceived(), asked == 0) << "a pack that the web does not have comes later";
+        EXPECT_EQ(packs.Files().size(), 1 - asked);
+        EXPECT_FALSE(packs.PollWeb().finished) << "only told once";
     }
     http::cdnReply = {};
     std::filesystem::remove_all(dir);
