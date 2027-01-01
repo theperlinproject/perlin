@@ -39,10 +39,11 @@ vec2 v_lightmapUV : TEXCOORD1;
 float v_fogAmount : COLOR2;
 float v_layer : TEXCOORD3;
 vec3 v_lightRelative : TEXCOORD2;
+vec3 v_cornerLight : COLOR3;
 '''
-TERRAIN_IO = 'v_color0, v_texcoord0, v_lightmapUV, v_fogAmount, v_layer, v_lightRelative'
-TERRAIN_CALL = 'v_color0, v_texcoord0, litUV, vec2_splat(0.0), vec4(u_fogColor.rgb, v_fogAmount), v_layer'
-TERRAIN_ARGS = 'vec4 v_color0, vec2 v_texcoord0, vec2 v_lightmapUV, vec2 v_ditheringAndMaskTinting, vec4 v_fog, float v_layer'
+TERRAIN_IO = 'v_color0, v_texcoord0, v_lightmapUV, v_fogAmount, v_layer, v_lightRelative, v_cornerLight'
+TERRAIN_CALL = 'v_color0, v_texcoord0, light, vec2_splat(0.0), vec4(u_fogColor.rgb, v_fogAmount), v_layer'
+TERRAIN_ARGS = 'vec4 v_color0, vec2 v_texcoord0, vec3 light, vec2 v_ditheringAndMaskTinting, vec4 v_fog, float v_layer'
 TERRAIN_VERTEX = '''void main()
 {
     vec3 relative;
@@ -59,6 +60,7 @@ TERRAIN_VERTEX = '''void main()
     v_texcoord0 = a_texcoord0;
     v_layer = floor(a_texcoord1.z * 255.0 + 0.5) + floor(a_texcoord1.w * 255.0 + 0.5) * 256.0;
     v_lightmapUV = clamp(light / 256.0 + vec2_splat(0.5 / 16.0), vec2_splat(0.5 / 16.0), vec2_splat(15.5 / 16.0));
+    v_cornerLight = texture2DLod(s_lightmap, v_lightmapUV, 0.0).rgb;
     // Skip the unused fade ramp or fog distances. Both conditions are
     // uniform over the entire draw.
     [branch] if (u_chunk.x == 1.0)
@@ -190,24 +192,27 @@ def generate(root, out):
     for name, render_pass in [('fs_terrain_solid', 'Opaque'), ('fs_terrain_cutout', 'AlphaTest'), ('fs_terrain_translucent', 'Transparent')]:
         body = upstream(root, 'RenderChunk', render_pass, TERRAIN_ARGS, 'rdMain',
                         {'s_LightMapTexture': 'rdLightmap'}, {'FogColor': 'u_fogColor'})
+        body = body.replace('rdLightmap( v_lightmapUV)', 'light')
+        if 'v_lightmapUV' in body:
+            raise ValueError(f'Unadapted light lookup: {name}')
         body = re.sub(r'texture2D\(s_MatTexture,\s*v_texcoord0\)', 'sampleBlock(v_texcoord0, v_layer)', body)
-        prefix = """#include "rd_block_sampling.slang"
-vec4 rdLightmap(vec2 uv) {
-#if defined(PERLIN_TERRAIN_IMPLICIT_LOD) || defined(PERLIN_TERRAIN_INDEXED_LOD)
-    return texture2DLod(s_lightmap, uv, 0.0);
-#else
-    return texture2D(s_lightmap, uv);
-#endif
-}
-"""
+        prefix = '#include "rd_block_sampling.slang"\n'
         write(name + '.sc', '$input ' + TERRAIN_IO + '\n' + COMMON + DEFINES + prefix + body +
               '''
 void main() {
-    vec2 litUV = v_lightmapUV;
-    if (u_dynParams.x > 1.5 && litUV.x * 256.0 - 8.0 < u_dynParams.w)
+    // Most faces have the same light in every corner. The vertex shader already looked that one up,
+    // and only a face whose light changes reads the lightmap for each pixel.
+    vec3 light = v_cornerLight;
+    vec2 slope = abs(dFdx(v_lightmapUV)) + abs(dFdy(v_lightmapUV));
+    [branch] if (u_dynParams.x > 1.5 || slope.x + slope.y > 1.0e-6)
     {
-        litUV.x = max(litUV.x, (dynamicLevel(v_lightRelative) + 0.5) / 16.0);
-        v_color0.rgb *= dynamicTint(v_lightRelative, v_lightmapUV * 256.0 - 8.0, litUV * 256.0 - 8.0);
+        vec2 litUV = v_lightmapUV;
+        if (u_dynParams.x > 1.5 && litUV.x * 256.0 - 8.0 < u_dynParams.w)
+        {
+            litUV.x = max(litUV.x, (dynamicLevel(v_lightRelative) + 0.5) / 16.0);
+            v_color0.rgb *= dynamicTint(v_lightRelative, v_lightmapUV * 256.0 - 8.0, litUV * 256.0 - 8.0);
+        }
+        light = texture2DLod(s_lightmap, litUV, 0.0).rgb;
     }
     gl_FragColor = rdMain(''' + TERRAIN_CALL + '); }\n', 'RenderChunk.' + render_pass)
 
@@ -373,7 +378,7 @@ vec2 v_texcoord0 : TEXCOORD0;
         text = renderdragon_to_slang.convert(sources[vs + '.sc'], sources[fs + '.sc'], sources[varying + '.def.sc'], [],
                                      header='// Generated RenderDragon adapter; do not edit.\n',
                                      resources='rd_resources.slang', inline=False, shared=set(),
-                                     flat_varyings=('v_layer', 'v_uiParams', 'v_uiOverlay'))
+                                     flat_varyings=('v_layer', 'v_cornerLight', 'v_uiParams', 'v_uiOverlay'))
         target = out / (program + '.slang')
         if not target.exists() or target.read_text() != text:
             target.write_text(text, encoding='utf-8')
