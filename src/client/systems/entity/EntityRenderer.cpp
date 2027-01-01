@@ -911,10 +911,13 @@ namespace perlin::entity {
         return false;
     }
 
+    static float MicrosecondsSince(std::chrono::steady_clock::time_point start) {
+        return std::chrono::duration<float, std::micro>(std::chrono::steady_clock::now() - start).count();
+    }
+
     void EntityRenderer::PrebuildActor(const Entity& e, PreparedActor& actor, const FrameIn& in) {
         View& v = *actor.view;
-        const bool timed = EntityProfileEnabled();
-        const auto start = timed ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        const auto start = std::chrono::steady_clock::now();
         posesBuilt.fetch_add(1, std::memory_order_relaxed);
         actor.pose = Build(e, v, in, v.cachedLayers, actor.scale) ? PreparedActor::Pose::Built
                                                                   : PreparedActor::Pose::Failed;
@@ -922,11 +925,9 @@ namespace perlin::entity {
             for (const Layer& layer : v.cachedLayers)
                 if (layer.skin && !layer.bones.empty())
                     layer.MeasureSkin();
-        if (timed) {
-            gPoseNs.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                                        std::chrono::steady_clock::now() - start)
-                                                        .count()),
-                              std::memory_order_relaxed);
+        v.poseMicroseconds = MicrosecondsSince(start);
+        if (EntityProfileEnabled()) {
+            gPoseNs.fetch_add(static_cast<uint64_t>(v.poseMicroseconds * 1000.0f), std::memory_order_relaxed);
             gPoseBuilds.fetch_add(1, std::memory_order_relaxed);
         }
     }
@@ -950,7 +951,9 @@ namespace perlin::entity {
         if (actor.pose == PreparedActor::Pose::Unchecked) {
             EntityProfileScope profile(0);
             posesBuilt.fetch_add(1, std::memory_order_relaxed);
+            const auto start = std::chrono::steady_clock::now();
             built = Build(e, v, in, layers, scale);
+            v.poseMicroseconds = MicrosecondsSince(start);
         }
         if (!built) {
             layers.clear();
@@ -1215,7 +1218,7 @@ namespace perlin::entity {
             };
             // Diagnostics: PERLIN_SERIAL_ENTITIES compares against the single-threaded pass.
             static const bool serialOnly = PERLIN_ENV("PERLIN_SERIAL_ENTITIES") != nullptr;
-            if (!in.frameWorkers || in.paused || actors.size() < kPosesPerHelper || serialOnly) {
+            if (!in.frameWorkers || in.paused || actors.size() < 2 || serialOnly) {
                 for (const Entity& e : actors)
                     render(e, prepare(e), false);
                 return;
@@ -1253,8 +1256,14 @@ namespace perlin::entity {
                            !actors[i].Has(flag::SpinAttack);
                 });
             };
-            const bool advance = unique && actorJobs.size() >= kPosesPerHelper &&
-                                 (actorJobs.size() >= kParallelActors || nativePlayersOnly());
+            const auto expensive = [&] {
+                float microseconds = 0.0f;
+                for (const size_t i : actorJobs)
+                    microseconds += preparedActors[i].view->poseMicroseconds;
+                return actorJobs.size() >= 2 && microseconds >= 2 * kHelperMicroseconds;
+            };
+            const bool advance = unique && (actorJobs.size() >= kParallelActors || expensive() ||
+                                            (actorJobs.size() >= kPosesPerHelper && nativePlayersOnly()));
             if (advance) {
                 frame::ProfileScope poseScope(frame::Profiler::EntityPoses);
                 EntityProfileScope pose(6);
@@ -1265,6 +1274,9 @@ namespace perlin::entity {
                     },
                     [&](size_t i) {
                         PrebuildActor(actors[i], preparedActors[i], in);
+                    },
+                    [&](size_t i) {
+                        return preparedActors[i].view->poseMicroseconds;
                     });
             }
             for (size_t i = 0; i < actors.size(); ++i)

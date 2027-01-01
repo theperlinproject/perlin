@@ -54,6 +54,33 @@ TEST(CrowdRender, SparseSmallScenesKeepTrackingAndPosesOnTheCaller) {
     EXPECT_EQ(built, (std::vector<size_t>{2, 9}));
 }
 
+// A few mobs of a server pack take as long as a crowd of players.
+TEST(CrowdRender, ExpensivePosesAreSharedInSmallGroups) {
+    EXPECT_EQ(PoseHelpers(0, 500), 0u);
+    EXPECT_EQ(PoseHelpers(1, 500), 0u) << "the caller does one itself";
+    EXPECT_EQ(PoseHelpers(3, 30), 0u);
+    EXPECT_EQ(PoseHelpers(3, 200), 2u);
+    EXPECT_EQ(PoseHelpers(5, 90), 2u);
+    EXPECT_EQ(PoseHelpers(12, 0), 3u) << "as without a measurement";
+    perlin::ThreadPool workers(3);
+    std::vector<size_t> jobs{0, 1, 2, 3};
+    std::vector<std::atomic<unsigned>> builds(4);
+    RunActorJobs(
+        workers, jobs,
+        [](size_t i) {
+            return i != 2;
+        },
+        [&](size_t i) {
+            ++builds[i];
+        },
+        [](size_t i) {
+            EXPECT_NE(i, 2u) << "only the poses that are built count";
+            return 70.0f;
+        });
+    for (size_t i = 0; i < 4; ++i)
+        EXPECT_EQ(builds[i].load(), i == 2 ? 0u : 1u);
+}
+
 TEST(CrowdRender, PoseSampleRate) {
     EXPECT_FALSE(SamePoseSample(1, 36, 0, 0.001));
     EXPECT_FALSE(SamePoseSample(1, 400, 1, 0));

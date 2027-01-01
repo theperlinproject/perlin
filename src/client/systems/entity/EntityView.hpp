@@ -18,6 +18,7 @@ namespace perlin::entity {
         uint64_t trackingBatch = 0;
         bool modelDrawn = false; // its skin, geometry and textures are loaded
         bool init = false;
+        float poseMicroseconds = 0.0f; // what its last pose took
         EntityTraits traits;
         glm::dvec3 pos{0.0}, lastPos{0.0};
         float yaw = 0, headYaw = 0, pitch = 0;
