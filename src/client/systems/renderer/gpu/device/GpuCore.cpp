@@ -3,6 +3,7 @@
 #include "render/UiPrimitives.hpp"
 #include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
+#include "client/systems/renderer/gpu/device/PipelineList.hpp"
 #if defined(__APPLE__) && !defined(PERLIN_IOS)
 #include "client/systems/renderer/gpu/device/MetalPresentation.hpp"
 #endif
@@ -12,6 +13,7 @@
 #include "client/systems/renderer/gpu/transfer/StagingCopyRuns.hpp"
 #include <filesystem>
 
+#include "util/FileIo.hpp"
 #include "util/Log.hpp"
 #include "util/Env.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
@@ -214,8 +216,7 @@ namespace perlin::gpu {
         io.crash_diagnostics = CrashDiagnostics().load();
         io.hooks = s.hooks;
         const bool allowVendor = !s.offscreen && !s.validation && !gfxdebug::Attached() &&
-                                 SafeModeLevel().load() == 0 &&
-                                 (s.api == api::d3d12 || s.api == api::vulkan);
+                                 SafeModeLevel().load() == 0 && (s.api == api::d3d12 || s.api == api::vulkan);
         const char* multi = PERLIN_ENV("PERLIN_MULTI_GPU");
         const bool dual = multi && std::string_view(multi) == "1";
         if (allowVendor && s.reflex && !dual)
@@ -280,10 +281,10 @@ namespace perlin::gpu {
                                      (s.api == api::vulkan || s.api == api::d3d12 || s.api == api::none);
         settings.parallelUploads =
             s.parallelUploads && settings.asyncFreshUploads && (s.api == api::vulkan || s.api == api::none);
-        settings.parallelSceneRecording =
-            s.parallelSceneRecording && queueSafe && s.recordingWorkers >= 2 &&
-            caps.adapter.type == adapter_type::discrete && caps.adapter.dedicated_vram >= (6ull << 30) &&
-            (s.api == api::vulkan || s.api == api::d3d12);
+        settings.parallelSceneRecording = s.parallelSceneRecording && queueSafe && s.recordingWorkers >= 2 &&
+                                          caps.adapter.type == adapter_type::discrete &&
+                                          caps.adapter.dedicated_vram >= (6ull << 30) &&
+                                          (s.api == api::vulkan || s.api == api::d3d12);
         if (settings.asyncFreshUploads) {
             transferFence = device->create_fence();
             settings.asyncFreshUploads = static_cast<bool>(transferFence);
@@ -450,9 +451,9 @@ namespace perlin::gpu {
             }
         }
         const char* mode = PERLIN_ENV("PERLIN_GPU_GREEDY");
-        const bool useGreedy = mode ? std::string_view(mode) == "1"
-                                    : caps.adapter.type == adapter_type::discrete &&
-                                          caps.adapter.dedicated_vram >= (8ull << 30);
+        const bool useGreedy =
+            mode ? std::string_view(mode) == "1"
+                 : caps.adapter.type == adapter_type::discrete && caps.adapter.dedicated_vram >= (8ull << 30);
         if (allowVendor && queueSafe && useGreedy && caps.features.compute_dispatch &&
             caps.features.gpu_queue_waits) {
             auto planner = std::make_unique<GreedyCompute>();
@@ -466,14 +467,72 @@ namespace perlin::gpu {
                     greedy = std::move(planner);
                     Log("gpu", "Asynchronous terrain rectangle planning enabled");
                 }
-
             }
         }
         surfaceResize.Complete({std::max(1u, s.width), std::max(1u, s.height)}, true);
+        ReadPipelineList();
         return true;
     }
 
+    void Gpu::ReadPipelineList() {
+        pipelinesToWarm.clear();
+        savedPipelineList.clear();
+        if (settings.asyncPipelines || settings.pipelineCachePath.empty() || gfxdebug::Attached())
+            return;
+        savedPipelineList = file::Read(settings.pipelineCachePath + ".list");
+        for (const ListedPipeline& entry : pipeline_list::Read(savedPipelineList))
+            if (const int program = Program(entry.program); program >= 0) {
+                PipelineKey key = entry.key;
+                key.program = static_cast<uint16_t>(program);
+                pipelinesToWarm.push_back(key);
+            }
+        // Taken from the back.
+        std::ranges::reverse(pipelinesToWarm);
+    }
+
+    void Gpu::SavePipelineList() {
+        if (settings.asyncPipelines || settings.pipelineCachePath.empty() || gfxdebug::Attached())
+            return;
+        std::vector<ListedPipeline> list;
+        const auto add = [&](const PipelineKey& key) {
+            if (key.program < library.programs().size())
+                list.push_back({library.programs()[key.program].name, key});
+        };
+        for (const auto& [key, handle] : pipelines)
+            if (handle)
+                add(key);
+        for (const PipelineKey& key : pipelinesToWarm)
+            if (!pipelines.contains(key))
+                add(key);
+        std::ranges::sort(list, {}, [](const ListedPipeline& entry) {
+            return std::pair(entry.program, entry.key.Pack());
+        });
+        std::string text = pipeline_list::Write(list);
+        std::error_code ec;
+        std::filesystem::create_directories(std::filesystem::path(settings.pipelineCachePath).parent_path(),
+                                            ec);
+        if (text != savedPipelineList && file::Write(settings.pipelineCachePath + ".list", text))
+            savedPipelineList = std::move(text);
+    }
+
+    void Gpu::WarmPipelines(double budgetMs) {
+        if (pipelinesToWarm.empty())
+            return;
+        const auto start = std::chrono::steady_clock::now();
+        do {
+            const PipelineKey key = pipelinesToWarm.back();
+            pipelinesToWarm.pop_back();
+            Pipeline(key);
+        } while (!pipelinesToWarm.empty() &&
+                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() <
+                     budgetMs);
+        if (pipelinesToWarm.empty())
+            Log("gpu", "{} pipelines of the last session are ready", pipelines.size());
+    }
+
     void Gpu::SavePipelineCache() {
+        if (device)
+            SavePipelineList();
         if (!device || settings.pipelineCachePath.empty() || !device->caps().features.pipeline_cache_blob ||
             gfxdebug::Attached())
             return;

@@ -1,10 +1,41 @@
 #include "../support/TempDirectory.hpp"
 #include "client/systems/renderer/gpu/device/GpuFeatures.hpp"
 #include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
+#include "client/systems/renderer/gpu/device/PipelineList.hpp"
 
 #include <gtest/gtest.h>
 
 using perlin::gpu::GpuFeatures;
+
+TEST(PipelineList, KeepsEveryStateAndDropsDamagedLines) {
+    using namespace perlin::gpu;
+    PipelineKey key;
+    key.program = 7;
+    key.layout = VertexLayout::TerrainCompactHalfPosition;
+    key.cull = conduit::cull_mode::front;
+    key.front = conduit::front_face::counter_clockwise;
+    key.depthTest = key.blend = key.alphaToCoverage = true;
+    key.depthOp = conduit::compare_op::always;
+    key.srcColor = conduit::blend_factor::src_alpha_saturate;
+    key.dstAlpha = conduit::blend_factor::inv_dst_alpha;
+    key.alphaOp = conduit::blend_op::maximum;
+    key.mask = conduit::color_mask::rgb;
+    key.colorCount = 3;
+    key.color2 = conduit::format::bgra8_unorm;
+    key.depth = conduit::format::unknown;
+    key.biasConstant = -120;
+    key.biasSlope = 35;
+    const std::string text = pipeline_list::Write({{"entity", key}, {"sky", {}}});
+    auto read = pipeline_list::Read(text);
+    ASSERT_EQ(read.size(), 2u);
+    EXPECT_EQ(read[0].program, "entity");
+    EXPECT_TRUE(read[0].key == key);
+    EXPECT_TRUE(read[1].key == PipelineKey{});
+    read = pipeline_list::Read(text + "broken 12 zz\nunknown ffffffffffffffff 0 0 0\nlong 0 0 0 0 0\n");
+    EXPECT_EQ(read.size(), 2u);
+    EXPECT_TRUE(pipeline_list::Read("another file\n" + text).empty());
+    EXPECT_TRUE(pipeline_list::Read("").empty());
+}
 
 TEST(GpuFeatures, TimestampTrialsPauseAndRecover) {
     perlin::gpu::TimestampHealth clock;

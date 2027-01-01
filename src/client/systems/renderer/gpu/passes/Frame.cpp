@@ -275,6 +275,7 @@ namespace perlin {
         {
             frame::ProfileScope profile(frame::Profiler::FrameAcquire);
             gpu.BeginFrame();
+            gpu.WarmPipelines(8.0);
             // Menus also need to reclaim terrain buffers after leaving a world.
             meshes.ReleaseEmptyPages();
             // Vulkan can recreate a chain during acquire(). Acquire before sizing attachments and
@@ -1054,9 +1055,10 @@ namespace perlin {
         }
         std::array<ScenePart, conduit::scene_batch::capacity> sceneParts{};
         const size_t partCount = !captureWorld && !stageShots && !generate && !frame.frameGenRequested &&
-                                 !shaderHold.active && !shaderHold.requested && !editorFit &&
-                                 pendingSinks.empty() && pendingShots.empty() && !lastGpuWork.safeMode
-                                     ? PrepareSceneBatch(stages, sceneParts) : 0;
+                                         !shaderHold.active && !shaderHold.requested && !editorFit &&
+                                         pendingSinks.empty() && pendingShots.empty() && !lastGpuWork.safeMode
+                                     ? PrepareSceneBatch(stages, sceneParts)
+                                     : 0;
         size_t cursor = 0;
         if (partCount) {
             releaseAt = stages.size();
@@ -1066,11 +1068,11 @@ namespace perlin {
             gpu.Api() == conduit::api::metal && !plan.active && frame.renderScale == 1.0f;
         const bool androidGl = CanFuseGlesScreen();
         const bool postD3D12 = gpu.Api() == conduit::api::d3d12 && plan.active;
-        const bool fuseOverlay = !partCount && passFusion && (postD3D12 || ((directMetal || androidGl) && !offscreen)) &&
-                                 !editorFit && !frame.frameGenRequested && !generate &&
-                                 !shaderHold.requested && !shaderHold.active && pendingSinks.empty() &&
-                                 pendingShots.empty() && !diagnostics::Profile().enabled &&
-                                 !lastGpuWork.safeMode;
+        const bool fuseOverlay = !partCount && passFusion &&
+                                 (postD3D12 || ((directMetal || androidGl) && !offscreen)) && !editorFit &&
+                                 !frame.frameGenRequested && !generate && !shaderHold.requested &&
+                                 !shaderHold.active && pendingSinks.empty() && pendingShots.empty() &&
+                                 !diagnostics::Profile().enabled && !lastGpuWork.safeMode;
         for (size_t stageIndex = 0; stageIndex < stages.size(); ++stageIndex) {
             if (stageIndex == releaseAt) {
                 if (auto* next = dev.acquire_command_list(conduit::queue_type::graphics)) {
@@ -1101,8 +1103,8 @@ namespace perlin {
             }
             // Parallelize contiguous ordinary passes only. Stop at every
             // resource-copy/occlusion/HUD hook boundary; GPU order stays exact.
-            if (!partCount && !captureWorld && !stageShots && gpu.Api() == conduit::api::vulkan && gpu.Settings().parallelSceneRecording &&
-                stage.kind == Stage::Kind::Pass) {
+            if (!partCount && !captureWorld && !stageShots && gpu.Api() == conduit::api::vulkan &&
+                gpu.Settings().parallelSceneRecording && stage.kind == Stage::Kind::Pass) {
                 size_t end = stageIndex;
                 while (end < stages.size() && end - stageIndex < 16 &&
                        (stageIndex >= releaseAt || end < releaseAt)) {

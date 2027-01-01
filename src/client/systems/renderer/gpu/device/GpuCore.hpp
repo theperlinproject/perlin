@@ -312,6 +312,9 @@ namespace perlin::gpu {
 
         void ClearPipelines();
         void SavePipelineCache();
+        // Builds pipelines that an earlier session used, at least one per call and for about this long. Only
+        // for drivers that compile while the frame waits.
+        void WarmPipelines(double budgetMs);
 
         void WaitForInputSlot();
         double deviceBeginMs = 0;
@@ -405,7 +408,8 @@ namespace perlin::gpu {
         void WriteBuffer(conduit::buffer_handle buffer, conduit::state resting, uint64_t byteOffset,
                          const void* data, uint64_t bytes);
         void* StageTerrain(const Arena& arena, uint64_t offset, uint64_t bytes);
-        bool StageZero(conduit::buffer_handle buffer, conduit::state resting, uint64_t offset, uint64_t bytes);
+        bool StageZero(conduit::buffer_handle buffer, conduit::state resting, uint64_t offset,
+                       uint64_t bytes);
         void* StageBuffer(conduit::buffer_handle buffer, conduit::state resting, uint64_t byteOffset,
                           uint64_t bytes);
         void* StageBuffer(const Arena& arena, uint64_t byteOffset, uint64_t bytes) {
@@ -568,6 +572,10 @@ namespace perlin::gpu {
         bool ringStorage = true;
 
         std::unordered_map<PipelineKey, conduit::pipeline_handle, PipelineKeyHash> pipelines;
+        std::vector<PipelineKey> pipelinesToWarm;
+        std::string savedPipelineList;
+        void ReadPipelineList();
+        void SavePipelineList();
         struct CachedTextureGroup {
             conduit::bind_group_handle group;
             uint64_t textures = 0; // one bit per bound texture, several can share a bit
