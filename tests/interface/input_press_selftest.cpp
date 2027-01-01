@@ -289,6 +289,12 @@ namespace {
                                           R"("key.swapOffhand":"pad.y","key.command":"pad.dpad_left"}})"));
         EXPECT_EQ(Options::Load().GetPadKey(Action::Drop), Binding::PadButton(Pad::X))
             << "a player who chose a button keeps theirs";
+        EXPECT_TRUE(file::Write(mainFile, R"({"version":7,"zoom":{"hideHand":true}})"));
+        auto zoomed = Options::Load();
+        EXPECT_FALSE(zoomed.zoom.hideHand) << "the old default is not a choice";
+        zoomed.zoom.hideHand = true;
+        zoomed.Save();
+        EXPECT_TRUE(Options::Load().zoom.hideHand);
         EXPECT_EQ(partial.language, "fr_FR");
         EXPECT_FALSE(partial.touchDpad) << "the touch options stay at the top of the file";
         EXPECT_EQ(partial.fov, defaults.fov);

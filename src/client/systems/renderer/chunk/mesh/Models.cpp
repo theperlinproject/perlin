@@ -303,9 +303,10 @@ namespace perlin::mesh_detail {
             const std::string& texture = modelTexture ? models.Textures()[q.tex] : m.FactsOfTile(tile).path;
             const TexFacts& facts =
                 modelTexture ? m.ModelTextureFacts(models.Textures(), q.tex) : m.FactsOfTile(tile);
-            std::array<float, 3> base = {1, 1, 1};
-            if (facts.bamboo)
-                base = {0.63f, 0.63f, 0.63f};
+            constexpr std::array<float, 3> base = {1, 1, 1};
+            // Java's own leaves are darker than these. Its model asks for a tint that bamboo does not have.
+            if (facts.bamboo && UsesJavaLighting(m.terrainLighting))
+                return {0.63f, 0.63f, 0.63f};
             if (q.tint < 0 || q.tile)
                 return base;
             // A leaf cube typically repeats the same tinted texture on all six faces.

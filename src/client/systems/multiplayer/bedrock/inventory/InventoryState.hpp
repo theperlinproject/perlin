@@ -104,6 +104,11 @@ namespace perlin::bedrock {
         // corrections from unrelated slot/category updates during a send.
         uint64_t itemStateRevision = 0;
         std::array<uint64_t, inventory::kTotal> itemSlotRevisions{};
+        // The last stack that the drop key threw, for the log when the server gives it back.
+        struct {
+            int slot = -1, held = 0, dropped = 0;
+            std::chrono::steady_clock::time_point at{};
+        } lastDrop;
         std::map<std::string, uint64_t, std::less<>> itemCooldownRevisions;
 
         // The network ID of the recipe that makes the shown output.
@@ -162,6 +167,8 @@ namespace perlin::bedrock {
         void RollbackRequests(int32_t refused);
         // Later requests go back to what the server made of this slot.
         void ConfirmForLater(int32_t accepted, int address, int count, std::optional<int32_t> stackId);
+        // The slot of an answer. Past 255 it wrapped, then the request knows which one it changed.
+        static int AnsweredSlot(const InvSnapshot* before, int address);
         // An accepted request only keeps the slots that its answer lists.
         void DropUnlistedPredictions(int32_t accepted, const std::bitset<inventory::kTotal>& listed);
         // The cursor outlives every window.

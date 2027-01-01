@@ -377,6 +377,9 @@ namespace perlin::ui::draw {
                 if (followsPointer)
                     return;
                 const Ctx& c = arena[static_cast<size_t>(idx)];
+                // Packs make these much wider than what they show. They must not cover buttons.
+                if (c.n->kind == SceneNode::Volume)
+                    return;
                 Hit h;
                 h.node = c.n;
                 h.parent = -1;
@@ -614,6 +617,10 @@ namespace perlin::ui::draw {
                     canvas.Item(n.key, c.ax, c.ay, c.w, c.h,
                                 n.alpha.empty() ? 1.0f : std::strtof(n.alpha.c_str(), nullptr),
                                 !n.glint.empty());
+                    break;
+                case SceneNode::Volume:
+                    canvas.Volume(n.key, c.ax, c.ay, c.w, c.h,
+                                  n.alpha.empty() ? 1.0f : std::strtof(n.alpha.c_str(), nullptr));
                     break;
                 case SceneNode::Text:
                 case SceneNode::Label: {

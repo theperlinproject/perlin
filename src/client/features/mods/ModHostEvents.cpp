@@ -556,6 +556,7 @@ namespace perlin {
             modGuiW = static_cast<int>(hudPtr->GuiWidth());
             modGuiH = static_cast<int>(hudPtr->GuiHeight());
         }
+        const std::vector<std::string> arrived = mm.TakeArrived();
         if (!mm.HasPlugins()) {
             if (modWasConnected) {
                 modWasConnected = false;
@@ -592,6 +593,13 @@ namespace perlin {
             // and the type of each content entity it shows. Other servers ignore the message.
             if (connected && live)
                 live->SendScriptMessage("perlin:perlin:hello", std::to_string(abi::kApiRevision));
+        } else if (connected) {
+            // A mod that starts or reloads in the middle of a world hears that the player is in one.
+            abi::EventConnection e;
+            e.server = deps.options.server;
+            for (const std::string& name : arrived)
+                mm.DispatchToCancellable(name, abi::Event::Connected,
+                                         abi::host::Encode<abi::Event::Connected>(e), 250.0);
         }
         if (connected && live)
             PumpModChannel(live, mm);

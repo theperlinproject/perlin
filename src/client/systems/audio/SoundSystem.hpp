@@ -119,7 +119,7 @@ namespace perlin::audio {
                 breaks.Played(at.x, at.y, at.z, true);
         }
         bool PlayEntityEvent(const std::string& entityType, const std::string& event,
-                             const glm::dvec3& position, bool baby = false);
+                             const glm::dvec3& position, bool baby = false, float volume = 1.0f);
         void CancelPending() {
             pendingVoices.clear();
         }

@@ -180,6 +180,23 @@ namespace perlin::ui::draw {
                    {0, 0, 1, 0, 1, 1, 0, 1}, color);
     }
 
+    void Canvas::Volume(const std::string& key, float x, float y, float w, float h, float alpha) {
+        if (key.empty() || w <= 0 || h <= 0 || alpha <= 0)
+            return;
+        PushClip(x, y, x + w, y + h);
+        if (!ClipEmpty()) {
+            Batch b;
+            b.bounds = {x, y, x + w, y + h};
+            b.layer = layer;
+            b.shift = shift;
+            b.scissor = true;
+            std::copy_n(scissors.back().r, 4, b.rect);
+            b.volume = VolumeMark{key, x, y, w, h, alpha};
+            out.push_back(std::move(b));
+        }
+        PopClip();
+    }
+
     void Canvas::PushClip(float x0f, float y0f, float x1f, float y1f) {
         const Scissor& cur = scissors.back();
         int x0 = static_cast<int>(std::lround(x0f * static_cast<float>(device)));

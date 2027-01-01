@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,12 @@ namespace perlin::ui::draw {
         float left, top, right, bottom;
     };
 
+    // A picture of the world between the quads around it, in GUI units.
+    struct VolumeMark {
+        std::string key;
+        float x = 0, y = 0, w = 0, h = 0, alpha = 1;
+    };
+
     // A separate batch even when the panel and backdrop share a texture atlas.
     inline constexpr int kFixedBackdrop = -2;
 
@@ -48,6 +55,7 @@ namespace perlin::ui::draw {
         std::vector<uint32_t> indices;
         uint32_t mesh = 0;
         Bounds bounds{};
+        std::optional<VolumeMark> volume; // instead of a mesh
     };
 
     struct ImageSpec {
@@ -89,6 +97,7 @@ namespace perlin::ui::draw {
         void Gradient(float x, float y, float w, float h, bool vertical, Color a, Color b);
         void Image(const ImageSpec& spec);
         void Item(const std::string& key, float x, float y, float w, float h, float alpha, bool glint);
+        void Volume(const std::string& key, float x, float y, float w, float h, float alpha);
         float Text(const Face& face, std::string_view text, float x, float baseline, Color color);
 
         void PushClip(float x0, float y0, float x1, float y1);

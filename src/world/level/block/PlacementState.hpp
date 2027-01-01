@@ -82,4 +82,8 @@ namespace perlin {
     std::optional<OtherHalf> OtherHalfOf(BlockRegistry& registry, uint16_t block);
     // Only the lower half of a door knows whether it is open, so the rest of the state may differ.
     bool IsOtherHalf(const BlockRegistry& registry, uint16_t block, const OtherHalf& half);
+
+    // Whether redstone dust runs to this block, which lies on this side of it (2 to 5: north, south,
+    // west, east).
+    bool LeadsRedstoneWire(const BlockRegistry& registry, uint16_t block, int side);
 }

@@ -308,7 +308,7 @@ namespace perlin::handlers {
                 // A firework keeps the actor it pulls here, or -1.
                 int64_t pulled = -1;
                 MetaInt(m, pulled);
-                tracker.SetNumber(rid, &entity::Actor::rocketAttached, pulled != -1);
+                tracker.SetRocketTarget(rid, pulled);
                 break;
             }
             case MetadataDictionaryEntryKey::ArmorStandPoseIndex:

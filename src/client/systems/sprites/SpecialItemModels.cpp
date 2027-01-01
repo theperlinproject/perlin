@@ -532,7 +532,7 @@ namespace perlin::ui::special {
             // ConduitRenderer.createShellLayer: the closed shell.
             Part p;
             p.texture = "textures/blocks/conduit_base";
-            AddJavaCube(p.quads, local * px, {-3, -3, -3}, {6, 6, 6}, {0, 0}, {32, 16});
+            AddJavaCube(p.quads, local * px, {-3, -3, -3}, {6, 6, 6}, {0, 0}, {24, 12});
             out.push_back(std::move(p));
             return true;
         }

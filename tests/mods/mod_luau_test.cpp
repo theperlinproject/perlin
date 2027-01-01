@@ -2,6 +2,7 @@
 #include "../support/TempDirectory.hpp"
 #include "../support/TestData.hpp"
 #include "client/screen/screens/pause/ScriptEditor.hpp"
+#include <algorithm>
 #include <fstream>
 #include <gtest/gtest.h>
 
@@ -47,6 +48,44 @@ namespace perlin::mods {
         std::filesystem::remove(file);
         scan();
         EXPECT_TRUE(manager.List().empty());
+    }
+
+    TEST(ModManager, LuauReloadTellsOnlyTheNewInstance) {
+        const test::TempDirectory dir;
+        const auto file = dir.Path() / "again.luau";
+        ModManager manager;
+        manager.Start(dir.Path().string());
+        const auto scan = [&] {
+            manager.SetDisabled({});
+            manager.Update();
+        };
+        std::ofstream(file) << "papi.on('Tick', function() end)";
+        std::ofstream(dir.Path() / "other.luau") << "papi.on('Tick', function() end)";
+        scan();
+        EXPECT_EQ(manager.TakeArrived(), (std::vector<std::string>{"again", "other"}));
+        scan();
+        EXPECT_TRUE(manager.TakeArrived().empty());
+        // The script that starts later hears that all mods are there.
+        std::ofstream(file) << "papi.on('ModsLoaded', function() papi.on('Frame', function() end) end)";
+        scan();
+        EXPECT_EQ(manager.TakeArrived(), std::vector<std::string>{"again"});
+        EXPECT_TRUE(std::ranges::contains(manager.List().front().hooks, "frame"));
+    }
+
+    TEST(ModManager, LuauWaitsForAFileThatIsStillEmpty) {
+        const test::TempDirectory dir;
+        const auto file = dir.Path() / "late.luau";
+        std::ofstream(file).close();
+        ModManager manager;
+        manager.Start(dir.Path().string());
+        manager.Update();
+        const auto stamp = std::filesystem::last_write_time(file);
+        EXPECT_EQ(manager.List().front().state, "error");
+        std::ofstream(file) << "papi.on('Tick', function() end)";
+        std::filesystem::last_write_time(file, stamp);
+        manager.SetDisabled({});
+        manager.Update();
+        EXPECT_EQ(manager.List().front().state, "running");
     }
 
     TEST(ModManager, LuauEditorProtectsExternalEdits) {

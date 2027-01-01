@@ -2,6 +2,7 @@
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/player/Interaction.hpp"
 #include <algorithm>
+#include <memory>
 #include <tuple>
 #include <utility>
 #include "client/screen/screens/HudScreen.hpp"
@@ -726,6 +727,7 @@ namespace perlin::screen {
         if ((options.betterUiAnimations || hud->Overlay().ScreenTravels()) && !replayingDolls)
             screenDolls.emplace_back(actor, x, y, scale, clip);
         hud->Overlay().PanelPose().Transform(x, y, scale, clip.data());
+        const frame::NoteScope note("player in a menu");
         entityRenderer.RenderDoll(actor, in, x, y, scale, clip.data());
     }
 
@@ -1036,6 +1038,43 @@ namespace perlin::screen {
         renderer->UiDestroyMesh(draw.mesh);
     }
 
+    void HudScreen::RenderInterface(FrameContext& f, int fbW, int fbH) {
+        static const BlockEntityStore noBlockEntities;
+        Level* level = f.live ? &f.live->NetLevel() : loop->previewLevel.get();
+        std::unique_ptr<WorldVolumeView::Frame> frame;
+        const auto paint = [&](const ui::UiBackend::VolumeDraw& draw) {
+            if (!level || !renderer || !levelRenderer)
+                return;
+            if (!frame) {
+                auto actorFrame = dollFrame(f, {0, 0, 0});
+                actorFrame.partialTick = player.PartialTick();
+                frame.reset(new WorldVolumeView::Frame{
+                    .renderer = *renderer,
+                    .levelRenderer = *levelRenderer,
+                    .entityRenderer = entityRenderer,
+                    .level = *level,
+                    .blockEntities = f.live ? f.live->BlockEntities() : noBlockEntities,
+                    .shulkerLid = f.live ? f.live->Rules().shulkerLid : physics::ShulkerLidRules{},
+                    .actors = loop->frameEntities,
+                    .self = dollSelf ? &*dollSelf : nullptr,
+                    .lightmap = f.params.lightmap,
+                    .actorFrame = std::move(actorFrame),
+                    .now = f.frameStart,
+                    .width = fbW,
+                    .height = fbH});
+            }
+            worldVolumes.Paint(*frame, draw);
+        };
+        hud->Overlay().SetVolumePainter(paint);
+        {
+            const frame::NoteScope note("interface drawing");
+            hud->Render();
+        }
+        hud->Overlay().SetVolumePainter({});
+        if (renderer)
+            worldVolumes.EndFrame(*renderer, f.frameStart);
+    }
+
     void HudScreen::Present(FrameContext& f, int fbW, int fbH) {
         auto& live = f.live;
         const auto viewport = ui::OverlayViewport(*hud, fbW, fbH);
@@ -1050,7 +1089,7 @@ namespace perlin::screen {
         if (live)
             DrawJavaMap(*live, fbW, fbH);
         DrawScreenAnimation(live, fbW, fbH);
-        hud->Render();
+        RenderInterface(f, fbW, fbH);
         drawModGfx(fbW, fbH, false);
         if (hud->Overlay().ScreenFadesOut()) {
             replayingDolls = true;

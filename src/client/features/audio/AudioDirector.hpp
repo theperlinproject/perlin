@@ -3,6 +3,7 @@
 #include "client/systems/audio/MusicPlayer.hpp"
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -41,6 +42,12 @@ namespace perlin::audio {
             std::function<std::vector<std::string>()> packDirectories;
             std::function<int()> random;
             std::function<SoundSystem::PackAssets()> packAssets{};
+            // The feet of the player of a replay and when they were there. Nothing outside of replays.
+            struct Recorded {
+                glm::dvec3 feet{0.0};
+                double timeMs = 0;
+            };
+            std::function<std::optional<Recorded>()> recorded{};
         };
 
         explicit AudioDirector(Deps d) : deps(std::move(d)) {}
@@ -72,6 +79,7 @@ namespace perlin::audio {
         void UpdateListener(GameSession* live, bool background);
         void DispatchRequests(GameSession& live);
         void UpdateMovement(GameSession& live, float dt);
+        std::optional<physics::State> RecordedState(Level& level, bool& sneaking);
         void UpdateGlide(float dt);
         void EndGlide();
         bool EchoesLocalPlace(const session::SoundRequest& r, const std::string& lowered) const;
@@ -79,6 +87,7 @@ namespace perlin::audio {
         Deps deps;
         Subtitles subtitles;
         MovementSounds movement;
+        std::optional<Deps::Recorded> lastRecorded;
         MusicPlayer music;
         LocalPlace lastLocalPlace;
         struct LocalThrow {

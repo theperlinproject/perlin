@@ -33,6 +33,7 @@ perlin_test_program(perlin_world_tests SOURCES
     tests/world/world_icon_selftest.cpp
     tests/world/weather_visuals_selftest.cpp
     tests/world/bedrock_lighting_selftest.cpp
+    tests/world/block_picture_test.cpp
     LIBRARIES perlin_render_chunk)
 
 foreach(tool IN ITEMS block_classify_dump block_library_dump)

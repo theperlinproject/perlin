@@ -105,6 +105,7 @@ namespace perlin {
         }
         s.slotType.containerId = type;
         s.slotType.dynamicContainerId.reset();
+        // Menus of servers have hundreds of slots. The game sends the low byte, the stack ID tells the rest.
         s.slot = static_cast<uint8_t>(slot);
         s.stackId = raw.stackId.value_or(0);
     }

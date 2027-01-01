@@ -540,9 +540,19 @@ namespace perlin::interaction {
 
     bool Player::LineIsOut(const GameSession& live) const {
         const auto self = live.Movement().uniqueId;
-        return self != 0 && view.entities && std::ranges::any_of(*view.entities, [&](const entity::Entity& e) {
+        return self != 0 && view.entities &&
+               std::ranges::any_of(*view.entities, [&](const entity::Entity& e) {
                    return e.ownerUid == self && e.type == "minecraft:fishing_hook";
                });
+    }
+
+    void Player::SwingUsedHand(GameSession& live, const char* source) {
+        if (player.Actor().get<HeldItem>().hand == Hand::Off)
+            handRenderer.SwingOffhand();
+        else
+            handRenderer.Swing(options.hand);
+        selfSwing++;
+        live.Actions().SendSwingArm(source);
     }
 
     void Player::UseHeldInAir(GameSession& live, const ui::HudItem& held) {
@@ -561,8 +571,11 @@ namespace perlin::interaction {
         const bool onCooldown = live.HeldItemUseOnCooldown();
         if (!UseInAir(live, held, starts))
             return;
-        if (!onCooldown && held.name == "minecraft:firework_rocket")
+        if (!onCooldown && held.name == "minecraft:firework_rocket") {
             player.UseFirework();
+            if (player.Gliding())
+                SwingUsedHand(live, "useitem");
+        }
         if (!onCooldown && live.gameEdition() == SessionEdition::Bedrock && !live.World().betaWorld &&
             interaction::SoundsLikeThrow(held.name) &&
             !(held.name == "minecraft:fishing_rod" && LineIsOut(live)))
@@ -574,12 +587,7 @@ namespace perlin::interaction {
         const bool known = serverBlocks.Item(held.name, custom);
         if (!onCooldown && (!live.World().betaWorld || held.name == "minecraft:fishing_rod") &&
             (ThrowSwingsArm(held.name) || (known && custom.throwSwingsArm))) {
-            if (player.Actor().get<HeldItem>().hand == Hand::Off)
-                handRenderer.SwingOffhand();
-            else
-                handRenderer.Swing(options.hand);
-            selfSwing++;
-            live.Actions().SendSwingArm(held.name == "minecraft:fishing_rod" ? "useitem" : "throwitem");
+            SwingUsedHand(live, held.name == "minecraft:fishing_rod" ? "useitem" : "throwitem");
         }
         if (!pressed)
             return;

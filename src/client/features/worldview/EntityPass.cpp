@@ -68,6 +68,23 @@ namespace perlin::worldview {
         RenderBlockEntityPass(f, stage, ein);
     }
 
+    // A rocket that pulls somebody flies with them, whatever place the server told last.
+    EntityPass::Rocket EntityPass::TrailOf(const entity::Entity& rocket,
+                                           const std::vector<entity::Entity>& entities,
+                                           GameSession* live) const {
+        constexpr glm::dvec3 kFeet{0.0, 0.12, 0.0};
+        if (rocket.rocketTarget != -1) {
+            if (live && rocket.rocketTarget == live->Movement().uniqueId) {
+                const auto& state = player.State();
+                return {glm::dvec3(state.x, state.y, state.z) + kFeet, {state.vx, state.vy, state.vz}};
+            }
+            const auto pulled = std::ranges::find(entities, rocket.rocketTarget, &entity::Entity::uniqueId);
+            if (pulled != entities.end())
+                return {pulled->pos + kFeet, pulled->pos - pulled->prevPos};
+        }
+        return {rocket.prevPos, rocket.pos - rocket.prevPos};
+    }
+
     std::vector<entity::Entity>& EntityPass::CollectFrameEntities(FrameContext& f, const Stage& stage) {
         auto& live = f.live;
         // Drawing is the last use of the snapshot in a frame.
@@ -76,7 +93,7 @@ namespace perlin::worldview {
         rockets.clear();
         for (const entity::Entity& e : entities)
             if (e.type == "minecraft:fireworks_rocket")
-                rockets.push_back({e.pos, e.pos - e.prevPos});
+                rockets.push_back(TrailOf(e, entities, live));
         if (player.Gliding()) {
             const glm::dvec3 here(camera.x, camera.y, camera.z);
             entities.erase(std::remove_if(entities.begin(), entities.end(),

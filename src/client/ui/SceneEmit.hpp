@@ -79,6 +79,8 @@ namespace perlin::ui {
         void Image(float ax, float ay, float w, float h, int z, std::string texture, const ImageStyle& style);
         void Item(float ax, float ay, float w, float h, int z, std::string itemKey, float alpha = 1.0f,
                   bool glint = false);
+        // A part of the world, see WorldVolume::Key.
+        void Volume(float ax, float ay, float w, float h, int z, std::string key, float alpha);
         void Rect(float ax, float ay, float w, float h, int z, float r, float g, float b, float a);
         void Text(float ax, float ay, float w, float h, int z, const std::vector<std::string>& lines,
                   const TextStyle& style);
@@ -119,6 +121,10 @@ namespace perlin::ui {
         size_t Elements() const {
             return count;
         }
+        // Without the boxes that only hold others.
+        size_t Painted() const {
+            return count - boxes;
+        }
         // What was drawn since the last call.
         SceneBounds TakeDrawn() {
             return std::exchange(drawn, {});
@@ -135,7 +141,7 @@ namespace perlin::ui {
         std::vector<SceneNode> pending;
         std::unique_ptr<SceneBuilder> sectionBuilder;
         std::map<std::string, std::vector<SceneNode>> sections;
-        size_t count = 0;
+        size_t count = 0, boxes = 0;
         SceneBounds drawn;
         SceneTransform transform;
         float ox = 0, oy = 0;
@@ -358,7 +364,7 @@ namespace perlin::ui {
         std::vector<std::string> unknown;
     };
 
-    // Marks where a pack shows the player. The game draws the 3D model there, over the scene.
+    // Marks where a pack shows the player, another actor or a part of the world, which the game draws.
     void RegisterPlayerPreviews(SceneEmitter& emitter);
 
 }

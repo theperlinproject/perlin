@@ -283,12 +283,7 @@ namespace perlin {
 
         int Resolve(const std::string& texName, std::string* resolvedPath = nullptr);
         int ResolveCarried(const std::string& name);
-        bool ApplyJavaGrassSide(BlockAppearance& app, const std::string& path) {
-            return lib.ApplyJavaGrassSide(app, root, path);
-        }
-
-    private:
-        int FetchFlipbook(json::View def, std::string* resolvedPath);
+        // A picture by its path, with the sequence and the speed that the game gives an animated one.
         int Fetch(const std::string& path, std::string* resolvedPath = nullptr) {
             if (const auto it = vanilla.flipbooksByPath.find(path);
                 it != vanilla.flipbooksByPath.end() && it->second) {
@@ -302,6 +297,12 @@ namespace perlin {
                 *resolvedPath = path;
             return tile;
         }
+        bool ApplyJavaGrassSide(BlockAppearance& app, const std::string& path) {
+            return lib.ApplyJavaGrassSide(app, root, path);
+        }
+
+    private:
+        int FetchFlipbook(json::View def, std::string* resolvedPath);
         int ResolveUnlisted(const std::string& texName, std::string* resolvedPath);
         int ResolveListed(const json::View& entry, std::string* resolvedPath);
         void NoteOverlay(const json::View& e, int tile);
@@ -893,7 +894,7 @@ namespace perlin {
         return true;
     }
 
-    void BlockLibrary::LoadBlockModels(const std::string& perlinPackDir, const std::string& vanillaRpRoot) {
+    void BlockLibrary::LoadBlockModels(const std::string& perlinPackDir, TextureResolver& textures) {
         if (!modelsTried) {
             modelsTried = true;
             if (!models.Load(perlinPackDir + "/block_models.bin"))
@@ -908,7 +909,7 @@ namespace perlin {
         const auto& names = models.Textures();
         for (size_t i = 0; i < names.size(); i++)
             if (models.tiles[i] == 0)
-                models.tiles[i] = FetchTile(names[i], vanillaRpRoot);
+                models.tiles[i] = textures.Fetch(names[i]);
     }
 
     void BlockLibrary::ScanBlockGeometry(const std::string& perlinPackDir, const std::string& vanillaRpRoot) {
@@ -1030,7 +1031,7 @@ namespace perlin {
                 noTexture--;
         }
 
-        LoadBlockModels(perlinPackDir, vanillaRpRoot);
+        LoadBlockModels(perlinPackDir, textures);
         ScanBlockGeometry(perlinPackDir, vanillaRpRoot);
         if (fetchFails > 0)
             Log("blocks", "{} textures missing; continuing without them", fetchFails);

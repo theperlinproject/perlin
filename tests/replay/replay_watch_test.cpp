@@ -52,16 +52,33 @@ namespace {
 
 TEST(ReplayWatch, ControlsFitEveryWindow) {
     for (const auto& [w, h] : {std::pair{320, 240}, {427, 240}, {480, 270}, {640, 360}, {960, 540}})
-        for (const int kind : {0, 1, 2, 3}) {
+        for (const int kind : {0, 1, 2, 3, 4, 5, 6, 7}) {
             auto m = LongReplay();
             m.film = kind & 1;
             if (kind & 2)
                 m.touch = {true, 24, 0, 24, 6};
-            m.speeds = true;
+            m.clip = kind & 4;
+            m.speeds = kind & 1;
+            m.views = !m.speeds;
             ui::SceneDoc doc;
             ui::BuildWatch(doc, m, w, h);
             ExpectApart(doc, w, h);
         }
+}
+
+TEST(ReplayWatch, OnlyAnAddedClipHasEndsAndButtons) {
+    auto m = LongReplay();
+    const auto has = [&](const char* id) {
+        ui::SceneDoc doc;
+        ui::BuildWatch(doc, m, 640, 360);
+        return ui::SceneHasId(doc, id);
+    };
+    EXPECT_TRUE(has(ui::watch::kAdd));
+    EXPECT_FALSE(has(ui::watch::kSave) || has(ui::watch::kStart) || has(ui::watch::kEnd));
+    m.clip = true;
+    EXPECT_FALSE(has(ui::watch::kAdd));
+    EXPECT_TRUE(has(ui::watch::kSave) && has(ui::watch::kRemove) && has(ui::watch::kStart) &&
+                has(ui::watch::kEnd));
 }
 
 TEST(ReplayWatch, HiddenControlsLeaveThePictureAlone) {

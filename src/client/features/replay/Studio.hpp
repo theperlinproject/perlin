@@ -120,6 +120,11 @@ namespace perlin::replay {
         bool UsesEditorCamera() const {
             return replayCtl.Playing() && !ThroughEyes();
         }
+        PerspectiveMode Perspective() const {
+            return replayCtl.cameraMode == CameraMode::Follow && replayUi.behind
+                       ? PerspectiveMode::ThirdPersonBack
+                       : PerspectiveMode::FirstPerson;
+        }
         // The camera is in the head of the recorded player.
         bool ThroughEyes() const {
             return replayCtl.cameraMode == CameraMode::Follow ||
@@ -146,7 +151,7 @@ namespace perlin::replay {
         int GuiScaleOption(int w, int h) const {
             return replayCtl.Playing() && (exportUi.open || EditorVisible()) && !exportJob.active &&
                            !host.PauseOpen() && host.LoadingDone()
-                       ? ui::ReplayEditorScale(w, h)
+                       ? ui::ReplayEditorScale(w, h, options.guiScale)
                        : options.guiScale;
         }
         bool HidesHud() const {
@@ -306,6 +311,9 @@ namespace perlin::replay {
         double ClipStart() const;
         double ClipEnd() const;
         void SetClip(double startMs, double endMs);
+        bool HasClip() const;
+        void AddClip();
+        void RemoveClip();
         void OpenClip();
         void CloseClip();
         void SaveClip();
@@ -368,6 +376,7 @@ namespace perlin::replay {
                  leftDown = false, dirty = false, statusOpensFolder = false;
             std::optional<CamPose> player; // the view of the recorded player
             bool throughEyes = false;
+            bool behind = false; // the recorded player is seen from behind
             glm::vec3 flyVel{0.0f};
             EditorCameraInput cameraInput;
             bool cameraActive = false, keysMove = false, focused = true;
@@ -384,7 +393,8 @@ namespace perlin::replay {
         } replayUi;
         struct WatchUi {
             enum class Drag { Idle, Seek, Start, End } drag = Drag::Idle;
-            bool speeds = false, onPanel = false, hideHud = false;
+            bool speeds = false, views = false, onPanel = false, hideHud = false;
+            bool clip = false;      // chosen, even when it is the whole replay
             bool revealing = false; // the finger that is down only brought the controls back
             float mouseX = 0, mouseY = 0;
             double previewEndMs = -1; // the clip plays once and its window comes back

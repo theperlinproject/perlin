@@ -420,20 +420,111 @@ namespace perlin::entity {
         itemRenderer->SetPackLight(-1, -1);
     }
 
-    void EntityRenderer::RenderBlockEntities(const std::vector<BlockEntityDraw>& draws, const FrameIn& in) {
+    // Fifteen sheets of stars lie below each other under the portal, turned and moving on their own. The
+    // deeper a sheet, the darker it is and the less it moves with the camera.
+    void EntityRenderer::DrawEndPortals(const std::vector<BlockEntityDraw>& draws, const FrameIn& in) {
+        constexpr double kHeight = 0.75, kPeriod = 700.0;
+        constexpr int kSheets = 16;
+        struct Corner {
+            double x, z;
+        };
+        constexpr Corner kCorners[4] = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+        std::vector<glm::dvec3> portals;
+        for (const BlockEntityDraw& d : draws) {
+            const glm::vec3 lo(d.origin), hi(d.origin + 1.0);
+            if (d.kind == BlockEntityDraw::Kind::EndPortal && in.camera.y > d.origin.y + kHeight &&
+                (!in.frustum || in.frustum->Visible(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z)))
+                portals.push_back(d.origin);
+        }
+        if (portals.empty())
+            return;
+        uint32_t& sky = textures["end portal stars"];
+        if (!sky) {
+            Texture stars, colors;
+            if (!uiAssets.Image("textures/entity/end_portal", stars) || stars.width <= 0)
+                return;
+            sky = renderer->UiCreateTexture(stars.width, stars.height, stars.pixels.data(), true, true);
+            const bool own = uiAssets.Image("textures/environment/end_portal_colors", colors) &&
+                             colors.pixels.size() >= static_cast<size_t>(kSheets) * 4;
+            for (size_t i = 0; i < endPortalColors.size(); ++i)
+                endPortalColors[i] = own ? glm::vec3(colors.pixels[i * 4], colors.pixels[i * 4 + 1],
+                                                     colors.pixels[i * 4 + 2]) /
+                                               255.0f
+                                         : glm::vec3(0.35f, 0.65f, 0.75f);
+        }
+        if (!sky)
+            return;
+        const double drift = std::fmod(in.time, kPeriod) / kPeriod;
+        std::vector<UiVertex> vertices;
+        std::vector<uint32_t> indices;
+        for (int sheet = 1; sheet < kSheets; ++sheet) {
+            const double depth = kSheets - sheet, scale = sheet == 1 ? 0.5 : 0.0625;
+            const double angle = glm::radians(std::fmod((sheet * sheet * 4321.0 + sheet * 9.0) * 2.0, 360.0));
+            const double cosine = std::cos(angle), sine = std::sin(angle);
+            const glm::vec3 tint =
+                endPortalColors[static_cast<size_t>(sheet)] / static_cast<float>(depth + 1);
+            const uint32_t color = PackColor(tint);
+            vertices.clear();
+            indices.clear();
+            for (const glm::dvec3& at : portals) {
+                const double plane = at.y + kHeight, above = std::max(0.05, in.camera.y - plane);
+                glm::dvec2 whole(0.0);
+                const auto first = static_cast<uint32_t>(vertices.size());
+                for (int i = 0; i < 4; ++i) {
+                    const glm::dvec2 point(at.x + kCorners[i].x, at.z + kCorners[i].z);
+                    // Where the look through this corner meets the sheet.
+                    const glm::dvec2 met =
+                        point + (point - glm::dvec2(in.camera.x, in.camera.z)) * (depth / above) - 0.5;
+                    glm::dvec2 uv =
+                        (glm::dvec2(met.x * cosine - met.y * sine, met.x * sine + met.y * cosine) + 0.5) *
+                            scale +
+                        glm::dvec2(0.0, drift);
+                    if (i == 0)
+                        whole = glm::floor(uv);
+                    uv -= whole;
+                    vertices.push_back({static_cast<float>(point.x), static_cast<float>(plane + 0.001),
+                                        static_cast<float>(point.y), color, static_cast<float>(uv.x),
+                                        static_cast<float>(uv.y)});
+                }
+                for (const uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
+                    indices.push_back(first + i);
+            }
+            const uint32_t mesh =
+                renderer->UiCreateFrameMesh(vertices.data(), static_cast<uint32_t>(vertices.size()),
+                                            indices.data(), static_cast<uint32_t>(indices.size()));
+            if (!mesh)
+                return;
+            pendingMeshes.push_back(mesh);
+            UiDraw draw;
+            draw.mesh = mesh;
+            draw.texture = sky;
+            draw.premultiplied = false;
+            draw.blend = 2;
+            draw.depth = true;
+            draw.depthWrite = false;
+            draw.blockLight = draw.skyLight = 15;
+            draw.shadowOnly = shadowOnlyPass;
+            draw.blockEntity = "minecraft:end_portal";
+            renderer->UiSubmit(UiLayer::World, draw);
+        }
+    }
+
+    void EntityRenderer::RenderBlockEntities(const std::vector<BlockEntityDraw>& draws, const FrameIn& in,
+                                             const MenuScene* menu) {
+        BlockEntityPieces& pieces = menu ? menuBlockEntityPieces : blockEntityPieces;
         if (in.pluginCull)
             in.pluginCull->blocks.clear();
         if (!renderer)
             return;
         if (draws.empty()) {
-            blockEntityPieces = {};
+            pieces = {};
             return;
         }
         if (uiAssets.VanillaRoot().empty())
             return;
         ui::SyncFontTexture(*renderer, font, fontSync);
         fontTexture = fontSync.handle;
-        const bool packLit = renderer->JavaPackDrawing();
+        const bool packLit = renderer->JavaPackDrawing() && !menu;
         BlockEntityScene scene;
         scene.camera = in.camera;
         scene.frustum = in.frustum;
@@ -445,10 +536,13 @@ namespace perlin::entity {
         scene.font = &font;
         scene.signTextAvailable = fontTexture != 0 && !(in.pluginCull && !in.pluginCull->signText);
         scene.pluginCull = in.pluginCull;
-        for (const BlockEntityDraw& d : draws)
-            if (d.kind == BlockEntityDraw::Kind::MovingBlock)
-                DrawMovingBlock(d, in);
-        const BlockEntityBatches& batches = BuildBlockEntityBatches(draws, scene, blockEntityPieces);
+        if (!menu) {
+            for (const BlockEntityDraw& d : draws)
+                if (d.kind == BlockEntityDraw::Kind::MovingBlock)
+                    DrawMovingBlock(d, in);
+            DrawEndPortals(draws, in);
+        }
+        const BlockEntityBatches& batches = BuildBlockEntityBatches(draws, scene, pieces);
         // Signs may have drawn glyphs for the first time.
         ui::SyncFontTexture(*renderer, font, fontSync);
 
@@ -478,7 +572,14 @@ namespace perlin::entity {
                 draw.packKind = UiDraw::PackKind::BlockText;
             if (packLit)
                 draw.vertexLight = batch.light.data();
-            renderer->UiSubmit(UiLayer::World, draw);
+            if (menu) {
+                const glm::mat4 model = glm::translate(menu->toScreen, glm::vec3(-menu->origin));
+                std::copy_n(&model[0][0], 16, draw.model);
+                draw.material = DrawMaterial::Entity;
+                draw.scissor = true;
+                std::ranges::copy(menu->clip, draw.scissorRect);
+            }
+            renderer->UiSubmit(menu ? menu->layer : UiLayer::World, draw);
         };
         for (const auto& [texture, batch] : batches.models)
             if (!batch.overlay)

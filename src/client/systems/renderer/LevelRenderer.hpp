@@ -126,6 +126,12 @@ namespace perlin {
         const BiomeTints& Tints() const {
             return *biomeTints;
         }
+        std::shared_ptr<BiomeTints> LiveTints() const {
+            return biomeTints;
+        }
+        TerrainLighting Lighting() const {
+            return terrainLighting;
+        }
         size_t PendingMeshes() const {
             return queue.size() - std::min(queueHead, queue.size());
         }

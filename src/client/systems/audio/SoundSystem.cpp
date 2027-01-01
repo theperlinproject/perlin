@@ -405,7 +405,7 @@ namespace perlin::audio {
             return 0;
         }
         if (startHook && !starting) {
-            Starting sound{definition, position,  volume, pitch, CategoryFor(found->category, definition),
+            Starting sound{definition, position, volume, pitch, CategoryFor(found->category, definition),
                            fromServer};
             starting = true;
             const bool wanted = startHook(sound);
@@ -570,7 +570,10 @@ namespace perlin::audio {
                 return Play(name, volume, pitch, position, positional, nullptr, playback);
             // A Java server can send modern registry names while the active sound bank is Bedrock.
             // Prefer an explicit pack event, preserving its pitch, gain and silent overrides.
-            struct Alias { const char* event; const char* fallback; };
+            struct Alias {
+                const char* event;
+                const char* fallback;
+            };
             static const std::unordered_map<std::string, Alias> aliases = {
                 {"block.end_portal_frame.fill", {"EnderEyePlaced", "block.end_portal_frame.fill"}},
                 {"block.end_portal.spawn", {"EndPortalCreated", "block.end_portal.spawn"}},
@@ -598,7 +601,9 @@ namespace perlin::audio {
             };
             if (auto match = aliases.find(key); match != aliases.end()) {
                 if (const auto* event = events->FindIndividual(match->second.event))
-                    return event->Valid() ? Play(event->sound, volume, pitch, position, positional, event, playback) : 0;
+                    return event->Valid()
+                               ? Play(event->sound, volume, pitch, position, positional, event, playback)
+                               : 0;
                 return Play(match->second.fallback, volume, pitch, position, positional, nullptr, playback);
             }
             if (key.starts_with("block.")) {
@@ -608,8 +613,11 @@ namespace perlin::audio {
                     const auto action = key.substr(split + 1);
                     EventSound event;
                     if ((action == "hit" || action == "break" || action == "place" || action == "step" ||
-                         action == "fall") && FindBlockEvent(material, action, event))
-                        return event.Valid() ? Play(event.sound, volume, pitch, position, positional, &event, playback) : 0;
+                         action == "fall") &&
+                        FindBlockEvent(material, action, event))
+                        return event.Valid()
+                                   ? Play(event.sound, volume, pitch, position, positional, &event, playback)
+                                   : 0;
                 }
             }
         }
@@ -633,7 +641,7 @@ namespace perlin::audio {
     }
 
     bool SoundSystem::PlayEntityEvent(const std::string& entityType, const std::string& event,
-                                      const glm::dvec3& position, bool baby) {
+                                      const glm::dvec3& position, bool baby, float volume) {
         EventSound e;
         if (!events->FindEntity(entityType, event, e, baby))
             return false;
@@ -641,7 +649,7 @@ namespace perlin::audio {
             e.pitchLo *= 1.4f;
             e.pitchHi *= 1.4f;
         }
-        return !e.Valid() || e.volumeHi == 0.0f || Play(e.sound, 1.0f, 1.0f, position, true, &e) != 0;
+        return !e.Valid() || e.volumeHi == 0.0f || Play(e.sound, volume, 1.0f, position, true, &e) != 0;
     }
 
     bool SoundSystem::PlayLevelSound(const std::string& eventId, const glm::dvec3& position, int32_t extra,

@@ -144,6 +144,8 @@ namespace perlin::mods {
             return Dispatch(E, abi::host::Encode<E>(payload), budgetMs);
         }
         void Update();
+        // The mods that started since the last call, also after a reload. For the thread that calls Update.
+        std::vector<std::string> TakeArrived();
 
         bool Dispatch(abi::Event event, const abi::Writer& payload, double budgetMs = 250.0);
         bool Dispatch(abi::Event event, double budgetMs = 250.0) {
@@ -231,6 +233,7 @@ namespace perlin::mods {
         AtomicSubscriptions wanted{Subscriptions{}};
         bool modsSettled = false;
         size_t settledCount = 0;
+        std::vector<std::string> arrived;
         void RefreshWanted();
         void Scan();
         void Load(Plugin& mod);

@@ -14,6 +14,8 @@ TEST(ReplayEditorWorkspace, ScaleLeavesRoomForTheEditor) {
                                       {320, 240, 1},
                                       {200, 100, 1}})
         EXPECT_EQ(ui::ReplayEditorScale(w, h), scale) << w << "x" << h;
+    EXPECT_EQ(ui::ReplayEditorScale(1920, 1080, 2), 2) << "the setting of the player";
+    EXPECT_EQ(ui::ReplayEditorScale(1920, 1080, 6), 4) << "larger has no room";
 }
 
 TEST(ReplayEditorWorkspace, HistoryUndoesAndRedoes) {

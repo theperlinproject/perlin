@@ -63,6 +63,7 @@ namespace perlin {
         if (live)
             live->World().SetEmbeddedPaused(applied);
         mods::SharedOverrideClock().SetPaused(applied, Clock::now());
+        audioEngine.HoldWorld(applied);
         return applied;
 #else
         return false;
@@ -527,7 +528,7 @@ namespace perlin {
         if (replayStudio.Exporting())
             replayStudio.ExportPreFrame(frameStart, dt);
         if (replayCtl.Playing())
-            camera.mode = PerspectiveMode::FirstPerson;
+            camera.mode = replayStudio.Perspective();
         else if (inputManager.Pressed(Action::CyclePerspective))
             camera.CycleMode();
         zoom.SetConfig(options.zoom);

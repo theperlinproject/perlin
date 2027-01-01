@@ -283,7 +283,7 @@ namespace perlin::replay {
                 if (editorUi.cleanPreview)
                     inView = true;
                 else {
-                    const int scale = ui::ReplayEditorScale(w, h);
+                    const int scale = ui::ReplayEditorScale(w, h, options.guiScale);
                     const auto [lay, room] = EditorPlace(w / scale, h / scale, scale);
                     inView = lay.InPreview(input.MouseX() / static_cast<float>(scale) - room.left,
                                            input.MouseY() / static_cast<float>(scale));
@@ -407,6 +407,14 @@ namespace perlin::replay {
         const bool follow = replayCtl.cameraMode == replay::CameraMode::Follow;
         auto& recorded = replayUi.player;
         recorded.reset();
+        if (rec.known) {
+            // The sounds of the player come from here.
+            auto& own = s->Movement().pose;
+            own.x = rec.x;
+            own.y = rec.y - kPlayerEyeHeight;
+            own.z = rec.z;
+            own.known = true;
+        }
         if (rec.known)
             recorded = CamPose{rec.x, rec.y, rec.z, rec.yaw + 90.0f, std::clamp(-rec.pitch, -89.0f, 89.0f)};
         else if (const auto pose = s->Movement().Pose(); pose.known)

@@ -97,7 +97,10 @@ namespace perlin {
                     hud->Overlay().SetPanelMotion(options.uiMotion.AllPanels());
             }
             updateProfileImages(live);
-            hud->Update(hudState, fbW, fbH, replayStudio.GuiScaleOption(fbW, fbH));
+            {
+                const frame::NoteScope note("hud update");
+                hud->Update(hudState, fbW, fbH, replayStudio.GuiScaleOption(fbW, fbH));
+            }
             if (pause.optionsUi.touchEditing) {
                 if (!pause.optionsUi.touchEditHidden) {
                     pause.optionsUi.touchEditHidden = true;
@@ -112,18 +115,24 @@ namespace perlin {
                     return id != screen::Id::Emotes &&
                            modHost.hasScreenReplacement(static_cast<abi::ScreenRoute>(id));
                 };
-                screens.Update(frame, canReplace, [&](screen::Id id) {
-                    if (!modHost.ReplaceScreen(static_cast<abi::ScreenRoute>(id),
-                                               static_cast<int>(hud->GuiWidth()),
-                                               static_cast<int>(hud->GuiHeight())))
-                        return false;
-                    if (hud->Overlay().HasOverlay())
-                        hud->Overlay().ClearOverlay();
-                    replaced = true;
-                    return true;
-                });
+                {
+                    frame::NoteScope note("screens");
+                    screens.Update(frame, canReplace, [&](screen::Id id) {
+                        if (!modHost.ReplaceScreen(static_cast<abi::ScreenRoute>(id),
+                                                   static_cast<int>(hud->GuiWidth()),
+                                                   static_cast<int>(hud->GuiHeight())))
+                            return false;
+                        if (hud->Overlay().HasOverlay())
+                            hud->Overlay().ClearOverlay();
+                        replaced = true;
+                        return true;
+                    });
+                    if (const auto shown = screens.FrameOwner())
+                        note.Rename(screen::Name(*shown));
+                }
                 if (emoteScreen.IsOpen() && !screens.TookFrame(screen::Id::Emotes))
                     screens.Close(emoteScreen);
+                const frame::NoteScope note("mod layer");
                 modHost.UpdateModLayer(*hud, replaced);
             }
             const bool titleUp =

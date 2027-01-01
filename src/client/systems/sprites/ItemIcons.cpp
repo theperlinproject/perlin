@@ -460,6 +460,7 @@ namespace perlin::ui {
         sidecars.clear();
         sizeCache.clear();
         preparedImages.clear();
+        givenImages.clear();
         stemIndex.clear();
         packIcons.clear();
         stemIndexBuilt = false;
@@ -535,6 +536,15 @@ namespace perlin::ui {
             if (str::StripAnyNamespace(name) == "scaffolding")
                 return scaffolding::ItemModel(look);
             return BlockGeometry::CarriedCube(look.carriedFaces);
+        }
+
+        bool IsWholeCube(const std::vector<const ModelQuad*>& quads) {
+            for (const ModelQuad* quad : quads)
+                for (const auto& corner : quad->pos)
+                    for (const float at : corner)
+                        if (std::abs(at) > 1e-4f && std::abs(at - 1.0f) > 1e-4f)
+                            return false;
+            return quads.size() == 6;
         }
     }
 
@@ -646,7 +656,8 @@ namespace perlin::ui {
             int texW = 0, texH = 0;
             glm::vec3 tint{1.0f};
             bool shade = true;
-            bool blend = false; // shows what is behind it, but not its own back
+            bool oneSided = false; // its back is not seen, also not through the holes of others
+            bool blend = false;    // shows what is behind it, but not its own back
         };
 
         constexpr uint8_t kOpaque = 250;
@@ -701,7 +712,7 @@ namespace perlin::ui {
                     n = glm::cross(q.p[1] - q.p[0], q.p[3] - q.p[0]);
                 n = normalMatrix * n;
                 const float nl = glm::length(n);
-                if (nl < 1e-6f || (q.blend && n.z < 0.0f))
+                if (nl < 1e-6f || ((q.blend || q.oneSided) && n.z < 0.0f))
                     return;
                 n /= nl;
                 if (n.z < 0.0f)
@@ -906,6 +917,20 @@ namespace perlin::ui {
                         return true;
                     }
             }
+            // Vines and sculk veins cover the faces of a block, but the item is one flat picture of them.
+            if (display.found && display.kind == itemdisplay::Entry::Kind::Flat && s && s->block &&
+                !s->generic && blocks && blocks->Ready()) {
+                const BlockAppearance* look = blocks->LookByName("minecraft:" + base);
+                const int tile = !look ? 0 : look->side ? look->side : look->top;
+                if (tile > 0 && blocks->TilePixels(tile, out.pixels)) {
+                    out.width = out.height = BlockLibrary::TilePx();
+                    if (const uint32_t tint = JavaItemTint(base))
+                        Multiply(out.pixels, static_cast<float>((tint >> 16) & 255) / 255.0f,
+                                 static_cast<float>((tint >> 8) & 255) / 255.0f,
+                                 static_cast<float>(tint & 255) / 255.0f);
+                    return true;
+                }
+            }
             // Saplings, flowers, grass, ...: Java's item is the block's own texture as a flat sprite, which
             // is what the non-cube block sprite already is (tinted like the plant).
             if (display.found && display.kind == itemdisplay::Entry::Kind::Flat && s && s->ok && !s->block &&
@@ -968,14 +993,10 @@ namespace perlin::ui {
         if (!entry)
             return false;
         const BlockAppearance* app = blocks->LookByName("minecraft:" + name);
-        const auto own = inventory && bedrockRendering && app && !app->carriedFaces[0]
-                             ? BedrockItemQuads(name, *app)
-                             : std::vector<ModelQuad>{};
+        const auto own =
+            inventory && bedrockRendering && app ? BedrockItemQuads(name, *app) : std::vector<ModelQuad>{};
         std::vector<const ModelQuad*> quads;
-        if (!own.empty()) {
-            for (const ModelQuad& q : own)
-                quads.push_back(&q);
-        } else if (entry->direct) {
+        if (entry->direct) {
             for (const ModelQuad& q : entry->quads)
                 quads.push_back(&q);
         } else {
@@ -984,8 +1005,16 @@ namespace perlin::ui {
                     for (const ModelQuad& q : bm.Variant(group[0].variant))
                         quads.push_back(&q);
         }
+        // Bedrock carries leaves, grass and pistons with other pictures than it places them.
+        if (!own.empty() && (IsWholeCube(quads) || !app->carriedFaces[0])) {
+            quads.clear();
+            for (const ModelQuad& q : own)
+                quads.push_back(&q);
+        }
         if (quads.empty())
             return false;
+        // Bedrock shows a trapdoor at half height.
+        const float lift = inventory && bedrockRendering && name.ends_with("trapdoor") ? 13.0f / 32.0f : 0.0f;
         glm::vec3 tint(1.0f);
         bool tinted = false;
         {
@@ -1021,9 +1050,11 @@ namespace perlin::ui {
             }
             IconQuad iq;
             for (int i = 0; i < 4; i++) {
-                iq.p[i] = glm::vec3(q.pos[i][0], q.pos[i][1], q.pos[i][2]);
+                iq.p[i] = glm::vec3(q.pos[i][0], q.pos[i][1] + lift, q.pos[i][2]);
                 iq.uv[i] = glm::vec2(q.uv[i][0], q.uv[i][1]) / 16.0f;
             }
+            iq.oneSided = true;
+            iq.blend = blocks->AlphaOf(tile).translucent;
             iq.texture = &found->second;
             iq.texW = iq.texH = tpx;
             iq.shade = q.shade != 0;

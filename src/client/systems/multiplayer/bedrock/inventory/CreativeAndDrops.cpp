@@ -170,16 +170,16 @@ namespace perlin {
     }
 
     namespace {
-        bool DroppableSlot(const session::InventoryView& view, int slot, bool legacy) {
+        bool DroppableSlot(const session::InventoryView& view, int slot) {
             if (slot < 0 || slot >= inventory::kTotal || slot == inventory::kOutput ||
                 slot == inventory::kCursor)
                 return false;
-            return ContainerSlotAvailable(view, slot, legacy);
+            return ContainerSlotAvailable(view, slot);
         }
     }
 
     bool bedrock::InventoryState::CanDrop(int slot) {
-        return DroppableSlot(game.Carried().inventory, slot, legacyInventory) && !Info(slot).Empty() &&
+        return DroppableSlot(game.Carried().inventory, slot) && !Info(slot).Empty() &&
                !LockedInSlot(Raw(slot));
     }
 
@@ -190,7 +190,7 @@ namespace perlin {
         generation = containerGeneration;
         Enqueue([this, slot, count, generation](ItemStackRequest& request) {
             if ((slot >= inventory::kCraft0 && generation != containerGeneration) ||
-                !DroppableSlot(game.Carried().inventory, slot, legacyInventory))
+                !DroppableSlot(game.Carried().inventory, slot))
                 return false;
             auto& shown = Info(slot);
             auto& raw = Raw(slot);

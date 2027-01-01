@@ -454,12 +454,14 @@ namespace perlin::ui {
             return !hoveredWidget.empty() && path == hoveredWidget ? &widgetInput : nullptr;
         };
         services.factoryTemplate = [this](DeferredFactory& factory) {
+            if (factory.attempted)
+                return factory.compiled;
             BuildReport report;
             auto node = CompileFactory(library, factory, report);
             for (const auto& missing : report.missingControls)
                 Log("form", "missing control {}", missing);
             if (node)
-                KeepModelSizes(library, animCache, *node);
+                PrepareMenu(library, animCache, *node);
             return node;
         };
         factoryTemplates.Bind(
@@ -468,7 +470,7 @@ namespace perlin::ui {
                 return library;
             },
             [this](Node& node) {
-                KeepModelSizes(library, animCache, node);
+                PrepareMenu(library, animCache, node);
             });
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
             if (screenFades && IsStockTransition(AnimationName(ref, ns)))
@@ -629,7 +631,7 @@ namespace perlin::ui {
             }
 
             WarmFormFactories(library, *tree, report);
-            KeepModelSizes(library, animCache, *tree);
+            PrepareMenu(library, animCache, *tree);
             Vars modalVars = EngineRootVariables();
             for (const char* flag :
                  {"$no_buttons_visible", "$single_button_visible", "$single_button_checkbox_visible",
@@ -644,7 +646,9 @@ namespace perlin::ui {
                 Log("form", "missing control {}", missing);
             for (const std::string& missing : modalReport.missingControls)
                 Log("form", "modal missing control {}", missing);
-            if (!modalTree)
+            if (modalTree)
+                MarkHiddenPages(*modalTree);
+            else
                 Log("form", "modal tree is null");
             Log("form", "form ui ready in {} ms ({} files)", elapsed(), library.FileCount());
             state = 2;

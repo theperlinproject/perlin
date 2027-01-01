@@ -1,5 +1,6 @@
 #include "client/systems/audio/MovementSounds.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace perlin::audio {
@@ -25,10 +26,12 @@ namespace perlin::audio {
         if (!spectator) {
             swimClock += dt;
             if (st.inWater && !last.inWater && std::fabs(st.vy) > 0.1)
-                port.playerEvent("splash", feet);
+                port.playerEvent("splash", feet, 1.0f);
             else if (st.inWater && swimClock > 0.45 && std::hypot(st.x - last.x, st.z - last.z) > 0.03) {
                 swimClock = 0;
-                port.playerEvent("swim", feet);
+                // A stroke is as loud as it is fast, and up or down counts more than ahead.
+                const double speed = std::sqrt((st.vx * st.vx + st.vz * st.vz) * 0.2 + st.vy * st.vy);
+                port.playerEvent("swim", feet, static_cast<float>(std::min(1.0, speed * 0.35)));
             }
             if (st.onGround && !last.onGround && !st.inWater) {
                 const std::string under = BlockUnder(st, port);

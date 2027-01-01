@@ -292,8 +292,8 @@ namespace perlin::screen {
                 };
                 const auto* slots = root.Find("slots");
                 view.window = &ui::chestWindow;
-                view.chestItems.resize(
-                    std::clamp<size_t>(slots ? static_cast<size_t>(slots->NumberOr()) : 27, 1, 54));
+                view.chestItems.resize(std::clamp<size_t>(slots ? static_cast<size_t>(slots->NumberOr()) : 27,
+                                                          1, size_t{inventory::kMaxContainerSlots}));
                 view.chestRows = view.chestItems.size() > 27 ? largeChestRows : smallChestRows;
                 view.title = text(root, "title", "");
                 // The game opens the menus of servers in this screen, whatever their size.

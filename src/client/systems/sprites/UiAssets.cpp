@@ -371,8 +371,45 @@ namespace perlin::ui {
         return reader.FindImage(rel, out);
     }
 
+    void UiAssets::PrepareImages(const std::string& vanilla, std::span<const std::string> paths,
+                                 std::chrono::steady_clock::time_point deadline) {
+        constexpr size_t most = 24 * 1024 * 1024;
+        const uint64_t wanted = TextureGeneration();
+        for (const auto& path : paths) {
+            if (std::chrono::steady_clock::now() > deadline)
+                return;
+            {
+                std::lock_guard lock(mutex);
+                if ((givenGeneration == wanted && givenImages.contains(path)) ||
+                    (preparedGeneration == wanted && preparedImages.contains(path)))
+                    continue;
+            }
+            Texture decoded;
+            if (!DecodeDetached(vanilla, path, decoded) || decoded.width <= 0)
+                continue;
+            std::lock_guard lock(mutex);
+            if (root != vanilla || TextureGeneration() != wanted)
+                return;
+            if (preparedGeneration != wanted) {
+                preparedImages.clear();
+                preparedGeneration = wanted;
+            }
+            size_t held = decoded.pixels.size();
+            for (const auto& [name, image] : preparedImages)
+                held += image.pixels.size();
+            if (held > most)
+                return;
+            preparedImages.try_emplace(path, std::move(decoded));
+        }
+    }
+
     bool UiAssets::Image(const std::string& rel, Texture& out) {
         std::lock_guard lock(mutex);
+        if (const uint64_t now = TextureGeneration(); givenGeneration != now) {
+            givenImages.clear();
+            givenGeneration = now;
+        }
+        givenImages.insert(rel);
         if (!preparedImages.empty() && preparedGeneration == TextureGeneration()) {
             if (auto entry = preparedImages.extract(rel)) {
                 out = std::move(entry.mapped());
@@ -742,9 +779,18 @@ namespace perlin::ui {
             }
 
             TakeFirstFrame(t);
-            if (name.starts_with("leather_")) {
+            // The body of a firework star is as see-through as the stitches of leather.
+            const auto faint = [&t] {
+                for (size_t i = 3; i < t.pixels.size(); i += 4)
+                    if (t.pixels[i] > 0 && t.pixels[i] < 128)
+                        return true;
+                return false;
+            };
+            const bool star = name == "firework_star" && faint();
+            if (star || name.starts_with("leather_")) {
                 t.frames.reset();
-                const uint32_t rgb = dyeColor >= 0 ? static_cast<uint32_t>(dyeColor) & 0xFFFFFFu : 0xA06540u;
+                const uint32_t plain = star ? 0x8A8A8Au : 0xA06540u;
+                const uint32_t rgb = dyeColor >= 0 ? static_cast<uint32_t>(dyeColor) & 0xFFFFFFu : plain;
                 const float cr = ((rgb >> 16) & 255) / 255.0f, cg = ((rgb >> 8) & 255) / 255.0f,
                             cb = (rgb & 255) / 255.0f;
                 // Bedrock's change-colour convention (as BakeColorMask does for worn armour): opaque pixels

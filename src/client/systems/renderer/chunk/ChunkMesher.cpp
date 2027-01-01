@@ -102,7 +102,7 @@ namespace perlin {
 
     void BuildChunkMesh(Level& level, const ChunkPos& pos, Tessellator& tess, BlockLibrary* library,
                         BiomeTints* tints, MeshReuse* reuse, TerrainLighting terrainLighting,
-                        MeshUploadInfo* upload, bool cullInnerLeaves) {
+                        MeshUploadInfo* upload, bool cullInnerLeaves, const MeshArea* area) {
         if (upload)
             *upload = {};
         const uint64_t t0 = NowUs();
@@ -135,11 +135,19 @@ namespace perlin {
             }
             return;
         }
+        if (area) {
+            yLo = std::max(yLo, area->lo.y);
+            yHi = std::min(yHi, area->hi.y - 1);
+            if (yLo > yHi)
+                return;
+        }
         cache.legacyJava = bool(snapshot[4]->javaStates);
         cache.cullInnerLeaves = cullInnerLeaves;
         const int fLo = std::max(yLo - 1, static_cast<int>(Chunk::MIN_Y));
         const int fHi = std::min(yHi + 1, static_cast<int>(Chunk::MIN_Y) + Chunk::HEIGHT - 1);
         cache.FillRaw(snapshot, fLo, fHi, blendGrass);
+        if (area)
+            cache.KeepOnly(*area, pos);
         // Release snapshots promptly to avoid unnecessary copy-on-write on the network thread.
         for (auto& chunk : snapshot)
             chunk.reset();

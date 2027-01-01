@@ -102,6 +102,30 @@ namespace perlin::ui {
         }
     }
 
+    // Pages that a menu holds but does not show are built when they show for the first time.
+    inline void MarkHiddenPages(Node& node) {
+        MarkHiddenBranches(node);
+        const auto templates = [](const auto& self, Node& at) -> void {
+            for (auto& factory : at.factoryControls) {
+                if (factory.second)
+                    MarkHiddenPages(*factory.second);
+                if (factory.deferred && factory.deferred->compiled)
+                    MarkHiddenPages(*factory.deferred->compiled);
+            }
+            for (auto& child : at.children)
+                self(self, *child);
+            if (at.gridTemplate)
+                self(self, *at.gridTemplate);
+        };
+        templates(templates, node);
+    }
+
+    // For every compiled screen or template of a menu, before it is shown.
+    inline void PrepareMenu(jsonui::engine::UiLibrary& library, AnimationCache& cache, Node& node) {
+        KeepModelSizes(library, cache, node);
+        MarkHiddenPages(node);
+    }
+
     struct ContainerAnimations {
         using Clock = std::chrono::steady_clock;
         AnimHost host;

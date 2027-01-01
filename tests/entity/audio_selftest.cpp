@@ -339,7 +339,8 @@ TEST_F(AudioTest, SoundSystem) {
     EXPECT_EQ(SubtitleText(lastSubtitle), "Cow moos");
     for (const int32_t below : {-1, 0, 7}) {
         lastSubtitle.clear();
-        EXPECT_TRUE(sounds.PlayLevelSound("Land", {}, below, "minecraft:splash_potion", false, false)) << below;
+        EXPECT_TRUE(sounds.PlayLevelSound("Land", {}, below, "minecraft:splash_potion", false, false))
+            << below;
         EXPECT_EQ(lastSubtitle, "mob.cow.say") << "a potion breaks with its own sound";
     }
     lastSubtitle.clear();
@@ -629,6 +630,32 @@ TEST_F(AudioTest, ServerPlaybackControls) {
         EXPECT_NE(first, second);
         EXPECT_EQ(engine.Active(), 2);
     }
+}
+
+TEST_F(AudioTest, PausedWorldsAreSilent) {
+    AudioEngine engine;
+    auto pcm = std::make_shared<Pcm>();
+    pcm->channels = 1;
+    pcm->rate = 48000;
+    pcm->samples.assign(1000, 16000);
+    const auto play = [&](Category category) {
+        Voice voice;
+        voice.pcm = pcm;
+        voice.category = category;
+        return engine.Start(std::move(voice));
+    };
+    const auto wind = play(Category::Player);
+    float samples[20]{};
+    engine.HoldWorld(true);
+    engine.Mix(samples, 10);
+    EXPECT_EQ(samples[10], 0.0f);
+    EXPECT_EQ(engine.InspectVoice(wind)->cursor, 0.0) << "it goes on from here";
+    play(Category::Master);
+    engine.Mix(samples, 10);
+    EXPECT_NE(samples[10], 0.0f) << "menus still click";
+    engine.HoldWorld(false);
+    engine.Mix(samples, 10);
+    EXPECT_GT(engine.InspectVoice(wind)->cursor, 0.0);
 }
 
 TEST_F(AudioTest, SilentVoicesKeepTheirPlace) {

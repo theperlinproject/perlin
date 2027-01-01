@@ -867,8 +867,8 @@ namespace perlin::particle {
 
     void ParticleSystem::AddRocketSpark(const glm::dvec3& at, const glm::dvec3& rocketVelocity) {
         std::normal_distribution<double> gaussian(0.0, 0.05);
-        const double x = gaussian(rng), z = gaussian(rng);
-        Enqueue(MakeSpark(at, {x, -rocketVelocity.y * 0.5, z}, glm::vec3(1.0f)));
+        const double x = gaussian(rng), y = gaussian(rng), z = gaussian(rng);
+        Enqueue(MakeSpark(at, glm::dvec3(x, y, z) - rocketVelocity * 0.5, glm::vec3(1.0f)));
     }
 
     void ParticleSystem::AddFirework(Firework firework) {

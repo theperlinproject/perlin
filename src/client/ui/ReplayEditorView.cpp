@@ -172,13 +172,9 @@ namespace perlin::ui {
             Fill(c.d, l.previewX - 1, bottom, l.previewW + 2, 1, kEdgeColor, 4);
             Fill(c.d, l.previewX - 1, l.previewY, 1, l.previewH, kEdgeColor, 4);
             Fill(c.d, right, l.previewY, 1, l.previewH, kEdgeColor, 4);
-            const std::string help =
-                m.touch ? "Tap the picture to fly" : "WASD flies, the right button looks";
-            const bool helps = m.status.empty() && m.flying && EditorTextWidth(help) + 14 <= l.previewW;
-            const std::string note = helps ? help : m.status;
-            if (note.empty() || l.previewH < 24)
+            if (m.status.empty() || l.previewH < 24)
                 return;
-            const std::string shown = Fit(note, l.areaW - 18);
+            const std::string shown = Fit(m.status, l.areaW - 18);
             const float w = EditorTextWidth(shown) + 11;
             const float x = std::floor(l.previewX + (l.previewW - w) / 2), y = bottom - 19;
             Panel(c.d, x, y, w, 16, 25, true);

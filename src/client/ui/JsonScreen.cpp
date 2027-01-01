@@ -129,12 +129,14 @@ namespace perlin::ui {
     JsonScreens::JsonScreens() {
         BindAssetServices(services);
         services.factoryTemplate = [this](DeferredFactory& factory) {
+            if (factory.attempted)
+                return factory.compiled;
             BuildReport report;
             auto compiled = CompileFactory(library, factory, report);
             for (const auto& missing : report.missingControls)
                 Log("ui", "missing control {}", missing);
             if (compiled)
-                KeepModelSizes(library, animCache, *compiled);
+                PrepareMenu(library, animCache, *compiled);
             return compiled;
         };
         factoryTemplates.Bind(
@@ -143,7 +145,7 @@ namespace perlin::ui {
                 return library;
             },
             [this](Node& node) {
-                KeepModelSizes(library, animCache, node);
+                PrepareMenu(library, animCache, node);
             });
         services.anim = &anim;
         services.animDef = [this](const std::string& ref, const std::string& ns) -> json::Value {
@@ -325,7 +327,7 @@ namespace perlin::ui {
             failed.insert(key);
             return nullptr;
         }
-        KeepModelSizes(library, animCache, *built);
+        PrepareMenu(library, animCache, *built);
         std::cout << "[screens] built " << reference << ": " << report.nodes << " controls";
         if (!report.missingControls.empty())
             std::cout << ", " << report.missingControls.size() << " missing references";

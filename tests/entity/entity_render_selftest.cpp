@@ -946,6 +946,7 @@ TEST(EntityRender, PistonArmsAndTheBlocksTheyMove) {
     const auto sticky = palette.Registry().Intern("minecraft:sticky_piston", south);
     const auto head = palette.Registry().Intern("minecraft:piston_arm_collision", south);
     const auto moving = palette.Registry().Intern("minecraft:moving_block");
+    palette.Registry().AddGameStates("minecraft:stone", {});
     const auto put = [](BlockEntityStore& store, int z, const char* text) {
         json::Value nbt;
         std::string error;

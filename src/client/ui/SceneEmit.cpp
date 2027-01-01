@@ -9,6 +9,7 @@
 #include "client/systems/hud/HudState.hpp"
 #include "client/systems/hud/BetaBars.hpp"
 #include "client/ui/BackdropPolicy.hpp"
+#include "client/ui/WorldVolume.hpp"
 #include "util/Strings.hpp"
 #include "client/systems/text/FormatCodes.hpp"
 #include "client/systems/text/McFont.hpp"
@@ -174,6 +175,7 @@ namespace perlin::ui {
                                      bool inheritedClip, std::string_view animatedWidgetPath) {
         Place(ax, ay, w, h);
         count++;
+        boxes++;
         SceneNode& n = Builder().Begin();
         n.kind = SceneNode::Box;
         n.cls = cls;
@@ -198,6 +200,7 @@ namespace perlin::ui {
 
     void SceneWriter::BeginLayer(int z, const std::string& layer) {
         count++;
+        boxes++;
         SceneNode& n = Builder().Begin();
         n.kind = SceneNode::Box;
         n.layer = layer;
@@ -269,6 +272,11 @@ namespace perlin::ui {
             n.alpha = Num(alpha);
         if (glint)
             n.glint = "1";
+    }
+
+    void SceneWriter::Volume(float ax, float ay, float w, float h, int z, std::string key, float alpha) {
+        Item(ax, ay, w, h, z, std::move(key), alpha);
+        Builder().Current().back().kind = SceneNode::Volume;
     }
 
     void SceneWriter::Text(float ax, float ay, float w, float h, int z, const std::vector<std::string>& lines,
@@ -1571,7 +1579,7 @@ namespace perlin::ui {
                 parent = outer;
                 return;
             }
-            followsPointer = true;
+            const size_t painted = out.Painted();
             const float px = outer->ax + shiftX, py = outer->ay + shiftY;
             float dx = pointerX - (px + outer->w * fx);
             float dy = pointerY - (py + outer->h * fy);
@@ -1585,6 +1593,8 @@ namespace perlin::ui {
             out.Translate(dx, dy);
             VisitProjected(n, out);
             out.Translate(-dx, -dy);
+            // Most containers have a control for the picked item, which shows nothing here.
+            followsPointer |= out.Painted() != painted;
             shiftX = oldX;
             shiftY = oldY;
         } else {
@@ -1827,6 +1837,10 @@ namespace perlin::ui {
             const char* cls = look && look->BoolOr() ? "actor-preview look" : "actor-preview";
             out.BeginBox(n.ax, n.ay, n.w, n.h, n.layer, cls, "", false).key = id->StringOrEmpty();
             out.EndBox();
+        });
+        emitter.Register("3d_structure_renderer", [](const LNode& n, SceneWriter& out) {
+            if (const auto volume = WorldVolume::Read(n.bag); volume && n.w > 0 && n.h > 0 && n.alpha > 0)
+                out.Volume(n.ax, n.ay, n.w, n.h, n.layer, volume->Key(), n.alpha);
         });
     }
 

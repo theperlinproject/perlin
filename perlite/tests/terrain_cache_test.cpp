@@ -1,6 +1,7 @@
 #include "util/ThreadPool.hpp"
 #include "world/level/chunk/ChunkManager.hpp"
 #include "world/level/block/Blocks.hpp"
+#include "world/level/storage/WorldStorage.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -108,10 +109,41 @@ namespace {
                 }
         }
     };
+
+    struct SlowStore final : ChunkStore {
+        std::atomic<int> started{0}, finished{0};
+        bool LoadChunk(int, ChunkPos, ChunkColumn&) override {
+            ++started;
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            ++finished;
+            return true;
+        }
+        void SaveChunk(int, ChunkPos, const ChunkColumn&) override {}
+    };
+
+    // The saved world closes after this, so no worker may still read it.
+    void StopsReading() {
+        SlowStore store;
+        perlin::ThreadPool pool(4);
+        ChunkManager world(std::make_unique<Backend>(), pool);
+        world.SetStore(&store);
+        world.SetViewers({{{0, 0}, 128, {}}});
+        for (int x = -10; x <= 10; ++x)
+            world.Get({x, 0});
+        while (store.started == 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        world.StopWork();
+        CHECK(store.started == store.finished);
+        const int read = store.started;
+        world.Get({0, 5});
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        CHECK(store.started == read);
+    }
 }
 
 int main() {
     RoundTrip();
+    StopsReading();
     auto backend = std::make_unique<Backend>();
     const auto& count = backend->generated;
     perlin::ThreadPool pool(4);

@@ -2,6 +2,8 @@
 #include "world/level/Level.hpp"
 #include "world/level/lighting/LightRegistry.hpp"
 
+#include <glm/vec3.hpp>
+
 #include <array>
 #include <memory>
 #include <optional>
@@ -82,8 +84,15 @@ namespace perlin {
         bool unchanged = false;
     };
 
+    // Blocks from lo up to the one before hi. Everything around them counts as air.
+    struct MeshArea {
+        glm::ivec3 lo{0}, hi{0};
+    };
+
+    // An area cannot be combined with reuse.
     void BuildChunkMesh(Level& level, const ChunkPos& pos, Tessellator& tess, BlockLibrary* library,
                         BiomeTints* tints, MeshReuse* reuse = nullptr,
                         TerrainLighting terrainLighting = TerrainLighting::Java,
-                        MeshUploadInfo* upload = nullptr, bool cullInnerLeaves = false);
+                        MeshUploadInfo* upload = nullptr, bool cullInnerLeaves = false,
+                        const MeshArea* area = nullptr);
 }

@@ -49,6 +49,7 @@ namespace perlin::replay {
             kSetDifficulty = 60,
             kSetPlayerGameType = 62,
             kPlayerList = 63,
+            kPlayerSkin = 93,
             kLevelChunk = 58,
             kGameRulesChanged = 72,
             kResourcePackDataInfo = 82,
@@ -377,6 +378,7 @@ namespace perlin::replay {
             case kUpdateBlockSynced:
             case kUpdateSubChunkBlocks:
             case kPlayerList:
+            case kPlayerSkin:
             case kAddActor:
             case kAddItemActor:
             case kAddPlayer:
@@ -486,6 +488,20 @@ namespace perlin::replay {
             if (blockUpdates.size() > kBlockUpdateCap)
                 blockUpdates.pop_front();
             return;
+        case kPlayerSkin: {
+            // Both start with the player. Only the last skin of each counts, after the list that names them.
+            constexpr size_t kUuidBytes = 16;
+            if (body.size() < kUuidBytes)
+                return;
+            std::erase_if(playerLists, [&](const Entry& known) {
+                const bool same =
+                    known.id == id && std::equal(body.begin(), body.begin() + kUuidBytes, known.body.begin());
+                if (same)
+                    listBytes -= known.body.size();
+                return same;
+            });
+            [[fallthrough]];
+        }
         case kPlayerList:
             listBytes += body.size();
             store(playerLists.emplace_back());

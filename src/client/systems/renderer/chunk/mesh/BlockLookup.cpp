@@ -33,6 +33,7 @@ namespace perlin::mesh_detail {
                 const std::string nm = pal.Name(id);
                 g.stoneStairs = nm == "minecraft:stone_stairs";
                 g.fire = nm == "minecraft:fire" || nm == "minecraft:soul_fire";
+                g.dust = nm == "minecraft:redstone_wire";
                 if (nm == "minecraft:end_portal")
                     g.portal = Portal::End;
                 else if (nm.ends_with(":end_gateway"))
@@ -306,7 +307,8 @@ namespace perlin::mesh_detail {
                                shortName == "decorated_pot" || shortName == "standing_banner" ||
                                shortName == "wall_banner" || shortName == "moving_block" ||
                                shortName.ends_with("piston_arm_collision");
-            const bool piston = shortName == "piston" || shortName == "sticky_piston";
+            const bool both =
+                shortName == "piston" || shortName == "sticky_piston" || shortName == "end_portal";
             const bool chest = shortName == "chest" || shortName == "trapped_chest" ||
                                shortName == "ender_chest" || ends("copper_chest") || ends("_shulker_box");
             m = shortName == "bed"             ? 1
@@ -314,7 +316,7 @@ namespace perlin::mesh_detail {
                 : skull                        ? 3
                 : shortName == "bubble_column" ? 4
                 : chest                        ? 5
-                : piston                       ? kPistonKind
+                : both                         ? kMeshedSpecial
                                                : 0;
         }
         memo.v[id].store(m, std::memory_order_relaxed);
@@ -540,6 +542,19 @@ namespace perlin::mesh_detail {
                     // The native biome grid starts with biome ID 0 in cells outside the loaded world.
                     if (chunk && y >= Chunk::MIN_Y && y < Chunk::MIN_Y + Chunk::HEIGHT)
                         grassBiomes[GrassBiomeIndex(x, y, z)] = chunk->GetBiome(x & 15, y, z & 15);
+                }
+    }
+
+    void BlockCache::KeepOnly(const MeshArea& area, ChunkPos pos) {
+        for (int y = yBase; y < yBase + yRows; ++y)
+            for (int z = -1; z <= 16; ++z)
+                for (int x = -1; x <= 16; ++x) {
+                    const int wx = pos.x * 16 + x, wz = pos.z * 16 + z;
+                    if (wx >= area.lo.x && wx < area.hi.x && y >= area.lo.y && y < area.hi.y &&
+                        wz >= area.lo.z && wz < area.hi.z)
+                        continue;
+                    cells[Idx(x, y, z)] = 0;
+                    liquid[Idx(x, y, z)] = 0;
                 }
     }
 

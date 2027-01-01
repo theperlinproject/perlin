@@ -152,8 +152,8 @@ namespace perlin::server {
                                                   weather.Raining(), weather.Thundering());
                     return sun.power(sky, inverted);
                 },
-            .bedrockTiming = config.generator == "bedrock" || config.generator == "vanilla" ||
-                             config.generator == "flat",
+            .bedrockTiming =
+                config.generator == "bedrock" || config.generator == "vanilla" || config.generator == "flat",
         };
     }
 
@@ -455,7 +455,7 @@ namespace perlin::server {
         started = false;
         Log("perlite", "Stopping server");
         locate.Stop();
-        dimensions.DropQueues();
+        dimensions.StopWork();
         // Chunks that came in during a pause still have to give up their structure loot.
         if (rate.Paused() && saver.Storage())
             arrivals.Tick();

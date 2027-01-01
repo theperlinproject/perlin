@@ -309,7 +309,17 @@ namespace perlin::entity {
         SceneCounts Render(const std::vector<Entity>& entities, const FrameIn& in,
                            std::span<const Entity> sceneActors = {});
         void DrawCracks(const FrameIn& in, const std::vector<BlockEntityDraw>& draws);
-        void RenderBlockEntities(const std::vector<BlockEntityDraw>& draws, const FrameIn& in);
+        // A part of the world inside a menu.
+        struct MenuScene {
+            glm::mat4 toScreen{1.0f}; // from blocks after `origin` to pixels
+            glm::dvec3 origin{0.0};
+            std::array<int, 4> clip{};
+            UiLayer layer = UiLayer::Gui;
+        };
+        void RenderBlockEntities(const std::vector<BlockEntityDraw>& draws, const FrameIn& in,
+                                 const MenuScene* menu = nullptr);
+        // Draws an actor in full light where it stands. Its name and what it throws are left out.
+        void RenderInMenu(const Entity& e, const FrameIn& in, const MenuScene& menu);
         uint32_t MapTexture(int64_t id, int width, int height, const std::vector<uint32_t>& pixels,
                             uint64_t revision);
 
@@ -444,12 +454,21 @@ namespace perlin::entity {
         const int* dollClip = nullptr;
         UiLayer dollLayer = UiLayer::Doll;
         std::optional<float> dollFacing;
+        bool dollInScene = false;
+        View& DollView(const Entity& e, const FrameIn& in);
+        void DrawDoll(const Entity& e, const View& v, const FrameIn& in, float scale, const glm::mat4& stand,
+                      const int* clip, UiLayer layer, bool paperDoll);
         uint32_t TextureFor(const Entity& e, const std::string& key);
         void Track(const Entity& e, View& v, const FrameIn& in);
         bool BeginFrame();
+        // How far a model reaches from the position of its actor, whatever way it faces.
+        struct ActorReach {
+            float around = 0.0f, below = 0.0f, above = 0.0f;
+        };
         struct ActorVisibility {
             double distanceSquared = 0.0;
             bool tooFar = false, outsideFrustum = false;
+            ActorReach reach{};
         };
         struct PreparedActor {
             View* view = nullptr;
@@ -473,10 +492,13 @@ namespace perlin::entity {
         std::vector<PreparedActor> preparedActors;
         std::vector<size_t> actorJobs;
         mutable std::atomic<uint32_t> posesBuilt{0}, posesKept{0};
-        BlockEntityPieces blockEntityPieces;
+        BlockEntityPieces blockEntityPieces, menuBlockEntityPieces;
         uint64_t trackingBatch = 0;
-        ActorVisibility CheckActorVisibility(const Entity& e, const View& v, const FrameIn& in) const;
-        static bool InUnreachedSection(const Entity& e, const ActorLook& look, const View& v,
+        ActorReach ReachOf(const Entity& e, const PreparedActor& actor, bool measure) const;
+        ActorReach DrawnReach(const Entity& e, const PreparedActor& actor) const;
+        ActorVisibility CheckActorVisibility(const Entity& e, const PreparedActor& actor,
+                                             const FrameIn& in) const;
+        static bool InUnreachedSection(const Entity& e, const PreparedActor& actor, const ActorReach& reach,
                                        const FrameIn& in);
         void QueueBlobShadow(const Entity& e, const ActorLook& look, const View& v, bool modelHidden,
                              const FrameIn& in);
@@ -484,6 +506,8 @@ namespace perlin::entity {
                           const FrameIn::ModStyle* style, double distanceSquared, const FrameIn& in);
         void SetPackLightAt(const glm::dvec3& at, const FrameIn& in);
         void DrawMovingBlock(const BlockEntityDraw& d, const FrameIn& in);
+        void DrawEndPortals(const std::vector<BlockEntityDraw>& draws, const FrameIn& in);
+        std::array<glm::vec3, 16> endPortalColors{};
         void DrawBlockEntity(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
         void DrawCargo(const Entity& e, const ActorLook& look, const View& v, const FrameIn& in);
         void DrawDroppedItem(const Entity& e, View& v, const FrameIn& in);

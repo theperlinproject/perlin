@@ -624,7 +624,7 @@ namespace perlin::replay {
     bool Studio::UpdateEditor(ui::Hud& h, int fbW, int fbH) {
         EditorUi& e = editorUi;
         const auto now = Clock::now();
-        const int scale = ui::ReplayEditorScale(fbW, fbH);
+        const int scale = ui::ReplayEditorScale(fbW, fbH, options.guiScale);
         const int guiW = fbW / scale, guiH = fbH / scale;
         EditorFrame f{h,
                       fbW,

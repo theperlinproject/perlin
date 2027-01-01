@@ -40,10 +40,10 @@ namespace perlin::server {
                 world->SetStore(store);
     }
 
-    void Dimensions::DropQueues() {
+    void Dimensions::StopWork() {
         for (auto& world : worlds)
             if (world)
-                world->DropQueue();
+                world->StopWork();
     }
 
     void Dimensions::Close() {

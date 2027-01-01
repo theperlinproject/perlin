@@ -4,6 +4,7 @@
 #include "client/ui/Scene.hpp"
 #include "client/ui/ScreenPlace.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -11,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace perlin {
@@ -125,6 +127,16 @@ namespace perlin::ui {
         // The views remain valid until the next scene update.
         std::span<const ModelPreview> OverlayModels();
         std::span<const ModelPreview> HudModels();
+        // A control that shows a part of the world. Its painter draws it between the quads around it.
+        struct VolumeDraw {
+            std::string_view key; // see WorldVolume
+            Rect rect;            // in GUI units
+            const float* model;   // turns GUI units into pixels, a 4x4 matrix
+            std::array<int, 4> clip{};
+            float opacity = 1;
+            UiLayer layer;
+        };
+        void SetVolumePainter(std::function<void(const VolumeDraw&)> painter);
         bool OverlayHoverClickSound(std::string& name, float& volume, float& pitch);
         std::string HoverLink();
         void Update();

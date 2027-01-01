@@ -256,6 +256,8 @@ namespace perlin {
         draw.skyLight = packSkyLight;
         draw.entityType = packEntity;
         if (worldPass && dollClip) {
+            // A doll inside the interface has no layer that says so.
+            draw.material = DrawMaterial::Entity;
             draw.scissor = true;
             std::copy_n(dollClip, 4, draw.scissorRect);
         }

@@ -63,7 +63,7 @@ namespace perlin::entity {
     }
 
     struct BlockEntityDraw {
-        enum class Kind { Bed, Sign, Model, DecoratedPot, MovingBlock };
+        enum class Kind { Bed, Sign, Model, DecoratedPot, MovingBlock, EndPortal };
         BlockEntityModel model = BlockEntityModel::SkeletonSkull;
         std::vector<std::pair<std::string, int>> patterns;
         bool onWall = false;

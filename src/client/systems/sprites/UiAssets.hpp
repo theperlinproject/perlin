@@ -1,4 +1,6 @@
 #pragma once
+#include <span>
+#include <chrono>
 #include <atomic>
 #include "client/systems/resources/ServerPacks.hpp"
 #include "client/systems/resources/TextureAnimation.hpp"
@@ -69,6 +71,9 @@ namespace perlin::ui {
         // Image for worker threads. Image itself keeps the assets locked while it reads and decodes the file,
         // and the render thread needs them many times a frame.
         static bool DecodeDetached(const std::string& vanilla, const std::string& rel, Texture& out);
+        // Decodes pictures on the calling thread before Image asks for them. It skips what Image gave before.
+        void PrepareImages(const std::string& vanilla, std::span<const std::string> paths,
+                           std::chrono::steady_clock::time_point deadline);
         bool Image(const std::string& rel, Texture& out);
         bool PackImage(const std::string& rel, Texture& out);
         // A special item model's texture: a pack image, or a sheet the client extracted from the Java jar
@@ -154,6 +159,8 @@ namespace perlin::ui {
         std::unordered_map<std::string, TextureSidecar> sidecars;
         std::unordered_map<std::string, Texture> preparedImages;
         uint64_t preparedGeneration = 0;
+        std::unordered_set<std::string> givenImages;
+        uint64_t givenGeneration = 0;
         uint64_t sidecarGeneration = 0, sizeGeneration = 0;
         std::unordered_map<std::string, std::pair<int, int>> sizeCache;
         std::unordered_map<std::string, std::string> stemIndex;

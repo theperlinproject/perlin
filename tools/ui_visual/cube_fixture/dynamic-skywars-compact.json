@@ -1,0 +1,39 @@
+{
+  "bindings": {
+    "#title_text": "&is_dynamic&small_grid&big_button&stack_textSolo SkyWars",
+    "#form_text": "Select an option to play.",
+    "#form_button_length": 5,
+    "#form_button_contents": 5,
+    "#is_using_gamepad": false,
+    "#close_button_visible": true
+  },
+  "collections": {
+    "form_buttons": [
+      {
+        "#form_button_text": "big_button§t§rPlay",
+        "#form_button_texture": "textures/ui/game_icons/skywars_solo",
+        "#form_button_texture_file_system": "InUserPackage"
+      },
+      {
+        "#form_button_text": "rect_buttonMap selection",
+        "#form_button_texture": "textures/ui/game_icons/skywars_solo",
+        "#form_button_texture_file_system": "InUserPackage"
+      },
+      {
+        "#form_button_text": "just_text_buttonHow to play",
+        "#form_button_texture": "",
+        "#form_button_texture_file_system": ""
+      },
+      {
+        "#form_button_text": "grid_tileStatistics",
+        "#form_button_texture": "textures/ui/game_icons/skywars_duels",
+        "#form_button_texture_file_system": "InUserPackage"
+      },
+      {
+        "#form_button_text": "grid_tileLeaderboards",
+        "#form_button_texture": "textures/ui/game_icons/skywars_teamsof2",
+        "#form_button_texture_file_system": "InUserPackage"
+      }
+    ]
+  }
+}

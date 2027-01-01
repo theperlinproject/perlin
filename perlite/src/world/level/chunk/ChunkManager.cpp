@@ -35,13 +35,13 @@ namespace perlin::server {
         : backend(std::move(b)), dimension(dimensionId), workers(pool),
           maxWorking(WorkerLimit(*backend, pool, maxThreads)) {}
 
-    void ChunkManager::DropQueue() {
-        std::lock_guard lock(mutex);
-        queue.Clear();
+    ChunkManager::~ChunkManager() {
+        StopWork();
     }
 
-    ChunkManager::~ChunkManager() {
+    void ChunkManager::StopWork() {
         std::unique_lock lock(mutex);
+        queue.Clear();
         stopping = true;
         rawReady.notify_all();
         idle.wait(lock, [&] {

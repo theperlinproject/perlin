@@ -33,7 +33,7 @@ namespace perlin {
         if (addr < 0 || addr >= inventory::kTotal || addr == inventory::kCursor)
             return;
         Enqueue([this, addr, right](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr))
                 return false;
             InventoryMover mover{*this, request};
             auto& slotItem = Info(addr);
@@ -102,7 +102,7 @@ namespace perlin {
         Enqueue([this, addr](ItemStackRequest& request) {
             auto& slots = game.Carried().inventory;
 
-            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr))
                 return false;
             InventoryMover mover{*this, request};
             auto& slotItem = Info(addr);
@@ -166,9 +166,7 @@ namespace perlin {
                        target >= 0) {
                 ok = mover.QuickMove(addr, {{target, target}});
             } else if (addr < inventory::kInventoryCount && slots.chestOpen && slots.chestSlots > 0) {
-                const int count = legacyInventory ? slots.chestSlots
-                                                  : std::min(slots.chestSlots, inventory::kStackRequestSlots);
-                ok = mover.QuickMove(addr, {{inventory::kChest0, inventory::kChest0 + count - 1}});
+                ok = mover.QuickMove(addr, {{inventory::kChest0, inventory::kChest0 + slots.chestSlots - 1}});
             } else if (addr >= inventory::kHorse0) {
                 ok = mover.QuickMove(addr, mainThenHotbar);
             } else if (addr < inventory::kInventoryCount && slots.horseOpen &&
@@ -207,7 +205,7 @@ namespace perlin {
         if (addr < inventory::kChest0 || addr >= inventory::kTotal)
             return;
         Enqueue([this, addr](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr))
                 return false;
             InventoryMover mover{*this, request};
             return mover.QuickMove(addr, {kHotbarRange, kMainRange}, 1);
@@ -226,7 +224,7 @@ namespace perlin {
             hotbar >= inventory::kHotbarCount || addr == hotbar)
             return;
         Enqueue([this, addr, hotbar](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr))
                 return false;
             InventoryMover mover{*this, request};
             const session::ItemStackInfo addressItem = Info(addr), hotbarItem = Info(hotbar);
@@ -286,7 +284,7 @@ namespace perlin {
             addr == inventory::kCursor || addr == inventory::kOutput)
             return;
         Enqueue([this, addr](ItemStackRequest& request) {
-            if (!ContainerSlotAvailable(game.Carried().inventory, addr, legacyInventory))
+            if (!ContainerSlotAvailable(game.Carried().inventory, addr))
                 return false;
             InventoryMover mover{*this, request};
             const auto& slotItem = Info(addr);
@@ -365,8 +363,7 @@ namespace perlin {
         for (int address : slots) {
             if (address < 0 || (address >= inventory::kPlayerSlots && address < inventory::kChest0) ||
                 address >= inventory::kTotal || address == inventory::kCursor ||
-                address == inventory::kOutput ||
-                !ContainerSlotAvailable(game.Carried().inventory, address, legacyInventory))
+                address == inventory::kOutput || !ContainerSlotAvailable(game.Carried().inventory, address))
                 continue;
             if (address >= inventory::kArmor0 && address < inventory::kOffhand &&
                 ArmorSlotOf(cursor.name) != address - inventory::kArmor0)

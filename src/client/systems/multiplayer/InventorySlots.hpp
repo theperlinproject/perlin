@@ -22,6 +22,7 @@ namespace perlin::inventory {
     inline constexpr int kChest0 = kHorse0 + kHorseCount;
     inline constexpr int kChestCount = 54;
     inline constexpr int kMaxContainerSlots = 1024;
+    // Requests and answers name a slot with one byte, larger numbers wrap.
     inline constexpr int kStackRequestSlots = 256;
     inline constexpr int kTotal = kChest0 + kMaxContainerSlots;
 

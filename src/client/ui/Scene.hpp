@@ -60,7 +60,8 @@ namespace perlin::ui {
             Link = 6,
             Label = 7,
             Button = 8,
-            Slider = 9
+            Slider = 9,
+            Volume = 10 // a part of the world, `key` is its WorldVolume
         };
 
         int kind = Box;

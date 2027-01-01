@@ -263,6 +263,7 @@ namespace perlin::entity {
         int chargeAmount = 0;
         int tradeTier = 0, skinId = 0, hornCount = 0, horseFlags = 0, standPose = 0;
         int rocketAttached = 0;
+        int64_t rocketTarget = -1; // the unique ID of the actor that a firework pulls
         std::shared_ptr<const std::vector<particle::FireworkBlast>> fireworkBlasts;
         std::optional<int> limitedLife; // ticks
         float health = -1.0f;
@@ -521,6 +522,7 @@ namespace perlin::entity {
         void SetHealth(uint64_t rid, float health);
         void SetAttribute(uint64_t rid, const std::string& name, float min, float value, float max);
         void SetOwner(uint64_t rid, int64_t ownerUid);
+        void SetRocketTarget(uint64_t rid, int64_t uid);
         void SetTarget(uint64_t rid, int64_t targetUid);
         void SetHeld(uint64_t rid, const std::string& item, int aux = 0, const std::string& headTexture = {},
                      CrossbowState crossbow = {});

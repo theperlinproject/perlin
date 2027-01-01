@@ -368,6 +368,7 @@ namespace perlin::entity {
         looks = {};
         lastViewFrame = nextViewExpiry = 0;
         blockEntityPieces.entries.clear();
+        menuBlockEntityPieces.entries.clear();
         skinGeometry.clear();
         for (auto& cache : voxelGeometry)
             cache.clear();
@@ -550,37 +551,55 @@ namespace perlin::entity {
         return true;
     }
 
-    EntityRenderer::ActorVisibility EntityRenderer::CheckActorVisibility(const Entity& e, const View& v,
+    // Models of servers can be far larger than the hit box, and a model that was never built could be too.
+    EntityRenderer::ActorReach EntityRenderer::DrawnReach(const Entity& e, const PreparedActor& actor) const {
+        constexpr float kUnbuilt = 4.0f;
+        const auto [w, h] = e.isItem ? std::pair(0.5f, 0.5f) : HitBox(e);
+        const float r = std::max(w, h) * 0.5f + 0.75f + (e.isItem ? 0.0f : 0.5f * h);
+        ActorReach reach{r, 0.5f, std::max(h, 0.5f) + r};
+        if (e.isItem || actor.look->model != ActorModel::Rig)
+            return reach;
+        const bool built = !actor.view->cachedLayers.empty();
+        const ActorReach model = built ? ReachOf(e, actor, true) : ActorReach{kUnbuilt, kUnbuilt, kUnbuilt};
+        reach.around = std::max(reach.around, model.around);
+        reach.below = std::max(reach.below, model.below);
+        reach.above = std::max(reach.above, model.above);
+        return reach;
+    }
+
+    EntityRenderer::ActorVisibility EntityRenderer::CheckActorVisibility(const Entity& e,
+                                                                         const PreparedActor& actor,
                                                                          const FrameIn& in) const {
-        const glm::dvec3 delta = v.pos - in.camera;
+        const glm::dvec3& pos = actor.view->pos;
+        const glm::dvec3 delta = pos - in.camera;
         ActorVisibility visibility;
         visibility.distanceSquared = glm::dot(delta, delta);
         visibility.tooFar = visibility.distanceSquared > static_cast<double>(in.maxDistance) * in.maxDistance;
         if (visibility.tooFar || !in.frustum || (e.isSelf && in.firstPerson))
             return visibility;
-
-        float w = 0.5f, h = 0.5f;
-        if (!e.isItem) {
-            const auto hb = HitBox(e);
-            w = hb.first;
-            h = hb.second;
-        }
-        const float r = std::max(w, h) * 0.5f + 0.75f + (e.isItem ? 0.0f : 0.5f * h);
-        const float x = static_cast<float>(v.pos.x), y = static_cast<float>(v.pos.y),
-                    z = static_cast<float>(v.pos.z);
+        const ActorReach reach = visibility.reach = DrawnReach(e, actor);
+        const glm::vec3 at(pos);
         visibility.outsideFrustum =
-            !in.frustum->Visible(x - r, y - 0.5f, z - r, x + r, y + std::max(h, 0.5f) + r, z + r);
+            !in.frustum->Visible(at.x - reach.around, at.y - reach.below, at.z - reach.around,
+                                 at.x + reach.around, at.y + reach.above, at.z + reach.around);
         return visibility;
     }
 
-    bool EntityRenderer::InUnreachedSection(const Entity& e, const ActorLook& look, const View& v,
-                                            const FrameIn& in) {
-        if (!in.sectionReached || e.isSelf || e.isPlayer || !e.nameTag.empty() || look.predictedFlight)
+    bool EntityRenderer::InUnreachedSection(const Entity& e, const PreparedActor& actor,
+                                            const ActorReach& reach, const FrameIn& in) {
+        if (!in.sectionReached || e.isSelf || e.isPlayer || !e.nameTag.empty() || actor.look->predictedFlight)
             return false;
         const auto section = [](double position) {
             return static_cast<int>(std::floor(static_cast<float>(position))) >> 4;
         };
-        return !in.sectionReached(section(v.pos.x), section(v.pos.y), section(v.pos.z));
+        // Feet on a path or a carpet can stand in the section of the ground, which no view reaches.
+        const glm::dvec3& pos = actor.view->pos;
+        for (int y = section(pos.y - reach.below); y <= section(pos.y + reach.above); ++y)
+            for (int z = section(pos.z - reach.around); z <= section(pos.z + reach.around); ++z)
+                for (int x = section(pos.x - reach.around); x <= section(pos.x + reach.around); ++x)
+                    if (in.sectionReached(x, y, z))
+                        return false;
+        return true;
     }
 
     void EntityRenderer::QueueBlobShadow(const Entity& e, const ActorLook& look, const View& v,
@@ -875,7 +894,7 @@ namespace perlin::entity {
     bool EntityRenderer::AdvanceActor(const Entity& e, PreparedActor& actor, const FrameIn& in) {
         View& v = *actor.view;
         AdvanceView(e, v, in);
-        actor.visibility = CheckActorVisibility(e, v, in);
+        actor.visibility = CheckActorVisibility(e, actor, in);
         if ((actor.hidden && !actor.equipment) || actor.visibility.tooFar ||
             actor.visibility.outsideFrustum || e.isItem || actor.look->model != ActorModel::Rig ||
             (actor.style && actor.style->hidden) || actor.plugin != PluginCull::Actor::Draw)
@@ -1017,10 +1036,10 @@ namespace perlin::entity {
             return;
         if (e.dying && v.deathTime >= v.deathSeconds)
             return;
-        const ActorVisibility visibility = advanced ? actor.visibility : CheckActorVisibility(e, v, in);
+        const ActorVisibility visibility = advanced ? actor.visibility : CheckActorVisibility(e, actor, in);
         if (visibility.tooFar)
             return;
-        if (visibility.outsideFrustum || (in.frustum && InUnreachedSection(e, look, v, in))) {
+        if (visibility.outsideFrustum || (in.frustum && InUnreachedSection(e, actor, visibility.reach, in))) {
             culled++;
             return;
         }
@@ -1042,30 +1061,16 @@ namespace perlin::entity {
         }
     }
 
-    void EntityRenderer::RecordActor(const Entity& e, const PreparedActor& actor, bool drawn,
-                                     PluginCull& cull) {
-        auto& record = cull.NextActor();
-        record.id = e.runtimeId;
-        record.type = e.type;
-        record.player = e.isPlayer;
-        record.self = e.isSelf;
-        record.drawn = drawn && !(e.isSelf && shadowOnlyPass);
-        record.hidden = actor.plugin != PluginCull::Actor::Draw;
+    // Around the turned model, so the bounds hold for every direction it faces.
+    EntityRenderer::ActorReach EntityRenderer::ReachOf(const Entity& e, const PreparedActor& actor,
+                                                       bool measure) const {
         const View* v = actor.view;
-        if (!v) {
-            if (actor.look)
-                HangingBounds(e, record.lo, record.hi);
-            else
-                record.lo = record.hi = e.pos;
-            return;
-        }
-        // Around the turned model, so the bounds hold for every direction it faces.
         const auto [w, h] = HitBox(e);
         float around = std::max(w * 0.5f, 0.25f) + 0.1f, below = 0.1f, above = std::max(h, 0.5f) + 0.1f;
         if (e.isItem || actor.look->model != ActorModel::Rig) {
             around += 0.25f;
             above += 0.4f;
-        } else if (!cull.measure || v->cachedLayers.empty()) {
+        } else if (!measure || v->cachedLayers.empty()) {
             around += 0.5f;
             above += 0.5f;
         } else {
@@ -1093,6 +1098,27 @@ namespace perlin::entity {
             if (e.dying || e.sleeping || e.Has(flag::Gliding | flag::Swimming | flag::SpinAttack))
                 around = below = above = std::sqrt(around * around + above * above);
         }
+        return {around, below, above};
+    }
+
+    void EntityRenderer::RecordActor(const Entity& e, const PreparedActor& actor, bool drawn,
+                                     PluginCull& cull) {
+        auto& record = cull.NextActor();
+        record.id = e.runtimeId;
+        record.type = e.type;
+        record.player = e.isPlayer;
+        record.self = e.isSelf;
+        record.drawn = drawn && !(e.isSelf && shadowOnlyPass);
+        record.hidden = actor.plugin != PluginCull::Actor::Draw;
+        const View* v = actor.view;
+        if (!v) {
+            if (actor.look)
+                HangingBounds(e, record.lo, record.hi);
+            else
+                record.lo = record.hi = e.pos;
+            return;
+        }
+        const auto [around, below, above] = ReachOf(e, actor, cull.measure);
         record.lo = v->pos - glm::dvec3(around, below, around);
         record.hi = v->pos + glm::dvec3(around, above, around);
     }

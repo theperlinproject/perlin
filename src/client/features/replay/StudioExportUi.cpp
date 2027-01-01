@@ -467,7 +467,7 @@ namespace perlin::replay {
         ExportUi& u = exportUi;
         replay::ExportConfig& c = u.cfg;
         const auto now = Clock::now();
-        const int scale = ui::ReplayEditorScale(fbW, fbH);
+        const int scale = ui::ReplayEditorScale(fbW, fbH, options.guiScale);
         const int guiW = fbW / scale, guiH = fbH / scale;
 
         ExportPollDownload();
@@ -533,7 +533,7 @@ namespace perlin::replay {
         }
         h.Overlay().MouseMove(input.MouseX() / static_cast<float>(scale),
                               input.MouseY() / static_cast<float>(scale));
-        h.UpdateOverlay(fbW, fbH, ui::ReplayEditorScale(fbW, fbH));
+        h.UpdateOverlay(fbW, fbH, ui::ReplayEditorScale(fbW, fbH, options.guiScale));
 
         if (!scrollConsumed && !down && u.leftDown && now - u.openedAt > kClickGrace &&
             ExportClick(h, h.Overlay().OverlayHover(), d, now))

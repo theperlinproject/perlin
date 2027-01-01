@@ -171,12 +171,12 @@ namespace perlin::replay {
                 return;
             }
             constexpr std::pair<const char*, const char*> keys[] = {
-                {"Space", "Play, stop"},   {"J\nL", "5 s back, on"}, {"Arrows", "One step"},
-                {"Home\nEnd", "The ends"}, {"WASD", "Fly"},          {"Right click", "Look"},
-                {"Tab", "Look around"},    {"1-5", "Add a shot"},    {"K", "Shot from view"},
-                {"Del", "Remove"},         {"I\nO", "Start, end"},   {"M", "Marker"},
-                {"P", "Full screen"},      {"Wheel", "Zoom time"},   {"F", "All of it"},
-                {"Ctrl\nZ", "Undo"},       {"Ctrl\nY", "Redo"},      {"Ctrl\nS", "Save"},
+                {"Space", "Play, stop"}, {"J\nL", "5 s back, on"}, {"Arrows", "One step"},
+                {"Home\nEnd", "Ends"},   {"WASD", "Fly"},          {"Right click", "Look"},
+                {"Tab", "Look around"},  {"1-5", "Add a shot"},    {"K", "Shot from view"},
+                {"Del", "Remove"},       {"I\nO", "Start, end"},   {"M", "Marker"},
+                {"P", "Full screen"},    {"Wheel", "Zoom time"},   {"F", "All of it"},
+                {"Ctrl\nZ", "Undo"},     {"Ctrl\nY", "Redo"},      {"Ctrl\nS", "Save"},
                 {"Shift", "No snapping"}};
             for (const auto& [key, what] : keys)
                 rows.Keys(key, what);

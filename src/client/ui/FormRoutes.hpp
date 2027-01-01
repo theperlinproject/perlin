@@ -165,8 +165,24 @@ namespace perlin::ui {
                 auto panel = f.second;
                 if (!panel && f.deferred)
                     panel = CompileFactory(library, *f.deferred, report);
-                if (panel && f.first == "long_form")
+                if (panel && f.first == "long_form") {
                     PrepareFormRoutes(*panel);
+                    // CubeCraft repeats the entire selector table on each route.
+                    // Warm only the game picker on its owning panel. PrepareMenu
+                    // visits this compiled template when it prepares the root.
+                    for (auto& route : panel->children) {
+                        const auto* bag = route->props.Find("property_bag");
+                        const auto* ids = bag ? bag->Find("#if_true") : nullptr;
+                        if (!ids || ids->ArrayOrEmpty().size() != 1 ||
+                            ids->ArrayOrEmpty().front().StringOrEmpty() != "game_selector")
+                            continue;
+                        const auto entry = std::ranges::find(route->factoryControls, "game_selector",
+                                                             &jsonui::engine::FactoryControl::first);
+                        if (entry != route->factoryControls.end() && entry->deferred && !entry->second)
+                            CompileFactory(library, *entry->deferred, report);
+                        break;
+                    }
+                }
             }
             for (auto& child : n.children)
                 self(self, *child);

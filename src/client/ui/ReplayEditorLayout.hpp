@@ -25,11 +25,13 @@ namespace perlin::ui {
         return static_cast<uint8_t>(1 << static_cast<int>(track));
     }
 
-    // The largest scale with room for the editor. Only small windows go down to the size of the game's menus.
-    inline int ReplayEditorScale(int w, int h) {
+    // The chosen GUI scale, or the largest one with room for the editor. Only small windows go down to the
+    // size of the game's menus.
+    inline int ReplayEditorScale(int w, int h, int option = 0) {
         const int roomy = std::min(w / 427, h / 240);
         const int tight = std::min({w / 320, h / 240, 2});
-        return std::max({1, roomy, tight});
+        const int largest = std::max({1, roomy, tight});
+        return option > 0 ? std::min(option, largest) : largest;
     }
 
     struct EditorLayoutPrefs {

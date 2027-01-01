@@ -514,8 +514,10 @@ namespace perlin::audio {
         const double yaw = static_cast<double>(mixYaw) * 3.14159265358979323846 / 180.0;
         const glm::dvec2 right(-std::cos(yaw), -std::sin(yaw));
         const float fadeStep = 1.0f / (0.02f * static_cast<float>(rate));
+        const bool held = worldHeld;
         for (Voice& v : voices) {
-            if (v.scriptPaused) {
+            const bool world = v.category != Category::Master && v.category != Category::Music;
+            if (v.scriptPaused || (held && world)) {
                 if (v.stopping)
                     v.fade = 0.0f;
                 continue;

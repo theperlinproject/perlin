@@ -63,7 +63,7 @@ namespace perlin {
     }
 
     namespace {
-        constexpr int kOptionsVersion = 7;
+        constexpr int kOptionsVersion = 8;
 
         // Version 7 moved four buttons to where the game has them. A player who moved one keeps them all.
         void TakeNewPadDefaults(KeyBindings& bindings) {
@@ -551,6 +551,9 @@ namespace perlin {
               &o.sound.hostile, &o.sound.neutral, &o.sound.player, &o.sound.ambient, &o.sound.voice})
             *v = std::clamp(*v, 0.0f, 1.0f);
         o.zoom = stored.zoom;
+        // Version 8 stopped hiding the hand by default. Older files hold the old default, not a choice.
+        if (stored.version < 8)
+            o.zoom.hideHand = false;
         o.zoom.inSeconds = std::clamp(o.zoom.inSeconds, 0.0f, 5.0f);
         o.zoom.outSeconds = std::clamp(o.zoom.outSeconds, 0.0f, 5.0f);
         o.zoom.minLevel = std::clamp(o.zoom.minLevel, 0.005f, 1.0f);

@@ -16,10 +16,13 @@ namespace perlin::ui {
         inline constexpr const char* kTrack = "w_track";
         inline constexpr const char* kStart = "w_start";
         inline constexpr const char* kEnd = "w_end";
+        inline constexpr const char* kViews = "w_views"; // opens the list of kView
         inline constexpr const char* kView = "w_view";
         inline constexpr const char* kSpeed = "w_speed";
         inline constexpr const char* kSpeedChoice = "w_speeds";
         inline constexpr const char* kHud = "w_hud";
+        inline constexpr const char* kAdd = "w_add";
+        inline constexpr const char* kRemove = "w_remove";
         inline constexpr const char* kSave = "w_save";
         inline constexpr const char* kFolder = "w_folder";
 
@@ -48,10 +51,11 @@ namespace perlin::ui {
         bool shown = true;
         bool paused = false, ended = false, seeking = false;
         bool hud = true;
-        bool film = false; // the replay has a camera path of its own
-        bool speeds = false;
-        bool folder = false;  // the status is about a finished video
-        bool gallery = false; // which the device shows among its own
+        bool film = false;                  // the replay has a camera path of its own
+        bool speeds = false, views = false; // which list is open
+        bool clip = false;                  // a part of the replay is chosen
+        bool folder = false;                // the status is about a finished video
+        bool gallery = false;               // which the device shows among its own
         watch::View view = watch::View::Player;
         double timeMs = 0, durationMs = 0, startMs = 0, endMs = 0;
         double pointedMs = -1; // the time under the pointer

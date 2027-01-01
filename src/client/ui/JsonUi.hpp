@@ -10,6 +10,7 @@ namespace perlin::ui {
     using jsonui::engine::BuildReport;
     using jsonui::engine::BuildTree;
     using jsonui::engine::CompileFactory;
+    using jsonui::engine::MarkHiddenBranches;
     using jsonui::engine::Substitute;
 
     // Whether any JSON UI file under these roots defines the hud_title_text control (as a key

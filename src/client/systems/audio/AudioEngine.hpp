@@ -119,6 +119,10 @@ namespace perlin::audio {
         bool UpdateVoice(uint64_t id, float volume, float pitch, bool paused, bool positional,
                          const glm::dvec3& pos, float range);
         void SetListener(const glm::dvec3& position, float yawDegrees);
+        // Holds the sounds of the world. Music and the sounds of menus go on.
+        void HoldWorld(bool held) {
+            worldHeld = held;
+        }
 
         uint64_t Start(Voice voice);
         void Stop(uint64_t id);
@@ -169,6 +173,7 @@ namespace perlin::audio {
         mutable std::mutex mutex;
         std::vector<Voice> voices;
         std::optional<uint64_t> captured; // frames so far
+        std::atomic<bool> worldHeld{false};
         std::array<float, 8192> monitor{};
         uint64_t monitorSequence = 0;
         uint32_t monitorRemaining = 0, monitorValid = 0;

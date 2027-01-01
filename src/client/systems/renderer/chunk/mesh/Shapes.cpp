@@ -1,4 +1,7 @@
 #include "client/systems/renderer/chunk/mesh/BlockMesher.hpp"
+#include "world/level/block/PlacementState.hpp"
+
+#include <cmath>
 
 namespace perlin::mesh_detail {
     static void PlantOffset(int x, int z, const std::string& tex, bool doublePlant, float& dx, float& dy,
@@ -367,6 +370,98 @@ namespace perlin::mesh_detail {
             tess.AddQuad(pz, scol, uvS, false, cellLight.block, cellLight.sky);
         if (cache.Get(x, y, z - 1) == 0)
             tess.AddQuad(nz, scol, uvS, false, cellLight.block, cellLight.sky);
+    }
+
+    // Dust runs to its neighbours and up the blocks beside it, straight on from a single one and to all
+    // sides from none.
+    void BlockMesher::EmitDust(BlockCtx& blk) {
+        const auto& names = BlockRegistry::Instance();
+        const int x = blk.x, y = blk.y, z = blk.z;
+        const auto dustAt = [&](int px, int py, int pz) {
+            const uint16_t id = cache.Get(px, py, pz);
+            return id != 0 && GeomFor(id).dust;
+        };
+        enum { North, South, West, East };
+        constexpr int kStep[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+        const bool open = !cache.Occ(x, y + 1, z);
+        bool arm[4], climbs[4];
+        int arms = 0, last = North;
+        for (int side = North; side <= East; ++side) {
+            const int nx = x + kStep[side][0], nz = z + kStep[side][1];
+            const uint16_t beside = cache.Get(nx, y, nz);
+            const bool solid = cache.Occ(nx, y, nz) != 0;
+            const bool above = open && dustAt(nx, y + 1, nz);
+            climbs[side] = above && solid;
+            arm[side] = above || (beside != 0 && LeadsRedstoneWire(names, beside, side + 2)) ||
+                        (!solid && dustAt(nx, y - 1, nz));
+            if (arm[side]) {
+                ++arms;
+                last = side;
+            }
+        }
+        for (int side = North; side <= East; ++side)
+            if (arms == 0 || (arms == 1 && side == (last ^ 1)))
+                arm[side] = true;
+
+        const BlockAppearance& app = *blk.app;
+        const int crossTile = app.top ? app.top : app.side, lineTile = app.side ? app.side : app.top;
+        const auto tint = BiomeTintFor(blk, app.texTop.empty() ? app.texSide : app.texTop, crossTile, true);
+        const CellLight light = OwnLight(x, y, z, blk.id);
+        const auto emit = [&](const float (&at)[4][3], const float (&uv)[4][2], float shade) {
+            float col[4][3];
+            for (auto& corner : col)
+                for (size_t i = 0; i < 3; ++i)
+                    corner[i] = tint[i] * shade;
+            tess.AddQuad(at, col, uv, false, light.block, light.sky);
+        };
+        constexpr float kGap = 1.0f / 64.0f;
+        const float bx = blk.bx, by = blk.by, bz = blk.bz, floor = by + kGap;
+        const bool alongX = arm[West] || arm[East], alongZ = arm[North] || arm[South];
+        const bool line = alongX != alongZ;
+        float u0, v0, u1, v1;
+        BlockLibrary::TileUV(line ? lineTile : crossTile, u0, v0, u1, v1);
+        // The end of an arm that is not there is cut off.
+        constexpr float kArm = 5.0f / 16.0f;
+        const float west = line || arm[West] ? 0 : kArm, east = line || arm[East] ? 1 : 1 - kArm;
+        const float north = line || arm[North] ? 0 : kArm, south = line || arm[South] ? 1 : 1 - kArm;
+        const float flat[4][3] = {{bx + west, floor, bz + north},
+                                  {bx + east, floor, bz + north},
+                                  {bx + east, floor, bz + south},
+                                  {bx + west, floor, bz + south}};
+        float uv[4][2];
+        for (int i = 0; i < 4; ++i) {
+            const float across = i == 1 || i == 2 ? east : west, down = i >= 2 ? south : north;
+            // The picture of the line runs from left to right.
+            const bool turned = line && alongZ;
+            uv[i][0] = std::lerp(u0, u1, turned ? down : across);
+            uv[i][1] = std::lerp(v0, v1, turned ? across : down);
+        }
+        emit(flat, uv, VerticalFaceShade(terrainLighting, true));
+
+        BlockLibrary::TileUV(lineTile, u0, v0, u1, v1);
+        const float wallUv[4][2] = {{u1, v0}, {u0, v0}, {u0, v1}, {u1, v1}};
+        const float top = by + 1.0f + 0.35f / 16.0f;
+        if (climbs[West]) {
+            const float at = bx + kGap;
+            const float wall[4][3] = {{at, top, bz}, {at, by, bz}, {at, by, bz + 1}, {at, top, bz + 1}};
+            emit(wall, wallUv, kShadeX);
+        }
+        if (climbs[East]) {
+            const float at = bx + 1 - kGap;
+            const float wall[4][3] = {{at, top, bz + 1}, {at, by, bz + 1}, {at, by, bz}, {at, top, bz}};
+            emit(wall, wallUv, kShadeX);
+        }
+        const float shadeZ = UsesJavaLighting(terrainLighting) ? kShadeX : kShadeZ;
+        if (climbs[North]) {
+            const float at = bz + kGap;
+            const float wall[4][3] = {{bx, top, at}, {bx, by, at}, {bx + 1, by, at}, {bx + 1, top, at}};
+            emit(wall, wallUv, shadeZ);
+        }
+        if (climbs[South]) {
+            const float at = bz + 1 - kGap;
+            const float wall[4][3] = {{bx + 1, top, at}, {bx + 1, by, at}, {bx, by, at}, {bx, top, at}};
+            emit(wall, wallUv, shadeZ);
+        }
     }
 
     void BlockMesher::EmitWall(BlockCtx& blk) {

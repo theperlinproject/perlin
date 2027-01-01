@@ -1063,6 +1063,28 @@ namespace {
         }
     }
 
+    // CubeCraft sends the held stack with the name of an anvil slot. Without its new ID it cannot be put down.
+    TEST(HandlerDispatch, HeldStackFollowsTheServerWhateverItsContainerIsCalled) {
+        using namespace perlin;
+        using C = proto::ContainerSlotType;
+        const auto uiWindow = static_cast<int>(proto::WindowIDVarint::Ui);
+        InventoryRig rig;
+        rig.Open(proto::WindowType::Container);
+        rig.Store(1, C::Container, 4, 3, 42);
+        rig.session.Inventory().ClickSlot(inventory::kChest0 + 4, false);
+        ASSERT_EQ(rig.requests.size(), 1);
+        proto::ItemStackResponsePacket reply;
+        reply.responses.push_back(test::Accepted(rig.session.Carried().inventory, rig.requests[0]));
+        Inject(rig.session, reply);
+        rig.Store(uiWindow, C::AnvilInput, 0, 3, 77);
+        EXPECT_EQ(rig.session.Carried().inventory.cursor.count, 3);
+        rig.requests.clear();
+        rig.session.Inventory().ClickSlot(inventory::kChest0 + 5, false);
+        ASSERT_EQ(rig.requests.size(), 1);
+        ASSERT_EQ(rig.requests[0].actions.size(), 1);
+        EXPECT_EQ(rig.requests[0].actions[0].source.stackId, 77);
+    }
+
     TEST(HandlerDispatch, QuickMoveNamesTheSplitStacks) {
         using namespace perlin;
         using C = proto::ContainerSlotType;
@@ -2372,12 +2394,33 @@ namespace perlin::test {
         EXPECT_EQ(view.chest[55].count, 7);
         EXPECT_EQ(view.chest[548].count, 2);
         rig.session.Inventory().AutoPlaceOne(perlin::inventory::kChest0 + 548);
-        EXPECT_TRUE(rig.requests.empty()) << "a large slot cannot wrap into the byte-sized request slot";
-        rig.session.Inventory().AutoPlaceOne(perlin::inventory::kChest0 + 55);
-        ASSERT_EQ(rig.requests.size(), 1) << "an authored buy button auto-places one item from its real slot";
+        ASSERT_EQ(rig.requests.size(), 1) << "the game sends the low byte of a large slot";
         ASSERT_EQ(rig.requests[0].actions.size(), 1);
-        EXPECT_EQ(rig.requests[0].actions[0].source.slot, 55);
-        EXPECT_EQ(rig.requests[0].actions[0].count, 1);
+        EXPECT_EQ(rig.requests[0].actions[0].source.slot, 548 - 512);
+        EXPECT_EQ(rig.requests[0].actions[0].source.stackId, 89) << "the stack ID tells the slots apart";
+        proto::ItemStackResponsePacket answer;
+        auto& entry = answer.responses.emplace_back();
+        entry.status = proto::ItemStackResponsesEntryStatus::Ok;
+        entry.requestId = rig.requests[0].requestId;
+        const auto list = [&](C type, int slot, int count, int id) {
+            auto& container = entry.containers->emplace_back();
+            container.slotType.containerId = type;
+            auto& at = container.slots.emplace_back();
+            at.slot = at.hotbarSlot = static_cast<uint8_t>(slot);
+            at.count = static_cast<uint8_t>(count);
+            at.itemStackId = id;
+        };
+        entry.containers.emplace();
+        list(C::VirtualContainer, 548 - 512, 1, 89);
+        list(C::HotbarAndInventory, 0, 1, 90);
+        Inject(rig.session, answer);
+        EXPECT_EQ(rig.session.Carried().inventory.chest[548].count, 1) << "the answer means the large slot";
+        EXPECT_TRUE(rig.session.Carried().inventory.chest[548 - 512].Empty());
+        rig.session.Inventory().AutoPlaceOne(perlin::inventory::kChest0 + 55);
+        ASSERT_EQ(rig.requests.size(), 2) << "an authored buy button auto-places one item from its real slot";
+        ASSERT_EQ(rig.requests[1].actions.size(), 1);
+        EXPECT_EQ(rig.requests[1].actions[0].source.slot, 55);
+        EXPECT_EQ(rig.requests[1].actions[0].count, 1);
 
         rig.session.BeginReplayMode("inventory reset", 7, kBedrockProtocol);
         const auto reset = rig.session.Carried().inventory;

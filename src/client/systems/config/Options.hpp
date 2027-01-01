@@ -29,7 +29,7 @@ namespace perlin {
         bool cinematic = true;
         float smoothing = 9.0f;
         bool scaleSensitivity = true;
-        bool hideHand = true;
+        bool hideHand = false;
     };
 
     struct HandSettings {

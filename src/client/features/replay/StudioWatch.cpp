@@ -115,7 +115,24 @@ namespace perlin::replay {
         const double duration = replayCtl.DurationMs();
         replayUi.inMs = startMs <= 0 ? -1 : startMs;
         replayUi.outMs = endMs >= duration ? -1 : endMs;
+        watchUi.clip = true;
         timelineDirty = true;
+    }
+
+    bool Studio::HasClip() const {
+        return watchUi.clip || replayUi.inMs >= 0 || replayUi.outMs >= 0;
+    }
+
+    void Studio::AddClip() {
+        constexpr double length = 10'000;
+        const double duration = replayCtl.DurationMs();
+        const double start = std::max(0.0, std::min(replayCtl.TimeMs(), duration - length));
+        SetClip(start, start + length);
+    }
+
+    void Studio::RemoveClip() {
+        SetClip(0, replayCtl.DurationMs());
+        watchUi.clip = false;
     }
 
     View Studio::CurrentView() const {
@@ -123,7 +140,7 @@ namespace perlin::replay {
             return View::Film;
         if (replayCtl.cameraMode == CameraMode::Free)
             return View::Free;
-        return camera.mode == PerspectiveMode::FirstPerson ? View::Player : View::Behind;
+        return replayUi.behind ? View::Behind : View::Player;
     }
 
     void Studio::SetView(View view) {
@@ -135,10 +152,11 @@ namespace perlin::replay {
             camera.y = eye.y;
             camera.z = eye.z;
         }
-        camera.mode = view == View::Behind ? PerspectiveMode::ThirdPersonBack : PerspectiveMode::FirstPerson;
+        replayUi.behind = view == View::Behind;
         replayCtl.cameraMode = view == View::Film   ? CameraMode::Keyframes
                                : view == View::Free ? CameraMode::Free
                                                     : CameraMode::Follow;
+        camera.mode = Perspective();
     }
 
     bool Studio::PressedBack() {
@@ -176,7 +194,7 @@ namespace perlin::replay {
         const auto now = Clock::now();
         editorUi.open = false;
         watchUi.drag = WatchUi::Drag::Idle;
-        watchUi.speeds = false;
+        watchUi.speeds = watchUi.views = false;
         watchUi.previewEndMs = -1;
         ShowControls(now);
         replayUi.openedAt = now;
@@ -200,7 +218,7 @@ namespace perlin::replay {
     }
 
     void Studio::OpenClip() {
-        if (ClipEnd() - ClipStart() < 1)
+        if (!HasClip() || ClipEnd() - ClipStart() < 1)
             return;
         if (!clipUi.loaded) {
             clipUi.loaded = true;
@@ -210,7 +228,7 @@ namespace perlin::replay {
         }
         ReleaseCameraInput();
         replayCtl.SetPaused(true);
-        watchUi.speeds = false;
+        watchUi.speeds = watchUi.views = false;
         watchUi.previewEndMs = -1;
         clipUi.open = true;
         clipUi.status.clear();
@@ -337,8 +355,8 @@ namespace perlin::replay {
         if (PressedBack()) {
             if (clipUi.open)
                 CloseClip();
-            else if (watchUi.speeds)
-                watchUi.speeds = false;
+            else if (watchUi.speeds || watchUi.views)
+                watchUi.speeds = watchUi.views = false;
             else if (replayUi.grab || replayUi.startFlying) {
                 replayUi.grab = replayUi.startFlying = false;
                 ShowControls(now);
@@ -383,7 +401,7 @@ namespace perlin::replay {
 
     // False once the replay was left.
     bool Studio::WatchHit(ui::Hud& h, const std::string& id) {
-        const bool speeds = std::exchange(watchUi.speeds, false);
+        const bool speeds = std::exchange(watchUi.speeds, false), views = std::exchange(watchUi.views, false);
         if (id == ui::watch::kBack) {
             ExitPlayback(h);
             return false;
@@ -398,8 +416,14 @@ namespace perlin::replay {
             replayCtl.Seek(replayCtl.TimeMs() + kJumpMs);
         else if (id == ui::watch::kSpeed)
             watchUi.speeds = !speeds;
+        else if (id == ui::watch::kViews)
+            watchUi.views = !views;
         else if (id == ui::watch::kHud)
             watchUi.hideHud = !watchUi.hideHud;
+        else if (id == ui::watch::kAdd)
+            AddClip();
+        else if (id == ui::watch::kRemove)
+            RemoveClip();
         else if (id == ui::watch::kSave)
             OpenClip();
         else if (id == ui::watch::kFolder) {
@@ -448,6 +472,8 @@ namespace perlin::replay {
         model.hud = !watchUi.hideHud;
         model.film = !timeline.camera.empty();
         model.speeds = watchUi.speeds;
+        model.views = watchUi.views;
+        model.clip = HasClip();
         model.folder = replayUi.statusOpensFolder;
         model.gallery = exportUi.published;
         model.view = CurrentView();
@@ -496,7 +522,7 @@ namespace perlin::replay {
         watchUi.mouseX = mx;
         watchUi.mouseY = my;
         const bool busy = replayCtl.Paused() || replayCtl.AtEnd() || clipUi.open || watchUi.speeds ||
-                          watchUi.onPanel || watchUi.drag != WatchUi::Drag::Idle;
+                          watchUi.views || watchUi.onPanel || watchUi.drag != WatchUi::Drag::Idle;
         if (flying || (!busy && now - watchUi.usedAt > shownFor))
             replayUi.menuOpen = false;
         else if (busy)

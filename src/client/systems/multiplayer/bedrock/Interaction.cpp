@@ -763,6 +763,7 @@ namespace perlin {
         OmitStackIds(packet.transaction.actions);
         if (!game.Send(packet))
             return false;
+        items.lastDrop = {slot, held.count, held.count - left.count, std::chrono::steady_clock::now()};
         items.Info(slot) = items.ConvertItemStack(left);
         items.Raw(slot) = std::move(left);
         ++items.itemSlotRevisions[slot];

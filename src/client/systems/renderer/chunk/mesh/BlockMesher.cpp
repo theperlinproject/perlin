@@ -523,7 +523,7 @@ namespace perlin::mesh_detail {
                 return;
             if (special) {
                 tess.AddSpecial(baseX + x, y, baseZ + z, id);
-                if (special != kPistonKind)
+                if (special != kMeshedSpecial)
                     return;
             }
         }
@@ -610,6 +610,10 @@ namespace perlin::mesh_detail {
         }
         if (app && (gi.stair || gi.fence || gi.wall || gi.cakeBites >= 0)) {
             EmitStairLike(blk);
+            return;
+        }
+        if (app && gi.dust) {
+            EmitDust(blk);
             return;
         }
         if (app && app->shape == BlockAppearance::Shape::Flat) {

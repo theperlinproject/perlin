@@ -12,11 +12,15 @@ namespace perlin::audio {
         struct Port {
             std::function<bool(int x, int y, int z, std::string& blockName)> blockAt;
             std::function<bool(const std::string& blockName)> hasBlockSound;
-            std::function<void(const std::string& event, const glm::dvec3& at)> playerEvent;
+            std::function<void(const std::string& event, const glm::dvec3& at, float volume)> playerEvent;
             std::function<void(const std::string& blockName, const std::string& event, const glm::dvec3& at)>
                 blockEvent;
         };
 
+        // The next place is not a step away from the last one.
+        void Forget() {
+            haveLast = false;
+        }
         void Update(const physics::State& state, bool sneaking, bool spectator, float dt, const Port& port);
 
     private:

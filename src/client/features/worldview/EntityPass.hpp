@@ -112,6 +112,8 @@ namespace perlin::worldview {
         struct Rocket {
             glm::dvec3 at, velocity;
         };
+        Rocket TrailOf(const entity::Entity& rocket, const std::vector<entity::Entity>& entities,
+                       GameSession* live) const;
         std::vector<Rocket> rockets;
         std::vector<particle::Quad> particleQuads;
         std::vector<entity::EntityRenderer::FrameIn::FireSprite> fireSprites;

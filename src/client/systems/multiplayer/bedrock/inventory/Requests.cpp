@@ -238,6 +238,15 @@ namespace perlin {
         }
     }
 
+    int bedrock::InventoryState::AnsweredSlot(const InvSnapshot* before, int address) {
+        if (!before || address < inventory::kChest0)
+            return address;
+        for (int a = address; a < inventory::kTotal; a += inventory::kStackRequestSlots)
+            if (before->journal.changed.test(a))
+                return a;
+        return address;
+    }
+
     void bedrock::InventoryState::DropUnlistedPredictions(int32_t accepted,
                                                           const std::bitset<inventory::kTotal>& listed) {
         const auto found = snapshots.find(accepted);

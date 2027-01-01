@@ -26,8 +26,9 @@ namespace perlin::server {
 
         void Open(int dimension, std::unique_ptr<TerrainBackend> terrain);
         void SetStore(ChunkStore* store);
-        // Forgets the chunks that nobody will see any more, before the last save.
-        void DropQueues();
+        // Forgets the chunks that nobody will see any more and waits for the ones in work, which still
+        // read the saved world. The chunks that are there stay for the last save.
+        void StopWork();
         void Close();
 
         // Starts the nether or the end when it does not run yet. The overworld for any other that does not.

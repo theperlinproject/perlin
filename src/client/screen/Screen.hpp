@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace perlin {
     class GameSession;
@@ -26,6 +27,15 @@ namespace perlin::screen {
     };
 
     inline constexpr std::size_t kScreenCount = static_cast<std::size_t>(Id::Emotes) + 1;
+
+    // For the log.
+    constexpr std::string_view Name(Id id) {
+        constexpr std::array<std::string_view, kScreenCount> names = {
+            "title screen", "disconnect screen", "loading screen", "replay screen", "credits", "death screen",
+            "form",         "inventory",         "pause menu",     "bed screen",    "chat",    "asset screen",
+            "emotes"};
+        return names[static_cast<std::size_t>(id)];
+    }
 
     inline constexpr std::array<Id, kScreenCount> kUpdateOrder = {
         Id::Title,     Id::Disconnect, Id::Loading, Id::Replay, Id::Credits, Id::Death,  Id::Form,

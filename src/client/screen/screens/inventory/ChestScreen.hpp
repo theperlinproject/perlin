@@ -8,8 +8,10 @@
 #include "client/ui/UiAnimation.hpp"
 
 #include <atomic>
+#include <future>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -65,6 +67,10 @@ namespace perlin::ui {
             animations.screenFades = enabled;
         }
         bool CanBuild(std::string_view screen) const;
+        // Compiles the layout of a menu without stopping the game. False while that takes.
+        bool Prepare(const std::string& screen, const std::string& title) {
+            return SelectLayout(screen, title);
+        }
         bool Build(const InventoryView& view, const std::string& screen, glm::vec2 pointer, int guiW,
                    int guiH, SceneDoc& doc, float (&panel)[4]);
         const std::string& Problem() const {
@@ -82,9 +88,32 @@ namespace perlin::ui {
         void ShowWidgets();
         void ScrollTo(const LNode& view, float offset);
         void DropLayouts();
-        void SelectLayout(const std::string& screen, const std::string& title);
+        bool SelectLayout(const std::string& screen, const std::string& title);
+        void ShowLayout(std::string wanted, Layout layout);
+        void DropPendingTree();
         const LNode* Evaluate(const InventoryView& view, const std::string& screen, int guiW, int guiH);
+        uint64_t ContentGeneration() const;
 
+        // The menu as it was drawn, without cursor and tooltip. Only the slot under the pointer may differ.
+        struct DrawnMenu {
+            InventoryView view;
+            std::string screen;
+            int guiW = 0, guiH = 0;
+            unsigned revision = 0;
+            uint64_t generation = 0;
+            SceneDoc doc;
+            bool Matches(const InventoryView& next, const std::string& name, int width, int height,
+                         unsigned interaction, uint64_t content) {
+                if (screen != name || guiW != width || guiH != height || revision != interaction ||
+                    generation != content)
+                    return false;
+                // Tooltip state is drawn separately. Normalize just that field in the
+                // retained snapshot instead of copying all the items on every probe.
+                view.hovered = next.hovered;
+                return view == next;
+            }
+        };
+        std::optional<DrawnMenu> drawnMenu;
         UiAssets& assets;
         UiLibrary library;
         std::map<std::string, std::unique_ptr<Node>> trees;
@@ -96,6 +125,9 @@ namespace perlin::ui {
         UiServices services;
         EvaluationCache evalCache;
         std::vector<Layout> recentLayouts;
+        // A layout that another thread compiles. It alone uses the library meanwhile.
+        std::string pendingKey;
+        std::future<std::unique_ptr<Node>> pendingTree;
         size_t prewarmed = 0;
         HudState hudState;
         const InventoryView* current = nullptr;

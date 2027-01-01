@@ -13,6 +13,7 @@
 #include <miniz.h>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace fs = std::filesystem;
 using namespace perlin;
@@ -42,6 +43,7 @@ namespace {
                     {"name":"wall_connection_type_north"},{"name":"wall_connection_type_south"},
                     {"name":"wall_connection_type_west"},{"name":"wall_post_bit"}]},
                     {"name":"minecraft:end_gateway"},{"name":"minecraft:end_portal"},{"name":"minecraft:portal"},
+                    {"name":"minecraft:redstone_wire"},
                     {"name":"minecraft:netherrack"},{"name":"minecraft:soul_sand"},{"name":"minecraft:soul_soil"},
                     {"name":"minecraft:fire","properties":[{"name":"age"},{"name":"minecraft:connection_north"}]},
                     {"name":"minecraft:soul_fire","properties":[{"name":"age"}]}]})");
@@ -54,6 +56,7 @@ namespace {
                     "end_portal":{"textures":"end_portal"},
                     "portal":{"textures":"fire_1"},
                     "netherrack":{"textures":"ground"},
+                    "redstone_wire":{"textures":{"up":"dust_cross","side":"dust_line","down":"dust_line"}},
                     "soul_sand":{"textures":"ground"},
                     "soul_soil":{"textures":"ground"},
                     "fire":{"textures":{"up":"fire_0","side":"fire_0","down":"fire_1"}},
@@ -61,6 +64,8 @@ namespace {
         Write(pack / "textures/terrain_texture.json", R"({"texture_data":{
                     "ground":{"textures":"textures/blocks/ground"},
                     "end_portal":{"textures":"textures/blocks/end_portal"},
+                    "dust_cross":{"textures":"textures/blocks/redstone_dust_cross"},
+                    "dust_line":{"textures":"textures/blocks/redstone_dust_line"},
                     "fire_0":{"textures":"textures/blocks/fire_0"},
                     "fire_1":{"textures":"textures/blocks/fire_1"},
                     "soul_fire_0":{"textures":"textures/blocks/soul_fire_0"},
@@ -68,7 +73,8 @@ namespace {
         std::array<unsigned char, 16 * 16 * 4> pixels;
         pixels.fill(255);
         unsigned char red = 0;
-        for (const char* name : {"ground", "fire_0", "fire_1", "soul_fire_0", "soul_fire_1", "end_portal"}) {
+        for (const char* name : {"ground", "fire_0", "fire_1", "soul_fire_0", "soul_fire_1",
+                                 "redstone_dust_cross", "redstone_dust_line", "end_portal"}) {
             if (std::string_view(name) == "end_portal")
                 pixels[3] = 0;
             pixels[0] = red++;
@@ -297,6 +303,85 @@ TEST(BlockTextures, TurningFacesMergeAndKeepTheTurnOfEachBlock) {
         if (i != 8 * 16 + 8) {
             EXPECT_EQ(broken.middles[i], flat.middles[i]) << i;
         }
+}
+
+TEST(RedstoneDustMesh, DustRunsToItsNeighboursAndUpBlocks) {
+    const perlin::test::TempDirectory temporary;
+    const auto& root = temporary.Path();
+    WritePack(root);
+    BlockLibrary blocks;
+    ASSERT_TRUE(blocks.EnsureLoaded((root / "perlin").string(), (root / "resource_pack").string()));
+    const uint16_t dust = BlockId("minecraft:redstone_wire"), stone = BlockId("minecraft:netherrack");
+    const auto& look = blocks.Look(dust);
+    const int cross = look.top, line = look.side;
+    ASSERT_NE(cross, line);
+
+    Level level;
+    level.EnsureChunk(-1, 0);
+    level.SetBlock(-14, 1, 2, dust); // alone
+    for (int x = -10; x <= -8; ++x)
+        level.SetBlock(x, 1, 2, dust); // a line
+    for (int z = 6; z <= 7; ++z)
+        level.SetBlock(-14, 1, z, dust);
+    level.SetBlock(-13, 1, 6, dust); // a corner at 6
+    level.SetBlock(-6, 1, 10, dust); // climbs the block beside it
+    level.SetBlock(-5, 1, 10, stone);
+    level.SetBlock(-5, 2, 10, dust);
+
+    const bool capture = Tessellator::CaptureQuadInfo();
+    Tessellator::SetCaptureQuadInfo(true);
+    Tessellator mesh;
+    mesh.Begin();
+    BuildChunkMesh(level, {-1, 0}, mesh, &blocks, nullptr);
+    mesh.End();
+    Tessellator::SetCaptureQuadInfo(capture);
+
+    struct Face {
+        int tile;
+        std::array<float, 3> lo, hi;
+    };
+    const auto faces = [&](int x, int y, int z) {
+        std::vector<Face> found;
+        for (size_t i = 0; i < mesh.Quads().size(); ++i) {
+            const QuadInfo& quad = mesh.Quads()[i];
+            if (quad.block != dust || quad.bx != x || quad.by != y || quad.bz != z)
+                continue;
+            Face face{static_cast<int>(mesh.Vertices()[i * 4].light >> 16), {9, 9, 9}, {-9, -9, -9}};
+            for (int corner = 0; corner < 4; ++corner) {
+                const Vertex& v = mesh.Vertices()[i * 4 + corner];
+                const float at[3] = {v.x - x, v.y - y, v.z - z};
+                for (size_t k = 0; k < 3; ++k) {
+                    face.lo[k] = std::min(face.lo[k], at[k]);
+                    face.hi[k] = std::max(face.hi[k], at[k]);
+                }
+            }
+            found.push_back(face);
+        }
+        return found;
+    };
+    const auto alone = faces(-14, 1, 2);
+    ASSERT_EQ(alone.size(), 1);
+    EXPECT_EQ(alone[0].tile, cross);
+    EXPECT_FLOAT_EQ(alone[0].lo[0], 0);
+    EXPECT_FLOAT_EQ(alone[0].hi[2], 1);
+    for (int x = -10; x <= -8; ++x) {
+        const auto part = faces(x, 1, 2);
+        ASSERT_EQ(part.size(), 1);
+        EXPECT_EQ(part[0].tile, line) << x;
+    }
+    const auto corner = faces(-14, 1, 6);
+    ASSERT_EQ(corner.size(), 1);
+    EXPECT_EQ(corner[0].tile, cross);
+    EXPECT_FLOAT_EQ(corner[0].lo[0], 0.3125f) << "no arm to the west";
+    EXPECT_FLOAT_EQ(corner[0].hi[0], 1);
+    EXPECT_FLOAT_EQ(corner[0].lo[2], 0.3125f) << "no arm to the north";
+    EXPECT_FLOAT_EQ(corner[0].hi[2], 1);
+    const auto climbing = faces(-6, 1, 10);
+    ASSERT_EQ(climbing.size(), 2) << "a line on the floor and one up the wall";
+    EXPECT_EQ(climbing[0].tile, line);
+    EXPECT_EQ(climbing[1].tile, line);
+    EXPECT_FLOAT_EQ(climbing[1].lo[0], 1 - 0.015625f);
+    EXPECT_GT(climbing[1].hi[1], 1);
 }
 
 TEST(GroundFireMesh, WallsAndFireMatchBedrock) {

@@ -1,5 +1,6 @@
 #pragma once
 #include "client/screen/ScreenHost.hpp"
+#include "client/screen/screens/WorldVolumeView.hpp"
 #include "client/screen/screens/forms/FormScreen.hpp"
 #include "client/screen/screens/inventory/InventoryScreen.hpp"
 #include "client/screen/screens/pause/PauseScreen.hpp"
@@ -164,6 +165,9 @@ namespace perlin::screen {
             float yaw = 30.0f, lastX = 0.0f;
             bool held = false, turning = false;
         } previewTurn;
+        // The HUD and the open screen, with the parts of the world that packs show between their controls.
+        void RenderInterface(FrameContext& f, int fbW, int fbH);
+        WorldVolumeView worldVolumes;
         void DrawJavaMap(GameSession& live, int fbW, int fbH);
         // The map in the hand and what it was built from.
         struct HeldMap {

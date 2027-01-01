@@ -98,7 +98,7 @@ namespace perlin::server {
             finished = std::move(call);
         }
         // Forgets the chunks that nobody will see any more, before the last save.
-        void DropQueue();
+        void StopWork();
         void SetStore(ChunkStore* s) {
             store = s;
         }

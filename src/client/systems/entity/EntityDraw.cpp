@@ -293,8 +293,8 @@ namespace perlin::entity {
         }
         const auto mod = in.modLook && !fpModel ? in.modLook(e) : std::nullopt;
         const bool ghost = in.spectatorView && e.isPlayer && !v.fp && (e.spectator || e.Has(flag::Invisible));
-        const bool hideBody =
-            !ghost && e.Has(flag::Invisible) && !e.spectator && !v.fp && (!dollModel || paperDoll);
+        const bool hideBody = !ghost && e.Has(flag::Invisible) && !e.spectator && !v.fp &&
+                              (!dollModel || paperDoll || dollInScene);
         for (size_t layerIndex = 0; layerIndex < layers.size(); ++layerIndex) {
             const Layer& layer = ordered.empty() ? layers[layerIndex] : *ordered[layerIndex];
             if (hideBody && layer.body && layer.material.emissive != 3)
@@ -839,19 +839,9 @@ namespace perlin::entity {
                                     DollTarget target) {
         if (!renderer)
             return;
-        const std::string& root = uiAssets.VanillaRoot();
-        if (root.empty())
+        if (uiAssets.VanillaRoot().empty() || !assetsReady)
             return;
-        if (!assetsReady)
-            return;
-        // Preview transforms and animation samples must not update the actor's world view.
-        auto& slot = dollViews[e.runtimeId];
-        if (!slot)
-            slot = std::make_unique<View>();
-        View& v = *slot;
-        v.lastSeen = in.time;
-        ChooseAnimations(in);
-        AdvanceView(e, v, in);
+        View& v = DollView(e, in);
         const bool paperDoll = target == DollTarget::PaperDoll;
         const bool bedrockPlayer = e.isPlayer && animations.thirdPerson == PlayerLook::Bedrock;
         // A menu turns the body itself: it must not trail behind the head.
@@ -867,17 +857,53 @@ namespace perlin::entity {
         if (Build(e, v, in, layers, scale, true)) {
             glm::mat4 m = glm::translate(glm::mat4(1.0f), glm::vec3(cx, feetY, 0.0f)) *
                           glm::scale(glm::mat4(1.0f), glm::vec3(pxPerBlock, -pxPerBlock, pxPerBlock));
-            dollModel = &m;
-            dollClip = clip;
             dollFacing = facing;
-            dollLayer = target == DollTarget::Overlay ? UiLayer::Doll : UiLayer::HudDoll;
-            Draw(e, LookOf(e), v, layers, scale, in, nullptr, paperDoll);
-            dollModel = nullptr;
-            dollClip = nullptr;
+            DrawDoll(e, v, in, scale, m, clip,
+                     target == DollTarget::Overlay ? UiLayer::Doll : UiLayer::HudDoll, paperDoll);
             dollFacing.reset();
-            dollLayer = UiLayer::Doll;
         }
         layers.clear();
+    }
+
+    EntityRenderer::View& EntityRenderer::DollView(const Entity& e, const FrameIn& in) {
+        // Preview transforms and animation samples must not update the actor's world view.
+        auto& slot = dollViews[e.runtimeId];
+        if (!slot)
+            slot = std::make_unique<View>();
+        slot->lastSeen = in.time;
+        ChooseAnimations(in);
+        AdvanceView(e, *slot, in);
+        return *slot;
+    }
+
+    void EntityRenderer::DrawDoll(const Entity& e, const View& v, const FrameIn& in, float scale,
+                                  const glm::mat4& stand, const int* clip, UiLayer layer, bool paperDoll) {
+        dollModel = &stand;
+        dollClip = clip;
+        dollLayer = layer;
+        Draw(e, LookOf(e), v, previewLayers, scale, in, nullptr, paperDoll);
+        dollModel = nullptr;
+        dollClip = nullptr;
+        dollLayer = UiLayer::Doll;
+    }
+
+    void EntityRenderer::RenderInMenu(const Entity& e, const FrameIn& in, const MenuScene& menu) {
+        if (!renderer || !assetsReady || uiAssets.VanillaRoot().empty())
+            return;
+        if (e.isItem || LookOf(e).model != ActorModel::Rig)
+            return;
+        View& v = DollView(e, in);
+        if (e.dying && v.deathTime >= v.deathSeconds)
+            return;
+        float scale = 1.0f;
+        previewLayers.clear();
+        if (Build(e, v, in, previewLayers, scale, true)) {
+            dollInScene = true;
+            DrawDoll(e, v, in, scale, glm::translate(menu.toScreen, glm::vec3(v.pos - menu.origin)),
+                     menu.clip.data(), menu.layer, false);
+            dollInScene = false;
+        }
+        previewLayers.clear();
     }
 
 }

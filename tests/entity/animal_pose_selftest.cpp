@@ -268,7 +268,7 @@ TEST(AnimalPose, HorsesRearAndComeDown) {
         }
         EXPECT_NEAR(shakes, 100, 45) << "once in 200 ticks";
         EXPECT_GE(longest, 7);
-        EXPECT_LE(longest, 20);
+        EXPECT_LE(longest, 2 * 20) << "one shake can follow right after another";
     }
     Animal horse("horse");
     EXPECT_EQ(horse.query("is_grazing"), 0);

@@ -87,6 +87,10 @@ namespace perlin {
         size_t MergedAway() const {
             return mergedAway;
         }
+        // For a mesh that is read back face by face. Call it after Begin.
+        void KeepFacesApart() {
+            merging = false;
+        }
         void PinLastQuad() {
             if (!merging || vertices.size() < 4)
                 return;

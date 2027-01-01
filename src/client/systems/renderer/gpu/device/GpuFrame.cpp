@@ -424,6 +424,14 @@ namespace perlin::gpu {
 #endif
     }
 
+    void Gpu::LogSwapchain(uint32_t width, uint32_t height) const {
+        constexpr std::string_view modes[] = {"vsync", "newest", "at once"};
+        const auto mode = static_cast<size_t>(swapchain->get_present_mode());
+        Log("display", "swapchain requested {}x{}, actual {}x{}, {} images, shows {}", width, height,
+            targetWidth, targetHeight, swapchain->image_count(),
+            mode < std::size(modes) ? modes[mode] : "unknown");
+    }
+
     void Gpu::RefreshSurfaceExtent() {
         if (!swapchain)
             return;
@@ -582,7 +590,7 @@ namespace perlin::gpu {
         surfaceResize.Complete(desired, ok);
         if (ok) {
             RefreshSurfaceExtent();
-            Log("display", "swapchain requested {}x{}, actual {}x{}", w, h, targetWidth, targetHeight);
+            LogSwapchain(w, h);
         } else
             Log("render", "swapchain resize to {}x{} failed; retrying before the next frame", w, h);
         return ok;
@@ -623,7 +631,7 @@ namespace perlin::gpu {
         surfaceResize.Complete({w, h}, ok);
         if (ok) {
             RefreshSurfaceExtent();
-            Log("display", "swapchain requested {}x{}, actual {}x{}", w, h, targetWidth, targetHeight);
+            LogSwapchain(w, h);
         }
         Log("render", "swapchain recreation {}x{}: {}", w, h, ok ? "ok" : "failed");
         return ok;

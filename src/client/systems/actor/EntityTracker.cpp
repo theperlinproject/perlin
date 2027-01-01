@@ -597,6 +597,13 @@ namespace perlin::entity {
             entity->ownerUid = ownerUid;
     }
 
+    void EntityTracker::SetRocketTarget(uint64_t rid, int64_t uid) {
+        if (auto* entity = FindActor(rid)) {
+            entity->rocketTarget = uid;
+            entity->rocketAttached = uid != -1;
+        }
+    }
+
     void EntityTracker::Die(uint64_t rid) {
         if (const auto actor = actors->find(rid); actor != entt::null)
             actors->markDying(actor, NowMs());

@@ -440,6 +440,9 @@ namespace perlin::screen {
                              drawn->view.view == view;
         if (current && overlay.HasOverlay() && !(packLayout && chestUi.NeedsAnimationFrame(at.x, at.y)))
             return;
+        // Until the menu is compiled, the page before it stays.
+        if (packLayout && !chestUi.Prepare(packScreen, view.title))
+            return;
         drawn = Drawn<ShownWindow>{{view, shownScreen, revision}, frame.guiW, frame.guiH};
 
         std::string error;

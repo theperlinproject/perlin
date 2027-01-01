@@ -170,7 +170,7 @@ TEST(MovementSounds, MovementEventsMatchTheReference) {
         port.hasBlockSound = [&](const std::string& n) {
             return osounds.BlockSoundType(n) != "";
         };
-        port.playerEvent = [&](const std::string& ev, const glm::dvec3& at) {
+        port.playerEvent = [&](const std::string& ev, const glm::dvec3& at, float) {
             nrec.Add("entity", "minecraft:player", ev, at);
         };
         port.blockEvent = [&](const std::string& n, const std::string& ev, const glm::dvec3& at) {

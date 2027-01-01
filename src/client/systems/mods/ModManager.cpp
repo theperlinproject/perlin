@@ -684,6 +684,8 @@ namespace perlin::mods {
         if (!ReadFile(mod.path, mod.wasm)) {
             std::lock_guard lock(mutex);
             mod.error = "cannot read file";
+            // An editor may still be writing it. The next scan tries again.
+            mod.stamp = fs::file_time_type::min();
             return;
         }
         mod.subs.Store(AllEvents());
@@ -738,6 +740,7 @@ namespace perlin::mods {
             std::lock_guard guard(mutex);
             mod.loads++;
             mod.loaded = true;
+            arrived.push_back(mod.name);
             ++gfxLayerRevision;
             ++gfxTextureRevision;
         }
@@ -792,8 +795,10 @@ namespace perlin::mods {
                     continue;
                 f.root = entry.path().parent_path();
                 f.wasm = entry.path();
-                f.size = entry.file_size(ec);
-                f.stamp = entry.last_write_time(ec);
+                // Windows can list an old size and time for a file that an editor just saved.
+                f.size = fs::file_size(f.wasm, ec);
+                if (!ec)
+                    f.stamp = fs::last_write_time(f.wasm, ec);
                 if (ec)
                     continue;
                 const auto sidecar = fs::path(f.wasm).replace_extension(".json");
@@ -1018,6 +1023,7 @@ namespace perlin::mods {
         if (lastScan != Clock::time_point{} && now - lastScan < std::chrono::milliseconds(500))
             return;
         lastScan = now;
+        const size_t before = arrived.size();
         Scan();
         RefreshWanted();
         size_t loaded = 0;
@@ -1035,7 +1041,16 @@ namespace perlin::mods {
             modsSettled = true;
             settledCount = loaded;
             Dispatch(abi::Event::ModsLoaded);
+        } else if (!pending) {
+            const std::vector<std::string> fresh(arrived.begin() + static_cast<std::ptrdiff_t>(before),
+                                                 arrived.end());
+            for (const std::string& name : fresh)
+                DispatchToCancellable(name, abi::Event::ModsLoaded, {}, 250.0);
         }
+    }
+
+    std::vector<std::string> ModManager::TakeArrived() {
+        return std::exchange(arrived, {});
     }
 
     void ModManager::RefreshWanted() {

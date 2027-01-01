@@ -164,7 +164,8 @@ namespace perlin::entity {
                 DecoratedPot,
                 Piston,
                 PistonHead,
-                MovingBlock
+                MovingBlock,
+                EndPortal
             };
             Kind kind = Kind::Sign;
             Model model = Model::Chest;
@@ -190,6 +191,7 @@ namespace perlin::entity {
             {"piston_arm_collision", {.kind = Kind::PistonHead}},
             {"sticky_piston_arm_collision", {.kind = Kind::PistonHead}},
             {"moving_block", {.kind = Kind::MovingBlock}},
+            {"end_portal", {.kind = Kind::EndPortal}},
             {"skeleton_skull", {.kind = Kind::Skull, .model = Model::SkeletonSkull}},
             {"wither_skeleton_skull", {.kind = Kind::Skull, .model = Model::WitherSkeletonSkull}},
             {"zombie_head", {.kind = Kind::Skull, .model = Model::ZombieHead}},
@@ -417,6 +419,9 @@ namespace perlin::entity {
                 case Kind::MovingBlock:
                     moving.push_back(s);
                     return false;
+                case Kind::EndPortal:
+                    d.kind = BlockEntityDraw::Kind::EndPortal;
+                    return true;
                 }
                 return false;
             }

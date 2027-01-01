@@ -33,11 +33,11 @@ namespace perlin {
         inline constexpr std::pair kHotbarRange{0, inventory::kHotbarCount - 1};
         inline constexpr std::pair kMainRange{inventory::kHotbarCount, inventory::kInventoryCount - 1};
 
-        inline bool ContainerSlotAvailable(const session::InventoryView& view, int address, bool legacy) {
+        inline bool ContainerSlotAvailable(const session::InventoryView& view, int address) {
             if (address >= inventory::kChest0) {
                 const bool open = view.chestOpen || view.furnaceKind >= 0 || view.smithingOpen;
                 const int slot = address - inventory::kChest0;
-                return open && slot < view.chestSlots && (legacy || slot < inventory::kStackRequestSlots);
+                return open && slot < view.chestSlots;
             }
             if (address >= inventory::kHorse0)
                 return view.horseOpen &&

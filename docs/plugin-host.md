@@ -34,7 +34,7 @@ A plugin is in exactly one of these states (`ModInfo::state`):
 
 Only processor time counts against an event's budget (at least 50 ms). An event that took longer because its worker waited, for example on a busy machine, is logged and the plugin keeps running. An event that has not finished after 2 seconds stops the plugin in every case.
 
-Changing a `.wasm` or its manifest on disk reloads that plugin (`SetAutoReload` turns this off). A failure in one plugin does not stop the others: events are delivered to each plugin separately, and a plugin that blows its time budget is stopped alone.
+Changing a `.wasm`, a `.lua` or `.luau` script, or the manifest on disk reloads that plugin (`SetAutoReload` turns this off). A plugin that starts or reloads while the player is in a world receives `Connected`, and `ModsLoaded` once every plugin runs. A failure in one plugin does not stop the others: events are delivered to each plugin separately, and a plugin that blows its time budget is stopped alone.
 
 ## Resource ownership
 

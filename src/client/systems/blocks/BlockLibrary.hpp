@@ -251,7 +251,7 @@ namespace perlin {
         std::unordered_map<int, AnimSrc> animByTile;
         int NewTile();
         bool EnsureNameTables(const std::string& vanillaRpRoot);
-        void LoadBlockModels(const std::string& perlinPackDir, const std::string& vanillaRpRoot);
+        void LoadBlockModels(const std::string& perlinPackDir, TextureResolver& textures);
         void ScanBlockGeometry(const std::string& perlinPackDir, const std::string& vanillaRpRoot);
         bool SplitOverlayTile(BlockAppearance& app);
         bool ApplyJavaGrassSide(BlockAppearance& app, const std::string& root, const std::string& path);

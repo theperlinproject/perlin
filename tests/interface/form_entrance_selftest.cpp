@@ -657,3 +657,25 @@ TEST(FormTransition, OnlyStockScreenAnimationsGiveWayToTheFade) {
     EXPECT_EQ(AnimationName("@fade", "shop"), "shop.fade");
     EXPECT_EQ(AnimationName("@common.fade", "shop"), "common.fade");
 }
+
+TEST(FormRouteWarmup, CompilesOnlyTheOwningGameSelector) {
+    auto root = Make("server_form_factory", "factory", "{}");
+    auto menu = std::shared_ptr<Node>(Make("choices", "panel", "{}"));
+    root->factoryControls.push_back({"long_form", menu, {}});
+    auto library =
+        jsonui::engine::UiLibrary::WithDocument(std::make_shared<jsonui::engine::UiLibrary>(),
+                                                Parse(R"({"namespace":"test","picker":{"type":"panel"}})"));
+    for (auto ids : {R"({"property_bag":{"#if_true":["shop"]}})",
+                     R"({"property_bag":{"#if_true":["game_selector"]}})"}) {
+        auto slot = Make("route", "collection_panel", ids);
+        auto deferred = std::make_shared<DeferredFactory>();
+        deferred->key = "picker@test.picker";
+        deferred->ns = "test";
+        slot->factoryControls.push_back({"game_selector", {}, deferred});
+        menu->children.push_back(std::move(slot));
+    }
+    BuildReport report;
+    WarmFormFactories(*library, *root, report);
+    EXPECT_FALSE(menu->children.front()->factoryControls.front().deferred->attempted);
+    EXPECT_TRUE(menu->children.back()->factoryControls.front().deferred->compiled);
+}

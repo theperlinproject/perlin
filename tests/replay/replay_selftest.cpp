@@ -51,6 +51,25 @@ TEST(Replay, StateCacheKeepsTheLastPackets) {
     EXPECT_EQ(entityCount, 1);
 }
 
+TEST(Replay, StateCacheKeepsTheLastSkinOfEveryPlayer) {
+    const auto skin = [](uint8_t player, uint8_t look) {
+        std::vector<uint8_t> body(17, player);
+        body.back() = look;
+        return body;
+    };
+    StateCache cache;
+    cache.OnToClient(2, {0, 0, 0, 3});
+    cache.OnToClient(63, {1});
+    cache.OnToClient(93, skin(1, 10));
+    cache.OnToClient(93, skin(2, 20));
+    cache.OnToClient(93, skin(1, 11));
+    std::vector<std::vector<uint8_t>> kept;
+    for (const Record& r : snapshotRecords(cache))
+        if (r.id == 63 || r.id == 93)
+            kept.push_back(r.body);
+    EXPECT_EQ(kept, (std::vector{std::vector<uint8_t>{1}, skin(2, 20), skin(1, 11)}));
+}
+
 TEST(Replay, StateCacheFollowsTheDimension) {
     const std::vector<uint8_t> positiveChunk = {2, 6, 0, 5}; // (1, 3)
     StateCache dimensions;

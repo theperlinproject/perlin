@@ -1310,11 +1310,13 @@ namespace perlin {
         }
         const double x = click.feet[0] - plan.cell[0] - 0.5, y = click.feet[1] - plan.cell[1],
                      z = click.feet[2] - plan.cell[2] - 0.5;
-        uint16_t block =
-            OrientedState(registry, OnFace(registry, held, face),
-                          {.face = face, .clickY = click.height, .yaw = click.yaw, .feet = {x, y, z},
-                           .support = name == "end_rod" ? site.At(Beside(plan.cell, Opposite(face)))
-                                                        : std::nullopt});
+        uint16_t block = OrientedState(
+            registry, OnFace(registry, held, face),
+            {.face = face,
+             .clickY = click.height,
+             .yaw = click.yaw,
+             .feet = {x, y, z},
+             .support = name == "end_rod" ? site.At(Beside(plan.cell, Opposite(face))) : std::nullopt});
         if (face == kDown && name.ends_with("hanging_sign") &&
             (click.sneaking || !site.Holds(Beside(plan.cell, kUp), kDown, Hold::Whole))) {
             // Both chains meet in one point under a fence: the sign turns like one on the ground.
@@ -1350,5 +1352,9 @@ namespace perlin {
         if (registry.HasState(block, "rail_direction"))
             Rails(site).Lay(plan.cell);
         return show(site, placedCount);
+    }
+
+    bool LeadsRedstoneWire(const BlockRegistry& registry, uint16_t block, int side) {
+        return LeadsWire(registry, block, side);
     }
 }

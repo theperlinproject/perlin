@@ -98,6 +98,8 @@ namespace perlin::ui::studio {
         const float content = ContentWidth(look.icon, label);
         float left = look.left ? 5.0f : std::floor((w - content) / 2);
         SceneBuilder inside(node.children);
+        if (look.on && !look.off)
+            Fill(inside, 3, h - 4, w - 6, 1, kLightGreen, 3);
         if (look.icon) {
             Icon(inside, left - look.icon->left, std::floor((h - kIconSide) / 2) + down, *look.icon, color,
                  3);

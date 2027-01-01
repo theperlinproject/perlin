@@ -365,6 +365,10 @@ namespace perlin::frame {
                     name, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                               .count());
         }
+        // For work whose name is known only after it ran.
+        void Rename(std::string_view now) {
+            name = now;
+        }
         NoteScope(const NoteScope&) = delete;
         NoteScope& operator=(const NoteScope&) = delete;
 

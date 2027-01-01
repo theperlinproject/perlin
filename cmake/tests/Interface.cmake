@@ -10,6 +10,7 @@ perlin_test_program(perlin_interface_tests SOURCES
     tests/interface/form_entrance_selftest.cpp
     tests/interface/form_interaction_selftest.cpp
     tests/interface/json_chest_parity_selftest.cpp
+    tests/interface/world_volume_test.cpp
     tests/interface/hud_text_background_selftest.cpp
     tests/interface/hud_feed_selftest.cpp
     tests/interface/hud_signature_selftest.cpp

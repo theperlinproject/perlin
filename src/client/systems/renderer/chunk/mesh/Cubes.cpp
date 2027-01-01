@@ -756,8 +756,9 @@ namespace perlin::mesh_detail {
             v1 -= dv;
         }
         float color[4][3];
+        // The stars of an End portal are drawn over it, in front of nothing.
         for (auto& channel : color)
-            std::ranges::fill(channel, 1.0f);
+            std::ranges::fill(channel, kind == Portal::End ? 0.03f : 1.0f);
         tess.SetLayer(nether ? RenderLayer::TranslucentCull : RenderLayer::Solid);
         // Older servers can omit the axis. In that case the neighbouring portal blocks
         // determine the span, including across chunk boundaries.

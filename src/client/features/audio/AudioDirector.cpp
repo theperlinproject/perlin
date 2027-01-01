@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <utility>
 
 #include "util/Log.hpp"
 
@@ -210,14 +211,55 @@ namespace perlin::audio {
         port.hasBlockSound = [this](const std::string& name) {
             return !deps.sounds.BlockSoundType(name).empty();
         };
-        port.playerEvent = [this](const std::string& event, const glm::dvec3& at) {
-            deps.sounds.PlayEntityEvent("minecraft:player", event, at);
+        port.playerEvent = [this](const std::string& event, const glm::dvec3& at, float volume) {
+            deps.sounds.PlayEntityEvent("minecraft:player", event, at, false, volume);
         };
         port.blockEvent = [this](const std::string& name, const std::string& event, const glm::dvec3& at) {
             deps.sounds.PlayBlockEvent(name, event, at);
         };
-        movement.Update(deps.player.State(), deps.player.Sneaking(),
-                        ui::GameModeFromProtocol(live.GameType()) == ui::GameMode::Spectator, dt, port);
+        const bool spectator = ui::GameModeFromProtocol(live.GameType()) == ui::GameMode::Spectator;
+        bool sneaking = deps.player.Sneaking();
+        if (deps.recorded && live.Observers().replayMode) {
+            if (const auto state = RecordedState(level, sneaking))
+                movement.Update(*state, sneaking, spectator, dt, port);
+            return;
+        }
+        lastRecorded.reset();
+        movement.Update(deps.player.State(), sneaking, spectator, dt, port);
+    }
+
+    // A replay only knows where its player was. The ground, the water and the speed follow from that.
+    std::optional<physics::State> AudioDirector::RecordedState(Level& level, bool& sneaking) {
+        const auto now = deps.recorded();
+        const auto before = std::exchange(lastRecorded, now);
+        if (!now || !before || now->timeMs <= before->timeMs)
+            return std::nullopt;
+        const glm::dvec3 step = now->feet - before->feet;
+        constexpr double tickMs = 50, farthest = 8, slowestStep = 2.0 / 20;
+        const double ticks = (now->timeMs - before->timeMs) / tickMs;
+        if (glm::length(step) > farthest) {
+            movement.Forget();
+            return std::nullopt;
+        }
+        const auto nameAt = [&](double y) {
+            bool loaded = false;
+            const uint16_t id =
+                level.GetBlock(static_cast<int>(std::floor(now->feet.x)), static_cast<int>(std::floor(y)),
+                               static_cast<int>(std::floor(now->feet.z)), loaded);
+            return loaded && id ? deps.palette.Registry().Name(id) : std::string();
+        };
+        physics::State state;
+        state.x = now->feet.x;
+        state.y = now->feet.y;
+        state.z = now->feet.z;
+        state.vx = step.x / ticks;
+        state.vy = step.y / ticks;
+        state.vz = step.z / ticks;
+        state.inWater = nameAt(now->feet.y + 0.2).ends_with("water");
+        const std::string floor = nameAt(now->feet.y - 0.1);
+        state.onGround = !floor.empty() && !floor.ends_with("water") && std::abs(state.vy) < 0.01;
+        sneaking = std::hypot(state.vx, state.vz) < slowestStep;
+        return state;
     }
 
     void AudioDirector::EndGlide() {

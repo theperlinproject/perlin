@@ -521,6 +521,7 @@ namespace perlin::gpu {
 
         bool RecreateSurface(uint32_t width, uint32_t height);
         void RefreshSurfaceExtent();
+        void LogSwapchain(uint32_t width, uint32_t height) const;
         bool CreateRing(uint32_t slot, uint64_t minimum, bool indexOnly);
         RingSlice RingImpl(uint64_t bytes, uint64_t align, bool indexOnly);
         void ReleaseRings();

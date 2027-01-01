@@ -408,8 +408,7 @@ namespace perlin::gpu {
                 swapCompletion = device->create_fence();
 #endif
             RefreshSurfaceExtent();
-            Log("display", "swapchain requested {}x{}, actual {}x{}", sc.width, sc.height, targetWidth,
-                targetHeight);
+            LogSwapchain(sc.width, sc.height);
         }
         surfaceResize.Complete({std::max(1u, s.width), std::max(1u, s.height)}, true);
         return true;

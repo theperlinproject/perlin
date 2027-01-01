@@ -171,6 +171,7 @@ namespace perlin::ui {
                 return true;
             });
         }
+        std::function<void(const VolumeDraw&)> volumePainter;
         std::unordered_map<std::string, std::pair<float, float>> moves;
         float mx = 0, my = 0;
         bool mouse = false, primaryDown = false;
@@ -858,7 +859,7 @@ namespace perlin::ui {
             const float s = static_cast<float>(scale);
             std::string_view blurred;
             for (const draw::Batch& b : d.rendered.batches) {
-                if (!b.mesh)
+                if (!b.mesh && !b.volume)
                     continue;
                 // A cached HUD may outlive a screen change or reappear during the exit animation.
                 if (b.layer == UiLayer::Debug && (slots[kSlotOverlay].current || slots[kSlotExit].current))
@@ -910,6 +911,17 @@ namespace perlin::ui {
                 // Plugins place the panel with all of its own motion.
                 if (place && !PlaceScreen(draw, *place, backdrop || b.shift == draw::kFixedBackdrop))
                     continue;
+                if (b.volume) {
+                    const auto& v = *b.volume;
+                    if (volumePainter)
+                        volumePainter({v.key,
+                                       {v.x, v.y, v.w, v.h},
+                                       draw.model,
+                                       std::to_array(draw.scissorRect),
+                                       draw.opacity * v.alpha,
+                                       d.layer.empty() ? b.layer : d.band});
+                    continue;
+                }
                 if (b.glint) {
                     if (glintTexture == 0)
                         glintTexture = CreateGlintTexture(*renderer);
@@ -1457,6 +1469,11 @@ namespace perlin::ui {
 
     std::span<const UiBackend::ModelPreview> UiBackend::OverlayModels() {
         return impl ? impl->Models(kSlotOverlay) : std::span<const ModelPreview>();
+    }
+
+    void UiBackend::SetVolumePainter(std::function<void(const VolumeDraw&)> painter) {
+        if (impl)
+            impl->volumePainter = std::move(painter);
     }
 
     std::span<const UiBackend::ModelPreview> UiBackend::HudModels() {

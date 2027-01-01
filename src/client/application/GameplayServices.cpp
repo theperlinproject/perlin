@@ -5,6 +5,7 @@
 #include "client/systems/resources/ServerBlocks.hpp"
 #include "client/systems/resources/ShaderPack.hpp"
 #include "client/ui/JsonScreen.hpp"
+#include "network/bedrock/PlayerEyeHeight.hpp"
 
 #include <cstdlib>
 #include <stdexcept>
@@ -37,6 +38,13 @@ namespace perlin {
                     [pack = &texturePack, generation](uint32_t layer) {
                         return pack->Generation() == generation && pack->LayerJava(layer);
                     }};
+            },
+            [this]() -> std::optional<audio::AudioDirector::Deps::Recorded> {
+                const replay::Pose eyes = replayCtl.InterpolatedPose();
+                if (!replayCtl.Playing() || replayCtl.CatchingUp() || !eyes.known)
+                    return std::nullopt;
+                return audio::AudioDirector::Deps::Recorded{{eyes.x, eyes.y - kPlayerEyeHeight, eyes.z},
+                                                            replayCtl.TimeMs()};
             }}};
     }
 

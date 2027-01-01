@@ -148,8 +148,8 @@ namespace perlin::entity {
                                                {5, -4, 0, -2, 4, 5, 4, 0, 27, 0, false},
                                                {5, 0, 0, -2, 4, 5, 4, 16, 27, 0, false}}});
                 m.push_back(SkullModelDef{"textures/blocks/conduit_base",
-                                          32,
-                                          16,
+                                          24,
+                                          12,
                                           {{-1, glm::vec3(0.0f, -8.0f, 0.0f), glm::vec3(0.0f), 1.0f}},
                                           {{0, -3, -3, -3, 6, 6, 6, 0, 0, 0, false}}});
                 m.push_back(SkullModelDef{"textures/entity/banner/banner_base",
@@ -747,6 +747,7 @@ namespace perlin::entity {
                 EmitModel(pieces, d, at, scene.packLit, scene.bedrockStyle, scene.worldTicks);
                 return SkullModelFor(d.model).flagPart < 0;
             case BlockEntityDraw::Kind::MovingBlock:
+            case BlockEntityDraw::Kind::EndPortal:
                 return true;
             case BlockEntityDraw::Kind::DecoratedPot:
                 EmitDecoratedPot(pieces, d, at.base, scene.packLit, scene.bedrockStyle);
@@ -895,7 +896,7 @@ namespace perlin::entity {
         ++pieces.frame;
         size_t kept = 0;
         for (const BlockEntityDraw& d : draws) {
-            if (d.kind == BlockEntityDraw::Kind::MovingBlock)
+            if (d.kind == BlockEntityDraw::Kind::MovingBlock || d.kind == BlockEntityDraw::Kind::EndPortal)
                 continue;
             const bool sign = d.kind == BlockEntityDraw::Kind::Sign;
             const glm::dvec3 centre = BlockEntityCentre(d);

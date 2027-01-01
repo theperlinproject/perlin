@@ -134,8 +134,8 @@ namespace perlin::entity::orig {
                                                {5, -4, 0, -2, 4, 5, 4, 0, 27, 0, false},
                                                {5, 0, 0, -2, 4, 5, 4, 16, 27, 0, false}}});
                 m.push_back(SkullModelDef{"textures/blocks/conduit_base",
-                                          32,
-                                          16,
+                                          24,
+                                          12,
                                           {{-1, glm::vec3(0.0f, -8.0f, 0.0f), glm::vec3(0.0f), 1.0f}},
                                           {{0, -3, -3, -3, 6, 6, 6, 0, 0, 0, false}}});
                 m.push_back(SkullModelDef{"textures/entity/banner/banner_base",
