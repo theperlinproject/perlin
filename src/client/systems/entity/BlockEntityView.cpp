@@ -165,7 +165,8 @@ namespace perlin::entity {
                 Piston,
                 PistonHead,
                 MovingBlock,
-                EndPortal
+                EndPortal,
+                Beacon
             };
             Kind kind = Kind::Sign;
             Model model = Model::Chest;
@@ -192,6 +193,7 @@ namespace perlin::entity {
             {"sticky_piston_arm_collision", {.kind = Kind::PistonHead}},
             {"moving_block", {.kind = Kind::MovingBlock}},
             {"end_portal", {.kind = Kind::EndPortal}},
+            {"beacon", {.kind = Kind::Beacon}},
             {"skeleton_skull", {.kind = Kind::Skull, .model = Model::SkeletonSkull}},
             {"wither_skeleton_skull", {.kind = Kind::Skull, .model = Model::WitherSkeletonSkull}},
             {"zombie_head", {.kind = Kind::Skull, .model = Model::ZombieHead}},
@@ -422,6 +424,9 @@ namespace perlin::entity {
                 case Kind::EndPortal:
                     d.kind = BlockEntityDraw::Kind::EndPortal;
                     return true;
+                case Kind::Beacon:
+                    d.kind = BlockEntityDraw::Kind::Beacon;
+                    return true;
                 }
                 return false;
             }
@@ -492,7 +497,7 @@ namespace perlin::entity {
                 known = s.id;
                 look = LookOf(palette.Registry().Name(s.id));
             }
-            if (look.kind != Kind::Bed && look.kind != Kind::Sign &&
+            if (look.kind != Kind::Bed && look.kind != Kind::Sign && look.kind != Kind::Beacon &&
                 !BlockEntityInRange(BlockEntityDraw::Kind::Model, glm::dvec3(s.x, s.y, s.z), camera))
                 continue;
             BlockEntityDraw d;

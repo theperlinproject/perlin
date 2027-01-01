@@ -307,8 +307,8 @@ namespace perlin::mesh_detail {
                                shortName == "decorated_pot" || shortName == "standing_banner" ||
                                shortName == "wall_banner" || shortName == "moving_block" ||
                                shortName.ends_with("piston_arm_collision");
-            const bool both =
-                shortName == "piston" || shortName == "sticky_piston" || shortName == "end_portal";
+            const bool both = shortName == "piston" || shortName == "sticky_piston" ||
+                              shortName == "end_portal" || shortName == "beacon";
             const bool chest = shortName == "chest" || shortName == "trapped_chest" ||
                                shortName == "ender_chest" || ends("copper_chest") || ends("_shulker_box");
             m = shortName == "bed"             ? 1

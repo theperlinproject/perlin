@@ -72,7 +72,7 @@ namespace perlin::worldview {
         void AttachBlockCracks(FrameContext& f, const Stage& stage, entity::EntityRenderer::FrameIn& ein);
         void AttachEntityLighting(FrameContext& f, const Stage& stage, Level& entityLevel,
                                   entity::EntityRenderer::FrameIn& ein);
-        void RenderBlockEntityPass(FrameContext& f, const Stage& stage,
+        void RenderBlockEntityPass(FrameContext& f, const Stage& stage, const Level& entityLevel,
                                    const entity::EntityRenderer::FrameIn& ein);
         void TickParticles(FrameContext& f, const Stage& stage, Level& entityLevel,
                            entity::EntityRenderer::FrameIn& ein, const std::vector<entity::Entity>& entities);
@@ -119,6 +119,7 @@ namespace perlin::worldview {
         std::vector<entity::EntityRenderer::FrameIn::FireSprite> fireSprites;
         std::vector<SpecialBlock> specialBlocks;
         std::vector<entity::BlockEntityDraw> blockEntityDraws;
+        BeaconShapes beacons;
         std::vector<int8_t> solidById;
         bool bedrockParticles = false, bedrockTotem = false;
         std::chrono::steady_clock::time_point dataParticleCheck{};

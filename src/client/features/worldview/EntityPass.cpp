@@ -65,7 +65,7 @@ namespace perlin::worldview {
         }
         RenderWeather(f, stage);
         frame::ProfileScope p(frame::Profiler::BlockEntities);
-        RenderBlockEntityPass(f, stage, ein);
+        RenderBlockEntityPass(f, stage, entityLevel, ein);
     }
 
     // A rocket that pulls somebody flies with them, whatever place the server told last.
@@ -460,7 +460,7 @@ namespace perlin::worldview {
         };
     }
 
-    void EntityPass::RenderBlockEntityPass(FrameContext& f, const Stage& stage,
+    void EntityPass::RenderBlockEntityPass(FrameContext& f, const Stage& stage, const Level& entityLevel,
                                            const entity::EntityRenderer::FrameIn& ein) {
         auto& live = f.live;
         specialBlocks.clear();
@@ -471,6 +471,15 @@ namespace perlin::worldview {
         entity::BuildBlockEntityDraws(specialBlocks, live ? live->BlockEntities() : emptyStore, blockPalette,
                                       live ? live->Rules().shulkerLid : physics::ShulkerLidRules{},
                                       ein.partialTick, ein.camera, blockEntityDraws);
+        std::erase_if(blockEntityDraws, [&](entity::BlockEntityDraw& d) {
+            if (d.kind != entity::BlockEntityDraw::Kind::Beacon)
+                return false;
+            if (!modHost.ModVisuals().show.beaconBeams)
+                return true;
+            const glm::ivec3 at(d.origin);
+            d.beam = beacons.At(entityLevel, at.x, at.y, at.z, ein.time).beam;
+            return d.beam.empty();
+        });
         entityRenderer.RenderBlockEntities(blockEntityDraws, ein);
         // Opaque block entities must write depth before the damage overlay.
         if (!ein.cracks.empty())

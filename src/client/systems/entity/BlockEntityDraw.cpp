@@ -509,6 +509,84 @@ namespace perlin::entity {
         }
     }
 
+    // Four sides that turn slowly while their light runs up. Far away the beam gets wider, so that it
+    // stays visible.
+    void EntityRenderer::DrawBeacons(const std::vector<BlockEntityDraw>& draws, const FrameIn& in) {
+        constexpr double kRadius = 0.2, kWidensAfter = 96.0, kTicks = 20.0;
+        constexpr double kTurn = -0.0375, kRise = 0.05;
+        const double ticks = in.time * kTicks;
+        const double spin = std::fmod(ticks * kTurn, glm::two_pi<double>());
+        const auto rise = static_cast<float>(std::fmod(ticks * kRise, 1.0));
+        std::vector<UiVertex> vertices;
+        std::vector<uint32_t> indices;
+        for (const BlockEntityDraw& d : draws) {
+            if (d.kind != BlockEntityDraw::Kind::Beacon)
+                continue;
+            const glm::dvec2 middle(d.origin.x + 0.5, d.origin.z + 0.5);
+            const double away = glm::distance(middle, glm::dvec2(in.camera.x, in.camera.z));
+            const double radius = kRadius * std::max(1.0, away / kWidensAfter);
+            glm::dvec2 corners[4];
+            for (int i = 0; i < 4; ++i) {
+                const double angle = spin + glm::quarter_pi<double>() * (2 * i + 1);
+                corners[i] = middle + glm::dvec2(std::cos(angle), std::sin(angle)) * radius;
+            }
+            double bottom = d.origin.y;
+            for (const BeamSegment& segment : d.beam) {
+                const double top = bottom + segment.height;
+                const glm::vec3 lo(middle.x - radius, bottom, middle.y - radius),
+                    hi(middle.x + radius, top, middle.y + radius);
+                if (!in.frustum || in.frustum->Visible(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z)) {
+                    const uint32_t color = PackColor({segment.color[0], segment.color[1], segment.color[2]});
+                    const auto height = static_cast<float>(segment.height);
+                    for (int i = 0; i < 4; ++i) {
+                        const glm::dvec2 &one = corners[i], &next = corners[(i + 1) % 4];
+                        const auto first = static_cast<uint32_t>(vertices.size());
+                        const auto add = [&](const glm::dvec2& at, double y, float u, float v) {
+                            vertices.push_back({static_cast<float>(at.x), static_cast<float>(y),
+                                                static_cast<float>(at.y), color, u, v + rise});
+                        };
+                        add(one, bottom, 0, height);
+                        add(next, bottom, 1, height);
+                        add(next, top, 1, 0);
+                        add(one, top, 0, 0);
+                        for (const uint32_t index : {0u, 1u, 2u, 0u, 2u, 3u})
+                            indices.push_back(first + index);
+                    }
+                }
+                bottom = top;
+            }
+        }
+        if (vertices.empty())
+            return;
+        uint32_t& light = textures["beacon beam"];
+        if (!light) {
+            Texture picture;
+            if (!uiAssets.Image("textures/entity/beacon_beam", picture) || picture.width <= 0)
+                return;
+            light =
+                renderer->UiCreateTexture(picture.width, picture.height, picture.pixels.data(), false, true);
+            if (!light)
+                return;
+        }
+        const uint32_t mesh =
+            renderer->UiCreateFrameMesh(vertices.data(), static_cast<uint32_t>(vertices.size()),
+                                        indices.data(), static_cast<uint32_t>(indices.size()));
+        if (!mesh)
+            return;
+        pendingMeshes.push_back(mesh);
+        UiDraw draw;
+        draw.mesh = mesh;
+        draw.texture = light;
+        draw.premultiplied = false;
+        draw.depth = true;
+        draw.depthWrite = true;
+        draw.blockLight = draw.skyLight = 15;
+        draw.shadowOnly = shadowOnlyPass;
+        draw.packKind = UiDraw::PackKind::BeaconBeam;
+        draw.blockEntity = "minecraft:beacon";
+        renderer->UiSubmit(UiLayer::World, draw);
+    }
+
     void EntityRenderer::RenderBlockEntities(const std::vector<BlockEntityDraw>& draws, const FrameIn& in,
                                              const MenuScene* menu) {
         BlockEntityPieces& pieces = menu ? menuBlockEntityPieces : blockEntityPieces;
@@ -541,6 +619,7 @@ namespace perlin::entity {
                 if (d.kind == BlockEntityDraw::Kind::MovingBlock)
                     DrawMovingBlock(d, in);
             DrawEndPortals(draws, in);
+            DrawBeacons(draws, in);
         }
         const BlockEntityBatches& batches = BuildBlockEntityBatches(draws, scene, pieces);
         // Signs may have drawn glyphs for the first time.

@@ -748,6 +748,7 @@ namespace perlin::entity {
                 return SkullModelFor(d.model).flagPart < 0;
             case BlockEntityDraw::Kind::MovingBlock:
             case BlockEntityDraw::Kind::EndPortal:
+            case BlockEntityDraw::Kind::Beacon:
                 return true;
             case BlockEntityDraw::Kind::DecoratedPot:
                 EmitDecoratedPot(pieces, d, at.base, scene.packLit, scene.bedrockStyle);
@@ -896,7 +897,8 @@ namespace perlin::entity {
         ++pieces.frame;
         size_t kept = 0;
         for (const BlockEntityDraw& d : draws) {
-            if (d.kind == BlockEntityDraw::Kind::MovingBlock || d.kind == BlockEntityDraw::Kind::EndPortal)
+            if (d.kind == BlockEntityDraw::Kind::MovingBlock || d.kind == BlockEntityDraw::Kind::EndPortal ||
+                d.kind == BlockEntityDraw::Kind::Beacon)
                 continue;
             const bool sign = d.kind == BlockEntityDraw::Kind::Sign;
             const glm::dvec3 centre = BlockEntityCentre(d);

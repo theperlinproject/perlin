@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/blocks/BeaconShape.hpp"
 #include "client/systems/entity/PluginCull.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 
@@ -63,7 +64,7 @@ namespace perlin::entity {
     }
 
     struct BlockEntityDraw {
-        enum class Kind { Bed, Sign, Model, DecoratedPot, MovingBlock, EndPortal };
+        enum class Kind { Bed, Sign, Model, DecoratedPot, MovingBlock, EndPortal, Beacon };
         BlockEntityModel model = BlockEntityModel::SkeletonSkull;
         std::vector<std::pair<std::string, int>> patterns;
         bool onWall = false;
@@ -84,6 +85,7 @@ namespace perlin::entity {
         bool frontGlow = false, backGlow = false;
         std::string headTexture;
         std::array<std::string, 4> sherds;
+        std::vector<BeamSegment> beam;
         bool operator==(const BlockEntityDraw&) const = default;
     };
 
