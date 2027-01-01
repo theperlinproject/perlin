@@ -89,7 +89,7 @@ namespace perlin::server {
             return;
         if (container::Persistent(before) || before == container::EnderChest)
             Break(change.at);
-        if (container::Automation(after) || after == container::Shulker)
+        if (container::Automation(after) || after == container::Shulker || after == container::Beacon)
             At(change.at);
         if (after == container::Chest)
             PairChest(change.at, change.after);
@@ -232,7 +232,7 @@ namespace perlin::server {
     std::optional<int> Containers::Reading(const BlockPos& at) {
         const auto block = blocks.Read(at);
         const int kind = block ? rules[*block].container : container::None;
-        if (!container::Persistent(kind) || kind == container::Campfire)
+        if (!container::Persistent(kind) || kind == container::Campfire || kind == container::Beacon)
             return std::nullopt;
         const BlockContainer* c = Find(at);
         if (!c)

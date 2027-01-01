@@ -16,6 +16,7 @@
 #include "server/player/system/PlayerSystem.hpp"
 #include "util/Log.hpp"
 #include "util/ThreadPool.hpp"
+#include "world/container/kind/Beacon.hpp"
 #include "world/container/kind/BrewingStand.hpp"
 #include "world/container/kind/Campfire.hpp"
 #include "world/container/kind/Chest.hpp"
@@ -185,6 +186,8 @@ namespace perlin::server {
         furnace(container::BlastFurnace, 1,
                 {3, Window::BlastFurnace, Slot::BlastFurnaceIngredient, "BlastFurnace"});
         furnace(container::Smoker, 2, {3, Window::Smoker, Slot::SmokerIngredient, "Smoker"});
+        containers.Use(container::Beacon,
+                       std::make_unique<BeaconBehaviour>(blocks, blockRules, players, clock));
         containers.Use(container::BrewingStand, std::make_unique<BrewingStandBehaviour>());
         containers.Use(container::Campfire, std::make_unique<CampfireBehaviour>(blocks, items));
 

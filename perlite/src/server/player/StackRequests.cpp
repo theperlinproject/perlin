@@ -83,6 +83,7 @@ namespace perlin::server {
         const ItemStack smelted = furnace ? inventory.container[kFurnaceResult] : ItemStack{};
         const ItemStack enchanting = inventory.craft[kEnchantSlot];
         inventory.levels = who.XpLevel();
+        inventory.beaconLayers = windows.BeaconLayers(who);
         PlayerInventory staged = inventory;
         RequestResult result = ApplyStackRequest(staged, request, who.Creative());
         if (!result.ok || !DropAllowed(who, result)) {
@@ -105,6 +106,8 @@ namespace perlin::server {
             who.SendEnchantOffers();
         if (furnace)
             RewardSmelting(who, smelted);
+        if (result.beacon)
+            windows.SetBeacon(who, result.beacon->first, result.beacon->second);
         auto answer = MakeResponse(inventory, request.requestId, result);
         // Plugins were asked about what the player drops, not about what found no room.
         for (size_t i = 0; i < result.dropped.size(); ++i)

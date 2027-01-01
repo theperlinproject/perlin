@@ -97,7 +97,7 @@ namespace perlin::server {
         case Container::EnchantingLapis:
             return containerKind == 12 && slot == 15 ? &craft[15] : nullptr;
         case Container::BeaconPayment:
-            return nullptr;
+            return containerKind == container::Beacon && slot == 27 ? &craft[27] : nullptr;
         case Container::Crafter:
             return containerKind == container::Crafter && slot >= 0 && slot < 9 && container.size() == 9 &&
                            !(crafterDisabled & (1u << slot))

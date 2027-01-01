@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -75,6 +76,7 @@ namespace perlin::server {
         // Stations: the player's levels (for anvil and enchanting costs, set before each request),
         // the enchanting table's three offers and its bookshelves, the enchanting seed.
         int levels = 0;
+        int beaconLayers = 0; // below the open beacon, set before each request
         struct EnchantOffer {
             int32_t optionId = 0;
             int cost = 0;
@@ -120,6 +122,7 @@ namespace perlin::server {
         size_t explicitDrops = 0; // initial dropped entries represent player-requested drops
         int levelsSpent = 0;
         bool enchanted = false;
+        std::optional<std::pair<int, int>> beacon; // the powers that were paid for
         bool inventoryRefresh = false;
     };
 

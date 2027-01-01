@@ -10,6 +10,11 @@
 
 namespace perlin::server {
     // The items and the progress that a block keeps.
+    // What a beacon stands on and the effects it gives.
+    struct BeaconPowers {
+        int layers = 0, primary = 0, secondary = 0;
+    };
+
     struct BlockContainer {
         BlockPos at;
         int kind = 0;
@@ -25,6 +30,7 @@ namespace perlin::server {
         int lidTicks = 0;                // how far its lid is up, of ten
         std::optional<BlockPos> partner; // the other half of a double chest
         bool leads = false;              // the half whose items come first
+        BeaconPowers beacon;
         std::string modData;
     };
 }

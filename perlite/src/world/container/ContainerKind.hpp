@@ -28,6 +28,7 @@ namespace perlin::server::container {
         Shulker = 18,
         EnderChest = 19,
         Crafter = 20,
+        Beacon = 21,
         KindCount
     };
     // The kind of container a block is, or None.
@@ -44,14 +45,14 @@ namespace perlin::server::container {
     constexpr bool Cooks(int kind) {
         return kind >= Furnace && kind <= Smoker;
     }
-    // Moves on with the ticks: cooking, brewing and the lid of a shulker box.
+    // Moves on with the ticks: cooking, brewing, the lid of a shulker box and the light of a beacon.
     constexpr bool Progresses(int kind) {
-        return Cooks(kind) || kind == BrewingStand || kind == Campfire || kind == Shulker;
+        return Cooks(kind) || kind == BrewingStand || kind == Campfire || kind == Shulker || kind == Beacon;
     }
-    // Keeps its items in the block.
+    // Keeps its items in the block, or the powers of a beacon.
     constexpr bool Persistent(int kind) {
         return kind == Chest || kind == Barrel || Cooks(kind) || kind == BrewingStand || kind == Campfire ||
-               Automation(kind) || kind == Shulker;
+               Automation(kind) || kind == Shulker || kind == Beacon;
     }
     constexpr bool GeneralStorage(int kind) {
         return kind == Chest || kind == Barrel || Automation(kind) || kind == Shulker || kind == EnderChest;

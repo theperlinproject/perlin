@@ -46,6 +46,7 @@ namespace perlin::server::container {
                                                                        {"campfire", Campfire},
                                                                        {"soul_campfire", Campfire},
                                                                        {"crafter", Crafter},
+                                                                       {"beacon", Beacon},
                                                                        {"hopper", Hopper},
                                                                        {"dropper", Dropper},
                                                                        {"dispenser", Dispenser}};

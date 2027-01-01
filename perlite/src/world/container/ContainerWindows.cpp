@@ -94,7 +94,9 @@ namespace perlin::server {
         by.openContainer = Containers::WindowOf(*c);
         by.OpenWindow(window, behaviour.shape.window, at.x, at.y, at.z);
         MoveLid(*by.openContainer, kind, true);
-        by.SendWindowContents(behaviour.shape.slotType, inv.container);
+        // The payment slot of a beacon is the player's own.
+        if (!inv.container.empty())
+            by.SendWindowContents(behaviour.shape.slotType, inv.container);
         behaviour.SendProgress(by, *c);
         return true;
     }
@@ -109,7 +111,7 @@ namespace perlin::server {
         }
         BlockContainer* c = by.openContainer ? containers.At(*by.openContainer) : nullptr;
         BlockContainer* other = c ? containers.Partner(*c) : nullptr;
-        if (!c || (c->partner && !other) ||
+        if (!c || c->slots.empty() || (c->partner && !other) ||
             shown.size() != c->slots.size() + (other ? other->slots.size() : 0))
             return;
         if (!c->slots[0].Same(shown[0]))
@@ -215,6 +217,24 @@ namespace perlin::server {
             if (s->HasSent(at.Chunk()) || s->openContainer == at)
                 containers.SendActor(*s, at);
         Push(*c, ContainerNews::Slots);
+    }
+
+    int ContainerWindows::BeaconLayers(const Session& by) const {
+        const BlockContainer* c = by.openContainer ? containers.Find(*by.openContainer) : nullptr;
+        return c && c->kind == container::Beacon ? c->beacon.layers : 0;
+    }
+
+    void ContainerWindows::SetBeacon(Session& by, int primary, int secondary) {
+        BlockContainer* c = by.openContainer ? containers.At(*by.openContainer) : nullptr;
+        if (!c || c->kind != container::Beacon)
+            return;
+        c->beacon.primary = primary;
+        c->beacon.secondary = secondary;
+        for (Session* s : players.In(c->at.dimension)) {
+            if (s->HasSent(c->at.Chunk()))
+                containers.SendActor(*s, c->at);
+            s->PlaySound("BeaconPower", c->at.x, c->at.y, c->at.z);
+        }
     }
 
     void ContainerWindows::MoveLid(const BlockPos& at, int kind, bool opening) {

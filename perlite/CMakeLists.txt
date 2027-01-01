@@ -184,6 +184,7 @@ set(PERLITE_SOURCES
     src/world/container/ContainerWindows.cpp
     src/world/container/Containers.cpp
     src/world/container/ItemTransfer.cpp
+    src/world/container/kind/Beacon.cpp
     src/world/container/kind/BrewingStand.cpp
     src/world/container/kind/Campfire.cpp
     src/world/container/kind/Chest.cpp
@@ -202,6 +203,7 @@ set(PERLITE_SOURCES
     src/world/inventory/request/StackWork.cpp
     src/world/inventory/request/Transfers.cpp
     src/world/inventory/request/station/Anvil.cpp
+    src/world/inventory/request/station/Beacon.cpp
     src/world/inventory/request/station/Crafting.cpp
     src/world/inventory/request/station/Creative.cpp
     src/world/inventory/request/station/Enchanting.cpp

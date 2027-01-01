@@ -1,4 +1,5 @@
 #include "world/container/ContainerKind.hpp"
+#include "world/container/kind/Beacon.hpp"
 #include "world/crafting/Recipes.hpp"
 #include "world/actor/projectile/FireworkRules.hpp"
 #include "world/inventory/request/Actions.hpp"
@@ -40,6 +41,11 @@ namespace perlin::server::stackrequest {
                    (ArmorSlotFor(stack.networkId) == slot && stack.count == 1);
         }
 
+        // A beacon takes one ingot or gem.
+        bool FitsPayment(Slot to, const ItemStack& stack, int count) {
+            return to != Slot::BeaconPayment || (BeaconBehaviour::Takes(stack) && count == 1);
+        }
+
         bool TakesNothing(Slot type) {
             return type == Slot::FurnaceOutput || IsResult(type);
         }
@@ -65,6 +71,8 @@ namespace perlin::server::stackrequest {
             (ArmorSlotFor(from->networkId) != static_cast<int>(action.destination.slot) ||
              action.count != 1 || !to->Empty()))
             return false;
+        if (!FitsPayment(toType, *from, to->count + action.count))
+            return false;
         if (!Move(*from, *to, action.count))
             return false;
         work.Touch(action.source);
@@ -80,7 +88,9 @@ namespace perlin::server::stackrequest {
         if (!one || !other || one == other || work.Bound(oneType, *one) || work.Bound(otherType, *other) ||
             TakesNothing(oneType) || TakesNothing(otherType) || BoxInBox(work, otherType, *one) ||
             BoxInBox(work, oneType, *other) || !FitsArmor(otherType, action.destination.slot, *one) ||
-            !FitsArmor(oneType, action.source.slot, *other))
+            !FitsArmor(oneType, action.source.slot, *other) ||
+            (!one->Empty() && !FitsPayment(otherType, *one, one->count)) ||
+            (!other->Empty() && !FitsPayment(oneType, *other, other->count)))
             return false;
         std::swap(*one, *other);
         work.Touch(action.source);
@@ -101,6 +111,9 @@ namespace perlin::server::stackrequest {
     }
 
     bool Destroy(StackWork& work, const Action& action) {
+        // Clients destroy what they paid a beacon with. It was taken with the payment.
+        if (work.result.beacon && action.source.slotType.containerId == Slot::BeaconPayment)
+            return true;
         ItemStack* from = work.creative ? FindAtLeast(work, action) : nullptr;
         if (!from || !work.MayTakeFrom(action.source.slotType.containerId))
             return false;

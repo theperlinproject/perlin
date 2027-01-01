@@ -18,6 +18,7 @@ namespace perlin::server::stackrequest {
     bool Enchant(StackWork& work, const Action& action);
     bool Grind(StackWork& work, const Action& action);
     bool Weave(StackWork& work, const Action& action);
+    bool PayBeacon(StackWork& work, const Action& action);
     bool UseAnvil(StackWork& work, const Action& action);
 
     // Whether what was consumed is what the recipe or the station takes. (Ingredients.cpp)

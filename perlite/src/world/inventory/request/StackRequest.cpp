@@ -35,6 +35,8 @@ namespace perlin::server {
                 return Grind(work, action);
             case Type::CraftLoomRequest:
                 return Weave(work, action);
+            case Type::BeaconPayment:
+                return PayBeacon(work, action);
             case Type::Optional:
                 return UseAnvil(work, action);
             case Type::NonImplemented:

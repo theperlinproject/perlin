@@ -35,6 +35,9 @@ namespace perlin::server {
         // Shows the viewers what changed.
         void Push(BlockContainer& c, ContainerNews news);
         void ToggleCrafterSlot(Session& by, const BlockPos& at, int slot, bool disabled);
+        // The layers below the beacon the player looks into, and the powers they paid for.
+        int BeaconLayers(const Session& by) const;
+        void SetBeacon(Session& by, int primary, int secondary);
         int Viewers(const BlockPos& at) const;
 
     private:
