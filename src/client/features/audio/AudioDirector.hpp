@@ -62,17 +62,6 @@ namespace perlin::audio {
         void NoteLocalPlace(int x, int y, int z, Clock::time_point at) {
             lastLocalPlace = {x, y, z, at};
         }
-        // The game plays the throws of its own player itself. Servers send them to the others.
-        void PlayLocalThrow(const glm::dvec3& at, Clock::time_point now) {
-            if (deps.sounds.PlayLevelSound("throw", at, -1, "minecraft:player", false, false))
-                NoteLocalThrow(at, now);
-        }
-        void NoteLocalThrow(const glm::dvec3& at, Clock::time_point now) {
-            localThrows.push_back({at, now});
-        }
-        // Some servers send the thrower their own throw as well. Each throw is heard once.
-        bool EchoesLocalThrow(const session::SoundRequest& r, const std::string& lowered,
-                              Clock::time_point now);
 
     private:
         void OpenOnce();
@@ -90,11 +79,6 @@ namespace perlin::audio {
         std::optional<Deps::Recorded> lastRecorded;
         MusicPlayer music;
         LocalPlace lastLocalPlace;
-        struct LocalThrow {
-            glm::dvec3 position{};
-            Clock::time_point at;
-        };
-        std::vector<LocalThrow> localThrows;
         bool opened = false;
         bool hooked = false;
         GameSession* soundSession = nullptr;

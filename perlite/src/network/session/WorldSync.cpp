@@ -54,12 +54,13 @@ namespace perlin::server {
         Send(p);
     }
 
-    void ClientView::PlaySound(const std::string& sound, double x, double y, double z, int extra) {
+    void ClientView::PlaySound(const std::string& sound, double x, double y, double z, int extra,
+                               const std::string& entity) {
         proto::LevelSoundEventPacket p;
         p.soundId = sound;
         p.position = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
         p.extraData = extra;
-        p.entityType = ":";
+        p.entityType = entity;
         p.entityUniqueId = -1;
         Send(p);
     }

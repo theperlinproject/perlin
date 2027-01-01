@@ -247,7 +247,8 @@ namespace perlin::server::actor {
                 hook.get<FishingHook>().offhand = offhand;
                 hook.remove<Persistent>();
                 for (Session* listener : world.ctx().get<Level>().players()) {
-                    listener->PlaySoundTo("random.bow", player.X(), player.Y(), player.Z(), 0.5f, 1.0f);
+                    listener->PlaySound("Throw", player.X(), player.Y(), player.Z(), -1,
+                                        "minecraft:fishing_hook");
                 }
             }
             return true;

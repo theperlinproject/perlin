@@ -6,7 +6,7 @@
 #include "server/level/WorldLight.hpp"
 #include "server/player/PlayerList.hpp"
 #include "world/level/block/BlockCatalog.hpp"
-#include "world/level/block/Blocks.hpp"
+#include "world/level/levelgen/bedrock/BlockTraits.hpp"
 
 #include <algorithm>
 #include <array>

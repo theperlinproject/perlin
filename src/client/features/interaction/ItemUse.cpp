@@ -538,14 +538,6 @@ namespace perlin::interaction {
             audioDirector.NoteLocalPlace(dest[0], dest[1], dest[2], std::chrono::steady_clock::now());
     }
 
-    bool Player::LineIsOut(const GameSession& live) const {
-        const auto self = live.Movement().uniqueId;
-        return self != 0 && view.entities &&
-               std::ranges::any_of(*view.entities, [&](const entity::Entity& e) {
-                   return e.ownerUid == self && e.type == "minecraft:fishing_hook";
-               });
-    }
-
     void Player::SwingUsedHand(GameSession& live, const char* source) {
         if (player.Actor().get<HeldItem>().hand == Hand::Off)
             handRenderer.SwingOffhand();
@@ -576,11 +568,6 @@ namespace perlin::interaction {
             if (player.Gliding())
                 SwingUsedHand(live, "useitem");
         }
-        if (!onCooldown && live.gameEdition() == SessionEdition::Bedrock && !live.World().betaWorld &&
-            interaction::SoundsLikeThrow(held.name) &&
-            !(held.name == "minecraft:fishing_rod" && LineIsOut(live)))
-            audioDirector.PlayLocalThrow(glm::dvec3(camera.x, camera.y, camera.z),
-                                         std::chrono::steady_clock::now());
         if (ItemInUse())
             return;
         CustomItemDef custom;

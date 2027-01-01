@@ -153,28 +153,6 @@ namespace perlin::test {
         EXPECT_EQ(r.noted.size(), size_t{2}) << "both placements are reported to the sound note hook";
     }
 
-    TEST(AudioDirector, OwnThrowIsHeardOnce) {
-        Rig r;
-        const auto now = audio::AudioDirector::Clock::now();
-        session::SoundRequest request;
-        request.entityType = "minecraft:player";
-        request.x = 10.0f;
-        request.y = 64.0f;
-        request.z = 11.0f;
-        EXPECT_FALSE(r.director.EchoesLocalThrow(request, "throw", now)) << "another player threw";
-        r.director.NoteLocalThrow({10, 65.6, 10}, now);
-        r.director.NoteLocalThrow({10, 65.6, 10}, now);
-        EXPECT_FALSE(r.director.EchoesLocalThrow(request, "bow", now));
-        EXPECT_TRUE(r.director.EchoesLocalThrow(request, "throw", now));
-        EXPECT_TRUE(r.director.EchoesLocalThrow(request, "throw", now));
-        EXPECT_FALSE(r.director.EchoesLocalThrow(request, "throw", now)) << "each throw hides one echo";
-        r.director.NoteLocalThrow({10, 65.6, 10}, now);
-        EXPECT_FALSE(r.director.EchoesLocalThrow(request, "throw", now + std::chrono::seconds(1)));
-        r.director.NoteLocalThrow({10, 65.6, 10}, now);
-        request.x = 20.0f;
-        EXPECT_FALSE(r.director.EchoesLocalThrow(request, "throw", now)) << "someone else, further away";
-    }
-
     TEST(AudioDirector, NoSoundsMeanNoSubtitles) {
         Rig r;
         r.options.sound.subtitles = true;

@@ -17,16 +17,6 @@ namespace perlin::interaction {
         return item == "minecraft:fishing_rod" || (item != "minecraft:trident" && RepeatsAirUse(item));
     }
 
-    // The items whose own use makes the throwing sound.
-    constexpr bool SoundsLikeThrow(std::string_view item) {
-        constexpr std::string_view kThrown[] = {
-            "minecraft:splash_potion", "minecraft:lingering_potion", "minecraft:ender_pearl",
-            "minecraft:ender_eye",     "minecraft:snowball",         "minecraft:egg",
-            "minecraft:blue_egg",      "minecraft:brown_egg",        "minecraft:experience_bottle",
-            "minecraft:wind_charge",   "minecraft:fishing_rod"};
-        return std::ranges::contains(kThrown, item);
-    }
-
     inline bool ListsDestroyableBlock(std::span<const std::string> canDestroy, std::string_view blockName) {
         const auto block = str::StripNamespace(blockName);
         for (const auto& entry : canDestroy)

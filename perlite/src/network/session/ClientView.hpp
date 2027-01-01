@@ -33,7 +33,8 @@ namespace perlin::server {
         void SendBlockUpdate(int x, int y, int z, int32_t networkId, uint32_t layer = 0);
         void SendBlockEvent(int x, int y, int z, int type, int data);
         void SendLevelEvent(int event, double x, double y, double z, int data = 0);
-        void PlaySound(const std::string& sound, double x, double y, double z, int extra = -1);
+        void PlaySound(const std::string& sound, double x, double y, double z, int extra = -1,
+                       const std::string& entity = ":");
         void PlaySoundTo(const std::string& sound, double x, double y, double z, float volume, float pitch);
         void StopSound(const std::string& sound);
         void SpawnParticle(const std::string& particle, double x, double y, double z);

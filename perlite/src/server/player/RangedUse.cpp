@@ -12,6 +12,7 @@
 #include "server/player/component/Gliding.hpp"
 #include "world/actor/component/Components.hpp"
 #include "world/actor/projectile/Fishing.hpp"
+#include "world/actor/projectile/ProjectileKinds.hpp"
 #include "world/actor/projectile/ProjectileRules.hpp"
 #include "world/inventory/Durability.hpp"
 #include "world/inventory/RangedWeapons.hpp"
@@ -325,7 +326,7 @@ namespace perlin::server {
             who.Send(cooldown);
         }
         for (Session* s : players.In(who.DimensionId()))
-            s->PlaySound("Throw", who.X(), who.Y(), who.Z());
+            s->PlaySound("Throw", who.X(), who.Y(), who.Z(), -1, actor::projectileDef(thrown->type).id);
         if (!who.Creative()) {
             who.Inventory().TakeHeld(1);
             who.SendHeldSlot();

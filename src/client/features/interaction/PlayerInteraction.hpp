@@ -212,7 +212,6 @@ namespace perlin::interaction {
         void UseHeldInAir(GameSession& live, const ui::HudItem& held);
         void SwingUsedHand(GameSession& live, const char* source);
         bool UseInAir(GameSession& live, const ui::HudItem& held, bool starts);
-        bool LineIsOut(const GameSession& live) const;
         void PressItemKeys(GameSession& live);
 
         Hand UseHand(GameSession* live) const;

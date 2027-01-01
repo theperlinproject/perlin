@@ -76,23 +76,6 @@ namespace perlin::audio {
                std::abs(static_cast<int>(std::floor(r.z)) - lastLocalPlace.z) <= 1;
     }
 
-    bool AudioDirector::EchoesLocalThrow(const session::SoundRequest& r, const std::string& lowered,
-                                         Clock::time_point now) {
-        std::erase_if(localThrows, [&](const LocalThrow& thrown) {
-            return now - thrown.at >= std::chrono::milliseconds(900);
-        });
-        if (lowered != "throw" || (!r.entityType.empty() && r.entityType != "minecraft:player"))
-            return false;
-        const auto own = std::ranges::find_if(localThrows, [&](const LocalThrow& thrown) {
-            const glm::dvec3 away = thrown.position - glm::dvec3(r.x, r.y, r.z);
-            return glm::dot(away, away) < 9.0;
-        });
-        if (own == localThrows.end())
-            return false;
-        localThrows.erase(own);
-        return true;
-    }
-
     void AudioDirector::DispatchRequests(GameSession& live) {
         for (const session::SoundRequest& r : live.Events().TakeSounds()) {
             const glm::dvec3 at(r.x, r.y, r.z);
@@ -136,7 +119,7 @@ namespace perlin::audio {
                 std::ranges::transform(lowered, lowered.begin(), [](unsigned char c) {
                     return static_cast<char>(std::tolower(c));
                 });
-                if (EchoesLocalPlace(r, lowered) || EchoesLocalThrow(r, lowered, Clock::now()))
+                if (EchoesLocalPlace(r, lowered))
                     break;
                 const bool breaking = (lowered == "break" || lowered == "breakblock" ||
                                        lowered == "extinguishfire" || lowered == "extinguish.fire") &&
