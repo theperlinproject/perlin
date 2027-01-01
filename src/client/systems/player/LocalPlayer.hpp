@@ -66,6 +66,10 @@ namespace perlin {
         float FovModifier() const {
             return fov.Sample(PartialTick());
         }
+        // A spyglass slows the camera by as much as it narrows the view.
+        float ScopeLook() const {
+            return fovScope ? std::clamp(FovModifier(), 0.01f, 1.0f) : 1.0f;
+        }
         void SetFovEffects(bool enabled) {
             fovEffectsEnabled = enabled;
         }

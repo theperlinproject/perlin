@@ -1,4 +1,5 @@
 #include "client/systems/input/InputManager.hpp"
+#include "client/systems/config/LookSpeed.hpp"
 #include "util/Utf8.hpp"
 
 #include <algorithm>
@@ -209,6 +210,11 @@ namespace perlin {
         return false;
     }
 
+    float InputManager::MouseStep() const {
+        return javaLook ? options.mouseSensitivity
+                        : perlin::look::MouseStep(options.MouseSlider(windowWidth), windowWidth);
+    }
+
     void InputManager::PollLookAndScroll() {
         const float mouseX = input.MouseX();
         const float mouseY = input.MouseY();
@@ -238,11 +244,15 @@ namespace perlin {
         } else if (grabMouse) {
             look = {};
         } else if (input.Captured()) {
-            const float sensitivity = options.mouseSensitivity;
+            // Settings from before the slider was the one of Bedrock keep their speed in this window.
+            if (!javaLook && options.mouseLookFor <= 0.0f) {
+                options.mouseLook = options.MouseSlider(windowWidth);
+                options.mouseLookFor = options.mouseSensitivity;
+            }
+            const float sensitivity = MouseStep();
             look.yaw = deltaX * sensitivity;
             look.pitch = deltaY * sensitivity * (options.invertMouse ? 1.0f : -1.0f);
             constexpr float maxPollSeconds = 0.1f;
-            constexpr float degreesPerSecond = 170.0f;
             const auto now = std::chrono::steady_clock::now();
             const float elapsedSeconds =
                 lastPoll.time_since_epoch().count() == 0
@@ -251,15 +261,13 @@ namespace perlin {
             lastPoll = now;
             const float stickX = input.PadLookX(), stickY = input.PadLookY();
             if (elapsedSeconds > 0.0f && (stickX != 0.0f || stickY != 0.0f)) {
-                const float speed = degreesPerSecond * options.padSensitivity;
-                const auto curve = [](float v) {
-                    return v * std::fabs(v);
-                };
-                look.yaw += curve(stickX) * speed * elapsedSeconds;
-                look.pitch += curve(stickY) * speed * elapsedSeconds * (options.padInvertY ? 1.0f : -1.0f);
+                const float turn = perlin::look::StickSpeed(options.PadSlider()) * elapsedSeconds;
+                look.yaw += stickX * turn;
+                look.pitch +=
+                    stickY * turn * perlin::look::kGamepadPitch * (options.padInvertY ? 1.0f : -1.0f);
             }
         } else if (haveMouse && IsDown(Action::Look)) {
-            const float sensitivity = options.mouseSensitivity;
+            const float sensitivity = MouseStep();
             look.yaw = (mouseX - lastMouseX) * sensitivity;
             look.pitch = (mouseY - lastMouseY) * sensitivity * (options.invertMouse ? 1.0f : -1.0f);
         }

@@ -295,6 +295,16 @@ namespace {
         zoomed.zoom.hideHand = true;
         zoomed.Save();
         EXPECT_TRUE(Options::Load().zoom.hideHand);
+        EXPECT_TRUE(file::Write(mainFile, R"({"version":8,"padDeadzone":0.15})"));
+        auto sticks = Options::Load();
+        EXPECT_EQ(sticks.padDeadzone, 0.0f) << "the old default is not a choice";
+        sticks.padDeadzone = 0.15f;
+        sticks.SetMouseSlider(0.0f);
+        sticks.Save();
+        EXPECT_EQ(Options::Load().padDeadzone, 0.15f);
+        EXPECT_EQ(Options::Load().MouseSlider(1920), 0.0f);
+        EXPECT_TRUE(file::Write(mainFile, R"({"version":8,"padDeadzone":0.3})"));
+        EXPECT_EQ(Options::Load().padDeadzone, 0.3f);
         EXPECT_EQ(partial.language, "fr_FR");
         EXPECT_FALSE(partial.touchDpad) << "the touch options stay at the top of the file";
         EXPECT_EQ(partial.fov, defaults.fov);

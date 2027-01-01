@@ -298,7 +298,7 @@ namespace perlin {
             if (!r.Ok() || !std::isfinite(yaw) || !std::isfinite(pitch))
                 return Status::BadArguments;
             deps.camera.yaw = yaw + 90.0f;
-            deps.camera.pitch = std::clamp(-pitch, -89.0f, 89.0f);
+            deps.camera.pitch = std::clamp(-pitch, -Camera::kPitchLimit, Camera::kPitchLimit);
             return Status::Ok;
         });
 

@@ -1,5 +1,6 @@
 #include "client/systems/resources/PackPriority.hpp"
 #include "client/systems/config/Options.hpp"
+#include "client/systems/config/LookSpeed.hpp"
 #include "client/systems/config/RenderResolution.hpp"
 #include "client/systems/config/AntiAliasing.hpp"
 #include "util/Paths.hpp"
@@ -63,7 +64,7 @@ namespace perlin {
     }
 
     namespace {
-        constexpr int kOptionsVersion = 8;
+        constexpr int kOptionsVersion = 9;
 
         // Version 7 moved four buttons to where the game has them. A player who moved one keeps them all.
         void TakeNewPadDefaults(KeyBindings& bindings) {
@@ -114,6 +115,8 @@ namespace perlin {
             bool touchInvertY = false;
             bool touchCircle = true;
             std::map<std::string, TouchPlace> touchLayout{};
+            float mouseLook = 0.0f;
+            float mouseLookFor = 0.0f;
         };
         struct Stored {
             int maxFps = Options::kDefaultFpsCap;
@@ -305,6 +308,29 @@ namespace perlin {
         }
     }
 
+    namespace {
+        constexpr float kPadDegreesPerSecond = 170.0f;
+    }
+
+    float Options::MouseSlider(float windowWidth) const {
+        if (mouseLookFor > 0.0f && std::fabs(mouseLookFor - mouseSensitivity) < 1e-5f)
+            return mouseLook;
+        return look::MouseSlider(mouseSensitivity, std::max(windowWidth, 1.0f));
+    }
+
+    void Options::SetMouseSlider(float slider) {
+        mouseLook = slider;
+        mouseSensitivity = mouseLookFor = look::JavaMouseStep(slider);
+    }
+
+    float Options::PadSlider() const {
+        return look::StickSlider(padSensitivity * kPadDegreesPerSecond);
+    }
+
+    void Options::SetPadSlider(float slider) {
+        padSensitivity = look::StickSpeed(slider) / kPadDegreesPerSecond;
+    }
+
     Options Options::Load() {
         paths::EnsureDir(paths::DataDir());
         {
@@ -416,7 +442,10 @@ namespace perlin {
         o.fov = std::clamp(stored.fov, 30.0f, 110.0f);
         o.gamma = std::clamp(stored.gamma, 0.0f, 1.0f);
         o.shaderPack = stored.shaderPack;
-        o.mouseSensitivity = std::clamp(stored.mouseSensitivity, 0.01f, 2.0f);
+        o.mouseSensitivity = std::clamp(stored.mouseSensitivity, kMinMouseSensitivity, 2.0f);
+        o.mouseLook =
+            std::isfinite(extra.mouseLook) ? std::clamp(extra.mouseLook, 0.0f, look::kFastest) : 0.0f;
+        o.mouseLookFor = std::isfinite(extra.mouseLookFor) ? extra.mouseLookFor : 0.0f;
         o.invertMouse = stored.invertMouse;
         o.mouseWheelHotbar = stored.mouseWheelHotbar;
         o.server = stored.server;
@@ -618,7 +647,10 @@ namespace perlin {
             o.maxFps = 0;
         o.mobileTune = std::max(o.mobileTune, 5);
 #endif
-        o.padSensitivity = std::clamp(stored.padSensitivity, 0.1f, kMaxPadSensitivity);
+        o.padSensitivity = std::clamp(stored.padSensitivity, kMinPadSensitivity, kMaxPadSensitivity);
+        // Version 9 took over the dead zones of the game. Older files hold the old default, not a choice.
+        if (stored.version < 9)
+            stored.padDeadzone = stored.padDeadzone == 0.15f ? 0.0f : std::max(stored.padDeadzone, 0.01f);
         o.padDeadzone = std::clamp(stored.padDeadzone, 0.0f, 0.6f);
         o.padInvertY = stored.padInvertY;
         o.padVibration = stored.padVibration;
@@ -794,6 +826,8 @@ namespace perlin {
         stored.padVibration = padVibration;
         stored.padHideCursor = padHideCursor;
         StoredExtra extra;
+        extra.mouseLook = mouseLook;
+        extra.mouseLookFor = mouseLookFor;
         extra.touchSensitivity = touchSensitivity;
         extra.touchScale = touchScale;
         extra.touchOpacity = touchOpacity;

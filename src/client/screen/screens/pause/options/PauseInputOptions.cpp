@@ -62,10 +62,10 @@ namespace perlin::screen {
         };
         if (optionsUi.controlsTab == 0) {
             m.Slider(i18n::TrOr("options.sensitivity", "Sensitivity"),
-                     Percent(services.options.mouseSensitivity / 0.15f),
-                     services.options.mouseSensitivity / 0.30f, [this](float f) {
-                         services.options.mouseSensitivity =
-                             std::round(std::clamp(f, 0.0f, 1.0f) * 200.0f) / 100.0f * 0.15f;
+                     Percent(services.options.MouseSlider(static_cast<float>(fbW))),
+                     services.options.MouseSlider(static_cast<float>(fbW)), [this](float f) {
+                         services.options.SetMouseSlider(std::round(std::clamp(f, 0.0f, 1.0f) * 100.0f) /
+                                                         100.0f);
                      });
             m.Toggle(i18n::TrOr("options.invertMouse", "Invert Mouse"), services.options.invertMouse);
             m.Toggle(i18n::TrOr("perlin.options.mouseWheelHotbar", "Scroll Wheel Hotbar"),
@@ -84,13 +84,15 @@ namespace perlin::screen {
             m.rows.push_back({"Gamepad", host.input.PadConnected() ? "Connected" : "Not connected", -1.0f,
                               [](float, bool) {}});
             m.rows.back().locked = true;
-            m.Slider("Look Sensitivity", Percent(services.options.padSensitivity),
-                     services.options.padSensitivity / Options::kMaxPadSensitivity, [this](float f) {
-                         constexpr float most = Options::kMaxPadSensitivity;
-                         services.options.padSensitivity =
-                             std::max(0.1f, std::round(std::clamp(f, 0.0f, 1.0f) * most * 20.0f) / 20.0f);
+            // 100% is the fastest of the game. Some players want more.
+            static constexpr float kFastestStick = 1.5f;
+            m.Slider("Look Sensitivity", Percent(services.options.PadSlider()),
+                     services.options.PadSlider() / kFastestStick, [this](float f) {
+                         services.options.SetPadSlider(
+                             std::round(std::clamp(f, 0.0f, 1.0f) * kFastestStick * 100.0f) / 100.0f);
                      });
-            m.Slider("Stick Dead Zone", Percent(services.options.padDeadzone),
+            m.Slider("Stick Dead Zone",
+                     services.options.padDeadzone > 0.0f ? Percent(services.options.padDeadzone) : "Default",
                      services.options.padDeadzone / 0.6f, [this](float f) {
                          services.options.padDeadzone =
                              std::round(std::clamp(f, 0.0f, 1.0f) * 60.0f) / 100.0f;

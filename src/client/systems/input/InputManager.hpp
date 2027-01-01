@@ -84,6 +84,13 @@ namespace perlin {
             return Device() == InputDevice::Touch && input.TouchInteract() ? InputInteraction::Touch
                                                                            : InputInteraction::Crosshair;
         }
+        // Bedrock measures the mouse in widths of the window; Java does not.
+        void SetLookRules(float width, bool java) {
+            windowWidth = width > 0.0f ? width : windowWidth;
+            javaLook = java;
+        }
+        // Degrees for one count of the mouse.
+        float MouseStep() const;
         LookDelta Look() const {
             return (locks & LockLook) ? LookDelta{} : look;
         }
@@ -245,6 +252,8 @@ namespace perlin {
         std::vector<Typed> typed;
         std::vector<InputEvent> guiButtons;
         LookDelta look;
+        float windowWidth = 1920.0f;
+        bool javaLook = false;
         float scroll = 0, nonMouseScroll = 0;
         float itemSteps = 0; // wheel steps of the buttons that change the held item
         float lastMouseX = 0, lastMouseY = 0;

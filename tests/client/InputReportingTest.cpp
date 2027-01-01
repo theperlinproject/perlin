@@ -1,5 +1,6 @@
 #include "client/systems/multiplayer/bedrock/GameSession.hpp"
 #include "MovementProtocolFixtures.hpp"
+#include "client/systems/config/LookSpeed.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/input/Zoom.hpp"
 #include "client/systems/player/LocalPlayer.hpp"
@@ -53,18 +54,70 @@ namespace perlin::test {
         EXPECT_NEAR(camera.pitch - pitch, wantedPitch, 1.1f * step);
     }
 
-    TEST(InputReporting, ThePitchLimitKeepsWholeSteps) {
+    TEST(InputReporting, ThePitchStopsStraightUpAndDown) {
         constexpr float step = 0.15f;
         LocalPlayer player;
         Camera camera;
         for (const float direction : {1.0f, -1.0f}) {
             for (int frame = 0; frame < 40; ++frame)
-                ExpectWhole(StepsOf(player, camera, {0, direction * 47 * step}, step));
-            EXPECT_LE(std::abs(camera.pitch), Camera::kPitchLimit);
-            EXPECT_GT(std::abs(camera.pitch), Camera::kPitchLimit - step);
+                StepsOf(player, camera, {0, direction * 47 * step}, step);
+            EXPECT_EQ(camera.pitch, direction * 90.0f);
+            const glm::vec3 look = camera.Direction();
+            EXPECT_NEAR(glm::degrees(std::atan2(look.z, look.x)), camera.yaw, 0.01f)
+                << "the player still faces the same way";
         }
         EXPECT_NEAR(StepsOf(player, camera, {0, step}, step).pitch, 1, 2e-3f)
             << "the way back starts at once";
+    }
+
+    TEST(InputReporting, TheCameraTurnsAsFastAsInTheGame) {
+        EXPECT_NEAR(look::MouseStep(0.5f, 1920), 0.13669f, 1e-4f);
+        EXPECT_NEAR(look::MouseStep(0.5f, 3840), 0.06834f, 1e-4f) << "a wider window turns less";
+        EXPECT_NEAR(look::JavaMouseStep(0.5f), 0.15f, 1e-5f);
+        EXPECT_NEAR(look::StickSpeed(0.5f), 118.098f, 1e-2f);
+        EXPECT_NEAR(look::StickSpeed(1.0f), 546.75f, 1e-2f);
+
+        Options options;
+        options.mouseSensitivity = 0.24f;
+        EXPECT_NEAR(look::MouseStep(options.MouseSlider(2560), 2560), 0.24f, 1e-4f)
+            << "settings from before keep their speed";
+        options.SetMouseSlider(0.7f);
+        EXPECT_FLOAT_EQ(options.MouseSlider(1280), 0.7f);
+        EXPECT_FLOAT_EQ(options.MouseSlider(2560), 0.7f);
+        EXPECT_FLOAT_EQ(options.mouseSensitivity, look::JavaMouseStep(0.7f));
+        options.mouseSensitivity = 0.05f;
+        EXPECT_NEAR(look::MouseStep(options.MouseSlider(1920), 1920), 0.05f, 1e-4f)
+            << "a mod that sets the degrees gets them";
+        EXPECT_NEAR(look::StickSpeed(options.PadSlider()), 170.0f, 0.01f);
+        options.SetPadSlider(0.5f);
+        EXPECT_NEAR(options.PadSlider(), 0.5f, 1e-4f);
+    }
+
+    TEST(InputReporting, MouseCountsFollowTheWindowOnlyInBedrock) {
+        Input input;
+        Options options;
+        options.SetMouseSlider(0.5f);
+        InputManager manager(input, options);
+        input.SetCaptured(true);
+        const auto turn = [&](float width, bool java) {
+            manager.SetLookRules(width, java);
+            input.OnMouseDelta(10, 0);
+            manager.Poll();
+            return manager.Look().yaw;
+        };
+        EXPECT_NEAR(turn(1920, false), 1.3669f, 1e-3f);
+        EXPECT_NEAR(turn(960, false), 2.7338f, 1e-3f);
+        EXPECT_NEAR(turn(1920, true), 1.5f, 1e-4f);
+        EXPECT_NEAR(turn(960, true), 1.5f, 1e-4f);
+    }
+
+    TEST(InputReporting, SticksLeaveTheirDeadZoneFromZero) {
+        EXPECT_EQ(look::AxisPastDeadzone(0.23f, look::kMoveDeadzone), 0.0f);
+        EXPECT_NEAR(look::AxisPastDeadzone(-1.0f, look::kMoveDeadzone), -1.0f, 1e-6f);
+        EXPECT_EQ(look::StickPastDeadzone({0.28f, 0.27f}, look::kLookDeadzone).x, 0.0f);
+        const auto slanted = look::StickPastDeadzone({0.6f, 0.3f}, look::kLookDeadzone);
+        EXPECT_NEAR(slanted.x / slanted.y, 2.0f, 1e-4f) << "the direction of the push stays";
+        EXPECT_NEAR(look::StickPastDeadzone({0, 1}, look::kLookDeadzone).y, 1.0f, 1e-6f);
     }
 
     TEST(InputReporting, FullscreenKeyWorksInMenus) {

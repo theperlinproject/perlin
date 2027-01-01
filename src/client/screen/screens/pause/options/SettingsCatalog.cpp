@@ -792,6 +792,8 @@ namespace perlin::screen {
             for (size_t i = 0; i < kActionCount; ++i)
                 ReplaceAlternates(o.alternateKeys[i], saved.alternateKeys[i], false);
             o.mouseSensitivity = saved.mouseSensitivity;
+            o.mouseLook = saved.mouseLook;
+            o.mouseLookFor = saved.mouseLookFor;
             o.invertMouse = saved.invertMouse;
             o.mouseWheelHotbar = saved.mouseWheelHotbar;
             o.centerCursor = saved.centerCursor;

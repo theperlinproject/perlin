@@ -120,10 +120,13 @@ namespace perlin {
                     if (live && live->Rules().turnsInDouble) {
                         player.JavaLook(camera, look.yaw, look.pitch, options.mouseSensitivity);
                         java::Of(*live).javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
-                    } else if (inputManager.Device() == InputDevice::Mouse) {
-                        player.Look(camera, look, options.mouseSensitivity);
                     } else {
-                        camera.Rotate(look.yaw, look.pitch);
+                        const float scope = player.ScopeLook();
+                        const LookDelta turn{look.yaw * scope, look.pitch * scope};
+                        if (inputManager.Device() == InputDevice::Mouse)
+                            player.Look(camera, turn, inputManager.MouseStep() * scope);
+                        else
+                            camera.Rotate(turn.yaw, turn.pitch);
                     }
                 }
             }

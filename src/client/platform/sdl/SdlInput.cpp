@@ -1,6 +1,7 @@
 #include "client/platform/sdl/SdlAppPlatform.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/bindings/Keys.hpp"
+#include "client/systems/config/LookSpeed.hpp"
 #include "client/systems/input/Input.hpp"
 #include "util/Log.hpp"
 
@@ -856,7 +857,7 @@ void AppPlatform_SDL::HandleEvent(const SDL_Event& e) {
             const float value = static_cast<float>(e.gaxis.value) / static_cast<float>(SDL_JOYSTICK_AXIS_MAX);
             const bool trigger = e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
                                  e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
-            if (trigger ? value > kTriggerThreshold : std::fabs(value) > input->PadDeadzone()) {
+            if (trigger ? value > kTriggerThreshold : std::fabs(value) > input->PadPointerDeadzone()) {
                 input->NoteDevice(perlin::InputDevice::Gamepad);
                 if (touchMode)
                     SetTouchMode(false);
@@ -945,12 +946,8 @@ void AppPlatform_SDL::PumpGamepad() {
     const float rightX = axis(SDL_GAMEPAD_AXIS_RIGHTX), rightY = axis(SDL_GAMEPAD_AXIS_RIGHTY);
     const float leftTrigger = axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER),
                 rightTrigger = axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-    const float deadzone = std::clamp(in.PadDeadzone(), 0.0f, 0.99f);
-    const auto applyDeadzone = [&](float value) {
-        const float magnitude = std::fabs(value);
-        return magnitude <= deadzone
-                   ? 0.0f
-                   : std::copysign(std::min(1.0f, (magnitude - deadzone) / (1.0f - deadzone)), value);
+    const auto applyDeadzone = [deadzone = in.PadPointerDeadzone()](float value) {
+        return perlin::look::AxisPastDeadzone(value, deadzone);
     };
 
     if (in.TextMode() && !in.PadCapture()) {
@@ -980,8 +977,13 @@ void AppPlatform_SDL::PumpGamepad() {
         return;
     }
 
-    in.SetPadMove(applyDeadzone(leftX), applyDeadzone(leftY));
-    in.SetPadLook(applyDeadzone(rightX), applyDeadzone(rightY));
+    const float own = in.PadDeadzone();
+    const float moveDeadzone = own > 0.0f ? own : perlin::look::kMoveDeadzone;
+    in.SetPadMove(perlin::look::AxisPastDeadzone(leftX, moveDeadzone),
+                  perlin::look::AxisPastDeadzone(leftY, moveDeadzone));
+    const auto turn =
+        perlin::look::StickPastDeadzone({rightX, rightY}, own > 0.0f ? own : perlin::look::kLookDeadzone);
+    in.SetPadLook(turn.x, turn.y);
     struct VirtualButton {
         int code;
         bool pressed;

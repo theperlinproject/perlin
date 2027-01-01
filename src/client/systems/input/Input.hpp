@@ -156,8 +156,14 @@ namespace perlin {
         void SetPadDeadzone(float v) {
             padDeadzone = v;
         }
+        // Zero means the dead zones of the game.
         float PadDeadzone() const {
             return padDeadzone;
+        }
+        // For the pointer in menus, and to notice that the controller is in use.
+        float PadPointerDeadzone() const {
+            const float own = padDeadzone;
+            return own > 0.0f ? own : 0.15f;
         }
         bool PadConnected() const {
             return padConnected;
@@ -417,7 +423,7 @@ namespace perlin {
         std::atomic<float> padLookX{0}, padLookY{0};
         std::atomic<bool> padConnected{false};
         std::atomic<bool> padCapture{false};
-        std::atomic<float> padDeadzone{0.15f};
+        std::atomic<float> padDeadzone{0.0f};
         std::atomic<float> mouseX{0}, mouseY{0};
         // One mouse event moves both axes; the mutex keeps them in the same frame.
         std::mutex lookMutex;

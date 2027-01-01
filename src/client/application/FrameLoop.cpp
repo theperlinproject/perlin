@@ -508,6 +508,9 @@ namespace perlin {
         auto& mouseMods = mods::ModManager::Instance();
         inputManager.SetPluginGrab(mouseMods.GrabsMouse(), mouseMods.GrabsKeyboard());
         const GameSession* live = OwnedSession();
+        int windowWidth = 0, windowHeight = 0;
+        platform->GetFramebufferSize(windowWidth, windowHeight);
+        inputManager.SetLookRules(static_cast<float>(windowWidth), live && live->Rules().turnsInDouble);
         if (input.Captured() && live && live->Connection().InGame() && !replayCtl.Playing() &&
             mouseMods.WantsEvent(abi::Event::MouseButton)) {
             inputManager.Poll([&](int button, bool down, float x, float y) {

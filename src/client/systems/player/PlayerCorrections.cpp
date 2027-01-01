@@ -211,7 +211,7 @@ namespace perlin {
         if (motion.plainMove) {
             FollowServer(motion);
             camera.yaw = CameraYaw(motion.yaw);
-            camera.pitch = std::clamp(BedrockPitch(motion.pitch), -89.0f, 89.0f);
+            camera.pitch = std::clamp(BedrockPitch(motion.pitch), -Camera::kPitchLimit, Camera::kPitchLimit);
             return;
         }
         const bool replayed =
@@ -230,7 +230,7 @@ namespace perlin {
         }
         if (motion.hasRotation) {
             camera.yaw = CameraYaw(motion.yaw);
-            camera.pitch = std::clamp(BedrockPitch(motion.pitch), -89.0f, 89.0f);
+            camera.pitch = std::clamp(BedrockPitch(motion.pitch), -Camera::kPitchLimit, Camera::kPitchLimit);
         }
     }
 

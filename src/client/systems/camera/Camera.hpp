@@ -22,7 +22,7 @@ namespace perlin {
             mode = static_cast<PerspectiveMode>((static_cast<int>(mode) + 1) % 3);
         }
 
-        static constexpr float kPitchLimit = 89.0f;
+        static constexpr float kPitchLimit = 90.0f;
 
         void Rotate(float yawDelta, float pitchDelta) {
             yaw += yawDelta;
@@ -32,7 +32,9 @@ namespace perlin {
         glm::vec3 Direction() const {
             const float yr = glm::radians(yaw);
             const float pr = glm::radians(pitch);
-            return {std::cos(yr) * std::cos(pr), std::sin(pr), std::sin(yr) * std::cos(pr)};
+            // Straight up and down still point a little to where the player faces.
+            const float flat = std::max(std::cos(pr), 1e-6f);
+            return {std::cos(yr) * flat, std::sin(pr), std::sin(yr) * flat};
         }
 
         float thirdPersonDistance = 5.0f;

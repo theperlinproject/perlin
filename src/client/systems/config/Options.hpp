@@ -149,7 +149,14 @@ namespace perlin {
         float fov = 70.0f;
         float gamma = 0.5f;
         std::string shaderPack;
+        // Degrees per mouse count, as Java turns. Bedrock turns by the slider below.
         float mouseSensitivity = 0.15f;
+        // The place of the slider, and the sensitivity it was set for. When that one has changed
+        // since, or there is none yet, the slider is the one that turns as fast.
+        float mouseLook = 0.0f;
+        float mouseLookFor = 0.0f;
+        float MouseSlider(float windowWidth) const;
+        void SetMouseSlider(float slider);
         bool invertMouse = false;
         bool mouseWheelHotbar = true;
         std::string server = "127.0.0.1:19132";
@@ -304,11 +311,17 @@ namespace perlin {
         bool HasAlternate(Action action, const Binding& key) const {
             return std::ranges::contains(alternateKeys[static_cast<size_t>(action)], key);
         }
+        // Times 170 degrees per second with the stick held all the way.
         float padSensitivity = 1.0f;
-        float padDeadzone = 0.15f;
+        // Zero takes the dead zones of the game.
+        float padDeadzone = 0.0f;
+        float PadSlider() const;
+        void SetPadSlider(float slider);
         bool padInvertY = false;
         bool padVibration = true;
+        static constexpr float kMinPadSensitivity = 0.02f;
         static constexpr float kMaxPadSensitivity = 10.0f;
+        static constexpr float kMinMouseSensitivity = 0.005f;
         // The pointer that a gamepad moves in menus. What it points at is lit either way.
         bool padHideCursor = false;
         static constexpr float kMinTouchSensitivity = 0.1f, kMaxTouchSensitivity = 10.0f;
