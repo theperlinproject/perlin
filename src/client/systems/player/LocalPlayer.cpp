@@ -213,9 +213,9 @@ namespace perlin {
         const double t = std::clamp(accumulator / physics::kTickSeconds, 0.0, 1.0);
         const glm::dvec3 offset = correctionOffset.Sample(t);
         eyeOffset = rules.standingEye - eyeLevel.Drop(static_cast<float>(t));
-        camera.x = static_cast<float>(previous.x + (state.x - previous.x) * t + offset.x);
-        camera.y = static_cast<float>(previous.y + (state.y - previous.y) * t + offset.y) + eyeOffset;
-        camera.z = static_cast<float>(previous.z + (state.z - previous.z) * t + offset.z);
+        camera.Place({previous.x + (state.x - previous.x) * t + offset.x,
+                      previous.y + (state.y - previous.y) * t + offset.y + eyeOffset,
+                      previous.z + (state.z - previous.z) * t + offset.z});
     }
 
     void LocalPlayer::WatchPlacement(const session::ServerMotion& motion) {

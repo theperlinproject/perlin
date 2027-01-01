@@ -1,5 +1,6 @@
 #include "client/systems/camera/CameraEffects.hpp"
 #include "client/systems/camera/Camera.hpp"
+#include "client/systems/renderer/gpu/passes/CameraSpace.hpp"
 
 #include <gtest/gtest.h>
 #include <cmath>
@@ -500,4 +501,24 @@ namespace {
         EXPECT_TRUE(At(fx.Pose().position, {1, 2, 3}))
             << "boom offset instructions do not translate a stationary free camera";
     }
+}
+
+TEST(CameraPrecision, KeepsThePositionFarFromTheMiddleOfTheWorld) {
+    perlin::Camera camera;
+    camera.Place({100000.123456, 70.5, -250000.654321});
+    EXPECT_DOUBLE_EQ(camera.ExactEye().x, 100000.123456);
+    EXPECT_DOUBLE_EQ(camera.ExactEye().z, -250000.654321);
+    EXPECT_EQ(camera.EyePosition(), glm::vec3(camera.ExactEye()));
+    camera.x = 12.0f;
+    EXPECT_DOUBLE_EQ(camera.ExactEye().x, 12.0) << "a position set by hand counts";
+    EXPECT_DOUBLE_EQ(camera.ExactEye().z, -250000.654321);
+}
+
+TEST(CameraPrecision, ObjectsAreDrawnFromTheExactCamera) {
+    const glm::dvec3 eye(300000.01, 64.0, 0.0);
+    const glm::vec3 rounded(eye), rest(eye - glm::dvec3(rounded));
+    const glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(300002.0f, 64.0f, 1.0f));
+    const auto from = perlin::gpu::FromCamera(model, glm::value_ptr(rounded), glm::value_ptr(rest));
+    EXPECT_NEAR(from[3].x, 1.99, 1e-4);
+    EXPECT_NEAR(from[3].z, 1.0, 1e-6);
 }

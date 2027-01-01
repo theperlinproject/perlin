@@ -816,7 +816,8 @@ namespace perlin {
         } else if (!conduit::stream_instances(stream, quads, &ParticleQuadInstance::geometry)) {
             return false;
         }
-        const glm::mat4 matrix = gpu::FromCamera(glm::make_mat4(draw.model), frame.cameraPosition);
+        const glm::mat4 matrix =
+            gpu::FromCamera(glm::make_mat4(draw.model), frame.cameraPosition, frame.cameraRest);
         float rows[16];
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c)
@@ -898,7 +899,8 @@ namespace perlin {
                 }
         std::memcpy(verts.data, corners.data(), cornerBytes);
         std::memcpy(inds.data, indices.data(), indexCount * sizeof(uint32_t));
-        const glm::dvec3 camera(frame.cameraPosition[0], frame.cameraPosition[1], frame.cameraPosition[2]);
+        const glm::dvec3 camera =
+            glm::dvec3(glm::make_vec3(frame.cameraPosition)) + glm::dvec3(glm::make_vec3(frame.cameraRest));
         for (size_t i = 0; i < sheets; ++i) {
             const auto* quad = quads.data() + i * kVerticesPerQuad;
             const auto at = [&](int corner) {
@@ -1097,7 +1099,8 @@ namespace perlin {
         const bool world = layer == UiLayer::World || layer == UiLayer::WorldLate;
         const bool entityView =
             world || layer == UiLayer::Hand || layer == UiLayer::Doll || layer == UiLayer::HudDoll;
-        const glm::mat4 placement = world ? gpu::FromCamera(modelMatrix, frame.cameraPosition) : modelMatrix;
+        const glm::mat4 placement =
+            world ? gpu::FromCamera(modelMatrix, frame.cameraPosition, frame.cameraRest) : modelMatrix;
         const DrawMaterial domain =
             draw.material == DrawMaterial::Auto && entityView ? DrawMaterial::Entity : draw.material;
         const bool effect = draw.effect && !glint && !entityView && ProgramIndex(Program::UiEffect) >= 0;

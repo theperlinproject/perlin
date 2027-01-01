@@ -39,16 +39,31 @@ namespace perlin {
 
         float avoidanceVelocity = 0.0f;
 
-        glm::vec3 EyePosition() const {
-            const glm::vec3 dir = Direction();
-            glm::vec3 eye(x, y, z);
+        void Place(const glm::dvec3& at) {
+            placed = at;
+            x = static_cast<float>(at.x);
+            y = static_cast<float>(at.y);
+            z = static_cast<float>(at.z);
+        }
 
-            const float distance = thirdPersonDistance < 0.0f ? 5.0f : thirdPersonDistance;
+        // Far from the middle of the world a float moves in steps that are seen as a shaking picture: 8 mm
+        // at 100000 blocks. This eye keeps what the coordinates above lose, unless they were set by hand.
+        glm::dvec3 ExactEye() const {
+            const auto exact = [](double at, float rounded) {
+                return static_cast<float>(at) == rounded ? at : static_cast<double>(rounded);
+            };
+            glm::dvec3 eye(exact(placed.x, x), exact(placed.y, y), exact(placed.z, z));
+
+            const double distance = thirdPersonDistance < 0.0f ? 5.0 : thirdPersonDistance;
             if (mode == PerspectiveMode::ThirdPersonBack)
-                eye -= dir * distance;
+                eye -= glm::dvec3(Direction()) * distance;
             else if (mode == PerspectiveMode::ThirdPersonFront)
-                eye += dir * distance;
+                eye += glm::dvec3(Direction()) * distance;
             return eye;
+        }
+
+        glm::vec3 EyePosition() const {
+            return glm::vec3(ExactEye());
         }
 
         glm::vec3 ViewDirection() const {
@@ -97,5 +112,8 @@ namespace perlin {
             Matrices(view, proj);
             return proj * view;
         }
+
+    private:
+        glm::dvec3 placed{0.0};
     };
 }

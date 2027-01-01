@@ -5,9 +5,10 @@
 
 // World coordinates are too coarse for 32-bit floats: the graphics card gets positions from the camera.
 namespace perlin::gpu {
-    inline glm::mat4 FromCamera(glm::mat4 model, const float camera[3]) {
+    // The rest is subtracted last: the two big numbers leave a small one, which has room for it.
+    inline glm::mat4 FromCamera(glm::mat4 model, const float camera[3], const float rest[3]) {
         for (int axis = 0; axis < 3; ++axis)
-            model[3][axis] -= camera[axis];
+            model[3][axis] = model[3][axis] - camera[axis] - rest[axis];
         return model;
     }
 

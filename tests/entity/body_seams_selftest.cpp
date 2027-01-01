@@ -301,7 +301,8 @@ TEST(BodySeams, PartsStayTogetherFarFromTheOrigin) {
         glm::mat4 actor = glm::translate(glm::mat4(1.0f), glm::vec3(away + 0.3f, 64.0f, 0.1f - away));
         actor = glm::rotate(actor, 0.7f, glm::vec3(0, 1, 0));
         actor = glm::scale(actor, glm::vec3(0.9375f / 16.0f));
-        const glm::mat4 placed = gpu::FromCamera(actor, &eye.x);
+        const glm::vec3 rest(0.0f); // the eye is exact here
+        const glm::mat4 placed = gpu::FromCamera(actor, &eye.x, &rest.x);
         const Geometry body = playerModel(false);
         const Pose pose = motions().front().pose(0.3f, body);
         std::vector<glm::mat4> bones;

@@ -19,14 +19,15 @@ namespace perlin::gpu {
         }
         struct Scene {
             std::array<float, 16> projection{};
-            std::array<float, 3> camera{};
+            std::array<float, 3> camera{}, cameraRest{};
             std::array<float, 24> planes{};
             uint64_t mesh = 0, cave = 0;
             int radius = 0;
             bool cavesEnabled = false;
             bool SameView(const Scene& other) const {
-                return camera == other.camera && projection == other.projection && planes == other.planes &&
-                       radius == other.radius && cavesEnabled == other.cavesEnabled;
+                return camera == other.camera && cameraRest == other.cameraRest &&
+                       projection == other.projection && planes == other.planes && radius == other.radius &&
+                       cavesEnabled == other.cavesEnabled;
             }
         };
         struct Lighting {

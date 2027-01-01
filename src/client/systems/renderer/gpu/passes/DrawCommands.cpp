@@ -898,6 +898,7 @@ namespace perlin {
             params.cameraPosition[0], params.cameraPosition[1], params.cameraPosition[2],
             gpu::DynamicLightRadiusSquared(params.dynLights, dynCount, params.dynColors)};
         uni.Set("u_camera", camera, 4);
+        uni.Vec4("u_cameraRest", params.cameraRest[0], params.cameraRest[1], params.cameraRest[2], 0.0f);
         // A half on top of the count says that the lights have colours. Everything else cuts it off.
         const float colored = dynCount && params.dynColored ? 0.5f : 0.0f;
         const float dyn[4] = {static_cast<float>(params.dynMode), static_cast<float>(dynCount) + colored,

@@ -1012,6 +1012,7 @@ namespace perlin {
         Replay::Scene scene;
         std::copy_n(glm::value_ptr(world.proj), 16, scene.projection.begin());
         std::copy_n(frame.cameraPosition, 3, scene.camera.begin());
+        std::copy_n(frame.cameraRest, 3, scene.cameraRest.begin());
         std::memcpy(scene.planes.data(), frustum.planes, sizeof(frustum.planes));
         scene.mesh = meshes.MeshEpoch();
         scene.cave = meshes.CaveEpoch();

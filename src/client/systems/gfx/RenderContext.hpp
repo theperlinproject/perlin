@@ -158,6 +158,8 @@ namespace perlin {
         bool measureFrameStages = false;
         ThreadPool* frameWorkers = nullptr;
         float cameraPosition[3];
+        // What the floats above lose of the real position.
+        float cameraRest[3]{};
         float fogColor[4];
         float environmentalFogStart;
         float environmentalFogEnd;

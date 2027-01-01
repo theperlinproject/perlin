@@ -539,6 +539,7 @@ namespace perlin::worldview {
         std::copy_n(glm::value_ptr(camera.RelativeViewProjection()), 16, params.relativeViewProjection);
         params.hasRelativeViewProjection = true;
         std::copy_n(glm::value_ptr(eye), 3, params.cameraPosition);
+        std::copy_n(glm::value_ptr(glm::vec3(camera.ExactEye() - glm::dvec3(eye))), 3, params.cameraRest);
         std::copy_n(glm::value_ptr(fog.color), 4, params.fogColor);
         params.environmentalFogStart = fog.environmentalStart;
         params.environmentalFogEnd = fog.environmentalEnd;
