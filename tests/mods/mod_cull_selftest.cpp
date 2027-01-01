@@ -1,5 +1,6 @@
 #include "client/features/mods/CullLists.hpp"
 #include "client/features/mods/CullSight.hpp"
+#include "client/features/worldview/ActorSight.hpp"
 #include "client/systems/gfx/Frustum.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -29,6 +30,27 @@ namespace {
         EXPECT_TRUE(sight.Visible({{0, 0, 5}, {1, 1, 6}})) << "the front of an opaque block is seen";
         EXPECT_TRUE(sight.Visible({{0, 1, 0}, {1, 2, 1}})) << "around the eye";
         EXPECT_TRUE(sight.Visible({{0, 0, -9}, {1, 2, -8}})) << "nothing stands behind the eye";
+    }
+
+    TEST(ActorSight, HidesLateAndShowsAtOnce) {
+        perlin::worldview::ActorSight<Wall> sight;
+        const glm::dvec3 eye(0.5, 1.6, 0.5), size(0.8, 1.9, 0.8);
+        const glm::dvec3 front(0, 0, 3), back(0, 0, 8);
+        const auto hidden = [&](double now, const glm::dvec3& at, uint64_t id = 8) {
+            sight.Begin(eye, now);
+            return sight.Hidden(id, at, at + size);
+        };
+        EXPECT_FALSE(sight.Hidden(8, back, back + size)) << "nobody is hidden before the first frame";
+        EXPECT_TRUE(hidden(1.0, back));
+        EXPECT_FALSE(hidden(1.0, front, 9)) << "each has its own answer";
+        EXPECT_FALSE(hidden(1.005, front)) << "steps out of cover";
+        EXPECT_FALSE(hidden(1.05, back)) << "and may go on for a moment behind it";
+        EXPECT_TRUE(hidden(1.2, back));
+        sight.blocks.holes.push_back({0, 1});
+        EXPECT_FALSE(hidden(1.205, back)) << "somebody opened the wall";
+        EXPECT_FALSE(hidden(0.5, back)) << "a clock that starts again asks again";
+        sight.Clear();
+        EXPECT_FALSE(sight.Hidden(8, back, back + size));
     }
 
     TEST(CullSight, FindsAHoleOfOneBlockAnywhere) {

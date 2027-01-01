@@ -368,6 +368,8 @@ namespace perlin {
             std::lock_guard lock(cullArea->mutex);
             hidden = cullArea->hidden;
         }
+        if (!hidden->sections.empty())
+            in.behindBlocks = nullptr; // what is not drawn hides nothing
         const mods::Visuals& look = visualArea->now;
         frame.armor = look.show.armor;
         frame.signText = look.show.signsText;

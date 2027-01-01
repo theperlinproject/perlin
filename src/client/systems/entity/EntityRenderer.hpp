@@ -115,6 +115,9 @@ namespace perlin::entity {
 
             float partialTick = 1.0f;
             bool replay = false;
+            // Whether solid blocks hide a box completely. Its actor keeps its name, which shows through
+            // walls, but needs no pose and no draw.
+            std::function<bool(uint64_t id, const glm::dvec3& lo, const glm::dvec3& hi)> behindBlocks;
             // How long the models that appear for the first time may take. Once it is used up, the others
             // wait for the next frames. Zero draws them all at once.
             double newModelsMs = 0.0;
@@ -483,7 +486,9 @@ namespace perlin::entity {
             Pose pose = Pose::Unchecked;
             float scale = 1.0f;
             PluginCull::Actor plugin = PluginCull::Actor::Draw;
+            bool behindBlocks = false;
         };
+        bool BehindBlocks(const Entity& e, const PreparedActor& actor, const FrameIn& in) const;
         AnimationSet animations;
         void ChooseAnimations(const FrameIn& in) {
             animations =

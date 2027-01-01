@@ -1,4 +1,5 @@
 #include "client/systems/particle/BlockHitEvent.hpp"
+#include "util/Env.hpp"
 #include "client/features/mods/ModTiming.hpp"
 #include "client/features/mods/ModVisuals.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
@@ -13,6 +14,7 @@
 #include "client/systems/entity/BlockEntityView.hpp"
 #include "client/systems/particle/TerrainTile.hpp"
 
+#include <chrono>
 #include <algorithm>
 #include <array>
 #include <limits>
@@ -51,6 +53,7 @@ namespace perlin::worldview {
         entity::EntityRenderer::FrameIn ein = BuildEntityFrameIn(f, stage, firstPerson);
         AttachBlockCracks(f, stage, ein);
         AttachEntityLighting(f, stage, entityLevel, ein);
+        AttachSight(f, stage, entityLevel, ein);
         modHost.PrepareModRender(ein);
         modHost.PrepareModCull(ein);
         modHost.PrepareModPerformance(ein);
@@ -66,6 +69,24 @@ namespace perlin::worldview {
         RenderWeather(f, stage);
         frame::ProfileScope p(frame::Profiler::BlockEntities);
         RenderBlockEntityPass(f, stage, entityLevel, ein);
+    }
+
+    // Shadows, reflections and the free camera of a replay can show what blocks hide from the player.
+    void EntityPass::AttachSight(const FrameContext& f, const Stage& stage, const Level& entityLevel,
+                                 entity::EntityRenderer::FrameIn& ein) {
+        static const bool disabled = PERLIN_ENV("PERLIN_NO_ACTOR_SIGHT") != nullptr;
+        const auto library = stage.levelRenderer.LiveBlocks();
+        if (disabled || !f.live || ein.replay || f.worldCapture || ein.selfShadow ||
+            stage.renderer.WantsRayVolume() || !library || !library->Ready()) {
+            sight.Clear();
+            sight.blocks.Clear();
+            return;
+        }
+        sight.blocks.Begin(entityLevel, library, {});
+        sight.Begin(ein.camera, std::chrono::duration<double>(f.frameStart.time_since_epoch()).count());
+        ein.behindBlocks = [this](uint64_t id, const glm::dvec3& lo, const glm::dvec3& hi) {
+            return sight.Hidden(id, lo, hi);
+        };
     }
 
     // A rocket that pulls somebody flies with them, whatever place the server told last.

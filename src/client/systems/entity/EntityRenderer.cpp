@@ -567,6 +567,26 @@ namespace perlin::entity {
         return reach;
     }
 
+    bool EntityRenderer::BehindBlocks(const Entity& e, const PreparedActor& actor, const FrameIn& in) const {
+        if (!in.behindBlocks || !actor.view || e.isSelf || e.isItem || actor.hidden || actor.style ||
+            actor.plugin != PluginCull::Actor::Draw || actor.look->model != ActorModel::Rig)
+            return false;
+        // Only a model that was built once tells how large it is.
+        const View& v = *actor.view;
+        if (!v.init || v.cachedLayers.empty())
+            return false;
+        constexpr double kMargin = 0.2; // moves and swings until it is asked again
+        const auto reach = ReachOf(e, actor, true);
+        const double around = reach.around + kMargin;
+        const glm::dvec3 lo = v.pos - glm::dvec3(around, reach.below + kMargin, around);
+        const glm::dvec3 hi = v.pos + glm::dvec3(around, reach.above + kMargin, around);
+        if (in.frustum && !in.frustum->Visible(static_cast<float>(lo.x), static_cast<float>(lo.y),
+                                               static_cast<float>(lo.z), static_cast<float>(hi.x),
+                                               static_cast<float>(hi.y), static_cast<float>(hi.z)))
+            return false;
+        return in.behindBlocks(e.runtimeId, lo, hi);
+    }
+
     EntityRenderer::ActorVisibility EntityRenderer::CheckActorVisibility(const Entity& e,
                                                                          const PreparedActor& actor,
                                                                          const FrameIn& in) const {
@@ -903,7 +923,8 @@ namespace perlin::entity {
         actor.visibility = CheckActorVisibility(e, actor, in);
         if ((actor.hidden && !actor.equipment) || actor.visibility.tooFar ||
             actor.visibility.outsideFrustum || e.isItem || actor.look->model != ActorModel::Rig ||
-            (actor.style && actor.style->hidden) || actor.plugin != PluginCull::Actor::Draw)
+            (actor.style && actor.style->hidden) || actor.plugin != PluginCull::Actor::Draw ||
+            actor.behindBlocks)
             return false;
         if (!PoseReusable(e, *actor.look, v, in, actor.visibility.distanceSquared))
             return true;
@@ -1067,6 +1088,10 @@ namespace perlin::entity {
         QueueNameTag(e, look, v, style, visibility.distanceSquared, in);
         if ((modelHidden && !equipmentVisible) || pluginHides)
             return;
+        if (actor.behindBlocks) {
+            culled++;
+            return;
+        }
         if (look.Block() && itemRenderer)
             DrawBlockEntity(e, look, v, in);
         else if (e.isItem) {
@@ -1208,6 +1233,7 @@ namespace perlin::entity {
                 }
                 PreparedActor actor = PrepareActor(e, look, in);
                 actor.plugin = plugin;
+                actor.behindBlocks = world && BehindBlocks(e, actor, in);
                 return actor;
             };
             const auto render = [&](const Entity& e, const PreparedActor& actor, bool advanced) {

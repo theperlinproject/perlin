@@ -4,6 +4,7 @@
 #include "client/features/interaction/PlayerInteraction.hpp"
 #include "client/features/mods/ModHost.hpp"
 #include "client/features/replay/Studio.hpp"
+#include "client/features/worldview/ActorSight.hpp"
 #include "client/features/worldview/Stage.hpp"
 #include "client/platform/AppPlatform.hpp"
 #include "client/screen/ScreenHost.hpp"
@@ -72,6 +73,8 @@ namespace perlin::worldview {
         void AttachBlockCracks(FrameContext& f, const Stage& stage, entity::EntityRenderer::FrameIn& ein);
         void AttachEntityLighting(FrameContext& f, const Stage& stage, Level& entityLevel,
                                   entity::EntityRenderer::FrameIn& ein);
+        void AttachSight(const FrameContext& f, const Stage& stage, const Level& entityLevel,
+                         entity::EntityRenderer::FrameIn& ein);
         void RenderBlockEntityPass(FrameContext& f, const Stage& stage, const Level& entityLevel,
                                    const entity::EntityRenderer::FrameIn& ein);
         void TickParticles(FrameContext& f, const Stage& stage, Level& entityLevel,
@@ -98,6 +101,7 @@ namespace perlin::worldview {
         LocalPlayer& player;
         replay::ReplayController& replayCtl;
 
+        ActorSight<mods::cull::Blocks> sight;
         // Four candidates per bucket bound lookup and eviction work on moving crowds.
         std::vector<std::array<EntityLightEntry, 4>> entityLight{1024};
         struct GroundSample {
