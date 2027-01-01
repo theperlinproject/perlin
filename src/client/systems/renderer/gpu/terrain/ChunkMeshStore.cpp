@@ -735,6 +735,10 @@ namespace perlin::gpu {
             if (pressured && !memoryPressure)
                 InvalidateGatheredTerrain();
             memoryPressure = pressured;
+            // The spare page is asked for when the last one is taken. Memory can be short at that moment,
+            // and without another try the next page would be made in the middle of a frame.
+            if (!trimming && !pages.empty())
+                PrefetchTerrain();
         }
         if (trimming || memoryPressure)
             DiscardPrefetch(false);
