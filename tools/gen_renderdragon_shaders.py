@@ -350,9 +350,10 @@ vec2 v_texcoord0 : TEXCOORD0;
         if base == 'sky':
             call = 'mix(u_modulator, u_fogColor, linearFog(length(v_color0.xyz), 0.0, u_fogSky.x) * u_fogColor.a), v_texcoord0'
 
-            suffix = ('vec2 ditherPos = gl_FragCoord.xy;\n'
-                      'float ditherA = fract(52.9829189 * fract(dot(ditherPos, vec2(0.06711056, 0.00583715))));\n'
-                      'float ditherB = fract(52.9829189 * fract(dot(ditherPos + vec2(17.0, 31.0), vec2(0.06711056, 0.00583715))));\n'
+            suffix = ('float ditherAt = dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715));\n'
+                      'float ditherA = fract(52.9829189 * fract(ditherAt));\n'
+                      '// The same pattern, moved by (17, 31) pixels.\n'
+                      'float ditherB = fract(52.9829189 * fract(ditherAt + 1.32183117));\n'
                       'color.rgb += vec3_splat((ditherA + ditherB - 1.0) / 255.0);')
         fragment('fs_' + base, family, render_pass, sky_io, sky_args, prefix, call, suffix,
                  samples={'s_SunMoonTexture': 'rdSky'})

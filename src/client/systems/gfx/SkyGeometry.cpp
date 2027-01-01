@@ -70,6 +70,13 @@ namespace perlin {
         return out;
     }
 
+    std::vector<PositionVertex> BuildBelowSky(const std::vector<PositionVertex>& disc) {
+        std::vector<PositionVertex> out{{0.0f, -512.0f, 0.0f}};
+        // The other way around, because this side is seen from above.
+        out.insert(out.end(), disc.rbegin(), disc.rend() - 1);
+        return out;
+    }
+
     std::vector<ColorVertex> BuildSunriseFan() {
         std::vector<ColorVertex> out;
         out.push_back({0.0f, 100.0f, 0.0f, PackWhite(1.0f)});
@@ -300,9 +307,9 @@ namespace perlin {
             return static_cast<int>(std::ceil(static_cast<float>(rangeChunks * 16) / kCloudCellSize));
         }
 
-        void AddCloudFace(CloudMesh& mesh, float x, float z, float size, Direction direction, bool inside,
-                          float shade) {
-            const float xs[2] = {x, size + x}, ys[2] = {0.0f, kCloudCellHeight}, zs[2] = {z, size + z};
+        void AddCloudFace(CloudMesh& mesh, float x, float z, float width, float depth, Direction direction,
+                          bool inside, float shade) {
+            const float xs[2] = {x, width + x}, ys[2] = {0.0f, kCloudCellHeight}, zs[2] = {z, depth + z};
             const size_t first = mesh.vertices.size();
             mesh.vertices.resize(first + 4);
             TextureVertex* face = &mesh.vertices[first];
@@ -378,12 +385,15 @@ namespace perlin {
             return mask[static_cast<size_t>(columns[rx + extent + 1]) +
                         static_cast<size_t>(rows[rz + extent + 1]) * texture.width] != 0;
         };
+        // From above or below, the flat side of the clouds hides every wall behind it and never itself.
+        // It goes first, in faces as big as the blocks that are culled together.
+        const bool flatSideFirst = !frame.bedrock && (!fancy || frame.position != CloudCameraPos::Inside);
         const auto buildCell = [&](int rx, int rz) {
             if (!solid(rx, rz))
                 return;
             const float x = static_cast<float>(rx) * size, z = static_cast<float>(rz) * size;
             const auto face = [&](Direction direction, bool inside = false) {
-                AddCloudFace(mesh, x, z, size, direction, inside,
+                AddCloudFace(mesh, x, z, size, size, direction, inside,
                              frame.bedrock ? kBedrockShade[direction]
                              : fancy       ? kFaceShade[direction]
                                            : 1.0f);
@@ -405,14 +415,12 @@ namespace perlin {
                     face(East);
                 return;
             }
-            if (!fancy) {
-                face(Down);
+            if (!fancy)
                 return;
-            }
-            if (frame.position != CloudCameraPos::Below)
+            if (!flatSideFirst) {
                 face(Up);
-            if (frame.position != CloudCameraPos::Above)
                 face(Down);
+            }
             if (rz > 0 && !solid(rx, rz - 1))
                 face(North);
             if (rz < 0 && !solid(rx, rz + 1))
@@ -425,13 +433,10 @@ namespace perlin {
                 for (int d = 0; d < 6; d++)
                     face(static_cast<Direction>(d), true);
         };
-        const auto tryBuild = [&](int rx, int rz) {
-            const auto before = static_cast<uint32_t>(mesh.vertices.size() / 4);
-            buildCell(rx, rz);
+        const auto recordFaces = [&](int bx, int bz, uint32_t before) {
             const auto after = static_cast<uint32_t>(mesh.vertices.size() / 4);
             if (after == before)
                 return;
-            const int bx = FloorDiv(rx, kCloudCullBlockCells), bz = FloorDiv(rz, kCloudCullBlockCells);
             uint32_t& block =
                 blockAt[static_cast<size_t>(bz - minBlock) * side + static_cast<size_t>(bx - minBlock)];
             if (block == noBlock) {
@@ -440,6 +445,11 @@ namespace perlin {
             }
             mesh.blocks[block].faceCount += after - before;
             mesh.cells.push_back({before, after - before, block});
+        };
+        const auto tryBuild = [&](int rx, int rz) {
+            const auto before = static_cast<uint32_t>(mesh.vertices.size() / 4);
+            buildCell(rx, rz);
+            recordFaces(FloorDiv(rx, kCloudCullBlockCells), FloorDiv(rz, kCloudCullBlockCells), before);
         };
 
         if (frame.bedrock) {
@@ -450,10 +460,48 @@ namespace perlin {
             return mesh;
         }
 
+        const auto inRange = [&](int rx, int rz) {
+            return rx * rx + rz * rz <= radiusCells * radiusCells;
+        };
+        const auto buildFlatSide = [&](int bx, int bz) {
+            constexpr int cells = kCloudCullBlockCells;
+            const int firstX = bx * cells, firstZ = bz * cells;
+            bool open[cells][cells] = {};
+            for (int z = 0; z < cells; z++)
+                for (int x = 0; x < cells; x++)
+                    open[z][x] = inRange(firstX + x, firstZ + z) && solid(firstX + x, firstZ + z);
+            const Direction direction = fancy && frame.position == CloudCameraPos::Above ? Up : Down;
+            for (int z = 0; z < cells; z++)
+                for (int x = 0; x < cells; x++) {
+                    if (!open[z][x])
+                        continue;
+                    int wide = 1, deep = 1;
+                    while (x + wide < cells && open[z][x + wide])
+                        wide++;
+                    while (z + deep < cells &&
+                           std::count(open[z + deep] + x, open[z + deep] + x + wide, true) == wide)
+                        deep++;
+                    for (int row = z; row < z + deep; row++)
+                        std::fill_n(open[row] + x, wide, false);
+                    AddCloudFace(mesh, static_cast<float>(firstX + x) * size,
+                                 static_cast<float>(firstZ + z) * size, static_cast<float>(wide) * size,
+                                 static_cast<float>(deep) * size, direction, false,
+                                 fancy ? kFaceShade[direction] : 1.0f);
+                }
+        };
+        if (flatSideFirst) {
+            const int lastBlock = FloorDiv(extent, kCloudCullBlockCells);
+            for (int bz = minBlock; bz <= lastBlock; bz++)
+                for (int bx = minBlock; bx <= lastBlock; bx++) {
+                    const auto before = static_cast<uint32_t>(mesh.vertices.size() / 4);
+                    buildFlatSide(bx, bz);
+                    recordFaces(bx, bz, before);
+                }
+        }
         for (int ring = 0; ring <= 2 * radiusCells; ring++)
             for (int rx = -ring; rx <= ring; rx++) {
                 const int rz = ring - std::abs(rx);
-                if (rz < 0 || rz > radiusCells || rx * rx + rz * rz > radiusCells * radiusCells)
+                if (rz < 0 || rz > radiusCells || !inRange(rx, rz))
                     continue;
                 if (rz != 0)
                     tryBuild(rx, -rz);

@@ -76,6 +76,8 @@ namespace perlin {
     constexpr int kCloudTicksPerCell = 400;
 
     std::vector<PositionVertex> BuildSkyDisc(float y);
+    // Shares its rim with the disc above the camera. Together they are in the way of every direction once.
+    std::vector<PositionVertex> BuildBelowSky(const std::vector<PositionVertex>& disc);
     std::vector<ColorVertex> BuildSunriseFan();
     std::vector<PositionVertex> BuildStars();
     std::vector<TextureVertex> BuildSunQuad();

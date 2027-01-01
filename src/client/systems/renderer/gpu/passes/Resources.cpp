@@ -209,6 +209,7 @@ namespace perlin {
         };
         topSky = upload(toTerrain(topSkyV), "sky top");
         bottomSky = upload(toTerrain(BuildSkyDisc(-16.0f)), "sky bottom");
+        belowSky = upload(toTerrain(BuildBelowSky(topSkyV)), "below the sky");
         {
             std::vector<PositionVertex> box;
             box.reserve(8);
@@ -284,9 +285,10 @@ namespace perlin {
         fgenBlocked = false;
         post.failed = false;
         DestroyShadows();
-        for (conduit::buffer_handle* b : {&topSky, &bottomSky, &skyBox, &skyBoxIdx, &screenTri, &starVerts,
-                                          &starIdx, &sunriseVerts, &sunriseIdx, &sunVerts, &moonVerts,
-                                          &quadIdx, &fanIdx, &customSkyBox, &customSkyCube, &endSkyBox}) {
+        for (conduit::buffer_handle* b :
+             {&topSky, &bottomSky, &belowSky, &skyBox, &skyBoxIdx, &screenTri, &starVerts, &starIdx,
+              &sunriseVerts, &sunriseIdx, &sunVerts, &moonVerts, &quadIdx, &fanIdx, &customSkyBox,
+              &customSkyCube, &endSkyBox}) {
             if (*b) {
                 gpu.ForgetBuffer(*b);
                 dev.destroy(*b);
@@ -417,7 +419,8 @@ namespace perlin {
         worldCapturePending.store(true, std::memory_order_release);
     }
 
-    void RenderContext_rhi::ResolveCapture(conduit::command_list& list, const Target& target, bool worldOnly) {
+    void RenderContext_rhi::ResolveCapture(conduit::command_list& list, const Target& target,
+                                           bool worldOnly) {
         std::vector<CaptureSink> sinks;
         std::vector<std::string> shots;
         {

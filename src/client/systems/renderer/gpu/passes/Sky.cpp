@@ -322,26 +322,30 @@ namespace perlin {
     }
 
     // Clearing the window to the colour of the fog writes every pixel, and on most frames nearly all of them
-    // are drawn over. Only a clear to the fixed colour of a texture is free.
-    void RenderContext_rhi::FillBehindTerrain() {
+    // are drawn over. Only a clear to the fixed colour of a texture is free. The disc of the sky covers the
+    // directions above the horizon, and this covers the rest with the same pipeline.
+    void RenderContext_rhi::FillBelowSky() {
         const auto world = std::ranges::find_if(stages, [](const Stage& stage) {
             return stage.clearColor && stage.clearDepth && std::ranges::contains(stage.views, View::World);
         });
         if (world == stages.end())
             return;
-        SetMatrix(glm::value_ptr(glm::mat4(1.0f)));
+        const float* clear = world->clear;
         uni.Vec4("u_skyDepth", 1.0f, 0.0f, 0.0f, 0.0f);
-        uni.Vec4("u_modulator", world->clear[0], world->clear[1], world->clear[2], 1.0f);
+        uni.Vec4("u_modulator", clear[0], clear[1], clear[2], 1.0f);
+        uni.Vec4("u_fogColor", clear[0], clear[1], clear[2], 1.0f);
         DrawState state = Base(Program::Sky, true, false, conduit::compare_op::equal);
-        state.layout = gpu::VertexLayout::Position;
+        state.layout = gpu::VertexLayout::Terrain;
         state.mask = kRgbA;
         DrawCall draw;
         if (Prepare(skyView, state, draw) &&
             gpu.Dev().get_pipeline_status(draw.pipeline) == conduit::pipeline_status::ready) {
-            Push(skyView, draw, {screenTri, 0}, nullptr, conduit::index_type::u32, 0, 3);
+            const Source indices{fanIdx, 0};
+            Push(skyView, draw, {belowSky, 0}, &indices, conduit::index_type::u16, 0, skyFanIndexCount);
             world->filled = true;
         }
         ResetBindings();
+        uni.Set("u_fogColor", frame.fogColor, 4);
     }
 
     void RenderContext_rhi::DrawSky(bool afterTerrain, bool drawBackground) {
@@ -356,8 +360,10 @@ namespace perlin {
         const auto matrix = [&](const glm::mat4& m) {
             SetMatrix(glm::value_ptr(m));
         };
-        if (afterTerrain && drawBackground && !javaActive)
-            FillBehindTerrain();
+        if (afterTerrain && drawBackground && !javaActive) {
+            matrix(view);
+            FillBelowSky();
+        }
         uni.Vec4("u_skyDepth", afterTerrain ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
         const auto drawState = [&](Program program, gpu::VertexLayout layout) {
             DrawState s = Base(program, afterTerrain, false,

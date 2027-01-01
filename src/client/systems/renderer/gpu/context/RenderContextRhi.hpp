@@ -964,7 +964,7 @@ namespace perlin {
         void DestroyUi();
 
         bool DrawDepthSkyBackground();
-        void FillBehindTerrain();
+        void FillBelowSky();
         void SetHorizon(bool own);
         void DrawSky(bool afterTerrain = false, bool drawBackground = true);
         View skyView = View::World;
@@ -1193,7 +1193,7 @@ namespace perlin {
         int atlasTiles = 0;
         Texture sunSource, moonSource, endSkySource, cloudSource, iconSource;
 
-        conduit::buffer_handle topSky, bottomSky, skyBox, skyBoxIdx, screenTri, starVerts, starIdx,
+        conduit::buffer_handle topSky, bottomSky, belowSky, skyBox, skyBoxIdx, screenTri, starVerts, starIdx,
             sunriseVerts, sunriseIdx, sunVerts, moonVerts, quadIdx, fanIdx, customSkyBox, customSkyCube,
             endSkyBox;
         std::vector<TexRec> customSkyTex;

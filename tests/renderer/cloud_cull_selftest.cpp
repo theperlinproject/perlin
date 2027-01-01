@@ -57,6 +57,50 @@ namespace {
     }
 }
 
+TEST(SkyGeometry, TheSkyAndWhatIsBelowItCoverEveryDirectionOnce) {
+    const auto disc = BuildSkyDisc(16.0f);
+    const auto below = BuildBelowSky(disc);
+    ASSERT_EQ(below.size(), disc.size());
+    for (size_t i = 1; i < disc.size(); ++i) {
+        const PositionVertex& twin = below[below.size() - i];
+        EXPECT_EQ(disc[i].x, twin.x);
+        EXPECT_EQ(disc[i].y, twin.y);
+        EXPECT_EQ(disc[i].z, twin.z);
+    }
+    const auto hits = [](const std::vector<PositionVertex>& fan, glm::dvec3 direction) {
+        int count = 0;
+        for (size_t i = 1; i + 1 < fan.size(); ++i) {
+            const auto at = [&](size_t v) {
+                return glm::dvec3(fan[v].x, fan[v].y, fan[v].z);
+            };
+            const glm::dvec3 a = at(0), b = at(i), c = at(i + 1);
+            const double ab = glm::dot(glm::cross(a, b), direction),
+                         bc = glm::dot(glm::cross(b, c), direction),
+                         ca = glm::dot(glm::cross(c, a), direction);
+            // All on the side that the camera sees: the same one for both fans.
+            count += ab > 0.0 && bc > 0.0 && ca > 0.0;
+        }
+        return count;
+    };
+    const auto facing = [&](glm::dvec3 direction) {
+        return hits(disc, direction) + hits(below, direction);
+    };
+    const auto turned = [&](glm::dvec3 direction) {
+        auto one = disc, other = below;
+        std::reverse(one.begin() + 1, one.end());
+        std::reverse(other.begin() + 1, other.end());
+        return hits(one, direction) + hits(other, direction);
+    };
+    std::mt19937 rng(8);
+    std::uniform_real_distribution<double> unit(-1.0, 1.0);
+    const bool outward = facing({0.1, 0.9, 0.05}) == 1;
+    for (int n = 0; n < 5000; ++n) {
+        const glm::dvec3 direction(unit(rng), unit(rng) * (n % 2 ? 1.0 : 0.05), unit(rng));
+        EXPECT_EQ(outward ? facing(direction) : turned(direction), 1);
+        EXPECT_EQ(outward ? turned(direction) : facing(direction), 0);
+    }
+}
+
 TEST(CloudCull, CloudStyles) {
     CloudTexture texture;
     texture.width = texture.height = 8;
@@ -97,6 +141,51 @@ TEST(CloudCull, CloudStyles) {
     EXPECT_EQ(flat.vertices.front().y, 4);
     texture.bedrockSolid[7] = 1;
     EXPECT_EQ(BuildCloudMesh(texture, below, true, 2).vertices.size(), 32);
+}
+
+TEST(CloudCull, TheFlatSideComesFirstInBigFaces) {
+    std::mt19937 rng(77);
+    CloudTexture texture = RandomClouds(rng, 64, 0.5);
+    const auto area = [](const TextureVertex* face) {
+        float west = face[0].x, east = west, north = face[0].z, south = north;
+        for (int i = 1; i < 4; ++i) {
+            west = std::min(west, face[i].x);
+            east = std::max(east, face[i].x);
+            north = std::min(north, face[i].z);
+            south = std::max(south, face[i].z);
+        }
+        return (east - west) * (south - north);
+    };
+    for (const CloudCameraPos position : {CloudCameraPos::Above, CloudCameraPos::Below}) {
+        CloudFrame frame;
+        frame.cellX = 5;
+        frame.cellZ = 9;
+        frame.position = position;
+        constexpr int radius = 16;
+        const CloudMesh mesh = BuildCloudMesh(texture, frame, true, 12);
+        int cells = 0;
+        for (int z = -radius; z <= radius; ++z)
+            for (int x = -radius; x <= radius; ++x)
+                cells += x * x + z * z <= radius * radius &&
+                         texture.solid[static_cast<size_t>((z + 9 + 64) % 64 * 64 + (x + 5 + 64) % 64)];
+        const float whole = static_cast<float>(cells) * 144.0f;
+        float covered = 0.0f;
+        int flat = 0;
+        for (size_t i = 0; i < mesh.vertices.size() && covered < whole; i += 4, ++flat) {
+            const TextureVertex* face = &mesh.vertices[i];
+            const float height = position == CloudCameraPos::Above ? 4.0f : 0.0f;
+            for (int corner = 0; corner < 4; ++corner)
+                ASSERT_EQ(face[corner].y, height);
+            covered += area(face);
+        }
+        EXPECT_EQ(covered, whole);
+        EXPECT_LT(flat, cells);
+
+        texture.solid.assign(texture.solid.size(), 1);
+        const CloudMesh full = BuildCloudMesh(texture, frame, false, 12);
+        EXPECT_EQ(area(full.vertices.data() + full.vertices.size() / 8 * 4), 48.0f * 48.0f);
+        texture = RandomClouds(rng, 64, 0.5);
+    }
 }
 
 TEST(CloudCull, NeverHidesAVisibleFace) {
