@@ -312,3 +312,50 @@ TEST(WeatherVisuals, PiecesHoldEveryTexelOnce) {
         << "a full texture is drawn whole";
     EXPECT_TRUE(VisiblePieces(std::vector<uint8_t>(16 * 16 * 4, 0), 16, 16, 24).empty());
 }
+
+TEST(WeatherVisuals, ClipsSheetsToTheScreen) {
+    // Looks along z from the height of 64, with a view that opens by half a block for each block.
+    const float planes[6][4] = {{1, 0, .5f, 0},   {-1, 0, .5f, 0}, {0, 1, .5f, -64},
+                                {0, -1, .5f, 64}, {0, 0, 1, 0},    {0, 0, -1, 100}};
+    const auto sheet = [](float z, float top, float v) {
+        const float low = 54;
+        return std::vector<perlin::UiVertex>{{-.5f, top, z, 7, 0, v},
+                                             {.5f, top, z, 7, 1, v},
+                                             {.5f, low, z, 7, 1, v + (top - low) / 4},
+                                             {-.5f, low, z, 7, 0, v + (top - low) / 4}};
+    };
+    std::vector<perlin::UiVertex> quads;
+    for (const float z : {2.0f, 8.0f, 40.0f, -3.0f})
+        for (const auto& corner : sheet(z, 74, 3.25f))
+            quads.push_back(corner);
+    const auto whole = quads;
+    ClipSheets(quads, planes);
+    ASSERT_EQ(quads.size(), 12u) << "the one behind the camera is gone";
+    for (size_t i = 0; i < quads.size(); i += 4) {
+        const float half = quads[i].z / 2;
+        EXPECT_LE(quads[i + 2].y, std::max(54.0f, 64 - half)) << "the visible part stays";
+        EXPECT_GE(quads[i].y, std::min(74.0f, 64 + half));
+        EXPECT_LE(quads[i].y - quads[i + 2].y, 2 * half + 1.5f) << "and little more";
+        for (int corner = 0; corner < 4; ++corner)
+            EXPECT_NEAR(quads[i + corner].v, 3.25f + (74 - quads[i + corner].y) / 4, 1e-5f)
+                << "the drops stay where they were";
+        EXPECT_EQ(quads[i + 1].x, whole[i + 1].x);
+    }
+}
+
+TEST(WeatherVisuals, RunsHoldThePiecesOfTheirSheet) {
+    const auto pieces = VisiblePieces(FallbackTile(false), TileWidth, TileHeight, 48);
+    ASSERT_FALSE(pieces.empty());
+    EXPECT_TRUE(std::ranges::is_sorted(pieces, {}, &perlin::SheetPiece::v0));
+    for (float top = 0; top < 1; top += 0.07f)
+        for (const float height : {0.1f, 0.5f, 0.93f, 1.0f, 2.4f, 5.0f}) {
+            const auto run = PiecesOf(pieces, top, height);
+            for (uint32_t i = 0; i < 7 * pieces.size(); ++i) {
+                const float row = static_cast<float>(i / pieces.size());
+                const auto& piece = pieces[i % pieces.size()];
+                if (row + piece.v1 > top && row + piece.v0 < top + height)
+                    EXPECT_TRUE(i >= run.first && i < run.end) << top << " " << height << " " << i;
+            }
+            EXPECT_LE(run.end - run.first, (height + 1.25f) * static_cast<float>(pieces.size()));
+        }
+}

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <vector>
 
 namespace perlin::weather_visuals {
@@ -150,7 +151,65 @@ namespace perlin::weather_visuals {
         }
         if (covered > width * height / 3)
             return {};
+        // From top to bottom, so that a part of a sheet needs one run of them.
+        std::ranges::sort(pieces, {}, &SheetPiece::v0);
         return pieces;
+    }
+
+    // Shortens the sheets to the heights that can be on the screen and drops those without any. Each has
+    // four corners: two at its upper edge, then two at its lower one.
+    template <class Planes> void ClipSheets(std::vector<UiVertex>& quads, const Planes& planes) {
+        constexpr float kMargin = 0.25f, kLevel = 1e-4f, kTexturesPerBlock = 0.25f;
+        size_t kept = 0;
+        for (size_t i = 0; i + 4 <= quads.size(); i += 4) {
+            const UiVertex* quad = quads.data() + i;
+            const auto [x0, x1] = std::minmax(quad[0].x, quad[1].x);
+            const auto [z0, z1] = std::minmax(quad[0].z, quad[1].z);
+            const float top = quad[0].y;
+            float low = quad[2].y, high = top;
+            for (const auto& p : planes) {
+                // The furthest the sheet gets inside the plane at the height of zero.
+                const float inside = p[0] * (p[0] >= 0 ? x1 + kMargin : x0 - kMargin) +
+                                     p[2] * (p[2] >= 0 ? z1 + kMargin : z0 - kMargin) + p[3];
+                if (p[1] > kLevel)
+                    low = std::max(low, -inside / p[1] - kMargin);
+                else if (p[1] < -kLevel)
+                    high = std::min(high, -inside / p[1] + kMargin);
+            }
+            if (!(low < high))
+                continue;
+            UiVertex corners[4] = {quad[0], quad[1], quad[2], quad[3]};
+            const float v = corners[0].v;
+            corners[0].y = corners[1].y = high;
+            corners[2].y = corners[3].y = low;
+            corners[0].v = corners[1].v = v + (top - high) * kTexturesPerBlock;
+            corners[2].v = corners[3].v = v + (top - low) * kTexturesPerBlock;
+            std::copy_n(corners, 4, quads.data() + kept);
+            kept += 4;
+        }
+        quads.resize(kept);
+    }
+
+    // The pieces that a sheet needs, counted through copies of the texture below each other.
+    struct PieceRun {
+        uint32_t first = 0, end = 0;
+        auto operator<=>(const PieceRun&) const = default;
+    };
+    // `top` is where the sheet starts inside the texture, `height` counts in textures. Both are rounded, so
+    // that many sheets share a run and with it a draw.
+    inline PieceRun PiecesOf(std::span<const SheetPiece> pieces, float top, float height) {
+        constexpr float kSteps = 4.0f, kLengthSteps = 2.0f;
+        const float start = std::floor(top * kSteps) / kSteps;
+        const float stop = std::ceil((top + height) * kLengthSteps) / kLengthSteps;
+        const auto count = static_cast<uint32_t>(pieces.size());
+        const float row = std::floor(stop), rest = stop - row;
+        PieceRun run;
+        while (run.first < count && pieces[run.first].v1 <= start)
+            ++run.first;
+        run.end = static_cast<uint32_t>(row) * count;
+        for (uint32_t i = 0; i < count && pieces[i].v0 < rest; ++i)
+            ++run.end;
+        return run;
     }
 
     // Java int arithmetic wraps modulo 2^32, including negative world coordinates.

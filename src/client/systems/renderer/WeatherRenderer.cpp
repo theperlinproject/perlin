@@ -287,8 +287,13 @@ namespace perlin {
             draw.depthWrite = false;
             constexpr uint8_t fullbright = 2;
             draw.emissive = fullbright;
-            // Nearly all of a sheet is empty, and the screen is covered by a dozen of them.
-            if (in.renderer->UiSubmitSheets(UiLayer::WorldLate, draw, vertices, pieces))
+            // Nearly all of a sheet is empty, and the screen is covered by a dozen of them. Those close to
+            // the camera reach far above and below the screen.
+            shownSheets = vertices;
+            if (in.frustum)
+                weather_visuals::ClipSheets(shownSheets, in.frustum->planes);
+            if (shownSheets.empty() ||
+                in.renderer->UiSubmitSheets(UiLayer::WorldLate, draw, shownSheets, pieces))
                 return;
             draw.mesh = in.renderer->UiCreateFrameQuadMesh(vertices.data(),
                                                            static_cast<uint32_t>(vertices.size()), &bounds);

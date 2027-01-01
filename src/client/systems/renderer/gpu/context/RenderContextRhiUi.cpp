@@ -5,6 +5,7 @@
 #include "client/systems/renderer/gpu/pack/PackEntityPolicy.hpp"
 #include "client/ui/Crosshair.hpp"
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/WeatherVisuals.hpp"
 #include "client/systems/renderer/gpu/passes/CameraSpace.hpp"
 #include "client/systems/renderer/gpu/passes/UiTexturePolicy.hpp"
 #include "client/systems/sprites/Glint.hpp"
@@ -859,19 +860,31 @@ namespace perlin {
         const auto fraction = [](float value) {
             return value - std::floor(value);
         };
-        // The pieces start one texture above the sheet, so that every shift finds them. A sheet that is
-        // shifted sideways shows the left part of the texture once more on its right.
-        float tallest = 0.0f;
+        // A sheet needs the pieces from its first row of texels to its last, which depends on how far it
+        // has fallen. One that is shifted sideways shows the left part of the texture once more on its right.
+        struct Sheet {
+            weather_visuals::PieceRun run;
+            uint32_t quad;
+        };
+        std::vector<Sheet> order;
+        order.reserve(quads.size() / kVerticesPerQuad);
+        uint32_t most = 0;
         bool sideways = false;
         for (size_t i = 0; i < quads.size(); i += kVerticesPerQuad) {
-            tallest = std::max(tallest, quads[i + 2].v - quads[i].v);
+            const float height = quads[i + 2].v - quads[i].v;
+            if (!(height > 0.0f))
+                continue;
+            order.push_back(
+                {weather_visuals::PiecesOf(pieces, fraction(quads[i].v), height), static_cast<uint32_t>(i)});
+            most = std::max(most, order.back().run.end);
             sideways |= fraction(quads[i].u) > 0.0f;
         }
-        const auto rows = static_cast<size_t>(std::ceil(tallest)) + 1;
+        std::ranges::stable_sort(order, {}, &Sheet::run);
+        const size_t rows = (most + pieces.size() - 1) / pieces.size();
         const size_t columns = sideways ? 2 : 1;
-        const size_t sheets = quads.size() / kVerticesPerQuad, parts = pieces.size() * rows * columns;
+        const size_t sheets = order.size(), parts = pieces.size() * rows * columns;
         constexpr size_t kMostParts = 4096;
-        if (!(tallest > 0.0f) || parts > kMostParts)
+        if (!sheets || parts > kMostParts)
             return false;
 
         using Corner = std::array<float, 3>;
@@ -886,8 +899,8 @@ namespace perlin {
         corners.reserve(parts * kVerticesPerQuad);
         indices.reserve(indexCount);
         for (size_t row = 0; row < rows; ++row)
-            for (size_t column = 0; column < columns; ++column)
-                for (const SheetPiece& piece : pieces) {
+            for (const SheetPiece& piece : pieces)
+                for (size_t column = 0; column < columns; ++column) {
                     const auto first = static_cast<uint32_t>(corners.size());
                     const auto x = static_cast<float>(column), y = static_cast<float>(row);
                     corners.push_back({x + piece.u0, y + piece.v0, 0.0f});
@@ -902,7 +915,7 @@ namespace perlin {
         const glm::dvec3 camera =
             glm::dvec3(glm::make_vec3(frame.cameraPosition)) + glm::dvec3(glm::make_vec3(frame.cameraRest));
         for (size_t i = 0; i < sheets; ++i) {
-            const auto* quad = quads.data() + i * kVerticesPerQuad;
+            const auto* quad = quads.data() + order[i].quad;
             const auto at = [&](int corner) {
                 return glm::dvec3(quad[corner].x, quad[corner].y, quad[corner].z);
             };
@@ -927,10 +940,19 @@ namespace perlin {
         if (ready) {
             const Source v{verts.buffer, verts.offset}, i{inds.buffer, inds.offset};
             dc.instances = verts.buffer;
-            dc.instanceOffset = verts.offset + cornerBytes;
-            dc.instanceCount = static_cast<uint32_t>(sheets);
             dc.compactParticles = true;
-            Push(View::Late, dc, v, &i, conduit::index_type::u32, 0, static_cast<uint32_t>(indexCount));
+            const auto indicesPerPiece = static_cast<uint32_t>(columns * kIndicesPerQuad);
+            for (size_t first = 0; first < sheets;) {
+                const auto run = order[first].run;
+                size_t end = first + 1;
+                while (end < sheets && order[end].run == run)
+                    ++end;
+                dc.instanceOffset = verts.offset + cornerBytes + first * sizeof(ParticleInstance);
+                dc.instanceCount = static_cast<uint32_t>(end - first);
+                Push(View::Late, dc, v, &i, conduit::index_type::u32, run.first * indicesPerPiece,
+                     (run.end - run.first) * indicesPerPiece);
+                first = end;
+            }
         }
         ResetBindings();
         return ready;
