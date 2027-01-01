@@ -178,8 +178,6 @@ namespace perlin::worldview {
         {
             camera.farPlane = std::max(static_cast<float>(options.renderDistance * 16) * 1.6f,
                                        static_cast<float>(GraphicsSettings::From(options).cloudRange * 16));
-            camera.nearPlane = std::clamp(0.05f + (camera.farPlane - 1500.0f) * 0.00004f, 0.05f,
-                                          camera.farPlane > 8000.0f ? 0.4f : 0.25f);
         }
         if (replayCtl.Playing()) {
             if (replayStudio.FovOverride() > 0)
@@ -202,6 +200,9 @@ namespace perlin::worldview {
         // resolved lens once, before both projection and frustum extraction.
         if (!replayCtl.Playing())
             camera.fov = stage.loop.zoom.Fov(camera.fov);
+        view.FitNearPlane(live, stage.levelRenderer,
+                          std::clamp(0.05f + (camera.farPlane - 1500.0f) * 0.00004f, Camera::kNearest,
+                                     camera.farPlane > 8000.0f ? 0.4f : 0.25f));
         viewProjection = camera.ViewProjection();
         {
             std::lock_guard lock(modHost.modAdv.mutex);

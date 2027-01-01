@@ -66,6 +66,27 @@ namespace perlin {
             return glm::vec3(ExactEye());
         }
 
+        // The near plane of a far view is moved away for the sake of the depth buffer, but never closer.
+        static constexpr float kNearest = 0.05f;
+
+        // How far the corners of the picture are from the eye, for a near plane one block away.
+        float CornerReach() const {
+            const float up = std::tan(glm::radians(fov) * 0.5f);
+            return std::sqrt(1.0f + up * up * (1.0f + aspect * aspect));
+        }
+
+        // The room a camera behind the player keeps to every side. A wide view on a wide window needs more than
+        // the usual 0.1 blocks, or the side of the picture cuts into the wall next to it.
+        float RoomForView() const {
+            // The eye of a player below a ceiling has 0.18 blocks above it.
+            return std::clamp(kNearest * CornerReach() + 0.01f, 0.1f, 0.17f);
+        }
+
+        // The near plane for a picture whose closest block is this far from the eye.
+        float NearPlaneFor(float wanted, float closest) const {
+            return std::clamp((closest - 0.01f) / CornerReach(), kNearest, std::max(wanted, kNearest));
+        }
+
         glm::vec3 ViewDirection() const {
             return mode == PerspectiveMode::ThirdPersonFront ? -Direction() : Direction();
         }

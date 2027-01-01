@@ -37,6 +37,8 @@ namespace perlin::worldview {
 
         void UpdateWorldTime(FrameContext& f, const FrameLoop& loop);
         void UpdateThirdPersonDistance(GameSession* live, const LevelRenderer& levelRenderer, float dt);
+        // Keeps the near plane of a far view in front of the blocks next to the eye.
+        void FitNearPlane(GameSession* live, const LevelRenderer& levelRenderer, float wanted);
         void SampleEyeEnvironment(FrameContext& f, const Stage& stage, bool samplePreview);
         void ResetForConnect() {
             lastDimId = -1;

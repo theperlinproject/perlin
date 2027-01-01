@@ -123,18 +123,20 @@ namespace perlin::worldview {
             const glm::vec3 dir =
                 camera.mode == PerspectiveMode::ThirdPersonBack ? -camera.Direction() : camera.Direction();
             const glm::vec3 wanted = pivot + dir * desired;
-            const float nearClip = camera.nearPlane;
+            const float nearClip = Camera::kNearest;
             float best = std::numeric_limits<float>::max();
             std::vector<CameraBlock> seen;
             seen.reserve(32);
-            for (int i = 0; i < 8; ++i) {
-                const glm::vec3 o(static_cast<float>(((2 * i) & 2) - 1) * 0.1f,
-                                  static_cast<float>((i & 2) - 1) * 0.1f,
-                                  static_cast<float>(((i >> 1) & 2) - 1) * 0.1f);
-                if (const auto hit =
-                        CameraClip(seen, blockRegistry, live->NetLevel(), col, pivot + o, wanted + o))
-                    best = std::min(std::max(nearClip, glm::length(pivot - *hit) - nearClip), best);
-            }
+            const float room = camera.RoomForView();
+            const auto look = [&](const glm::vec3& o) {
+                const glm::vec3 from = pivot + o;
+                if (const auto hit = CameraClip(seen, blockRegistry, live->NetLevel(), col, from, wanted + o))
+                    best = std::min(std::max(nearClip, glm::length(*hit - from) - nearClip), best);
+            };
+            // The corners of a box around the eye, and its middle for thin things such as a fence post.
+            look(glm::vec3(0.0f));
+            for (int i = 0; i < 8; ++i)
+                look({(i & 1) ? room : -room, (i & 2) ? room : -room, (i & 4) ? room : -room});
             target = desired < best ? desired : std::max(best, 0.0f);
         }
         camera.thirdPersonDistance = target;
@@ -153,6 +155,29 @@ namespace perlin::worldview {
         const float e = std::exp(c);
         camera.avoidanceVelocity = ((c * b + b) - a) * e;
         camera.thirdPersonDistance = ((dt * b) + x0) * e + target;
+    }
+
+    void ViewEnvironment::FitNearPlane(GameSession* live, const LevelRenderer& levelRenderer, float wanted) {
+        camera.nearPlane = wanted;
+        if (!live || wanted <= Camera::kNearest)
+            return;
+        // Beyond this, no block can touch the picture.
+        const float reach = wanted * camera.CornerReach() + 0.01f;
+        const LevelCollision col(live->NetLevel(), &levelRenderer.Blocks());
+        const glm::dvec3 eye = camera.ExactEye();
+        const glm::ivec3 from(glm::floor(eye - static_cast<double>(reach)));
+        const glm::ivec3 to(glm::floor(eye + static_cast<double>(reach)));
+        double closest = reach;
+        for (int x = from.x; x <= to.x; ++x)
+            for (int y = from.y; y <= to.y; ++y)
+                for (int z = from.z; z <= to.z; ++z)
+                    for (const physics::Box& b : col.Query(x, y, z).boxes) {
+                        const glm::dvec3 cell(x, y, z);
+                        const glm::dvec3 lo = cell + glm::dvec3(b.x0, b.y0, b.z0);
+                        const glm::dvec3 hi = cell + glm::dvec3(b.x1, b.y1, b.z1);
+                        closest = std::min(closest, glm::length(glm::clamp(eye, lo, hi) - eye));
+                    }
+        camera.nearPlane = camera.NearPlaneFor(wanted, static_cast<float>(closest));
     }
 
     void ViewEnvironment::SampleEyeEnvironment(FrameContext& f, const Stage& stage, bool samplePreview) {

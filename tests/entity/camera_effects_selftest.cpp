@@ -27,6 +27,30 @@ namespace {
         result.rotation = rotation;
         return result;
     }
+    float PictureCorner(const Camera& camera) {
+        const glm::vec4 corner = glm::inverse(camera.Projection()) * glm::vec4(1, 1, 0, 1);
+        return glm::length(glm::vec3(corner) / corner.w);
+    }
+    TEST(Camera, KeepsTheWholePictureOutOfAWall) {
+        Camera camera;
+        camera.aspect = 16.0f / 9.0f;
+        for (const float fov : {30.0f, 70.0f, 110.0f}) {
+            camera.fov = fov;
+            camera.nearPlane = Camera::kNearest;
+            EXPECT_GT(camera.RoomForView(), PictureCorner(camera)) << fov;
+            // With a render distance of 128 chunks the near plane is at 0.12 blocks.
+            for (const float wall : {0.2f, 0.25f, 0.3f, 0.5f}) {
+                camera.nearPlane = camera.NearPlaneFor(0.12f, wall);
+                EXPECT_GT(wall, PictureCorner(camera)) << fov << " " << wall;
+            }
+            EXPECT_FLOAT_EQ(camera.NearPlaneFor(0.12f, 0.0f), Camera::kNearest);
+            EXPECT_FLOAT_EQ(camera.NearPlaneFor(0.12f, 2.0f), 0.12f);
+        }
+        camera.fov = 30.0f;
+        EXPECT_FLOAT_EQ(camera.RoomForView(), 0.1f);
+        camera.fov = 140.0f;
+        EXPECT_LT(camera.RoomForView(), 0.18f);
+    }
     TEST(CameraEffects, PresetsAndPersistence) {
         double clock = 0;
         CameraEffects fx([&] {
