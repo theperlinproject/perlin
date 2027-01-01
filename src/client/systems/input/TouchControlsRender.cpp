@@ -524,8 +524,11 @@ namespace perlin {
 
         const float u = static_cast<float>(std::min(width, height));
         const bool themed = discTexture;
+        // The buttons hide with the HUD but still work. The one that brings it back stays.
+        const bool buttonsHidden = state.hudHidden && !editing;
         Mesh ring;
-        if (!editing && state.interaction != kCrosshairInteraction && state.circle && aimFinger >= 0) {
+        if (!editing && !buttonsHidden && state.interaction != kCrosshairInteraction && state.circle &&
+            aimFinger >= 0) {
             for (const Finger& f : fingers) {
                 if (f.id != aimFinger || !f.aim)
                     continue;
@@ -554,8 +557,8 @@ namespace perlin {
         };
         const float base = std::clamp(state.opacity, 0.2f, 1.0f);
         // A held stick moves in every frame, so it is drawn apart from the buttons.
-        const bool stickApart =
-            !editing && !state.dpad && stickActive && !stickHidden && have(Frame) && have(Knob);
+        const bool stickApart = !editing && !buttonsHidden && !state.dpad && stickActive && !stickHidden &&
+                                have(Frame) && have(Knob);
         std::array<Mesh, 2> stick;
         std::array<uint32_t, 2> stickSheets{};
         if (stickApart) {
@@ -592,10 +595,11 @@ namespace perlin {
             if (drawsBelowStick == buttonDraws.size())
                 submitStick();
         };
-        const bool cacheable = !editing && (state.dpad || !stickActive || stickApart);
+        const bool cacheable = !editing && (buttonsHidden || state.dpad || !stickActive || stickApart);
         const ButtonVisuals visuals{down,          dpadDir,      stickActive,    state.flying,
                                     state.inWater, state.riding, themed,         ui::McFont::JavaMetrics(),
-                                    state.opacity, discTexture,  font.Version(), font.Revision()};
+                                    state.opacity, discTexture,  font.Version(), font.Revision(),
+                                    buttonsHidden};
         if (cacheable && buttonsValid && buttonOwner == &renderer && visuals == renderedButtons) {
             lock.unlock();
             submitButtons();
@@ -664,7 +668,7 @@ namespace perlin {
             return hidden ? 0.35f : 1.0f;
         };
 
-        const bool stickShown = (!stickHidden || editing) && !stickApart;
+        const bool stickShown = (!stickHidden || editing) && !stickApart && !buttonsHidden;
         if (state.dpad && stickShown) {
             const float c = dpadCell;
             const float pitch = dpadPitch;
@@ -726,7 +730,7 @@ namespace perlin {
 
         for (int i = 0; i < ButtonCount; i++) {
             const Layout& l = layout[i];
-            if (!l.visible)
+            if (!l.visible || (buttonsHidden && i != HideHud))
                 continue;
             const bool active = down[i];
             const float alpha = (active ? 1.0f : 0.9f) * base;

@@ -260,6 +260,7 @@ namespace perlin {
         touchState.holdDelay = options.touchHoldDelay;
         touchState.dpadGap = options.touchDpadGap;
         touchState.debugButtons = options.touchDebugButtons;
+        touchState.hudHidden = !options.showHud;
         touchState.leftHanded = options.touchLeftHanded;
         touchState.invertY = options.touchInvertY;
         touchState.circle = options.touchCircle;

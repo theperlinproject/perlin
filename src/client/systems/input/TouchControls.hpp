@@ -197,6 +197,7 @@ namespace perlin {
             bool stick, flying, inWater, riding, themed, javaFont;
             float opacity;
             uint32_t disc, fontVersion, fontRevision;
+            bool buttonsHidden;
             bool operator==(const ButtonVisuals&) const = default;
         };
         struct ButtonDraw {

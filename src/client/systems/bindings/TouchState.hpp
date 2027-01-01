@@ -41,6 +41,7 @@ namespace perlin {
         float holdDelay = 0.3f;
         float dpadGap = 0.12f;
         bool debugButtons = true;
+        bool hudHidden = false;
         bool leftHanded = false;
         bool invertY = false;
         bool circle = true;
