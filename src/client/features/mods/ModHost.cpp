@@ -411,6 +411,10 @@ namespace perlin {
                 w.boolean(deps.input.IsMouseDown(b.code));
                 return Status::Ok;
             }
+            if (b.device == Binding::Device::Gamepad) {
+                w.boolean(deps.input.IsPadDown(b.code));
+                return Status::Ok;
+            }
             return Status::NotFound;
         });
 

@@ -634,6 +634,8 @@ namespace perlin {
                     down = deps.input.IsKeyDown(b.code);
                 else if (active && mods && b.device == Binding::Device::Mouse)
                     down = deps.input.IsMouseDown(b.code);
+                else if (active && mods && b.device == Binding::Device::Gamepad)
+                    down = deps.input.IsPadDown(b.code);
                 bool& was = modKeyDown[key.plugin + "/" + key.id];
                 if (down != was) {
                     was = down;
