@@ -14,6 +14,10 @@ namespace perlin::gpu {
         void SubmitStart();
         void PresentStart();
         void PresentEnd();
+        // A vendor measures the calls to the driver, so they must stay on the thread that draws.
+        bool Measures() const {
+            return session || reflex || intel;
+        }
         static void StartSimulation();
 
     private:

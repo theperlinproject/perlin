@@ -1022,6 +1022,7 @@ namespace perlin {
             return page == 0 ? atlas : atlasMore[static_cast<size_t>(page - 1)];
         }
         int AtlasReserveFor(int tiles, int tilePx) const;
+        static bool KeepsAtlas();
         int AtlasLayersFor(int tiles, int tilePx) const;
         bool AllocateAtlasPage(TexRec& rec, int page, int tiles, int tilePx);
         int AtlasPageRoom(const TexRec& page) const {

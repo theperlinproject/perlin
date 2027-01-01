@@ -896,6 +896,28 @@ TEST_F(GpuContextTest, BundledPackAndLevelUnload) {
     EXPECT_TRUE(Frame(ctx, afterLeave, rgba, w, h)) << "frame after loading the next level";
     if (!rgba.empty())
         EXPECT_TRUE(Red(At(rgba, w, w / 2, h / 2))) << "next level atlas and mesh draw correctly";
+    // The texture is kept between worlds, and only tiles that differ are sent.
+    ctx.UnloadLevelResources();
+    std::vector<uint8_t> green = tile;
+    for (size_t at = 0; at < green.size(); at += 4) {
+        green[at] = green[at + 2] = 0;
+        green[at + 1] = 255;
+    }
+    ctx.UploadAtlas(green.data(), 16, 1);
+    ctx.UpdateChunkMesh(0, 0, tess, 100);
+    EXPECT_TRUE(Frame(ctx, afterLeave, rgba, w, h));
+    if (!rgba.empty()) {
+        const auto seen = At(rgba, w, w / 2, h / 2);
+        EXPECT_GT(seen.g, seen.r) << "a changed tile replaces the one of the last world";
+    }
+    ctx.UnloadLevelResources();
+    ctx.UploadAtlas(green.data(), 16, 1);
+    ctx.UpdateChunkMesh(0, 0, tess, 100);
+    EXPECT_TRUE(Frame(ctx, afterLeave, rgba, w, h));
+    if (!rgba.empty()) {
+        const auto seen = At(rgba, w, w / 2, h / 2);
+        EXPECT_GT(seen.g, seen.r) << "an equal tile is still there without being sent";
+    }
 }
 
 TEST_F(GpuContextTest, JavaPack) {

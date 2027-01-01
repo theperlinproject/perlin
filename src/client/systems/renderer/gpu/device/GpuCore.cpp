@@ -25,6 +25,7 @@
 #include <tuple>
 #include <numeric>
 #include <limits>
+#include <thread>
 #if defined(__EMSCRIPTEN__) && defined(CONDUIT_HAS_GLES)
 #if !defined(CONDUIT_WEBGL_INDEX_BUFFER_ABI) || CONDUIT_WEBGL_INDEX_BUFFER_ABI < 2
 #error                                                                                                       \
@@ -436,6 +437,13 @@ namespace perlin::gpu {
         }
         if (allowVendor)
             latency.Attach(*device);
+#if !defined(PERLIN_UWP) && !defined(PERLIN_MOBILE) && !defined(__EMSCRIPTEN__)
+        // The driver keeps the thread that draws for 0.2 to 0.5 ms in a submission and a present.
+        if (queueSafe && !latency.Measures() && std::thread::hardware_concurrency() >= 4 &&
+            (s.api == api::d3d12 || s.api == api::vulkan) && !PERLIN_ENV("PERLIN_NO_SUBMIT_THREAD") &&
+            device->set_submit_thread(true))
+            Log("gpu", "submissions and presents run on a thread of their own");
+#endif
         if (caps.features.split_frame)
             Log("gpu", "Linked Vulkan split frame enabled for offscreen world rendering");
         if (dual && !caps.features.split_frame && queueSafe && !s.offscreen &&

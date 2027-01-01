@@ -153,7 +153,8 @@ namespace perlin {
         // Submit mip uploads on the render thread in the original tile order.
         // Do not retain the generated mip chains of the entire resource pack.
         template <class Consume>
-        void BuildMipsBounded(gpu::Gpu& renderer, const uint8_t* rgba, int tilePx, int first, int count, Consume&& consume) {
+        void BuildMipsBounded(gpu::Gpu& renderer, const uint8_t* rgba, int tilePx, int first, int count,
+                              Consume&& consume) {
             if (count <= 0)
                 return;
             const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
@@ -193,7 +194,9 @@ namespace perlin {
                 unsigned split = std::min<size_t>(n / 2, gpu::SecondaryAtlas::Capacity(tilePx));
                 if (!atlas || !atlas->Begin(start, split, tilePx))
                     split = 0;
-                const auto host = [&](size_t i) { build(i + split); };
+                const auto host = [&](size_t i) {
+                    build(i + split);
+                };
                 if (pool)
                     pool->ParallelFor(n - split, host);
                 else
@@ -268,6 +271,14 @@ namespace perlin {
         return reserve;
     }
 
+    bool RenderContext_rhi::KeepsAtlas() {
+#ifdef __ANDROID__
+        return !platform::LowMemoryAndroid();
+#else
+        return true;
+#endif
+    }
+
     int RenderContext_rhi::AtlasLayersFor(int tiles, int tilePx) const {
         const int perLayer = atlasGrid * atlasGrid;
         return (AtlasReserveFor(tiles, tilePx) + perLayer - 1) / perLayer;
@@ -320,9 +331,11 @@ namespace perlin {
         TexRec& rec = AtlasPage(page);
         // Every join and every pack change brings new tiles of the same size, and some phones need
         // seconds for a new texture with this many layers.
+        // The bigger texture of the last server serves as well, except where memory is short.
+        const auto wanted = static_cast<uint32_t>(AtlasLayersFor(tiles, tilePx));
         if (rec.used && rec.w == static_cast<uint32_t>(tilePx * atlasGrid) &&
             rec.mips == static_cast<uint32_t>(MipCount(tilePx)) &&
-            rec.layers == static_cast<uint32_t>(AtlasLayersFor(tiles, tilePx)))
+            (rec.layers == wanted || (rec.layers > wanted && KeepsAtlas())))
             return true;
         FreeTexture(rec);
         if (!AllocateAtlasPage(rec, page, tiles, tilePx)) {
@@ -370,6 +383,7 @@ namespace perlin {
         DropQueuedDraws();
         animatedTiles.clear();
         const auto layers = static_cast<int>(gpu.Caps().limits.max_texture_layers);
+        const int grid = atlasGrid;
         atlasGrid = AtlasGrid(std::max(1, atlasLayerLimit > 0 ? std::min(atlasLayerLimit, layers) : layers));
         constexpr int capacity = kAtlasPageTiles * kAtlasMaxPages;
         const int count = std::min(tiles, capacity);
@@ -378,14 +392,24 @@ namespace perlin {
         const int pages = (reserved + kAtlasPageTiles - 1) / kAtlasPageTiles;
         const size_t tileBytes = static_cast<size_t>(tilePx) * tilePx * 4;
         FreeAtlas(pages);
+        // The texture still holds the tiles of the last world. Most of them are the same in the next one.
+        const int had =
+            tilePx == tileSize && grid == atlasGrid && atlasSource.size() >= tileBytes * atlasTiles
+                ? std::min(atlasTiles, count)
+                : 0;
         tileSize = tilePx;
         atlasTiles = 0;
+        std::array<bool, kAtlasMaxPages> kept{};
         for (int page = 0; page < pages; page++) {
             const int first = page * kAtlasPageTiles;
             const int end = std::min(reserved, first + kAtlasPageTiles);
 
+            const TexRec& rec = AtlasPage(page);
+            const bool used = rec.used;
+            const auto before = rec.handle;
             if (!MakeAtlasPage(page, end - first, tilePx))
                 break;
+            kept[static_cast<size_t>(page)] = used && rec.handle == before;
             atlasTiles = std::min(count, end);
         }
         if (!atlas.used || !atlasTiles)
@@ -393,9 +417,24 @@ namespace perlin {
         const frame::NoteScope note("block texture tiles");
         // A full upload used to create and join a new worker pool for every page.
         // Only upload the successfully allocated prefix, in original layer order.
-        UploadTiles(gpu, atlasGrid, rgba, tilePx, 0, atlasTiles, [&](int page) {
-            return AtlasPage(page).handle;
-        });
+        const auto current = [&](int t) {
+            const size_t at = static_cast<size_t>(t) * tileBytes;
+            return t < had && kept[static_cast<size_t>(t / kAtlasPageTiles)] &&
+                   std::memcmp(atlasSource.data() + at, rgba + at, tileBytes) == 0;
+        };
+        for (int first = 0; first < atlasTiles;) {
+            if (current(first)) {
+                first++;
+                continue;
+            }
+            int end = first + 1;
+            while (end < atlasTiles && !current(end))
+                end++;
+            UploadTiles(gpu, atlasGrid, rgba, tilePx, first, end - first, [&](int page) {
+                return AtlasPage(page).handle;
+            });
+            first = end;
+        }
         const int room = (pages - 1) * kAtlasPageTiles + AtlasPageRoom(AtlasPage(pages - 1));
         atlasSource.reserve(tileBytes * static_cast<size_t>(std::max(reserved, room)));
         atlasSource.assign(rgba, rgba + tileBytes * static_cast<size_t>(atlasTiles));
@@ -530,17 +569,26 @@ namespace perlin {
             const size_t limit = atlas ? gpu::SecondaryAtlas::Capacity(tileSize) : 0;
             const size_t helpers = pending.size() * tileBytes / bytesPerHelper;
             if (!limit || helpers == 0) {
-                workers.ParallelFor(pending.size(), [&](size_t i) {
-                    auto& job = pending[i];
-                    job.key = gpu::TileMipKey(job.update.rgba, tileBytes, static_cast<uint32_t>(tileSize));
-                    if (!animatedTiles.Find(job.key))
-                        job.built = gpu::BuildTileMips(tileSize, job.update.rgba, gpu::TileBase::BorrowUnchanged);
-                }, helpers);
+                workers.ParallelFor(
+                    pending.size(),
+                    [&](size_t i) {
+                        auto& job = pending[i];
+                        job.key =
+                            gpu::TileMipKey(job.update.rgba, tileBytes, static_cast<uint32_t>(tileSize));
+                        if (!animatedTiles.Find(job.key))
+                            job.built =
+                                gpu::BuildTileMips(tileSize, job.update.rgba, gpu::TileBase::BorrowUnchanged);
+                    },
+                    helpers);
             } else {
-                workers.ParallelFor(pending.size(), [&](size_t i) {
-                    auto& job = pending[i];
-                    job.key = gpu::TileMipKey(job.update.rgba, tileBytes, static_cast<uint32_t>(tileSize));
-                }, helpers);
+                workers.ParallelFor(
+                    pending.size(),
+                    [&](size_t i) {
+                        auto& job = pending[i];
+                        job.key =
+                            gpu::TileMipKey(job.update.rgba, tileBytes, static_cast<uint32_t>(tileSize));
+                    },
+                    helpers);
                 std::vector<Pending*> misses;
                 for (auto& job : pending)
                     if (!animatedTiles.Find(job.key))
@@ -559,21 +607,31 @@ namespace perlin {
                     auto& job = *misses[i];
                     job.built = gpu::BuildTileMips(tileSize, job.update.rgba, gpu::TileBase::BorrowUnchanged);
                 };
-                workers.ParallelFor(misses.size() - split, [&](size_t i) { build(i + split); }, helpers);
+                workers.ParallelFor(
+                    misses.size() - split,
+                    [&](size_t i) {
+                        build(i + split);
+                    },
+                    helpers);
                 if (split) {
                     const auto* pixels = atlas->Finish(false);
                     if (pixels) {
-                        const auto test = gpu::BuildTileMips(tileSize, misses[0]->update.rgba, gpu::TileBase::Copy);
+                        const auto test =
+                            gpu::BuildTileMips(tileSize, misses[0]->update.rgba, gpu::TileBase::Copy);
                         if (std::memcmp(pixels, test[0].data(), tileBytes) ||
                             std::memcmp(pixels + tileBytes, test[1].data(), tileBytes / 4))
                             pixels = nullptr;
                     }
-                    workers.ParallelFor(split, [&](size_t i) {
-                        if (pixels)
-                            misses[i]->built = CompleteTile(tileSize, pixels + i * (tileBytes + tileBytes / 4));
-                        else
-                            build(i);
-                    }, helpers);
+                    workers.ParallelFor(
+                        split,
+                        [&](size_t i) {
+                            if (pixels)
+                                misses[i]->built =
+                                    CompleteTile(tileSize, pixels + i * (tileBytes + tileBytes / 4));
+                            else
+                                build(i);
+                        },
+                        helpers);
                 }
             }
             for (auto& job : pending)

@@ -170,17 +170,22 @@ namespace perlin {
             DestroyStationaryTerrainTargets();
             meshes.RequestTrim();
         }
-        FreeAtlas();
+        // Most tiles of the next world are the same. Only a phone with little memory gives them back.
+        if (!KeepsAtlas()) {
+            FreeAtlas();
+            std::vector<uint8_t>().swap(atlasSource);
+            atlasTiles = 0;
+        }
+        uploadedAnimationKeys.clear();
         for (TexRec* texture : {&sunTex, &moonTex, &endSkyTex, &cloudMapTex, &tileFlagsTex, &crosshair})
             FreeTexture(*texture);
         animatedTiles.clear();
-        std::vector<uint8_t>().swap(atlasSource);
         std::vector<uint8_t>().swap(tileFlagData);
         sunSource = moonSource = endSkySource = cloudSource = iconSource = Texture{};
         cloudTexture = {};
         ++cloudTextureRevision;
         cloudBuilt = false;
-        atlasTiles = crosshairPx = 0;
+        crosshairPx = 0;
     }
 
     void RenderContext_rhi::TrimChunkCaches() {
