@@ -289,9 +289,11 @@ TEST(WeatherVisuals, FadingStormCrossesVisibilityCutoffWithinOneCameraCell) {
 TEST(WeatherVisuals, PiecesHoldEveryTexelOnce) {
     for (const bool snow : {false, true}) {
         const auto tile = FallbackTile(snow);
-        const auto pieces = VisiblePieces(tile, TileWidth, TileHeight, 24);
+        // Flakes lie too far apart to share a few pieces.
+        const size_t most = snow ? 128 : 24;
+        const auto pieces = VisiblePieces(tile, TileWidth, TileHeight, most);
         ASSERT_FALSE(pieces.empty());
-        EXPECT_LE(pieces.size(), 24u);
+        EXPECT_LE(pieces.size(), most);
         std::vector<int> hits(TileWidth * TileHeight);
         for (const auto& piece : pieces)
             for (int y = std::lround(piece.v0 * TileHeight); y < std::lround(piece.v1 * TileHeight); ++y)

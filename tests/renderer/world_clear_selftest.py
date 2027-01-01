@@ -32,9 +32,22 @@ assert "opaque.clearColor = opaque.clearDepth = true;" in offscreen
 desc = function(recording, "RenderContext_rhi::StageDesc(", "void RenderContext_rhi::FuseStages(")
 for index in range(3):
     assignments = re.findall(rf"rd\.colors\[{index}\]\.load\s*=\s*([^;]+);", desc)
-    assert assignments == ["stage.clearColor ? conduit::load_op::clear : keep"], assignments
+    wanted = "stage.clearColor ? conduit::load_op::clear : keep"
+    if index == 0:
+        # Only a stage that the sky covers completely may skip the clear of its one colour image.
+        wanted = ("!stage.clearColor ? keep : stage.filled && !target.color1 ? conduit::load_op::dont_care "
+                  ": conduit::load_op::clear")
+    assert assignments == [wanted], assignments
 assert "rd.depth.load = stage.clearDepth ? conduit::load_op::clear : conduit::load_op::load;" in desc
 assert "rd.depth.clear_depth = gpu::DepthClearValue(StageReversed(stage));" in desc
+
+# The sky takes the place of the clear only with a compiled pipeline, over the whole target, and never
+# after a pass that wrote the depth alone: a pixel with depth but no colour would show an older frame.
+sky = (gpu / "passes/Sky.cpp").read_text(encoding="utf-8")
+below = function(sky, "void RenderContext_rhi::FillBelowSky(", "void RenderContext_rhi::DrawSky(")
+assert "if (terrainPrepass || area.x || area.y || area.w < w || area.h < h) return;" in below
+assert below.index("conduit::pipeline_status::ready") < below.index("world->filled = true;")
+assert (sky + post + recording + world + frame).count("filled = true") == 1
 
 # A pass containing no draws still performs any requested color clear, and any
 # depth clear whose result survives the pass (a discarded depth has no consumer).

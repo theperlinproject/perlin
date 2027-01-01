@@ -330,6 +330,13 @@ namespace perlin {
         });
         if (world == stages.end())
             return;
+        // Keep the clear when something could stay uncovered: after a pass that wrote only the depth, or
+        // outside a view that is smaller than its target.
+        const ViewData& area = views[static_cast<size_t>(View::World)];
+        const uint32_t w = world->toScreen ? gpu.TargetWidth() : world->target.w;
+        const uint32_t h = world->toScreen ? gpu.TargetHeight() : world->target.h;
+        if (terrainPrepass || area.x || area.y || area.w < w || area.h < h)
+            return;
         const float* clear = world->clear;
         uni.Vec4("u_skyDepth", 1.0f, 0.0f, 0.0f, 0.0f);
         uni.Vec4("u_modulator", clear[0], clear[1], clear[2], 1.0f);

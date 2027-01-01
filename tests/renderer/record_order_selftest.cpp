@@ -41,7 +41,7 @@ TEST(RecordOrder, PutsNearRecordsFirstAndEmptyOnesLast) {
     const auto records = Scattered(3000);
     const float camera[3] = {37.5f, 70.0f, -90.25f};
     perlin::gpu::RecordOrder order;
-    EXPECT_EQ(order.Update(std::span(records), camera, false), 0u);
+    EXPECT_EQ(order.Update(std::span<const Rec>(records), camera, false), 0u);
     ExpectEveryIndexOnce(order.Indices(), records.size());
     float furthest = 0.0f;
     bool empty = false;
@@ -63,22 +63,22 @@ TEST(RecordOrder, SortsAgainOnlyWhenItHelps) {
     const float beside[3] = {9.0f, 71.0f, 7.0f};
     const float away[3] = {40.0f, 70.0f, 8.0f};
     perlin::gpu::RecordOrder order;
-    order.Update(std::span(records), camera, false);
-    EXPECT_EQ(order.Update(std::span(records), beside, false), records.size());
-    EXPECT_EQ(order.Update(std::span(records), away, false), 0u);
+    order.Update(std::span<const Rec>(records), camera, false);
+    EXPECT_EQ(order.Update(std::span<const Rec>(records), beside, false), records.size());
+    EXPECT_EQ(order.Update(std::span<const Rec>(records), away, false), 0u);
 
     // New records join at the end, and a later sort moves them to their place.
     const size_t before = records.size();
     const auto more = Scattered(200);
     records.insert(records.end(), more.begin(), more.end());
-    EXPECT_EQ(order.Update(std::span(records), away, true), before);
+    EXPECT_EQ(order.Update(std::span<const Rec>(records), away, true), before);
     ExpectEveryIndexOnce(order.Indices(), records.size());
     size_t sorts = 0;
     for (uint32_t frame = 0; frame < 2 * perlin::gpu::RecordOrder::kQuietFrames; ++frame)
-        sorts += order.Update(std::span(records), away, false) == 0;
+        sorts += order.Update(std::span<const Rec>(records), away, false) == 0;
     EXPECT_EQ(sorts, 1u);
 
     records.resize(300);
-    EXPECT_EQ(order.Update(std::span(records), away, true), 0u);
+    EXPECT_EQ(order.Update(std::span<const Rec>(records), away, true), 0u);
     ExpectEveryIndexOnce(order.Indices(), records.size());
 }
