@@ -148,6 +148,7 @@ namespace perlin::packs {
         }
         entityRenderer.ClearCaches();
         handRenderer.UnloadLevelResources();
+        handRenderer.ForgetHeldItems();
         serverPacks.Clear();
         serverBlocks.Reset();
         serverBlocks.ClearItems();

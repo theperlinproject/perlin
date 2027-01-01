@@ -58,6 +58,9 @@ namespace perlin {
 
     namespace block_textures {
         std::vector<std::string> BlockTextureCandidates(std::string stem, bool fancy) {
+            // Some packs write the whole name of the file, which the game opens as it is.
+            if (stem.ends_with(".png") || stem.ends_with(".tga"))
+                return {stem};
             if (stem.ends_with("_opaque"))
                 stem.resize(stem.size() - std::string_view("_opaque").size());
             const std::string order[] = {fancy ? stem : stem + "_opaque", fancy ? stem + "_opaque" : stem};

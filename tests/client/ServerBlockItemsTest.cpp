@@ -237,6 +237,27 @@ namespace perlin::test {
         EXPECT_EQ(icon.width, 16) << "an item's own icon wins";
     }
 
+    TEST(ServerBlockItems, PicturesMayBeNamedWithTheirEnding) {
+        TempDataDir data;
+        const auto pack = data.Path() / "pack";
+        WritePack(pack);
+        WriteImage(pack / "textures/blocks/lucky.tga", 90);
+        std::ofstream(pack / "textures/terrain_texture.json")
+            << R"({"texture_data":{"test.lucky":{"textures":"textures/blocks/lucky.tga"}}})";
+        G().serverPacks.AddDirectory(pack.string());
+        std::ofstream(pack / "blocks.json") << R"({"test:lucky_block":{"textures":"test.lucky"}})";
+        G().serverBlocks.Replace({{.name = "test:lucky_block", .json = R"({"components":{}})"}}, {});
+        BlockLibrary blocks;
+        MesherTestAccess::MakeReady(blocks);
+        blocks.ApplyCustom(data.Path().string(), 0);
+        const auto* look = blocks.LookByName("test:lucky_block");
+        ASSERT_NE(look, nullptr);
+        std::vector<uint8_t> pixels;
+        ASSERT_TRUE(blocks.TilePixels(look->side, pixels));
+        ASSERT_FALSE(pixels.empty());
+        EXPECT_EQ(pixels[0], 90) << "the picture of the pack, not a generated one";
+    }
+
     TEST(ServerBlockItems, ModelsRunWestAlongTheirXAxis) {
         TempDataDir data;
         const auto pack = data.Path() / "pack";

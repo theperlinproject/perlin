@@ -63,6 +63,10 @@ namespace perlin {
         // `frame` is the flame texture of this tick: a square of RGBA pixels.
         void RenderFire(const hand::ScreenFire& fire, int side, const std::vector<uint8_t>& frame);
         void Tick(const TickIn& in, const HandSettings& settings);
+        // The next world starts with its own items, without lowering the last one.
+        void ForgetHeldItems() {
+            firstTick = true;
+        }
         void LowerAfterUse() {
             mainHand.height = 0;
         }
