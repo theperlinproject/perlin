@@ -1,5 +1,6 @@
 perlin_test_program(perlin_interface_tests SOURCES
     tests/interface/ui_label_selftest.cpp
+    tests/interface/window_paint_selftest.cpp
     tests/interface/ui_library_selftest.cpp
     tests/interface/ui_bounds_selftest.cpp
     tests/interface/ui_factory_cache_selftest.cpp
