@@ -72,6 +72,10 @@ namespace perlin::gpu {
         return p.api == conduit::api::metal || (p.api == conduit::api::gles || p.api == conduit::api::opengl);
     }
 
+    static bool IntelShared(const GpuFeatures::Profile& p) {
+        return p.vendor == 0x8086 && p.type == conduit::adapter_type::integrated;
+    }
+
     GpuFeatures::Level GpuFeatures::Choose(const Profile& p, std::array<bool, kFeatureCount>& out) {
         out.fill(false);
         const bool tileBased = TileBased(p);
@@ -90,11 +94,14 @@ namespace perlin::gpu {
         out[EntityCull] = p.firstInstance && !software;
         const bool desktop = p.type == conduit::adapter_type::discrete ||
                              (p.type == conduit::adapter_type::integrated && !tileBased);
-        // The extra depth pyramid and late pass compete with terrain on Intel UMA.
         // Keep face, entity and indirect culling. Explicit overrides still apply.
-        const bool intelUma = p.vendor == 0x8086 && p.type == conduit::adapter_type::integrated;
-        out[Occlusion] = desktop && !software && !tileBased && !intelUma;
+        out[Occlusion] = desktop && !software && !tileBased && !IntelShared(p);
         return out[Occlusion] ? Level::GpuDrivenOcclusion : Level::GpuDriven;
+    }
+
+    bool GpuFeatures::MeasuresOcclusion(const Profile& p) {
+        std::array<bool, kFeatureCount> on;
+        return IntelShared(p) && !Software(p) && Choose(p, on) == Level::GpuDriven;
     }
 
     void GpuFeatures::ApplyEnvironment() {
@@ -126,6 +133,7 @@ namespace perlin::gpu {
         }
         level = Choose(p, state);
         ApplyEnvironment();
+        measuresOcclusion = MeasuresOcclusion(p) && !state[Occlusion] && !envSet(settings[Occlusion].disable);
         std::string summary;
         for (int f = 0; f < kFeatureCount; f++)
             summary.append(" ").append(settings[f].name).append(state[f] ? "=on" : "=off");
@@ -133,6 +141,8 @@ namespace perlin::gpu {
             p.safeMode ? " (safe mode after a graphics driver reset)" : "", summary);
         if (state[Occlusion] && p.type == conduit::adapter_type::integrated)
             Log("render", "occlusion culling eligible; adaptive workload threshold on shared-memory GPU");
+        else if (measuresOcclusion)
+            Log("render", "occlusion culling is measured first on this GPU");
     }
 
     void GpuFeatures::GpuBegin(conduit::device& dev, conduit::command_list& list, uint32_t slot,

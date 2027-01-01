@@ -100,10 +100,11 @@ namespace perlin::gpu {
         }
         chunkRows = static_cast<uint32_t>(rows.size());
         submission::DirtySpans(std::span<const Row>(rows), std::span<const Row>(previousChunks), 0,
-            [&](size_t start, size_t count) {
-                gpu->WriteBuffer(chunkTable, conduit::state::shader_read_other, start * sizeof(Row),
-                                 rows.data() + start, count * sizeof(Row));
-            });
+                               [&](size_t start, size_t count) {
+                                   gpu->WriteBuffer(chunkTable, conduit::state::shader_read_other,
+                                                    start * sizeof(Row), rows.data() + start,
+                                                    count * sizeof(Row));
+                               });
         previousChunks.swap(rows);
         chunkTableDirty = false;
     }
@@ -200,8 +201,9 @@ namespace perlin::gpu {
             const auto send = [&](unsigned from, unsigned to) {
                 if (from == to)
                     return true;
-                auto* dest = gpu->StageBuffer(chunkTable, conduit::state::shader_read_other,
-                                              uint64_t{from} * sizeof(Row), uint64_t{to - from} * sizeof(Row));
+                auto* dest =
+                    gpu->StageBuffer(chunkTable, conduit::state::shader_read_other,
+                                     uint64_t{from} * sizeof(Row), uint64_t{to - from} * sizeof(Row));
                 if (!dest)
                     return false;
                 std::memcpy(dest, previousTiles.data() + from, size_t{to - from} * sizeof(Row));
@@ -287,8 +289,8 @@ namespace perlin::gpu {
                                    (api == conduit::api::vulkan || api == conduit::api::d3d12);
         auto* secondary = gpu->ProbeAdapter();
         const auto estimate = secondary ? secondary->Poll() : std::optional<uint64_t>{};
-        const bool remote = secondary && secondary->Healthy() && (in.adaptiveOcclusion || in.probeOcclusion) &&
-                            highWater && in.occlusion;
+        const bool remote = secondary && secondary->Healthy() &&
+                            (in.adaptiveOcclusion || in.probeOcclusion) && highWater && in.occlusion;
         if (remote && estimate)
             candidateIndices = *estimate;
         if (remote != usingSecondaryProbe) {
@@ -344,8 +346,9 @@ namespace perlin::gpu {
             scene.faces = in.faceCull;
             scene.cave = in.caveCulling;
         }
-        const bool selected = occlusionTuner.Select(
-            scene, eligible && in.measureOcclusion && (worthwhile || probeDiscrete), worthwhile);
+        const bool selected =
+            occlusionTuner.Select(scene, eligible && in.measureOcclusion && (worthwhile || probeDiscrete),
+                                  worthwhile && !in.unprovenOcclusion);
         occluding = eligible && selected && EnsureHiz(in.depthWidth, in.depthHeight);
         forwardDepth = in.forwardDepth;
         if (eligible && selected && !occluding)
@@ -426,8 +429,8 @@ namespace perlin::gpu {
         p.options = (in.faceCull ? kOptFaces : 0u) | (in.caveCulling ? kOptCave : 0u) |
                     (occluding ? kOptHiz : 0u) | (localIndices ? kOptLocalIndices : 0u) |
                     (nearFirst ? kOptNearFirst : 0u) | (reuseCoarse ? kOptReuseCoarse : 0u) |
-                    (occluding && hizPaired ? kOptPackedCorners : 0u) |
-                    (tilesValid ? 64u : 0u) | (refine ? 512u : 0u) | (ordered ? kOptOrdered : 0u) |
+                    (occluding && hizPaired ? kOptPackedCorners : 0u) | (tilesValid ? 64u : 0u) |
+                    (refine ? 512u : 0u) | (ordered ? kOptOrdered : 0u) |
                     (occluding && (api == conduit::api::d3d12 || refine) ? kOptFineDepth : 0u);
         std::memcpy(p.hizOffsets, hizOffsets.data(), sizeof(p.hizOffsets));
         static_assert(sizeof(p) == sizeof(currentCull.params));
@@ -491,10 +494,18 @@ namespace perlin::gpu {
         // only used by the later occlusion or shadow phases. The frame chain
         // orders early compute after the previous graphics/late cull and before
         // the current indirect consumers. Never duplicate visibility history.
-        const std::array resources{recordBuffer, bucketBuffer,  caveBuffer,
-                                   visibility,   commandsEarly, commandsLate,
-                                   counts,       hiz,           paramBuffers[frameSlot],
-                                   chunkTable,   commandsShadow, orderBuffer};
+        const std::array resources{recordBuffer,
+                                   bucketBuffer,
+                                   caveBuffer,
+                                   visibility,
+                                   commandsEarly,
+                                   commandsLate,
+                                   counts,
+                                   hiz,
+                                   paramBuffers[frameSlot],
+                                   chunkTable,
+                                   commandsShadow,
+                                   orderBuffer};
         auto* list = gpu->AcquireTerrainCompute(resources, highWater);
         if (!list)
             return false;
@@ -596,8 +607,15 @@ namespace perlin::gpu {
             // A depth gather covers 2x2 pixels. Fuse four gathers in registers before
             // exchanging data across lanes. Later batches read the regular buffer.
             const bool paired = level == 0 && hizPaired;
-            HizPush push{sw, sh, dw, dh, level ? hizOffsets[level - 1] : 0u,
-                         level == 0 ? (forwardDepth ? 2u : 1u) : 0u, batch, paired ? 1u : 0u, {}};
+            HizPush push{sw,
+                         sh,
+                         dw,
+                         dh,
+                         level ? hizOffsets[level - 1] : 0u,
+                         level == 0 ? (forwardDepth ? 2u : 1u) : 0u,
+                         batch,
+                         paired ? 1u : 0u,
+                         {}};
             // Paired depth reads the texture directly. Its unused source
             // offset carries the fifth destination without changing the ABI.
             if (batch == 5)

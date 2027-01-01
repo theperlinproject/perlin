@@ -101,11 +101,17 @@ namespace perlin::gpu {
         static bool Software(const Profile& p);
         static bool TileBased(const Profile& p);
         static Level Choose(const Profile& p, std::array<bool, kFeatureCount>& out);
+        // On these the depth pyramid shares its memory with the terrain. Whether skipping hidden terrain
+        // pays off differs from one scene to the next.
+        static bool MeasuresOcclusion(const Profile& p);
 
         void Init(const conduit::adapter_info& adapter, const conduit::device_features& features,
                   const std::string& dataDir);
         bool On(Feature f) const {
             return state[f];
+        }
+        bool MeasuresOcclusion() const {
+            return measuresOcclusion;
         }
         Level CurrentLevel() const {
             return level;
@@ -178,6 +184,7 @@ namespace perlin::gpu {
         void ApplyEnvironment();
 
         std::array<bool, kFeatureCount> state{};
+        bool measuresOcclusion = false;
         Level level = Level::Basic;
 
         TimestampHealth timestamps;

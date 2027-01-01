@@ -77,3 +77,29 @@ TEST(OcclusionStability, SettlesOnTheFasterMode) {
         EXPECT_FALSE(crossover.Sample());
     }
 }
+
+// How it runs on Intel's integrated chips: off, until the comparison shows that it helps.
+TEST(OcclusionStability, StaysOffUntilItIsProven) {
+    OcclusionScene scene;
+    scene.width = 1920;
+    scene.height = 1080;
+    scene.radius = 8;
+    scene.work = 1000000;
+    for (const double skipping : {3.0, 4.8, 6.0}) {
+        OcclusionTuner tuner;
+        EXPECT_FALSE(tuner.Undecided());
+        bool last = true;
+        for (int frame = 0; frame < 40; ++frame) {
+            last = tuner.Select(scene, true, false);
+            EXPECT_TRUE(frame > 12 || !last);
+            if (auto id = tuner.Sample()) {
+                EXPECT_TRUE(tuner.Undecided());
+                tuner.Observe({id, last ? skipping : 5.0});
+            }
+        }
+        EXPECT_EQ(last, skipping == 3.0) << skipping;
+        EXPECT_FALSE(tuner.Undecided()) << "a still view may be reused again";
+        EXPECT_FALSE(tuner.Select(scene, false, false)) << "nothing to skip in this view";
+        EXPECT_FALSE(tuner.Undecided());
+    }
+}

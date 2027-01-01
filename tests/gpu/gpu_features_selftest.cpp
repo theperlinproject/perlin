@@ -76,9 +76,14 @@ TEST(GpuFeatures, FollowTheAdapter) {
     EXPECT_TRUE(on[GpuFeatures::FaceCull]);
     EXPECT_TRUE(on[GpuFeatures::EntityCull]);
     EXPECT_TRUE(on[GpuFeatures::GpuUi]);
+    EXPECT_TRUE(GpuFeatures::MeasuresOcclusion(p)) << "but tries whether it pays off";
+    p.safeMode = 1;
+    EXPECT_FALSE(GpuFeatures::MeasuresOcclusion(p)) << "not after the driver was reset";
+    p.safeMode = 0;
     p.type = conduit::adapter_type::discrete;
     EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::GpuDrivenOcclusion)
         << "Intel discrete remains eligible for occlusion";
+    EXPECT_FALSE(GpuFeatures::MeasuresOcclusion(p));
 
     p = Desktop();
     p.type = conduit::adapter_type::integrated;

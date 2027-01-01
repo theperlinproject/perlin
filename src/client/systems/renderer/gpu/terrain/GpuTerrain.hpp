@@ -57,6 +57,8 @@ namespace perlin::gpu {
             bool adaptiveOcclusion = false;
             bool probeOcclusion = false;
             bool measureOcclusion = false;
+            // Hidden terrain is only skipped once a measurement showed that it pays off.
+            bool unprovenOcclusion = false;
             uint32_t depthWidth = 0, depthHeight = 0;
         };
 
@@ -94,6 +96,9 @@ namespace perlin::gpu {
         }
         bool OcclusionTrialBusy() const {
             return occlusionTuner.Busy();
+        }
+        bool OcclusionUndecided() const {
+            return occlusionTuner.Undecided();
         }
         void ObserveTiming(OcclusionTiming t) {
             occlusionTuner.Observe(t);

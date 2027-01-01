@@ -54,6 +54,7 @@ namespace perlin::gpu {
         bool Select(const OcclusionScene& next, bool eligible, bool baseline) {
             ++clock;
             sample = {};
+            undecided = false;
             if (!eligible) {
                 if (valid)
                     CancelTrial();
@@ -79,6 +80,7 @@ namespace perlin::gpu {
             ++age;
             if (decided)
                 return choice;
+            undecided = true;
             if (clock < retryAt) {
                 age = std::min(age, 12u);
                 return baseline;
@@ -101,6 +103,10 @@ namespace perlin::gpu {
         }
         OcclusionSample Sample() const {
             return sample;
+        }
+        // True as long as the last scene waits for a comparison or has one running.
+        bool Undecided() const {
+            return undecided;
         }
         // True while a comparison is switching occlusion on and off.
         bool Busy() const {
@@ -159,7 +165,7 @@ namespace perlin::gpu {
         std::array<double, 8> times{};
         uint64_t generation = 0;
         uint32_t age = 0, step = 0, received = 0, issued = 0;
-        bool valid = false, decided = false, heuristic = false, choice = false;
+        bool valid = false, decided = false, heuristic = false, choice = false, undecided = false;
         OcclusionSample sample{};
     };
 }

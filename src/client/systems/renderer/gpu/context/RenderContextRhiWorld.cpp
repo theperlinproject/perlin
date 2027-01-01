@@ -1424,7 +1424,12 @@ namespace perlin {
             terrain.ResetDepthProbe();
         gpuCullFrame = fixedCullFrame = false;
         DrawCall replayDraw;
-        const auto replay = SelectTerrainReplay(terrainFrustum);
+        // Both reuse and measure a view that stands still. The comparison is short and its result lasts.
+        const bool measuringOcclusion = features.MeasuresOcclusion() && terrain.OcclusionUndecided();
+        if (measuringOcclusion)
+            terrainReplay.Invalidate();
+        const auto replay =
+            measuringOcclusion ? gpu::TerrainReplay::Action::Draw : SelectTerrainReplay(terrainFrustum);
         // Measure the entire trade-off, including recaptures after lighting
         // and animation ticks. Do not mix it with prepass or culling trials.
         const bool tuneReplay = replay != gpu::TerrainReplay::Action::Draw;
@@ -1480,8 +1485,10 @@ namespace perlin {
             // this frame's depth, including newly exposed sections.
             const bool dx12 = gpu.Api() == conduit::api::d3d12;
             const bool currentDepth = dx12 && !pack && !packActive && !javaActive && !softwareRayTracing;
+            in.unprovenOcclusion = features.MeasuresOcclusion();
             in.occlusion = (!capture || dx12) && (!spectatorCullGrace || currentDepth) &&
-                           features.On(gpu::GpuFeatures::Occlusion) && OcclusionTarget(dw, dh);
+                           (features.On(gpu::GpuFeatures::Occlusion) || in.unprovenOcclusion) &&
+                           OcclusionTarget(dw, dh);
             in.adaptiveOcclusion = (gpu.Caps().features.unified_memory ||
                                     gpu.Caps().adapter.type == conduit::adapter_type::integrated) &&
                                    !PERLIN_ENV("PERLIN_OCCLUSION");
