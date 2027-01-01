@@ -12,6 +12,10 @@ namespace perlin::recording {
     enum Source : int { Incoming = 0, Outgoing = 1, Injected = 2 };
     using Tap = std::function<void(int source, uint32_t id, const std::vector<uint8_t>& body)>;
 
+    // Stands between the packets of two servers when the first one sent the player to the second. Like the
+    // records of local actors, it is no packet and never leaves the client.
+    inline constexpr uint32_t kTransferRecord = 0x504C4102;
+
     // A replay finds the recorded player in the first fields of the Bedrock input packet.
     inline constexpr uint32_t kPoseRecord = 144;
     inline std::array<uint8_t, 20> EncodePose(float eyeX, float eyeY, float eyeZ, float yaw, float pitch) {

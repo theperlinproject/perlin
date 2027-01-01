@@ -507,4 +507,18 @@ namespace perlin::test {
         EXPECT_EQ(rig.sent.back().delta.y, static_cast<float>(rig.player.State().vy));
         EXPECT_EQ(rig.sent.back().delta.z, static_cast<float>(rig.player.State().vz));
     }
+
+    TEST(ReplayTransfer, TheNextServerStartsWithAnEmptyWorld) {
+        for (const bool keepWorld : {false, true}) {
+            bedrock::GameSession session;
+            session.BeginReplayMode("transfer", 7, kBedrockProtocol);
+            session.NetLevel().EnsureChunk(0, 0);
+            session.Player().vitals.health = 3;
+            // A jump back in the replay keeps the blocks of a later moment.
+            session.Observers().worldRetained = keepWorld;
+            session.InjectIncoming(recording::kTransferRecord, {});
+            EXPECT_EQ(session.NetLevel().HasChunk(0, 0), keepWorld);
+            EXPECT_EQ(session.Player().vitals.health, session::Vitals{}.health);
+        }
+    }
 }

@@ -17,6 +17,12 @@ namespace perlin::session {
         tapActive.store(static_cast<bool>(recordTap), std::memory_order_release);
     }
 
+    void PacketObservers::RecordTransfer() {
+        std::lock_guard<std::mutex> lk(tapMutex);
+        if (recordTap)
+            recordTap(recording::Incoming, recording::kTransferRecord, {});
+    }
+
     void PacketObservers::SetSentTap(SentTap tap) {
         std::lock_guard<std::mutex> lk(tapMutex);
         sentTap = std::move(tap);

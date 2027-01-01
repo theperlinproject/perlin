@@ -102,7 +102,21 @@ namespace perlin {
         return bedrockSession.Transmit(id, body, true);
     }
 
+    // Forgets the last server, as the recorded client did before it joined the next one.
+    void bedrock::GameSession::ReplayTransfer() {
+        ResetWorldForDimension();
+        Entities().Clear();
+        ResetSessionItems();
+        inventoryState.itemNames.clear();
+        ResetPlayerState();
+    }
+
     void bedrock::GameSession::HandleInjected(uint32_t id, const std::vector<uint8_t>& body) {
+        if (id == recording::kTransferRecord) {
+            if (Observers().replayMode)
+                ReplayTransfer();
+            return;
+        }
         bedrockSession.DispatchPacket(id, body, true);
     }
 }

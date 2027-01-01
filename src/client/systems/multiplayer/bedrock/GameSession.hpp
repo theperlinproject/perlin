@@ -136,6 +136,7 @@ namespace perlin::bedrock {
         perlin::session::ScoreboardView ReadScoreboard() const override;
 
         void ResetWorldForDimension();
+        void ReplayTransfer();
         void ResetPlayerState();
         void ResetSessionItems();
         void ResetCreativeCatalog();

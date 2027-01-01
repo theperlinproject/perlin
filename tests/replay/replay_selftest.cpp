@@ -83,6 +83,35 @@ TEST(Replay, StateCacheFollowsTheDimension) {
     EXPECT_EQ(snapshot[2].body, otherDimension);
 }
 
+TEST(Replay, StateCacheStartsAgainAfterATransfer) {
+    constexpr uint32_t startGame = 11, playerList = 63, itemRegistry = 162, voxelShapes = 337;
+    StateCache cache;
+    const auto join = [&](uint8_t server) {
+        // Some servers describe shapes and players before they start the game.
+        cache.OnToClient(2, {0, 0, 0, 0});
+        cache.OnToClient(voxelShapes, {server});
+        cache.OnToClient(playerList, {server});
+        cache.OnToClient(startGame, {server});
+        cache.OnToClient(itemRegistry, {server});
+        cache.OnToClient(2, {0, 0, 0, 3});
+        cache.OnToClient(58, {2, 6, 0, server});
+        cache.OnToClient(13, {static_cast<uint8_t>(server * 2), server, 0});
+        cache.OnToServer(31, {server});
+    };
+    join(1);
+    cache.OnToClient(perlin::recording::kTransferRecord, {});
+    EXPECT_TRUE(snapshotRecords(cache).empty());
+    EXPECT_EQ(cache.Bytes(), 0u);
+    join(2);
+    const auto records = snapshotRecords(cache);
+    for (const uint32_t id : {startGame, playerList, itemRegistry, voxelShapes, 58u, 13u, 31u})
+        EXPECT_EQ(std::ranges::count(records, id, &Record::id), 1) << "packet " << id;
+    for (const Record& record : records)
+        if (record.id == startGame || record.id == playerList || record.id == itemRegistry ||
+            record.id == voxelShapes || record.id == 31)
+            EXPECT_EQ(record.body, std::vector<uint8_t>{2}) << "packet " << record.id;
+}
+
 TEST(Replay, StateCacheKeepsTheHeldItem) {
     const std::vector<uint8_t> positiveChunk = {2, 6, 0, 5}; // (1, 3)
     StateCache equipment;

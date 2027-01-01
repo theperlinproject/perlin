@@ -26,6 +26,8 @@ namespace perlin::session {
         void SetDroppedPackets(std::vector<uint32_t> ids);
         void SetDroppedOutgoing(std::vector<uint32_t> ids);
         void SetRecordTap(RecordTap tap);
+        // Tells a recording that the packets of another server follow.
+        void RecordTransfer();
         void SetSentTap(SentTap tap);
         void TakeReplayClientEvents(std::vector<ReplayClientEvent>& out);
 

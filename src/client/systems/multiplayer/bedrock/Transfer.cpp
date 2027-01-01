@@ -176,5 +176,6 @@ namespace perlin {
         game.Stats().diagLostLogged = false;
         loading.chunksReceived = 0;
         game.Connection().stage = session::ConnectionStage::Connecting;
+        game.Observers().RecordTransfer();
     }
 }

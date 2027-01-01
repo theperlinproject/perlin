@@ -13,6 +13,7 @@
 
 #include "util/Paths.hpp"
 #include "client/systems/actor/LocalActor.hpp"
+#include "client/systems/replay/PacketRecording.hpp"
 
 namespace perlin::replay {
     namespace fs = std::filesystem;
@@ -441,6 +442,9 @@ namespace perlin::replay {
         constexpr uint8_t kPlayerSpawn = 3;
         if (IsHandshakePacket(id))
             return;
+        // The next server joins the player from the start, and nothing of the last one counts there.
+        if (id == recording::kTransferRecord)
+            return Reset();
         std::lock_guard<std::mutex> lk(mutex);
         if (joined && id != entity::kLocalActorRecord) {
             switch (id) {
