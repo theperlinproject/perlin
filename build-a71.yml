@@ -1,0 +1,76 @@
+name: Build A71 APK
+on:
+  workflow_dispatch:
+
+env:
+  CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+  PERLIN_FFMPEG_CACHE: ${{ github.workspace }}/.ffmpeg-cache
+  OPENSSL_VERSION: openssl-3.0.15
+  SDL_REF: release-3.4.18
+  NDK_VERSION: 27.2.12479018
+  CMAKE_VERSION: 3.31.5
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Tune native code for Galaxy A71 (Cortex-A76)
+        run: |
+          cat >> cmake/PerlinCompilerOptions.cmake <<'CMAKE'
+
+          if(ANDROID AND ANDROID_ABI STREQUAL "arm64-v8a")
+              add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-march=armv8.2-a+fp16+dotprod;-mtune=cortex-a76;-flto=thin>")
+              add_link_options(-flto=thin)
+          endif()
+          CMAKE
+
+      - name: Install Android SDK parts
+        run: |
+          SDKMANAGER="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
+
+      - name: Fetch SDL and build OpenSSL
+        run: |
+          git clone --depth 1 -b "$SDL_REF" https://github.com/libsdl-org/SDL platforms/android/sdl
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_VERSION"
+          export PATH="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          git clone --depth 1 -b "$OPENSSL_VERSION" https://github.com/openssl/openssl openssl-src
+          mkdir openssl-build
+          cd openssl-build
+          ../openssl-src/Configure android-arm64 -D__ANDROID_API__=26 no-shared no-tests no-ui-console no-engine no-dso \
+            --prefix="$GITHUB_WORKSPACE/ossl-android/arm64-v8a" --openssldir="$GITHUB_WORKSPACE/ossl-android/arm64-v8a/ssl"
+          make -j"$(nproc)" build_libs
+          make install_dev
+
+      - name: Generate asset manifest
+        run: |
+          git clone --depth 1 --filter=blob:none --no-checkout https://github.com/Mojang/bedrock-samples bedrock-samples-index
+          mkdir -p platforms/android/app/src/main/assets
+          python3 tools/web/gen_manifest.py --repo bedrock-samples-index --out platforms/android/app/src/main/assets/assets-manifest.json
+
+      - name: Build APK
+        run: |
+          python3 tools/ci/ensure_gradle_wrapper.py
+          cd platforms/android
+          bash gradlew --no-daemon assembleRelease \
+            -PsdlDir="$GITHUB_WORKSPACE/platforms/android/sdl" \
+            -PopensslBase="$GITHUB_WORKSPACE/ossl-android" \
+            -PndkVersion="$NDK_VERSION" -PcmakeVersion="$CMAKE_VERSION" \
+            -Pabis=arm64-v8a -PallowDebugReleaseSigning=true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Perlin-A71
+          path: platforms/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
