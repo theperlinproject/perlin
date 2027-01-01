@@ -469,6 +469,85 @@ TEST(JsonChestParity, MenusReadTheirPageFromAMarker) {
     EXPECT_TRUE(anim.events.contains("button.container_take_all_place_all"));
 }
 
+TEST(JsonChestParity, MenusTakeClicksOnThePlayersStacks) {
+    // A trade lists the stacks of the player below the offers and answers a click on one with a drop.
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "cell":{"type":"input_panel","size":[18,18],"controls":[
+                {"button":{"type":"button","size":[18,18],"button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.drop_all","mapping_type":"pressed"}
+                ]}}
+            ]},
+            "screen":{"type":"panel","controls":[
+                {"bag":{"type":"panel","collection_name":"inventory_items","controls":[
+                    {"cell@test.cell":{"collection_index":2}}]}},
+                {"hotbar":{"type":"panel","collection_name":"hotbar_items","controls":[
+                    {"cell@test.cell":{"collection_index":1}}]}}
+            ]}
+        })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    ChestItems data;
+    UiServices svc;
+    const auto layout = EvaluateTree(*tree, data, svc, 120, 80);
+    ASSERT_TRUE(layout);
+    SceneEmitter emitter;
+    emitter.SetSlotFinder([](const LNode& n) -> std::optional<SlotRef> {
+        if (n.type != "input_panel")
+            return std::nullopt;
+        return SlotRef{SlotPart::Inventory, n.collection == "inventory_items" ? 9 + n.index : n.index};
+    });
+    const auto doc = emitter.Emit(*layout, 120, 80, EmitLayout::Chest);
+    for (const int index : {11, 1}) {
+        const SceneHit stack{{}, SlotRef{SlotPart::Inventory, index}};
+        EXPECT_TRUE(SceneHasTarget(doc, stack.target)) << index;
+        EXPECT_EQ(emitter.FirePointerAction(nullptr, stack, false), "button.drop_all") << index;
+    }
+}
+
+TEST(JsonChestParity, AnIconLiesOnItsButtonAndLetsClicksThrough) {
+    // The empty panel of the button is higher than the coin, but only what is painted counts.
+    auto library = UiLibrary::WithDocument(nullptr, Parse(R"json({
+            "namespace":"test",
+            "screen":{"type":"panel","collection_name":"container_items","controls":[
+                {"price":{"type":"input_panel","collection_index":3,"size":[40,16],"layer":4,"controls":[
+                    {"face":{"type":"image","texture":"textures/face","size":[40,16],"layer":2}},
+                    {"empty":{"type":"panel","size":[40,16],"layer":10}},
+                    {"button":{"type":"button","size":[40,16],"layer":5,"button_mappings":[
+                        {"from_button_id":"button.menu_select","to_button_id":"button.drop_all","mapping_type":"pressed"}
+                    ]}}
+                ]}},
+                {"coin":{"type":"image","texture":"textures/coin","size":[8,8],"layer":9}}
+            ]}
+        })json"));
+    BuildReport report;
+    const auto tree = BuildTree(*library, "test.screen", EngineRootVariables(), report);
+    ASSERT_TRUE(tree);
+    ChestItems data;
+    UiServices svc;
+    const auto layout = EvaluateTree(*tree, data, svc, 120, 80);
+    ASSERT_TRUE(layout);
+    SceneEmitter emitter;
+    emitter.SetSlotFinder(PanelSlot);
+    const auto doc = emitter.Emit(*layout, 120, 80, EmitLayout::Chest);
+    const auto find = [&](const auto& match) {
+        const auto it = std::ranges::find_if(doc.scene.nodes, match);
+        return it == doc.scene.nodes.end() ? nullptr : &*it;
+    };
+    const auto* price = find([](const SceneNode& n) {
+        return n.cls == "slot";
+    });
+    const auto* coin = find([](const SceneNode& n) {
+        return n.src == "textures/coin";
+    });
+    ASSERT_NE(price, nullptr);
+    ASSERT_NE(coin, nullptr);
+    EXPECT_LT(std::stoi(price->z), std::stoi(coin->z));
+    EXPECT_FALSE(draw::ResolveStyle(Theme::Chest, *coin, {}, {}, {}).pointer);
+    EXPECT_TRUE(draw::ResolveStyle(Theme::Chest, *price, {}, {}, {}).pointer);
+}
+
 TEST(JsonChestParity, HighlightsFollowTheirSlot) {
     // Built-in chests also outline empty cells without intercepting clicks.
     SceneNode slot, highlight;
@@ -663,8 +742,12 @@ TEST(JsonChestParity, FormActionsKeepTheRowOfTheirOuterCollection) {
 
 TEST(JsonChestParity, FullScreenBackdropDoesNotSharePanelMotion) {
     struct Textures final : draw::TextureSource {
-        draw::TexInfo Get(const std::string&) override { return {7, 16, 16}; }
-        int Device() const override { return 2; }
+        draw::TexInfo Get(const std::string&) override {
+            return {7, 16, 16};
+        }
+        int Device() const override {
+            return 2;
+        }
     } textures;
     Scene scene;
     scene.theme = Theme::Chest;

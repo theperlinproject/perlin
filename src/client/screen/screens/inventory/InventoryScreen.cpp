@@ -540,10 +540,9 @@ namespace perlin::screen {
         };
         const auto pointed = ui::SlotOf(hit.target);
         const auto slot = pointed && TakesClicks(*pointed, view) ? pointed : std::nullopt;
-        // Only a physical press on an open container cell can drop its stack. Never let pack
-        // mappings turn a player inventory or hotbar click into a drop.
-        if (jsonPanel && chestUi.PointerAction(hit, secondary) == "button.drop_all" && slot &&
-            slot->part == ui::SlotPart::Container) {
+        // A menu can answer clicks with a drop, on the stacks of the player too. Only a press on a cell
+        // that the pack mapped to it does that.
+        if (jsonPanel && chestUi.PointerAction(hit, secondary) == "button.drop_all" && slot) {
             if (!host.dispatchSlotClick(address(*slot), secondary, event.shift))
                 actions.DropSlot(address(*slot), true);
             return;

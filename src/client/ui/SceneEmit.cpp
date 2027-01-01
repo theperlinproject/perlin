@@ -597,16 +597,30 @@ namespace perlin::ui {
     }
 
     namespace {
-        // Ordinary slots also bind drop_all to a keyboard shortcut. Only an explicit menu
-        // press on a container item should route a pointer click through that action.
+        // The stack that a button of this row stands for.
+        std::optional<SlotRef> StackOf(const LNode& n) {
+            if (n.index < 0)
+                return std::nullopt;
+            if (n.collection == "container_items" || n.collection == "virtual_container_items")
+                return SlotRef{SlotPart::Container, n.index};
+            if (n.collection == "inventory_items")
+                return SlotRef{SlotPart::Inventory, 9 + n.index};
+            if (n.collection == "hotbar_items")
+                return SlotRef{SlotPart::Inventory, n.index};
+            return std::nullopt;
+        }
+
+        // Ordinary slots also bind drop_all to a keyboard shortcut. Only an explicit menu press
+        // should route a pointer click through that action. The game takes it on the stacks of the
+        // player as well as on those of the container.
         bool ChestDropPress(const LNode& n, const json::Value& mapping, std::optional<SlotRef> slot) {
+            const auto stack = StackOf(n);
             // A nested button cannot redirect a press to a different stack.
-            if (slot && *slot != SlotRef{SlotPart::Container, n.index})
+            if (!stack || (slot && *slot != *stack))
                 return false;
             const auto* from = mapping.Find("from_button_id");
             const auto* mode = mapping.Find("mapping_type");
-            return (n.collection == "container_items" || n.collection == "virtual_container_items") &&
-                   n.index >= 0 && from && mode && mode->StringOrEmpty() == "pressed" &&
+            return from && mode && mode->StringOrEmpty() == "pressed" &&
                    (from->StringOrEmpty() == "button.menu_select" ||
                     from->StringOrEmpty() == "button.menu_ok" ||
                     from->StringOrEmpty() == "button.menu_secondary_select");
@@ -674,18 +688,15 @@ namespace perlin::ui {
                     continue;
                 const bool autoPlace = to->StringOrEmpty() == "button.container_auto_place_one";
                 if (to->StringOrEmpty() == "button.drop_all" && ChestDropPress(n, m, slot))
-                    return {{}, SlotRef{SlotPart::Container, n.index}};
+                    return {{}, *StackOf(n)};
                 if (!autoPlace && to->StringOrEmpty() != "button.container_take_all_place_all")
                     continue;
                 if (!autoPlace && slot)
                     return {{}, *slot};
-                if (n.collection == "container_items" || n.collection == "virtual_container_items")
-                    return autoPlace ? SceneHit{{}, ControlRef{ControlKind::PlaceOne, n.index}}
-                                     : SceneHit{{}, SlotRef{SlotPart::Container, n.index}};
-                if (n.collection == "inventory_items")
-                    return {{}, SlotRef{SlotPart::Inventory, 9 + n.index}};
-                if (n.collection == "hotbar_items")
-                    return {{}, SlotRef{SlotPart::Inventory, n.index}};
+                if (const auto stack = StackOf(n))
+                    return autoPlace && stack->part == SlotPart::Container
+                               ? SceneHit{{}, ControlRef{ControlKind::PlaceOne, n.index}}
+                               : SceneHit{{}, *stack};
             }
             if (slot && !maps->ArrayOrEmpty().empty())
                 return {{}, *slot};
@@ -913,17 +924,32 @@ namespace perlin::ui {
     }
 
     namespace {
+        // A button that is only pointed at or held does not lift the whole group with that artwork.
+        bool AtRest(const LNode& parent, const LNode& kid) {
+            if (!kid.visible)
+                return false;
+            if (parent.type != "button" || kid.id == parent.Str("default_control"))
+                return true;
+            return kid.id != parent.Str("hover_control") && kid.id != parent.Str("pressed_control");
+        }
+
         int TopLayer(const LNode& n) {
-            // What a button shows while it is pointed at does not lift the whole group.
-            const bool button = n.type == "button" && !n.kids.empty();
-            const auto resting = button ? n.Str("default_control") : std::string();
-            const auto hover = button ? n.Str("hover_control") : std::string();
-            const auto pressed = button ? n.Str("pressed_control") : std::string();
             int z = n.layer;
             for (const auto& kid : n.kids)
-                if (kid->visible &&
-                    (!button || kid->id == resting || (kid->id != hover && kid->id != pressed)))
+                if (AtRest(n, *kid))
                     z = std::max(z, TopLayer(*kid));
+            return z;
+        }
+
+        // The highest layer a slot paints on. Its empty panels must not lift it over what a pack
+        // puts on top, like the icon of a price.
+        std::optional<int> PaintedLayer(const LNode& n) {
+            std::optional<int> z;
+            if (n.paint && (n.IsImage() || n.IsLabel() || n.type == "custom"))
+                z = n.layer;
+            for (const auto& kid : n.kids)
+                if (AtRest(n, *kid))
+                    z = std::max(z, PaintedLayer(*kid));
             return z;
         }
     }
@@ -1662,7 +1688,8 @@ namespace perlin::ui {
             return;
         if (slotFinder && !currentSlot && n.enabled) {
             if (const auto slot = slotFinder(n); slot && !ContainsSlotPanel(n)) {
-                out.BeginBox(n.ax, n.ay, n.w, n.h, TopLayer(n), "slot", {}, false).target = *slot;
+                const int layer = PaintedLayer(n).value_or(n.layer);
+                out.BeginBox(n.ax, n.ay, n.w, n.h, layer, "slot", {}, false).target = *slot;
                 currentSlot = slot;
                 Visit(n, out);
                 currentSlot.reset();

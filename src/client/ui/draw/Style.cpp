@@ -1,5 +1,6 @@
 #include "client/ui/draw/Style.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string_view>
@@ -498,6 +499,13 @@ namespace perlin::ui::draw {
         s.nowrap = parent.nowrap;
         s.pre = parent.pre;
         s.pointer = parent.pointer;
+        // Only buttons and slots take the pointer in a menu. A picture over one lets it through.
+        const bool artwork = (n.kind == SceneNode::Image || n.kind == SceneNode::Text) && n.id.empty() &&
+                             n.target == SceneTarget{};
+        if (theme == Theme::Chest && artwork && std::ranges::none_of(anc, [](const SceneNode* owner) {
+                return HasClass(*owner, "slot") || HasClass(*owner, "bt");
+            }))
+            s.pointer = false;
         if (n.cls.empty()) {
             if (n.kind == SceneNode::Label && n.w > 0)
                 s.nowrap = false;
