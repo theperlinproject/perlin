@@ -54,6 +54,8 @@ namespace perlin::audio {
         glm::dvec3 position{0.0};
         float range = 16.0f;
         float minDistance = 1.0f;
+        // Half as loud at twice the distance, as most sounds of Bedrock. Otherwise in a straight line to zero.
+        bool inverse = false;
         bool loop = false;
         uint32_t repeats = 0;
         bool bypassRangeCheck = false, allowMerge = true, scriptPaused = false;
@@ -153,7 +155,7 @@ namespace perlin::audio {
         void EndCapture();
         void ReadMonitor(uint32_t frames, int& sampleRate, uint64_t& sequence, std::vector<float>& stereo);
 
-        static float Attenuation(float distance, float range, float minDistance = 1.0f);
+        static float Attenuation(float distance, float range, float minDistance = 1.0f, bool inverse = false);
 
     private:
         static void Callback(void* user, SDL_AudioStream* stream, int additional, int total);

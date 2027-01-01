@@ -215,6 +215,11 @@ TEST_F(AudioTest, Mixer) {
         float l = 0, r = 0;
         RenderPeak(engine, 480, &l, &r);
         EXPECT_NEAR(AudioEngine::Attenuation(8.5f, 16.0f), 0.5f, 1e-5f);
+        EXPECT_FLOAT_EQ(AudioEngine::Attenuation(0.2f, 16.0f, 1.0f, true), 1.0f);
+        EXPECT_FLOAT_EQ(AudioEngine::Attenuation(2.0f, 16.0f, 1.0f, true), 0.5f);
+        EXPECT_FLOAT_EQ(AudioEngine::Attenuation(8.0f, 16.0f, 1.0f, true), 0.125f);
+        EXPECT_FLOAT_EQ(AudioEngine::Attenuation(16.5f, 16.0f, 1.0f, true), 0.0f);
+        EXPECT_FLOAT_EQ(AudioEngine::Attenuation(12.0f, 48.0f, 0.0f), 0.75f);
         EXPECT_NEAR(l, r, 0.02f);
         EXPECT_GT(l, 0.06f);
         EXPECT_LT(l, 0.175f);

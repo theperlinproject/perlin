@@ -494,9 +494,8 @@ namespace perlin::audio {
         voice.volume = std::max(0.0f, volume * eventVolume * entryVolume);
         voice.pitch = std::clamp(pitch * eventPitch * entryPitch, 0.1f, 4.0f);
         voice.category = playback.category.value_or(CategoryFor(def.category, definition));
-        const bool positionalRequested = positional && chosen->positional && def.category != "ui" &&
-                                         voice.category != Category::Music &&
-                                         voice.category != Category::Record;
+        const bool positionalRequested =
+            positional && chosen->positional && def.category != "ui" && voice.category != Category::Music;
         // Servers file short effects under music. They stay audible for a player who only turned songs off.
         if (!javaFile && voice.category == Category::Music && !chosen->stream &&
             !definition.starts_with("music."))
@@ -509,8 +508,12 @@ namespace perlin::audio {
                       std::max(volume * eventVolume * (javaFile ? entryVolume : 1.0f), 1.0f);
         if (def.maxDistance > 0 && std::isfinite(def.maxDistance))
             voice.range = def.maxDistance;
-        if (def.minDistance >= 0 && std::isfinite(def.minDistance))
+        if (def.minDistance > 0 && std::isfinite(def.minDistance))
             voice.minDistance = std::min(def.minDistance, voice.range);
+        else if (def.maxDistance > 0)
+            voice.minDistance = 0.0f;
+        // Bedrock fades in a straight line only when a definition names nothing but the farthest distance.
+        voice.inverse = !javaMode && (def.minDistance > 0 || !(def.maxDistance > 0));
         voice.loop = playback.loopCount < 0;
         voice.repeats = voice.loop ? 0 : static_cast<uint32_t>(playback.loopCount);
         voice.bypassRangeCheck = playback.bypassRangeCheck;

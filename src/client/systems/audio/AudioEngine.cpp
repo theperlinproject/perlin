@@ -435,7 +435,9 @@ namespace perlin::audio {
         });
     }
 
-    float AudioEngine::Attenuation(float distance, float range, float minDistance) {
+    float AudioEngine::Attenuation(float distance, float range, float minDistance, bool inverse) {
+        if (inverse)
+            return distance > range ? 0.0f : minDistance / std::max(distance, minDistance);
         if (range <= minDistance)
             return distance <= range ? 1.0f : 0.0f;
         return std::clamp(1.0f - (distance - minDistance) / (range - minDistance), 0.0f, 1.0f);
@@ -533,7 +535,7 @@ namespace perlin::audio {
             if (v.positional) {
                 const glm::dvec3 d = v.position - origin;
                 const double dist = glm::length(d);
-                attenuation = Attenuation(static_cast<float>(dist), v.range, v.minDistance);
+                attenuation = Attenuation(static_cast<float>(dist), v.range, v.minDistance, v.inverse);
                 double pan = 0.0;
                 if (dist > 1e-3) {
                     pan = (d.x * right.x + d.z * right.y) / dist;
