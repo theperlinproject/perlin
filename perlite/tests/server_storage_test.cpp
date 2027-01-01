@@ -246,6 +246,51 @@ static void QueuedSaves(const fs::path& dir) {
     CHECK(storage.LoadPlayer("steve", loaded) && loaded.Int("Level") == 7);
 }
 
+// The player of a world from the game itself, with the values of a save of 1.26.52.
+static void OwnerOfAGameWorld() {
+    namespace nbt = perlin::nbt;
+    const auto item = [](const char* name) {
+        nbt::Value tag = nbt::Value::Make(nbt::Compound);
+        tag.SetString("Name", name);
+        tag.SetByte("Count", *name ? 1 : 0);
+        return tag;
+    };
+    nbt::Value owner = nbt::Value::Make(nbt::Compound);
+    nbt::Value pos = nbt::Value::Make(nbt::List), armor = pos, attributes = pos;
+    for (const double at : {-21.0359, -58.38, 56.9229}) {
+        nbt::Value number = nbt::Value::Make(nbt::Float);
+        number.real = at;
+        pos.list.push_back(number);
+    }
+    for (const char* name : {"", "minecraft:elytra", "minecraft:iron_leggings", "", ""})
+        armor.list.push_back(item(name));
+    for (const auto& [name, value] : {std::pair{"minecraft:player.hunger", 17.0f},
+                                      {"minecraft:player.saturation", 1.0f},
+                                      {"minecraft:player.exhaustion", 1.6097f},
+                                      {"minecraft:health", 9.0f}}) {
+        nbt::Value attribute = nbt::Value::Make(nbt::Compound);
+        attribute.SetString("Name", name);
+        attribute.SetFloat("Current", value);
+        attributes.list.push_back(attribute);
+    }
+    owner.Set("Pos", pos);
+    owner.Set("Armor", armor);
+    owner.Set("Attributes", attributes);
+    for (const char* axis : {"SpawnX", "SpawnY", "SpawnZ"})
+        owner.SetInt(axis, INT32_MIN);
+    nbt::Value slept = owner;
+    slept.SetInt("SpawnY", 70);
+
+    WorldStorage::ConvertGameOwner(owner);
+    CHECK(std::abs(owner.Find("Pos")->list[1].real + 60.0) < 0.001);
+    CHECK(!owner.Find("SpawnX") && !owner.Find("SpawnY") && !owner.Find("SpawnZ"));
+    CHECK(owner.Find("Armor")->list[2].Int("Slot", -1) == 2);
+    CHECK(owner.Int("Food") == 17 && owner.Real("Health") == 9.0);
+    CHECK(owner.Real("Saturation") == 1.0 && std::abs(owner.Real("Exhaustion") - 1.6097) < 0.001);
+    WorldStorage::ConvertGameOwner(slept);
+    CHECK(slept.Int("SpawnY") == 70);
+}
+
 // A phone may end a paused game at any time, so the pause saves the world.
 static void PauseSaves(const fs::path& dir) {
     ServerConfig made = Config(dir);
@@ -297,6 +342,7 @@ int main() {
     fs::create_directories(dir);
     NetherBiomes(dir);
     QueuedSaves(dir);
+    OwnerOfAGameWorld();
 
     uint16_t gold = 0;
     {

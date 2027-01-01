@@ -68,6 +68,7 @@ namespace perlin::server {
         constexpr uint8_t kTagLegacyVersion = 118;
         constexpr int kSubChunkFormat = 9;
         constexpr std::string_view kPlayerKey = "player_server_";
+        constexpr std::string_view kGameOwnerKey = "~local_player";
 
         void PutLe32(std::string& out, uint32_t v) {
             for (int i = 0; i < 4; i++)
@@ -703,6 +704,55 @@ namespace perlin::server {
         return nbt::Read(
             std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(value.data()), value.size()),
             nbt::Encoding::LittleEndian, data);
+    }
+
+    bool WorldStorage::LoadGameOwner(nbt::Value& data) const {
+        std::string value;
+        if (!db.Get(std::string(kGameOwnerKey), value) ||
+            !nbt::Read(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(value.data()), value.size()),
+                       nbt::Encoding::LittleEndian, data))
+            return false;
+        ConvertGameOwner(data);
+        return true;
+    }
+
+    void WorldStorage::ConvertGameOwner(nbt::Value& data) {
+        // The game saves the height of the eyes.
+        constexpr double kEyes = 1.62;
+        if (nbt::Value* pos = data.Find("Pos"); pos && pos->list.size() == 3)
+            pos->list[1].real -= kEyes;
+        // No spawn point of their own.
+        if (data.Int("SpawnY", INT32_MIN) == INT32_MIN)
+            std::erase_if(data.compound, [](const nbt::Value::Entry& entry) {
+                return entry.first == "SpawnX" || entry.first == "SpawnY" || entry.first == "SpawnZ";
+            });
+        // These lists hold every slot in order and do not number them.
+        for (const char* name : {"Armor", "Offhand"})
+            if (nbt::Value* worn = data.Find(name))
+                for (size_t i = 0; i < worn->list.size(); ++i)
+                    worn->list[i].SetByte("Slot", static_cast<int8_t>(i));
+        const nbt::Value* attributes = data.Find("Attributes");
+        if (!attributes)
+            return;
+        std::vector<std::pair<const char*, float>> found;
+        for (const nbt::Value& attribute : attributes->list) {
+            const std::string name = attribute.String("Name");
+            const auto current = static_cast<float>(attribute.Real("Current"));
+            if (name == "minecraft:health")
+                found.emplace_back("Health", current);
+            else if (name == "minecraft:player.saturation")
+                found.emplace_back("Saturation", current);
+            else if (name == "minecraft:player.exhaustion")
+                found.emplace_back("Exhaustion", current);
+            else if (name == "minecraft:player.hunger")
+                found.emplace_back("Food", current);
+        }
+        for (const auto& [name, value] : found) {
+            if (std::string_view(name) == "Food")
+                data.SetInt(name, static_cast<int32_t>(value));
+            else
+                data.SetFloat(name, value);
+        }
     }
 
     void WorldStorage::SavePlayer(const std::string& id, const nbt::Value& data) {

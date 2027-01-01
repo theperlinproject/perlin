@@ -77,6 +77,8 @@ namespace perlin::server {
         bool SaveLevel(const LevelInfo& info) const;
 
         bool LoadPlayer(const std::string& id, nbt::Value& data) const;
+        // The player of a world that was made in the game itself, in the form of SavePlayer.
+        bool LoadGameOwner(nbt::Value& data) const;
         void SavePlayer(const std::string& id, const nbt::Value& data);
         std::vector<std::string> PlayerIds() const;
 
@@ -105,6 +107,7 @@ namespace perlin::server {
         static std::string EncodeBiomeData(int dimension, const ChunkColumn& column);
         static nbt::Value LevelTags(const LevelInfo& info);
         static void ReadLevelTags(const nbt::Value& root, LevelInfo& info);
+        static void ConvertGameOwner(nbt::Value& data);
 
     private:
         using Chunks = std::map<std::tuple<int, int32_t, int32_t>, std::shared_ptr<const ChunkColumn>>;

@@ -65,8 +65,7 @@ namespace perlin::server {
         LevelInfo info;
         info.name = config.levelName;
         known = world->LoadLevel(info);
-        if (known && !info.perliteGenerator.empty() &&
-            !worldgen::FindGenerator(info.perliteGenerator)) {
+        if (known && !info.perliteGenerator.empty() && !worldgen::FindGenerator(info.perliteGenerator)) {
             error = "Unsupported saved generator: " + info.perliteGenerator;
             return false;
         }
@@ -236,9 +235,10 @@ namespace perlin::server {
         const std::string id = who.StorageId();
         if (!storage->LoadPlayer(id, data)) {
             const std::string earlier = who.OwnsWorld() ? EarlierIdOf(who) : std::string();
-            if (earlier.empty() || !storage->LoadPlayer(earlier, data))
+            if (!earlier.empty() && storage->LoadPlayer(earlier, data))
+                PassOn(earlier, id);
+            else if (!who.OwnsWorld() || !storage->LoadGameOwner(data))
                 return;
-            PassOn(earlier, id);
         }
         who.LoadState(data);
     }
