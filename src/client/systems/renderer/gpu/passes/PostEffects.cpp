@@ -278,7 +278,13 @@ namespace perlin {
         if (filtered)
             shown = RecordUpscale(shown, worldW, worldH);
 
-        if (!plan.fusedSpatial)
+        // A lowered resolution alone needs one plain copy of the picture to the window.
+        const bool onlyScaled = !plan.blur && !plan.bloom && !params.modPost.enabled &&
+                                params.antiAliasing == 0 && !packActive &&
+                                ProgramIndex(Program::Upscale) >= 0;
+        if (!plan.fusedSpatial && onlyScaled)
+            RecordTemporalOutput(shown);
+        else if (!plan.fusedSpatial)
             fullscreen(View::BlurOut, shown, shown, 0.0f, plan.softened ? 0.0f : menuPx, 1.0f, W, H,
                        gpu.TargetFormat(), filtered || (worldW == W && worldH == H));
         if (plan.blur && !plan.softened) {
