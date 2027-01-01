@@ -451,8 +451,9 @@ namespace perlin {
         const bool smallDirect = desktopGather && UseSmallDirectDraws();
         const uint32_t indirectLimit = desktopGather && multi ? gpu.Caps().limits.max_indirect_draw_count : 0;
         uint32_t budgetBytes = transientGather ? (androidGl ? 32u : 128u) << 10 : 0;
-        if (metalGather)
-            budgetBytes = gpu::MetalGatherBytes(runs.size());
+        const bool rangeGather = metalGather || (glesLocal && transientGather);
+        if (rangeGather)
+            budgetBytes = std::min(gpu::RangeGatherBytes(runs.size()), androidGl ? 256u << 10 : UINT32_MAX);
         const auto gatherable = [&](size_t i, size_t end) {
             // Only the first three runs decide whether to stop extending a direct batch.
             const auto prefix = runs.subspan(i, std::min<size_t>(3, end - i));
@@ -504,8 +505,8 @@ namespace perlin {
                     batch =
                         gpu::PlanIndirectQuads(runs.subspan(i, j - i), meshes.PatternIndices(), budgetBytes,
                                                sizeof(conduit::draw_indexed_indirect_command));
-                else if (metalGather)
-                    batch = gpu::PlanMetalQuads(remaining, meshes.PatternIndices(), budgetBytes);
+                else if (rangeGather)
+                    batch = gpu::PlanCompactQuads(remaining, meshes.PatternIndices(), budgetBytes);
                 else
                     batch =
                         gpu::PlanTransientQuads(remaining, meshes.PatternIndices(), budgetBytes, gatherLocal);

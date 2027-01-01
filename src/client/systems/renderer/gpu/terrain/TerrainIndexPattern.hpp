@@ -125,10 +125,11 @@ namespace perlin::gpu {
         return {GatherableRuns(runs, patternSize, byteBudget / sizeof(uint32_t))};
     }
 
-    // Metal encodes each remaining range as a separate draw. Allow up to
+    // Metal encodes each remaining range as a separate draw, and an OpenGL ES
+    // driver needs about 10 microseconds for each of them. Allow up to
     // sixteen 32-bit quads per range in fragmented moving views. The cap
     // bounds ring traffic even when a server supplies very dense geometry.
-    constexpr uint32_t MetalGatherBytes(size_t runs) {
+    constexpr uint32_t RangeGatherBytes(size_t runs) {
         constexpr uint32_t bytesPerRun = 16 * kIndicesPerQuad * sizeof(uint32_t);
         return std::max(128u << 10, static_cast<uint32_t>(std::min<size_t>(runs, 1024)) * bytesPerRun);
     }
@@ -137,8 +138,8 @@ namespace perlin::gpu {
     // compact prefix can save hundreds of draws even when the complete
     // page spans millions of vertices. Never split a cheaper 32-bit batch.
     template <class Run>
-    constexpr TransientQuadBatch PlanMetalQuads(std::span<const Run> runs, uint32_t patternSize,
-                                                uint32_t byteBudget) {
+    constexpr TransientQuadBatch PlanCompactQuads(std::span<const Run> runs, uint32_t patternSize,
+                                                  uint32_t byteBudget) {
         const uint32_t capacity = byteBudget / sizeof(uint32_t);
         const auto wide = GatherableRuns(runs, patternSize, capacity);
         if (wide.runs == runs.size() || capacity - wide.indices >= kTransientRunIndices)

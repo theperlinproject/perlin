@@ -126,23 +126,23 @@ namespace {
     }
 
     TEST(CpuTerrainIndices, MetalBatchesFitTheRingAndKeepExactVertexOrder) {
-        EXPECT_EQ(MetalGatherBytes(32), 128u << 10);
-        EXPECT_EQ(MetalGatherBytes(SIZE_MAX), 384u << 10);
+        EXPECT_EQ(RangeGatherBytes(32), 128u << 10);
+        EXPECT_EQ(RangeGatherBytes(SIZE_MAX), 384u << 10);
         // A far-away fifth run must not disqualify the first four, even
         // when they repeat and go backwards on the page.
         constexpr IndexRun runs[] = {{2, 600060, 12}, {2, 600000, 12}, {2, 600012, 12},
                                      {2, 600000, 12}, {2, 900000, 12}, {3, 900012, 12}};
         const std::span<const IndexRun> input(runs);
-        const auto compact = PlanMetalQuads(input, 901000, 144);
+        const auto compact = PlanCompactQuads(input, 901000, 144);
         ASSERT_TRUE(compact.local);
         ASSERT_EQ(compact.draw.runs, 4u);
         EXPECT_EQ(compact.Bytes(), 96u);
         EXPECT_EQ(compact.origin, 600000u);
-        const auto wide = PlanMetalQuads(input, 901000, 240);
+        const auto wide = PlanCompactQuads(input, 901000, 240);
         EXPECT_FALSE(wide.local);
         EXPECT_EQ(wide.draw.runs, 5u);
-        EXPECT_EQ(PlanMetalQuads(input, 600070, 144).draw.runs, 0u);
-        EXPECT_EQ(PlanMetalQuads(input, 901000, 0).draw.runs, 0u);
+        EXPECT_EQ(PlanCompactQuads(input, 600070, 144).draw.runs, 0u);
+        EXPECT_EQ(PlanCompactQuads(input, 901000, 0).draw.runs, 0u);
         std::array<uint16_t, 48> words{};
         GatherLocalQuads(reinterpret_cast<uint8_t*>(words.data()), input.first(4), compact.origin);
         size_t at = 0;
@@ -177,7 +177,7 @@ namespace {
                      static_cast<uint32_t>(rng() % 129 + 1) * 6};
             const std::span<const IndexRun> input(runs);
             const uint32_t budget = rng() % 100000;
-            const auto batch = PlanMetalQuads(input, 360000, budget);
+            const auto batch = PlanCompactQuads(input, 360000, budget);
             const auto previous = GatherableRuns(input, 360000, budget / 4);
             EXPECT_GE(batch.draw.runs, previous.runs);
             EXPECT_LE(batch.Bytes(), budget);
