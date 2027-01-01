@@ -53,9 +53,11 @@ namespace perlin {
         BlockLibrary::SetLiveTilePx(blocks->OwnTilePx());
         const auto policy = DefaultRenderWorkers();
         const unsigned threads = MeshThreads();
-        maxInFlight = threads * 2;
-        done.reserve(maxInFlight + 3);
-        drainedDone.reserve(maxInFlight + 3);
+        meshThreads = threads;
+        maxInFlight = MeshJobsInFlight(threads, 0.0, 0.0, platform::kMobile);
+        const size_t mostInFlight = MeshJobsInFlight(threads, 1000.0, 1.0, platform::kMobile);
+        done.reserve(mostInFlight + 3);
+        drainedDone.reserve(mostInFlight + 3);
         // Retain more reusable working memory on large machines, not more
         // simultaneously executing jobs. Low-end/mobile devices keep a small cap.
         const unsigned cores = HardwareThreads();
@@ -66,7 +68,7 @@ namespace perlin {
 #endif
         const unsigned poolMiB = WorkerOverride(PERLIN_ENV("PERLIN_MESH_CACHE_MIB"), defaultMiB, 0, 512);
         meshObjects =
-            std::make_unique<ReusableObjectPool<Tessellator>>(maxInFlight + 2, size_t(poolMiB) << 20);
+            std::make_unique<ReusableObjectPool<Tessellator>>(mostInFlight + 2, size_t(poolMiB) << 20);
         reuseBudget = size_t(poolMiB) << 20;
         reuseColumns = poolMiB ? std::clamp<size_t>(poolMiB, 16, 128) : 0;
         reuseCache.reserve(reuseColumns);

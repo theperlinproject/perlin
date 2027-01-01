@@ -32,8 +32,11 @@ namespace perlin {
             if (lock.owns_lock() && !done.empty())
                 drainedDone.swap(done);
         }
-        for (auto& result : drainedDone)
+        for (auto& result : drainedDone) {
+            if (result.ms > 0.0f)
+                meshJobMs = meshJobMs > 0.0 ? meshJobMs * 0.95 + result.ms * 0.05 : result.ms;
             pendingUploads.push_back(std::move(result));
+        }
         drainedDone.clear();
         // The column of a block that the player broke or placed should get the first upload budget,
         // including when the previous mesh was already waiting for upload.

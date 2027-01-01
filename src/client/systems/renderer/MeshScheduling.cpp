@@ -1,6 +1,7 @@
 #include "client/systems/renderer/LevelRenderer.hpp"
 #include "client/systems/renderer/chunk/MeshJobLease.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
+#include "util/Platform.hpp"
 #include "util/WorkerPriority.hpp"
 #include "util/RenderWorkerBudget.hpp"
 #include <algorithm>
@@ -66,6 +67,7 @@ namespace perlin {
             return;
         }
         constexpr float urgentDistanceSquared = 40.0f * 40.0f;
+        maxInFlight = MeshJobsInFlight(meshThreads, frameEma, meshJobMs, platform::kMobile);
         const bool async = atlasUploaded && blocks->Complete() && biomeTints->Ready();
         size_t freeSlots = async ? (maxInFlight > inFlight.size() ? maxInFlight - inFlight.size() : 0) : 64;
         bool urgentOnly = false;
@@ -271,7 +273,8 @@ namespace perlin {
                                     job.pos.z, ms, mesh->Vertices().size());
                     std::lock_guard lock(doneMutex);
                     if (generation.load() == gen && !stopping)
-                        done.push_back({job.pos, job.key, gen, std::move(mesh), upload});
+                        done.push_back({job.pos, job.key, gen, std::move(mesh), upload,
+                                        static_cast<float>(us) / 1000.0f});
                 },
                 job.raw <= urgentDistanceSquared};
             if (batchCount == batch.size() && !submit())

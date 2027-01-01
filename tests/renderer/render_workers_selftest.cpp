@@ -67,6 +67,16 @@ TEST(RenderWorkers, PageAndUploadSizes) {
     EXPECT_TRUE(CanUploadMesh(4, 6, 10, 1));
 }
 
+TEST(RenderWorkers, LongFramesKeepTheMeshWorkersBusy) {
+    using perlin::MeshJobsInFlight;
+    EXPECT_EQ(MeshJobsInFlight(4, 16.0, 0.0, false), 8u) << "nothing measured yet";
+    EXPECT_EQ(MeshJobsInFlight(4, 2.0, 4.0, false), 8u);
+    EXPECT_EQ(MeshJobsInFlight(4, 16.0, 4.0, false), 20u);
+    EXPECT_EQ(MeshJobsInFlight(1, 40.0, 4.0, false), 11u);
+    EXPECT_EQ(MeshJobsInFlight(4, 200.0, 0.01, false), 48u) << "the finished meshes of one frame stay few";
+    EXPECT_EQ(MeshJobsInFlight(2, 200.0, 1.0, true), 8u);
+}
+
 TEST(RenderWorkers, LoopsVisitEveryItemOnce) {
     using namespace perlin;
     for (size_t threads : {0u, 1u, 2u, 4u, 8u}) {

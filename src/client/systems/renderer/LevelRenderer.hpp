@@ -231,6 +231,7 @@ namespace perlin {
             uint32_t generation;
             std::shared_ptr<Tessellator> mesh;
             MeshUploadInfo upload;
+            float ms = 0.0f;
         };
 
         struct Pending {
@@ -300,7 +301,8 @@ namespace perlin {
 
         ThreadPool& workers;
         std::unique_ptr<ReusableObjectPool<Tessellator>> meshObjects;
-        size_t maxInFlight = 8;
+        size_t meshThreads = 4, maxInFlight = 8;
+        double meshJobMs = 0.0;
         uint64_t uploadBytes = 8ull << 20;
         std::atomic<bool> stopping{false};
         std::atomic<uint32_t> generation{0};

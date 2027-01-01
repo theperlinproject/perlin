@@ -103,6 +103,15 @@ namespace perlin {
         const double target = fpsCap > 0 ? 1000.0 / fpsCap : 1000.0 / 120.0;
         return std::clamp(std::min(frameMs, target) * fraction, 0.35, 2.5);
     }
+    // Mesh jobs are handed out once per frame. Hand out what the workers finish in that time, so that
+    // they do not wait for the next frame when frames are long.
+    constexpr std::size_t MeshJobsInFlight(std::size_t workers, double frameMs, double jobMs, bool mobile) {
+        const std::size_t fewest = workers * 2, most = workers * (mobile ? 4 : 12);
+        if (!(jobMs > 0.0) || !(frameMs > 0.0))
+            return fewest;
+        const double perWorker = std::min(frameMs / std::max(jobMs, 0.05), 64.0) + 1.0;
+        return std::clamp(static_cast<std::size_t>(perWorker * static_cast<double>(workers)), fewest, most);
+    }
     constexpr bool CanUploadMesh(uint64_t used, uint64_t next, uint64_t budget, std::size_t count) {
         // Always allow one oversized mesh so it can never starve.
         return count == 0 || (used <= budget && next <= budget - used);
