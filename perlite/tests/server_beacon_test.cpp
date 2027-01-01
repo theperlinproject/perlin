@@ -83,7 +83,7 @@ namespace {
         place.destination.slot = kPaymentSlot;
         return {place};
     }
-    bool apply(PlayerInventory& inventory, const Actions& actions) {
+    bool requests(PlayerInventory& inventory, const Actions& actions) {
         proto::ItemStackRequest request;
         request.requestId = -1;
         request.actions = actions;
@@ -103,13 +103,13 @@ namespace {
         inventory.beaconLayers = 1;
         inventory.main[0] = inventory.MakeStack(item("iron_ingot"), 5);
         inventory.main[1] = inventory.MakeStack(item("dirt"), 1);
-        CHECK(!apply(inventory, pay(kSpeed, 0)));
-        CHECK(!apply(inventory, put(1, 1)) && !apply(inventory, put(0, 2)));
-        CHECK(apply(inventory, put(0, 1)) && inventory.main[0].count == 4);
-        CHECK(!apply(inventory, put(0, 1)));
-        CHECK(!apply(inventory, pay(kStrength, 0)) && !inventory.craft[kPaymentSlot].Empty());
-        CHECK(apply(inventory, pay(kSpeed, 0)) && inventory.craft[kPaymentSlot].Empty());
-        CHECK(!apply(inventory, pay(kSpeed, 0)));
+        CHECK(!requests(inventory, pay(kSpeed, 0)));
+        CHECK(!requests(inventory, put(1, 1)) && !requests(inventory, put(0, 2)));
+        CHECK(requests(inventory, put(0, 1)) && inventory.main[0].count == 4);
+        CHECK(!requests(inventory, put(0, 1)));
+        CHECK(!requests(inventory, pay(kStrength, 0)) && !inventory.craft[kPaymentSlot].Empty());
+        CHECK(requests(inventory, pay(kSpeed, 0)) && inventory.craft[kPaymentSlot].Empty());
+        CHECK(!requests(inventory, pay(kSpeed, 0)));
     }
 }
 
