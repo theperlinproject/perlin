@@ -125,6 +125,7 @@ jobs:
             "-DCMAKE_C_COMPILER=$llvm/clang-cl.exe" "-DCMAKE_CXX_COMPILER=$llvm/clang-cl.exe" "-DCMAKE_LINKER=$llvm/lld-link.exe" `
             -DPERLIN_COMPILER_CACHE=OFF `
             "-DCMAKE_C_FLAGS_RELEASE=/Od /DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=/Od /DNDEBUG" `
+            -DPERLIN_BUILD_CHANNEL=slow-test-build `
             -DPERLIN_WINDOWS_FAST=ON -DPERLIN_MAX_OPT=OFF -DPERLIN_LTO=OFF `
             -DPERLIN_LIBAV=OFF -DPERLIN_SPIRV_OPT=OFF -DPERLIN_BUILD_TESTS=OFF `
             "-DPERLIN_SDL_SDK=$PWD/fast-sdk/sdl/SDL3-$version" `
@@ -154,11 +155,10 @@ jobs:
         run: python tools/ci/windows_boot_smoke.py dist/Perlin.exe
       - name: Record incremental build inputs
         run: python tools/ci/windows_fast_cache.py save
-      # Keep the artifact name extensionless so the release glob Perlin*.* excludes it.
-      # The Actions download wraps dist itself in Perlin-windows-x64.zip.
+      # Built without optimizations. The name must not look like that of a release, or people play it.
       - uses: actions/upload-artifact@v4
         with:
-          name: Perlin-windows-x64
+          name: compile-check-slow-windows-x64
           path: dist/
           compression-level: 1
           if-no-files-found: error
