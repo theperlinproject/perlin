@@ -788,6 +788,8 @@ namespace perlin::gpu {
 
     void ChunkMeshStore::IndexChunk(Chunk& chunk) {
         const Candidate c{&chunk, chunk.cx, chunk.cz, chunk.minY, chunk.maxY};
+        lowestY = candidates.empty() ? chunk.minY : std::min(lowestY, chunk.minY);
+        highestY = candidates.empty() ? chunk.maxY : std::max(highestY, chunk.maxY);
         chunk.cullIndex = candidates.size();
         candidates.push_back(c);
         if (chunk.layerCount[static_cast<size_t>(RenderLayer::Translucent)] ||

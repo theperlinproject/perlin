@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/terrain/RegionMasks.hpp"
 #include "client/systems/renderer/gpu/terrain/FixedCullPlan.hpp"
 #include "client/systems/renderer/gpu/terrain/SectionSelection.hpp"
 #include <array>
@@ -493,6 +494,9 @@ namespace perlin::gpu {
             float minY, maxY;
         };
         std::vector<Candidate> candidates, blended;
+        // Around every column since the last clear.
+        float lowestY = 0, highestY = 0;
+        RegionMasks regions;
         void IndexChunk(Chunk& chunk);
         void UnindexChunk(Chunk& chunk);
         MeshMap lods;

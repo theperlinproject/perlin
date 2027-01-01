@@ -336,13 +336,25 @@ namespace perlin::gpu {
         // PackTerrainFrustum zeros every plane when a shader pack disables culling.
         constexpr float disabledPlanes[6][4]{};
         const bool disabled = std::memcmp(frustum.planes, disabledPlanes, sizeof(disabledPlanes)) == 0;
-        for (const Candidate& c : translucentOnly ? blended : candidates) {
-            if (cullRadius > 0 && !InJavaViewDistance(cullCx, cullCz, c.cx, c.cz, cullRadius))
+        const auto& columns = translucentOnly ? blended : candidates;
+        constexpr size_t kEnoughForRegions = 1024;
+        const bool useRegions = cullRadius > 0 && !disabled && columns.size() >= kEnoughForRegions;
+        if (useRegions)
+            regions.Build(masks, cullCx, cullCz, cullRadius, lowestY, highestY);
+        for (const Candidate& c : columns) {
+            const auto region = useRegions ? regions.Of(c.cx, c.cz) : RegionMasks::Kind::Test;
+            if (region == RegionMasks::Kind::Outside)
                 continue;
             const float x0 = c.cx * 16.0f, z0 = c.cz * 16.0f;
-            const uint8_t mask = disabled ? 0 : masks.Mask(x0, c.minY, z0, x0 + 16.0f, c.maxY, z0 + 16.0f);
-            if (mask == kFrustumOutside)
-                continue;
+            uint8_t mask = 0;
+            if (region == RegionMasks::Kind::Test) {
+                if (cullRadius > 0 && !InJavaViewDistance(cullCx, cullCz, c.cx, c.cz, cullRadius))
+                    continue;
+                if (!disabled)
+                    mask = masks.Mask(x0, c.minY, z0, x0 + 16.0f, c.maxY, z0 + 16.0f);
+                if (mask == kFrustumOutside)
+                    continue;
+            }
             const Chunk& g = *c.chunk;
             if (g.page < 0 || g.sections.empty())
                 continue;

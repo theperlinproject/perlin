@@ -1,3 +1,4 @@
+#include "client/systems/renderer/gpu/terrain/RegionMasks.hpp"
 #include "client/systems/gfx/FrustumPlanes.hpp"
 #include "client/systems/gfx/QuadIndices.hpp"
 #include <gtest/gtest.h>
@@ -100,6 +101,46 @@ TEST(RenderHotpath, BatchKeepsUnorderedPlanesOnlyWhenAnotherPlaneIntersects) {
     EXPECT_EQ(batch.Mask(0, 0, -1, 1, 1, 0), 0x31);
     EXPECT_EQ(batch.Mask(0, -2, 0, 1, -1, 1), kFrustumOutside);
     EXPECT_EQ(batch.Mask(0, -1, -2, 1, 1, -1), kFrustumOutside);
+}
+
+TEST(RenderHotpath, SquaresOfColumnsDecideLikeTheColumns) {
+    std::mt19937 rng(8171);
+    gpu::RegionMasks regions;
+    size_t decided = 0, asked = 0;
+    for (int view = 0; view < 60; ++view) {
+        const int cx = int(rng() % 4000) - 2000, cz = int(rng() % 4000) - 2000, radius = 2 + int(rng() % 60);
+        const float turn = float(rng() % 6283) / 1000.0f, half = 0.9f;
+        const float camX = cx * 16.0f + 5, camY = 80, camZ = cz * 16.0f + 9;
+        float planes[6][4]{};
+        const auto through = [&](int i, float nx, float ny, float nz, float back) {
+            planes[i][0] = nx;
+            planes[i][1] = ny;
+            planes[i][2] = nz;
+            planes[i][3] = back - (nx * camX + ny * camY + nz * camZ);
+        };
+        through(0, std::cos(turn - half), 0, std::sin(turn - half), 0);
+        through(1, std::cos(turn + half), 0, std::sin(turn + half), 0);
+        through(2, std::cos(turn) * .5f, .85f, std::sin(turn) * .5f, 0);
+        through(3, std::cos(turn) * .5f, -.85f, std::sin(turn) * .5f, 0);
+        through(4, std::cos(turn), 0, std::sin(turn), 0);
+        through(5, -std::cos(turn), 0, -std::sin(turn), 900);
+        const FrustumMaskBatch batch(planes);
+        regions.Build(batch, cx, cz, radius, -64, 320);
+        for (int x = cx - radius - 12; x <= cx + radius + 12; ++x)
+            for (int z = cz - radius - 12; z <= cz + radius + 12; ++z) {
+                const float lo = -64 + float(rng() % 100), hi = 320 - float(rng() % 200);
+                const bool near = InJavaViewDistance(cx, cz, x, z, radius);
+                const uint8_t mask = batch.Mask(x * 16.0f, lo, z * 16.0f, x * 16.0f + 16, hi, z * 16.0f + 16);
+                const auto kind = regions.Of(x, z);
+                if (kind == gpu::RegionMasks::Kind::Outside)
+                    ASSERT_TRUE(!near || mask == kFrustumOutside) << x << "," << z;
+                if (kind == gpu::RegionMasks::Kind::Inside)
+                    ASSERT_TRUE(near && mask == 0) << x << "," << z;
+                decided += near && kind != gpu::RegionMasks::Kind::Test;
+                asked += near;
+            }
+    }
+    EXPECT_GT(decided * 2, asked) << "most columns need no test of their own";
 }
 
 TEST(RenderHotpath, QuadIndices) {
