@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <span>
 
 namespace perlin {
     void Tessellator::Begin() {
@@ -694,13 +695,21 @@ namespace perlin {
         }
         if (!level)
             return;
-        // The corners are averages of the blocks around them and differ in the last digit.
+        // The corners are averages of the blocks around them. Their last digit differs, and with it the
+        // rounding of the normal.
         const float height = *level;
+        constexpr uint32_t kDirection = 0x00FFFFFF;
+        const uint32_t up = PackColor(0.5f, 1.0f, 0.5f) & kDirection;
         for (size_t i = first; i < list.size(); i += 6) {
-            Vertex* q = &vertices[list[i] & ~3u];
-            for (int corner = 0; corner < 4; ++corner)
-                if (std::fabs(q[corner].y - height) < kSameHeight)
-                    q[corner].y = height;
+            const std::span<Vertex, 4> corners(&vertices[list[i] & ~3u], 4);
+            if (!std::ranges::all_of(corners, [&](const Vertex& v) {
+                    return std::fabs(v.y - height) < kSameHeight;
+                }))
+                continue;
+            for (Vertex& v : corners) {
+                v.y = height;
+                v.normal = (v.normal & ~kDirection) | up;
+            }
         }
         constexpr int kUpGroup = 1;
         static thread_local std::vector<uint32_t> surface;

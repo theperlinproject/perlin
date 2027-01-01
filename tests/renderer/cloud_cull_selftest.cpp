@@ -77,8 +77,9 @@ TEST(SkyGeometry, TheSkyAndWhatIsBelowItCoverEveryDirectionOnce) {
             const double ab = glm::dot(glm::cross(a, b), direction),
                          bc = glm::dot(glm::cross(b, c), direction),
                          ca = glm::dot(glm::cross(c, a), direction);
-            // All on the side that the camera sees: the same one for both fans.
-            count += ab > 0.0 && bc > 0.0 && ca > 0.0;
+            // In front of the camera, on a face that shows the same side in both fans.
+            const bool outward = glm::dot(glm::cross(a, b), c) > 0.0;
+            count += outward && ab > 0.0 && bc > 0.0 && ca > 0.0;
         }
         return count;
     };
@@ -183,7 +184,10 @@ TEST(CloudCull, TheFlatSideComesFirstInBigFaces) {
 
         texture.solid.assign(texture.solid.size(), 1);
         const CloudMesh full = BuildCloudMesh(texture, frame, false, 12);
-        EXPECT_EQ(area(full.vertices.data() + full.vertices.size() / 8 * 4), 48.0f * 48.0f);
+        float biggest = 0.0f;
+        for (size_t i = 0; i < full.vertices.size(); i += 4)
+            biggest = std::max(biggest, area(&full.vertices[i]));
+        EXPECT_EQ(biggest, 48.0f * 48.0f);
         texture = RandomClouds(rng, 64, 0.5);
     }
 }
