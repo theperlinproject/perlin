@@ -25,9 +25,9 @@
 namespace perlin::packs {
     PackManager::PackManager(Deps d)
         : options(d.options), uiAssets(d.uiAssets), texturePack(d.texturePack), serverPacks(d.serverPacks),
-          serverBlocks(d.serverBlocks), jsonScreens(d.jsonScreens), mcFont(d.mcFont),
-          shaderPack(d.shaderPack), blockRegistry(d.blockRegistry), lightRegistry(d.lightRegistry),
-          renderer(d.renderer), levelRenderer(d.levelRenderer), worldWorkers(d.worldWorkers), hud(d.hud),
+          serverBlocks(d.serverBlocks), jsonScreens(d.jsonScreens), shaderPack(d.shaderPack),
+          blockRegistry(d.blockRegistry), lightRegistry(d.lightRegistry), renderer(d.renderer),
+          levelRenderer(d.levelRenderer), worldWorkers(d.worldWorkers), hud(d.hud),
           entityRenderer(d.entityRenderer), handRenderer(d.handRenderer), hudState(d.hudState),
           audioEngine(d.audioEngine), sounds(d.sounds), stopHeldBuild(std::move(d.stopHeldBuild)),
           chat(d.chat), hudTicks(d.hudTicks), shaderPackCache(d.shaderPackCache),
@@ -169,9 +169,8 @@ namespace perlin::packs {
         assets.Configure(vanilla, levelRenderer ? &levelRenderer->Blocks() : nullptr);
         audioEngine.StopAll();
         if (!keptHud) {
-            mcFont.UnloadLevelResources();
             // The menus are drawn before the interface is rebuilt in the background.
-            assets.LoadFont(paths::DataDir());
+            assets.LoadFont(paths::DataDir(), true);
             sounds.DropSamples();
         }
         hudState = {};

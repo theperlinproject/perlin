@@ -99,7 +99,8 @@ namespace perlin::ui {
         bool Head(const std::string& key, Texture& out);
         void ClearItemCache();
         void ClearLevelCache();
-        std::string LoadFont(const std::string& dataDir);
+        // `forget` also drops what a server brought.
+        std::string LoadFont(const std::string& dataDir, bool forget = false);
         uint32_t Generation() const {
             return generation;
         }

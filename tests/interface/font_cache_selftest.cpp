@@ -203,3 +203,28 @@ TEST_F(FontCacheTest, SmallIconsInLargePagesDoNotFillTheAtlas) {
         ASSERT_EQ(icon.height, 20);
     }
 }
+
+TEST_F(FontCacheTest, APictureStartsAgainOnlyAfterNewLetters) {
+    const perlin::test::TempDirectory sandbox;
+    const auto file = sandbox.Path() / "glyphs.hex";
+    std::ofstream(file) << "4E00:" << std::string(32, 'F') << '\n';
+    ASSERT_TRUE(font.LoadUnihexFile(file.string()));
+    font.SetOrigin("here");
+    EXPECT_TRUE(font.Holds("here"));
+    EXPECT_FALSE(font.Holds("elsewhere"));
+    EXPECT_FALSE(font.Holds(""));
+    const auto serial = font.AtlasSerial();
+    ASSERT_TRUE(font.LoadUnihexFile(file.string()));
+    EXPECT_EQ(font.AtlasSerial(), serial);
+    EXPECT_FALSE(font.Holds("here")) << "another load is another font";
+    font.Get(0x4e00);
+    ASSERT_TRUE(font.LoadUnihexFile(file.string()));
+    EXPECT_NE(font.AtlasSerial(), serial);
+
+    font.SetOrigin("here");
+    std::vector<uint8_t> page(256 * 256 * 4, 255);
+    font.AddGlyphPage(0xe0, page, 256, 256);
+    EXPECT_TRUE(font.Holds("here"));
+    font.Get(0xe000);
+    EXPECT_FALSE(font.Holds("here")) << "the icon of a server stays in the picture";
+}

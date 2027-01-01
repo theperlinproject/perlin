@@ -41,7 +41,6 @@ namespace perlin::packs {
             ServerPacks& serverPacks;
             ServerBlocks& serverBlocks;
             ui::JsonScreens& jsonScreens;
-            ui::McFont& mcFont;
             ShaderPack& shaderPack;
             BlockRegistry& blockRegistry;
             LightRegistry& lightRegistry;
@@ -120,7 +119,6 @@ namespace perlin::packs {
         ServerPacks& serverPacks;
         ServerBlocks& serverBlocks;
         ui::JsonScreens& jsonScreens;
-        ui::McFont& mcFont;
         ShaderPack& shaderPack;
         BlockRegistry& blockRegistry;
         LightRegistry& lightRegistry;

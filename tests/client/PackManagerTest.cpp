@@ -42,7 +42,6 @@ namespace {
                                                             test::G().serverPacks,
                                                             test::G().serverBlocks,
                                                             test::G().jsonScreens,
-                                                            test::G().mcFont,
                                                             test::G().shaderPack,
                                                             test::G().blockRegistry,
                                                             test::G().lightRegistry,
@@ -441,6 +440,12 @@ namespace perlin::test {
 
         r.manager.UnloadServerPacks(true);
         EXPECT_FALSE(font.Builtin()) << "the server list is drawn right after leaving";
+        const auto serial = font.AtlasSerial(), version = font.Version();
+        font.Get(0x00e9);
+        r.manager.UnloadServerPacks(true);
+        test::G().uiAssets.LoadFont(paths::DataDir());
+        EXPECT_EQ(font.AtlasSerial(), serial) << "the same font is not loaded again";
+        EXPECT_EQ(font.Version(), version);
         EXPECT_EQ(font.Get('A').width, 8);
         EXPECT_EQ(font.Get(0xe000).width, font.Get('?').width) << "the glyphs of the server are gone";
         font.UseBuiltin();

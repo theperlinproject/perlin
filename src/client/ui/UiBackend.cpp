@@ -31,6 +31,7 @@
 #include <charconv>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -180,8 +181,9 @@ namespace perlin::ui {
         float mx = 0, my = 0;
         bool mouse = false, primaryDown = false;
         uint32_t glintTexture = 0;
+        uint64_t packGeneration = 0;
         std::string fontKey, wardrobePortraitKey;
-        uint32_t fontRevision = 0;
+        uint32_t fontRevision = 0, fontSerial = 0;
         uint64_t headRevision = 0;
         std::unordered_set<std::string> pendingHeadIcons;
         struct PlayingIcon {
@@ -247,6 +249,18 @@ namespace perlin::ui {
                     }
                 }
             }
+            if (key.starts_with("mcfont:"))
+                if (const auto old = textures.find(fontKey);
+                    old != textures.end() && old->second.handle && fontSerial == Font().AtlasSerial() &&
+                    old->second.w == Font().AtlasWidth() && old->second.h == Font().AtlasHeight()) {
+                    // The same picture under a new version, perhaps with more letters in it.
+                    const auto info = old->second;
+                    textures.erase(old);
+                    textures.emplace(key, info);
+                    fontKey = key;
+                    SyncFontRevision(info.handle);
+                    return info;
+                }
             const std::string head =
                 key.starts_with("mcicon:") ? playerheads::FromItemKey(key) : std::string{};
             if (!head.empty() && !playerheads::Available(head))
@@ -262,6 +276,7 @@ namespace perlin::ui {
                 }
                 fontKey = key;
                 fontRevision = Font().Revision();
+                fontSerial = Font().AtlasSerial();
             }
             textures.emplace(key, info);
             return info;
@@ -319,6 +334,8 @@ namespace perlin::ui {
         draw::TexInfo Load(const std::string& source, bool bilinear, bool grayscale,
                            const std::string* cacheKey) {
             frame::ProfileScope loadScope(frame::Profiler::UiTextureLoad);
+            constexpr auto kSlowPicture = std::chrono::milliseconds(4);
+            const auto started = std::chrono::steady_clock::now();
             draw::TexInfo none;
             if (source == "mchead:perlin:badge") {
                 std::vector<Texture> chain;
@@ -464,7 +481,14 @@ namespace perlin::ui {
             if (grayscale)
                 rgba::GrayscaleRgba(t.pixels.data(), t.pixels.size() / 4);
             Premultiply(t);
+            const auto decoded = std::chrono::steady_clock::now();
             const auto uploaded = Upload(t, bilinear);
+            const auto ms = [](auto span) {
+                return std::round(std::chrono::duration<double, std::milli>(span).count() * 10) / 10;
+            };
+            if (const auto now = std::chrono::steady_clock::now(); now - started > kSlowPicture)
+                Log("ui", "slow picture {} ({}x{}): read {} ms, sent {} ms", source, t.width, t.height,
+                    ms(decoded - started), ms(now - decoded));
             if (uploaded.handle && t.frames && !grayscale)
                 playingIcons.push_back({uploaded.handle, std::move(t.frames), {}});
             if (!uploaded.handle && retryPackIcon)
@@ -1128,7 +1152,18 @@ namespace perlin::ui {
             }
         }
 
-        void DropTextures() {
+        // Pictures that no server changes. Reading them again made a long frame at every join and leave.
+        bool Outlasts(const std::string& key, bool samePack) const {
+            if (key == "mc:white" || key == fontKey || key.starts_with("mcvector:"))
+                return true;
+            if (!samePack || !key.starts_with("mcres:") || key.starts_with("mcres:effect_") ||
+                key.starts_with("mcres:ui_book"))
+                return false;
+            // With a pack of the player the windows are painted from every pack, those of the server too.
+            return !key.starts_with("mcres:ui_") || !TexturePack::Instance().Active();
+        }
+
+        void DropTextures(bool all = false) {
             ClearNotification();
             ClearHosted();
             ClearPackTooltip();
@@ -1137,10 +1172,17 @@ namespace perlin::ui {
             retryCount = 0;
             retryAt = {};
             settled = false;
-            for (auto& [key, info] : textures)
+            const bool samePack = std::exchange(packGeneration, TexturePack::Instance().Generation()) ==
+                                  TexturePack::Instance().Generation();
+            std::erase_if(textures, [&](const auto& entry) {
+                const auto& [key, info] = entry;
+                if (!all && info.handle && Outlasts(key, samePack) &&
+                    !std::ranges::contains(playingIcons, info.handle, &PlayingIcon::handle))
+                    return false;
                 if (info.handle)
                     renderer->UiDestroyTexture(info.handle);
-            textures.clear();
+                return true;
+            });
             pendingHeadIcons.clear();
             playingIcons.clear();
             if (glintTexture) {
@@ -1180,6 +1222,7 @@ namespace perlin::ui {
         if (!ready)
             return;
         UnloadDocuments();
+        impl->DropTextures(true);
         impl.reset();
         ready = false;
     }

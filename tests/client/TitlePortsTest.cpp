@@ -76,7 +76,6 @@ namespace {
                                                             test::G().serverPacks,
                                                             test::G().serverBlocks,
                                                             test::G().jsonScreens,
-                                                            test::G().mcFont,
                                                             test::G().shaderPack,
                                                             test::G().blockRegistry,
                                                             test::G().lightRegistry,

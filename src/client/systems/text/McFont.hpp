@@ -41,7 +41,7 @@ namespace perlin::ui {
             return !sheets.empty();
         }
         bool HasUnihex() const {
-            return !hex.empty();
+            return hex != nullptr;
         }
         // Fonts of servers are not trusted and must have TrueType outlines.
         bool AddTtf(const std::string& path, bool trusted = true);
@@ -83,6 +83,15 @@ namespace perlin::ui {
         uint32_t Version() const {
             return version;
         }
+        // Changes when the picture starts again from nothing. Another version alone keeps its pixels.
+        uint32_t AtlasSerial() const {
+            return atlasSerial;
+        }
+        // What the font was loaded from, for a caller that would load the same again.
+        void SetOrigin(std::string from) {
+            origin = std::move(from);
+        }
+        bool Holds(const std::string& from) const;
         uint32_t Revision() const {
             return revision;
         }
@@ -126,7 +135,8 @@ namespace perlin::ui {
         const Glyph* FromGlyphPage(uint32_t cp) const;
         std::unordered_map<uint32_t, std::pair<uint16_t, uint16_t>> sheetChars;
         // Sorted by code point.
-        std::vector<HexGlyph> hex;
+        std::shared_ptr<const std::vector<HexGlyph>> hex;
+        static std::shared_ptr<const std::vector<HexGlyph>> ReadUnihex(const std::string& path);
         const HexGlyph* FindHex(uint32_t cp) const;
         std::string hexPath;
         std::unordered_map<uint32_t, Glyph> mapped;
@@ -148,6 +158,8 @@ namespace perlin::ui {
         std::vector<Glyph> glyphs;
         Glyph fallback;
         mutable uint32_t version = 1;
+        uint32_t atlasSerial = 0;
+        std::string origin;
         struct DirtyRect {
             uint32_t revision;
             Area area;

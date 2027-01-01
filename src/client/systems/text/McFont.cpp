@@ -10,8 +10,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <functional>
+#include <mutex>
 #include <utility>
 
 #ifndef PERLIN_UI_VISUAL_BITMAP_ONLY
@@ -42,6 +44,18 @@ namespace perlin::ui {
             0x03B1, 0x03B2, 0x0393, 0x03C0, 0x03A3, 0x03C3, 0x03BC, 0x03C4, 0x03A6, 0x0398, 0x03A9, 0x03B4,
             0x221E, 0x2205, 0x2208, 0x2229, 0x2261, 0x00B1, 0x2265, 0x2264, 0x2320, 0x2321, 0x00F7, 0x2248,
             0x00B0, 0x2219, 0x00B7, 0x221A, 0x207F, 0x00B2, 0x25A0, 0x0000};
+
+        struct FileStamp {
+            std::string path;
+            uintmax_t size = 0;
+            std::filesystem::file_time_type written{};
+            bool operator==(const FileStamp&) const = default;
+        };
+        FileStamp StampOf(const std::string& path) {
+            std::error_code ec;
+            const std::filesystem::path file(path);
+            return {path, std::filesystem::file_size(file, ec), std::filesystem::last_write_time(file, ec)};
+        }
     }
 
     McFont::McFont() {
@@ -83,7 +97,7 @@ namespace perlin::ui {
         glyphPages.clear();
         sheets.clear();
         sheetChars.clear();
-        hex.clear();
+        hex.reset();
         hexPath.clear();
         ttfs.clear();
         ttfPaths.clear();
@@ -134,6 +148,8 @@ namespace perlin::ui {
 
     void McFont::Build(const std::vector<uint8_t>& cells, int cellsAcross, int cellPx) {
         const int sheet = cellsAcross * cellPx;
+        atlasSerial++;
+        origin.clear();
         atlasWidth = std::max(1024, sheet);
         atlasHeight = atlasWidth * 2;
         atlas.assign(static_cast<size_t>(atlasWidth) * static_cast<size_t>(atlasHeight) * 4, 0);
@@ -178,14 +194,24 @@ namespace perlin::ui {
     }
 
     void McFont::ResetDynamicAtlas() {
+        if (dynNext > 0 || !shelves.empty()) {
+            const size_t row = static_cast<size_t>(atlasWidth) * 4;
+            std::fill(atlas.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(dynY0) * row),
+                      atlas.end(), uint8_t{0});
+            atlasSerial++;
+        }
         dyn.clear();
         dynNext = 0;
         shelves.clear();
         dynLimitY = atlasHeight;
-        for (int y = dynY0; y < atlasHeight; y++)
-            std::memset(&atlas[static_cast<size_t>(y) * static_cast<size_t>(atlasWidth) * 4], 0,
-                        static_cast<size_t>(atlasWidth) * 4);
+        origin.clear();
         version++;
+    }
+
+    bool McFont::Holds(const std::string& from) const {
+        // Icons of a server never leave the picture, and many rare letters fill it: then it starts again.
+        const int cells = (atlasHeight - dynY0) / kFixedCellSize * (atlasWidth / kFixedCellSize);
+        return !from.empty() && origin == from && shelves.empty() && dynNext < cells / 2;
     }
 
     bool McFont::LoadVanillaSheets(const RawSheet& accented, const RawSheet& nonlatin) {
@@ -329,28 +355,28 @@ namespace perlin::ui {
         }
     }
 
-    bool McFont::LoadUnihexFile(const std::string& path) {
-        if (!hex.empty() && path == hexPath) {
-            // Reusing the same source resets allocation without clearing existing pixels.
-            dyn.clear();
-            dynNext = 0;
-            shelves.clear();
-            dynLimitY = atlasHeight;
-            version++;
-            return true;
-        }
-        std::ifstream in(path, std::ios::binary);
-        if (!in)
-            return false;
+    std::shared_ptr<const std::vector<McFont::HexGlyph>> McFont::ReadUnihex(const std::string& path) {
+        // The file has a hundred thousand lines and does not change between two servers.
+        static std::mutex mutex;
+        static FileStamp known;
+        static std::shared_ptr<const std::vector<HexGlyph>> last;
+        const FileStamp stamp = StampOf(path);
+        std::lock_guard lock(mutex);
+        if (last && stamp == known)
+            return last;
+        std::string text;
+        if (!file::Read(path, text))
+            return nullptr;
         std::vector<HexGlyph> parsed;
-        std::string line;
-        while (std::getline(in, line)) {
+        for (std::string_view rest = text; !rest.empty();) {
+            const size_t end = std::min(rest.find('\n'), rest.size());
             HexGlyph glyph;
-            if (ParseUnihexLine(line, glyph.codepoint, glyph.rows, glyph.wide))
+            if (ParseUnihexLine(rest.substr(0, end), glyph.codepoint, glyph.rows, glyph.wide))
                 parsed.push_back(glyph);
+            rest.remove_prefix(std::min(end + 1, rest.size()));
         }
         if (parsed.empty())
-            return false;
+            return nullptr;
         if (!std::ranges::is_sorted(parsed, {}, &HexGlyph::codepoint))
             std::ranges::stable_sort(parsed, {}, &HexGlyph::codepoint);
         // The last line of a code point wins.
@@ -359,7 +385,16 @@ namespace perlin::ui {
         });
         parsed.erase(parsed.begin(), kept.base());
         parsed.shrink_to_fit();
-        hex = std::move(parsed);
+        last = std::make_shared<const std::vector<HexGlyph>>(std::move(parsed));
+        known = stamp;
+        return last;
+    }
+
+    bool McFont::LoadUnihexFile(const std::string& path) {
+        auto read = ReadUnihex(path);
+        if (!read)
+            return false;
+        hex = std::move(read);
         hexPath = path;
         ResetDynamicAtlas();
         return true;
@@ -377,20 +412,36 @@ namespace perlin::ui {
         for (const std::string& known : ttfPaths)
             if (known == path)
                 return true;
-        std::ifstream in(path, std::ios::binary);
-        if (!in)
-            return false;
-        auto font = std::make_shared<TtfFont>();
-        file::ReadRest(in, font->data);
-        if (font->data.size() < 1024)
-            return false;
-        font->file = text::TrueTypeFile::Read(font->data);
-        if (font->file) {
-            font->data = {};
-        } else {
-            const int offset = trusted ? stbtt_GetFontOffsetForIndex(font->data.data(), 0) : -1;
-            if (offset < 0 || !stbtt_InitFont(&font->info, font->data.data(), offset))
+        // The fonts of this computer are read once. Those of a server leave with it.
+        static std::mutex mutex;
+        static std::unordered_map<std::string, std::pair<FileStamp, std::shared_ptr<TtfFont>>> own;
+        std::shared_ptr<TtfFont> font;
+        const FileStamp stamp = StampOf(path);
+        if (trusted) {
+            std::lock_guard lock(mutex);
+            if (const auto found = own.find(path); found != own.end() && found->second.first == stamp)
+                font = found->second.second;
+        }
+        if (!font) {
+            std::ifstream in(path, std::ios::binary);
+            if (!in)
                 return false;
+            font = std::make_shared<TtfFont>();
+            file::ReadRest(in, font->data);
+            if (font->data.size() < 1024)
+                return false;
+            font->file = text::TrueTypeFile::Read(font->data);
+            if (font->file) {
+                font->data = {};
+            } else {
+                const int offset = trusted ? stbtt_GetFontOffsetForIndex(font->data.data(), 0) : -1;
+                if (offset < 0 || !stbtt_InitFont(&font->info, font->data.data(), offset))
+                    return false;
+            }
+            if (trusted) {
+                std::lock_guard lock(mutex);
+                own[path] = {stamp, font};
+            }
         }
         ttfs.push_back(std::move(font));
         ttfPaths.push_back(path);
@@ -491,6 +542,8 @@ namespace perlin::ui {
         for (const auto& [page, sheet] : glyphPages)
             for (uint32_t cp = page << 8; cp < ((page + 1) << 8); cp++)
                 dyn.erase(cp);
+        if (glyphPages.empty())
+            return;
         glyphPages.clear();
         version++;
     }
@@ -586,8 +639,10 @@ namespace perlin::ui {
     }
 
     const McFont::HexGlyph* McFont::FindHex(uint32_t cp) const {
-        const auto found = std::ranges::lower_bound(hex, cp, {}, &HexGlyph::codepoint);
-        return found != hex.end() && found->codepoint == cp ? &*found : nullptr;
+        if (!hex)
+            return nullptr;
+        const auto found = std::ranges::lower_bound(*hex, cp, {}, &HexGlyph::codepoint);
+        return found != hex->end() && found->codepoint == cp ? &*found : nullptr;
     }
 
     const McFont::Glyph* McFont::Dynamic(uint32_t cp) const {

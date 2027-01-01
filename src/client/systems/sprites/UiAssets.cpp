@@ -118,7 +118,12 @@ namespace perlin::ui {
     }
 
     namespace {
-        void LoadTtfFallbacks(McFont& font, const std::string& dataDir) {
+        struct FallbackFont {
+            std::string path;
+            bool trusted = true;
+        };
+
+        std::vector<FallbackFont> FindTtfFallbacks(const std::string& dataDir) {
             namespace fs = std::filesystem;
             std::vector<fs::path> dirs = {fs::path(dataDir) / "fonts", fs::path(dataDir) / "font"};
             const size_t ours = dirs.size();
@@ -175,46 +180,85 @@ namespace perlin::ui {
             std::ranges::stable_sort(found, [&](const fs::path& a, const fs::path& b) {
                 return rank(a) < rank(b);
             });
+            std::vector<FallbackFont> out;
             for (const fs::path& path : found)
-                if (font.AddTtf(path.string(), !fromServers.contains(path)))
-                    Log("font", "fallback font {}", path.string());
+                out.push_back({path.string(), !fromServers.contains(path)});
+            return out;
+        }
+
+        void Describe(std::string& origin, const char* what, const Texture& t) {
+            const std::string_view pixels(reinterpret_cast<const char*>(t.pixels.data()), t.pixels.size());
+            origin += std::string(what) + ' ' + std::to_string(t.width) + 'x' + std::to_string(t.height) +
+                      ' ' + std::to_string(std::hash<std::string_view>{}(pixels)) + '\n';
         }
     }
 
-    std::string UiAssets::LoadFont(const std::string& dataDir) {
+    std::string UiAssets::LoadFont(const std::string& dataDir, bool forget) {
         McFont& font = McFont::Instance();
-        struct HexLoader {
-            McFont& font;
-            const std::string& dataDir;
-            ~HexLoader() {
-                LoadTtfFallbacks(font, dataDir);
-                font.LoadUnihexFile(dataDir + "/fonts/unifont.hex");
-            }
-        } hexLoader{font, dataDir};
-        auto apply = [&](const Texture& t) {
-            return t.width > 0 && font.LoadSheet(t.pixels.data(), t.width, t.height);
+        Texture sheet, accented, nonlatin;
+        std::string name = "built-in face";
+        bool javaSheets = false;
+        const auto usable = [&] {
+            return sheet.width >= 16 && sheet.width == sheet.height && sheet.width % 16 == 0;
         };
-        Texture t;
         {
             std::lock_guard lock(mutex);
             for (const char* rel : {"font/default8.png", "textures/font/default8.png"})
-                if (FindImage(rel, t) && apply(t))
-                    return std::string("pack ") + rel;
-        }
-        for (const char* name : {"/font/default8.png", "/font/ascii.png"})
-            if (LoadTexture(dataDir + name, t) && apply(t)) {
-                if (std::string(name) == "/font/ascii.png") {
-                    Texture accented, nonlatin;
-                    const bool haveAccented = LoadTexture(dataDir + "/font/accented.png", accented);
-                    const bool haveNonlatin = LoadTexture(dataDir + "/font/nonlatin_european.png", nonlatin);
-                    font.LoadVanillaSheets(
-                        {haveAccented ? accented.pixels.data() : nullptr, accented.width, accented.height},
-                        {haveNonlatin ? nonlatin.pixels.data() : nullptr, nonlatin.width, nonlatin.height});
+                if (FindImage(rel, sheet) && usable()) {
+                    name = std::string("pack ") + rel;
+                    break;
+                } else {
+                    sheet = {};
                 }
-                return "data dir" + std::string(name);
+        }
+        for (const char* rel : {"/font/default8.png", "/font/ascii.png"})
+            if (sheet.width <= 0) {
+                if (!LoadTexture(dataDir + rel, sheet) || !usable()) {
+                    sheet = {};
+                    continue;
+                }
+                name = "data dir" + std::string(rel);
+                if (std::string_view(rel) == "/font/ascii.png") {
+                    javaSheets = true;
+                    if (!LoadTexture(dataDir + "/font/accented.png", accented))
+                        accented = {};
+                    if (!LoadTexture(dataDir + "/font/nonlatin_european.png", nonlatin))
+                        nonlatin = {};
+                }
             }
-        font.UseBuiltin();
-        return "built-in face";
+        const auto fallbacks = FindTtfFallbacks(dataDir);
+        const std::string hexFile = dataDir + "/fonts/unifont.hex";
+
+        // Joining and leaving a server loads the font again, and it is nearly always the same one.
+        std::string origin = name + "\n";
+        Describe(origin, "sheet", sheet);
+        Describe(origin, "accented", accented);
+        Describe(origin, "nonlatin", nonlatin);
+        std::error_code ec;
+        for (const auto& [path, trusted] : fallbacks)
+            origin +=
+                path + (trusted ? " own " : " server ") + std::to_string(fs::file_size(path, ec)) + '\n';
+        origin += "hex " + std::to_string(fs::file_size(hexFile, ec));
+        if (font.Holds(origin)) {
+            if (forget)
+                font.ClearGlyphPages();
+            return name;
+        }
+        if (forget)
+            font.UnloadLevelResources();
+
+        if (sheet.width <= 0 || !font.LoadSheet(sheet.pixels.data(), sheet.width, sheet.height))
+            font.UseBuiltin();
+        if (javaSheets)
+            font.LoadVanillaSheets(
+                {accented.width > 0 ? accented.pixels.data() : nullptr, accented.width, accented.height},
+                {nonlatin.width > 0 ? nonlatin.pixels.data() : nullptr, nonlatin.width, nonlatin.height});
+        for (const auto& [path, trusted] : fallbacks)
+            if (font.AddTtf(path, trusted))
+                Log("font", "fallback font {}", path);
+        font.LoadUnihexFile(hexFile);
+        font.SetOrigin(std::move(origin));
+        return name;
     }
 
     namespace {

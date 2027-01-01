@@ -91,7 +91,6 @@ namespace perlin {
                                                            serverPacks,
                                                            ServerBlocks::Instance(),
                                                            ui::JsonScreens::Instance(),
-                                                           uiFont,
                                                            ShaderPack::Instance(),
                                                            blockPalette.Registry(),
                                                            lightRegistry,
