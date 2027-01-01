@@ -704,12 +704,22 @@ namespace perlin::ui {
         return items;
     }
 
+    std::string_view HudPartName(HudPart part) {
+        constexpr std::string_view kNames[] = {"player", "hotbar", "item name", "action bar", "tip",
+                                               "title",  "fades",  "boss bars", "lists",      "animation"};
+        return kNames[static_cast<size_t>(part)];
+    }
+
     HudSignatures ComputeHudSignatures(const HudState& s, const HudBindingReads* reads) {
         constexpr uint64_t seed = 1469598103934665603ull;
         const auto combine = [](uint64_t hash, uint64_t value) {
             return (hash ^ value) * 1099511628211ull;
         };
         uint64_t h = seed;
+        HudSignatures result;
+        const auto mark = [&](HudPart part) {
+            result.parts[static_cast<size_t>(part)] = h;
+        };
         const auto mix = [&](uint64_t v) {
             h = combine(h, v);
         };
@@ -754,6 +764,7 @@ namespace perlin::ui {
         mix(!s.effects.empty());
         mix(static_cast<uint64_t>(s.xpLevel));
         mix(static_cast<uint64_t>(s.selectedSlot));
+        mark(HudPart::Player);
         // Hotbar bindings expose occupancy, count and durability. The native
         // item renderer selects the actual icon, including ticking dials.
         const auto mixStack = [&](const HudItem& it) {
@@ -764,15 +775,19 @@ namespace perlin::ui {
         };
         for (const auto& item : s.hotbar)
             mixStack(item);
+        mark(HudPart::Hotbar);
         mixs(s.itemName);
         mixq(s.itemNameAlpha);
         mix(s.itemNameSerial);
+        mark(HudPart::ItemName);
         mixs(s.actionBar);
         mixq(s.actionBarAlpha);
         mix(s.actionBarSerial);
+        mark(HudPart::ActionBar);
         mixs(s.tipText);
         mix(s.tipVisible);
         mix(s.tipSerial);
+        mark(HudPart::Tip);
         mixs(s.title);
         mixs(s.subtitle);
         mix(s.titleSerial);
@@ -780,6 +795,7 @@ namespace perlin::ui {
         mix(s.titleStay);
         mix(s.titleFadeOut);
         mixq(s.titleAlpha);
+        mark(HudPart::Title);
 
         // Isolated fades keep their usual redraw cadence. If something else
         // triggers a redraw, bindings must see the exact sampled values.
@@ -787,9 +803,11 @@ namespace perlin::ui {
         mix(std::bit_cast<uint32_t>(s.itemNameAlpha));
         mix(std::bit_cast<uint32_t>(s.actionBarAlpha));
         mix(std::bit_cast<uint32_t>(s.titleAlpha));
+        mark(HudPart::Fades);
         if (!reads || reads->bossProgress)
             for (const auto& bar : s.bossBars)
                 mix(std::bit_cast<uint32_t>(bar.progress));
+        mark(HudPart::BossBars);
         auto layout = h;
 
         // Hash each column once. The full scene always follows the server data
@@ -825,6 +843,9 @@ namespace perlin::ui {
                 mixs(message.text);
             }
         });
+        result.layout = layout;
+        h = layout;
+        mark(HudPart::Lists);
         h = scene;
         for (const auto& bar : s.bossBars) {
             mixf(bar.progress);
@@ -1013,6 +1034,7 @@ namespace perlin::ui {
             mix(static_cast<uint64_t>(s.chatScroll));
             mix(static_cast<uint64_t>(s.chatTotalLines));
         }
-        return {layout, h};
+        result.scene = h;
+        return result;
     }
 }

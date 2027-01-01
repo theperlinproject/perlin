@@ -174,6 +174,17 @@ TEST_F(HudSignatureTest, NewBindingsInvalidateTheLayoutEvenDuringNativeRedraws) 
     relayout();
 }
 
+TEST_F(HudSignatureTest, TellsWhichPartChanged) {
+    const auto before = ComputeHudSignatures(state);
+    EXPECT_EQ(before.FirstChange(before), HudPart::Count);
+    state.title = "score";
+    EXPECT_EQ(ComputeHudSignatures(state).FirstChange(before), HudPart::Title);
+    state.hotbar[1].count = 7;
+    EXPECT_EQ(ComputeHudSignatures(state).FirstChange(before), HudPart::Hotbar);
+    EXPECT_EQ(HudPartName(HudPart::Title), "title");
+    EXPECT_EQ(HudPartName(HudPart::Count), "animation");
+}
+
 TEST_F(HudSignatureTest, IconChangesKeepLayoutUntilAHotbarBindingChanges) {
     auto& item = state.hotbar[0];
     item.name = "minecraft:compass";

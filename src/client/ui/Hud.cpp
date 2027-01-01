@@ -507,11 +507,23 @@ namespace perlin::ui {
     int Hud::Update(const HudState& incoming, int fbW, int fbH, int guiScaleOption) {
         if (!backend.Ready())
             return 1;
+        // Servers that write to the HUD all the time change it on every frame. A layout costs more than the
+        // rest of the HUD, so it follows such changes at a steady pace, and the actions of the player at once.
+        constexpr double kLayoutInterval = 1.0 / 70.0;
         const auto reads = data.Reads();
-        const auto signatures = ComputeHudSignatures(incoming, &reads);
+        auto signatures = ComputeHudSignatures(incoming, &reads);
+        const bool newLayout =
+            signatures.layout != lastIncoming.layout || incoming.recentTitles != state.recentTitles;
+        const bool atOnce = incoming.selectedSlot != state.selectedSlot ||
+                            incoming.chatOpen != state.chatOpen || incoming.tabOpen != state.tabOpen ||
+                            incoming.visible != state.visible || incoming.mode != state.mode ||
+                            incoming.style != state.style || incoming.itemNameSerial != lastItemNameSerial ||
+                            fbW != lastFbW || fbH != lastFbH;
+        if (newLayout && !atOnce && evalCache.Tree() && Now() - lastAnimEval < kLayoutInterval)
+            signatures = lastIncoming;
         const bool stateChanged = signatures.scene != lastIncoming.scene;
-        const bool paintOnly = stateChanged && signatures.layout == lastIncoming.layout &&
-                               incoming.recentTitles == state.recentTitles;
+        const bool paintOnly = stateChanged && !newLayout;
+        const auto changed = stateChanged ? signatures.FirstChange(lastIncoming) : HudPart::Count;
         if (stateChanged) {
             state = incoming;
             lastIncoming = signatures;
@@ -621,6 +633,7 @@ namespace perlin::ui {
             evaluated = EvaluateTree(*tree, data, services, evalCache, guiW, guiH);
             nextMotion = NextMotion(animHost, eventsBefore);
             layoutWork.passes++;
+            layoutWork.causes[static_cast<size_t>(changed)]++;
             layoutWork.controls += evalCache.rebuiltControls + evalCache.reusedControls;
             layoutWork.rebuilt += evalCache.rebuiltControls;
             // New controls can start consuming another column. Use the actual

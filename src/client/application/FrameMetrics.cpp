@@ -134,13 +134,13 @@ namespace perlin {
         const auto layout = hud ? hud->TakeLayoutWork() : ui::Hud::LayoutWork{};
         const size_t passes = std::max<size_t>(layout.passes, 1);
         Log("perf",
-            "{} renderer {}; at {} s; {}; hud layouts {} with {} controls, {} rebuilt; "
+            "{} renderer {}; at {} s; {}; hud layouts {} with {} controls, {} rebuilt, mostly for {}; "
             "chunks {}, entities {}, memory {} MB; "
             "vsync={} refresh_hz={} max_fps={} effective_cap={} away={} background_fps={}",
             line, renderer->RendererName(), uptime, profiler.Summary().Take(), layout.passes,
-            layout.controls / passes, layout.rebuilt / passes, levelRenderer->MeshedChunks(),
-            loop->frameEntities.size(), sysinfo::ProcessMemory() >> 20, options.vsync, refreshHz,
-            options.maxFps, cap, loop->frameStatsAway, options.backgroundFps);
+            layout.controls / passes, layout.rebuilt / passes, layout.passes ? layout.MainCause() : "nothing",
+            levelRenderer->MeshedChunks(), loop->frameEntities.size(), sysinfo::ProcessMemory() >> 20,
+            options.vsync, refreshHz, options.maxFps, cap, loop->frameStatsAway, options.backgroundFps);
         const auto each = [&](uint64_t now, uint64_t before) {
             return static_cast<uint64_t>(std::llround(static_cast<double>(now - before) / frames));
         };

@@ -8,9 +8,12 @@
 #include "client/ui/SceneEmit.hpp"
 #include "client/ui/UiLayout.hpp"
 
+#include <algorithm>
+#include <array>
 #include <future>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <glm/vec2.hpp>
 #include <optional>
 #include <unordered_map>
@@ -99,6 +102,12 @@ namespace perlin::ui {
         }
         struct LayoutWork {
             size_t passes = 0, controls = 0, rebuilt = 0;
+            // Passes for each part of the state, and at the end those for animations.
+            std::array<size_t, static_cast<size_t>(HudPart::Count) + 1> causes{};
+
+            std::string_view MainCause() const {
+                return HudPartName(static_cast<HudPart>(std::ranges::max_element(causes) - causes.begin()));
+            }
         };
         // Since the last call.
         LayoutWork TakeLayoutWork() {
