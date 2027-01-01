@@ -1,4 +1,5 @@
 #include "client/ui/UiSprite.hpp"
+#include "client/ui/WindowPaint.hpp"
 
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/resources/TexturePack.hpp"
@@ -92,7 +93,8 @@ namespace perlin::ui {
                 d.height = tex.height;
                 d.rgba.assign(tex.pixels.begin(), tex.pixels.end());
                 Texture replaced;
-                if (PackSpriteFor(resource, d.width, d.height, replaced))
+                if (PackSpriteFor(resource, d.width, d.height, replaced) ||
+                    PaintWindowFromPacks(tex, replaced))
                     d.rgba.assign(replaced.pixels.begin(), replaced.pixels.end());
             }
             return cache.emplace(resource, std::move(d)).first->second;

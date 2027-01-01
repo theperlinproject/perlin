@@ -16,6 +16,7 @@
 #include "client/ui/SceneKit.hpp"
 #include "client/ui/TenFont.hpp"
 #include "client/ui/UiSprite.hpp"
+#include "client/ui/WindowPaint.hpp"
 #include "client/ui/draw/LayerLook.hpp"
 #include "client/ui/draw/PlaceDraw.hpp"
 #include "client/ui/draw/SceneView.hpp"
@@ -120,7 +121,10 @@ namespace perlin::ui {
         static int PanelIndex(Theme theme) {
             if (theme == Theme::Pause || theme == Theme::EmoteWheel)
                 return theme == Theme::Pause ? 4 : 5;
-            return theme == Theme::Inventory ? 0 : theme == Theme::Creative ? 1 : theme == Theme::Chest ? 2 : 3;
+            return theme == Theme::Inventory  ? 0
+                   : theme == Theme::Creative ? 1
+                   : theme == Theme::Chest    ? 2
+                                              : 3;
         }
         static Theme MotionTheme(const Scene& scene) {
             return scene.motionTheme == Theme::None ? scene.theme : scene.motionTheme;
@@ -384,7 +388,8 @@ namespace perlin::ui {
                         if (resources::Read(stem, baseBytes) &&
                             LoadTextureMemory(reinterpret_cast<const unsigned char*>(baseBytes.data()),
                                               baseBytes.size(), base))
-                            fromPack = PackSpriteFor(name + ".png", base.width, base.height, t);
+                            fromPack = PackSpriteFor(name + ".png", base.width, base.height, t) ||
+                                       PaintWindowFromPacks(base, t);
                     }
                 }
                 if (!fromPack) {
@@ -755,9 +760,9 @@ namespace perlin::ui {
                 sd.scene = scene;
                 Log("ui", "scene slot {}\n{}", slotIndex, DumpScene(sd));
             }
-            const bool replaces = slot.current &&
-                                  (slot.current->document.scene.theme != scene.theme ||
-                                   slot.current->document.scene.motionTheme != scene.motionTheme);
+            const bool replaces =
+                slot.current && (slot.current->document.scene.theme != scene.theme ||
+                                 slot.current->document.scene.motionTheme != scene.motionTheme);
             const bool opens = !slot.current;
             if (opens)
                 slot.current = std::make_unique<Doc>();
@@ -782,7 +787,7 @@ namespace perlin::ui {
                     if (Fading(kSlotOverlay)) {
                         const auto& panel = panels[PanelIndex(current.document.scene)];
                         const bool reversing = !transition.opening && displayed.alpha > 0 &&
-                            motion::Transition::Clock::now() < exitLifetime.deadline;
+                                               motion::Transition::Clock::now() < exitLifetime.deadline;
                         transition.Open(panel, reversing ? &displayed : nullptr);
                         displayed = transition.from;
                     }
@@ -842,11 +847,16 @@ namespace perlin::ui {
         void PlaceTip(UiDraw& draw) const {
             const TooltipLook& look = CurrentTooltipLook();
             const auto at = moves.find("tip");
-            if (at == moves.end() || (look.scale == 1 && look.scrollX == 0 && look.scrollY == 0 && look.alpha == 1))
+            if (at == moves.end() ||
+                (look.scale == 1 && look.scrollX == 0 && look.scrollY == 0 && look.alpha == 1))
                 return;
             const auto [x, y] = at->second;
             draw::ShiftState state;
-            state.transform = {look.scale, 0, 0, look.scale, x + look.scrollX - x * look.scale,
+            state.transform = {look.scale,
+                               0,
+                               0,
+                               look.scale,
+                               x + look.scrollX - x * look.scale,
                                y + look.scrollY - y * look.scale};
             state.alpha = look.alpha;
             draw::PlaceDraw(draw, state, static_cast<float>(scale));
@@ -934,7 +944,8 @@ namespace perlin::ui {
                 if (draw::AnyLayerLook()) {
                     std::string_view layer = d.layer;
                     if (b.shift >= 0 && layer.empty())
-                        if (const std::string_view view = d.rendered.shifts[static_cast<size_t>(b.shift)].view;
+                        if (const std::string_view view =
+                                d.rendered.shifts[static_cast<size_t>(b.shift)].view;
                             view.starts_with(draw::kLayerView))
                             layer = view.substr(draw::kLayerView.size());
                     if (const auto* look = layer.empty() ? nullptr : draw::FindLayerLook(layer)) {
@@ -1237,7 +1248,8 @@ namespace perlin::ui {
             impl->travel.Stop();
         } else if (impl->Fading(kSlotOverlay) && !impl->transition.pending) {
             const auto now = std::chrono::steady_clock::now();
-            const auto duration = std::chrono::milliseconds(impl->transition.config.values[motion::CloseTime]);
+            const auto duration =
+                std::chrono::milliseconds(impl->transition.config.values[motion::CloseTime]);
             if (DetachOverlay(now + duration)) {
                 impl->exitFades = true;
                 impl->transition.Close(now, impl->displayed);
@@ -1250,7 +1262,8 @@ namespace perlin::ui {
         return HasExitOverlay() && (impl->Fading(kSlotExit) || (impl->travel.Set() && impl->exitFades));
     }
     bool UiBackend::ExitingEmoteWheel() const {
-        return ScreenFadesOut() && impl->slots[kSlotExit].current->document.scene.motionTheme == Theme::EmoteWheel;
+        return ScreenFadesOut() &&
+               impl->slots[kSlotExit].current->document.scene.motionTheme == Theme::EmoteWheel;
     }
     void UiBackend::SetScreenFades(bool enabled) {
         if (!impl)
@@ -1276,7 +1289,8 @@ namespace perlin::ui {
         const auto& p = impl->pixels;
         const auto at = PlacedTransform();
         const auto unit = static_cast<float>(impl->scale);
-        return {p.scale * at.a, p.x * at.a + at.e * unit, p.y * at.a + at.f * unit, p.alpha * place.alpha, p.dim};
+        return {p.scale * at.a, p.x * at.a + at.e * unit, p.y * at.a + at.f * unit, p.alpha * place.alpha,
+                p.dim};
     }
     void UiBackend::MapPanelPointer(float& x, float& y) const {
         if (!impl || !impl->Fading(kSlotOverlay))
@@ -1387,10 +1401,12 @@ namespace perlin::ui {
                                   .Bounds(draw::Box{hit.x0, hit.y0, hit.x1, hit.y1}.Cut(
                                       {hit.cx0, hit.cy0, hit.cx1, hit.cy1}))
                                   .Cut(window);
-            out.push_back({hit.node, hit.parent,
+            out.push_back({hit.node,
+                           hit.parent,
                            {seen.left, seen.top, std::max(0.0f, seen.right - seen.left),
                             std::max(0.0f, seen.bottom - seen.top)},
-                           hit.node && doc.hover.contains(hit.node), hit.pointer});
+                           hit.node && doc.hover.contains(hit.node),
+                           hit.pointer});
         }
         return out;
     }
