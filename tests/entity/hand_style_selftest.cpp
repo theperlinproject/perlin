@@ -92,7 +92,11 @@ namespace {
         EXPECT_FALSE(use(in).drawing) << "a released button lowers the bow";
         EXPECT_FALSE(use(in).shieldRaised) << "the shield rests while standing";
         in.sneaking = true;
+        EXPECT_FALSE(use(in).shieldRaised) << "the bow is still in use";
+        in.useTicks = -1;
         EXPECT_TRUE(use(in).shieldRaised) << "sneaking raises the shield of either hand";
+        in.swinging = true;
+        EXPECT_FALSE(use(in).shieldRaised) << "the shield is down while the arm swings";
 
         for (const char* name : {"minecraft:brush", "minecraft:goat_horn", "minecraft:iron_spear"}) {
             TickIn tool = holding(bedrockRules, name);

@@ -259,7 +259,9 @@ namespace perlin {
         const bool sameHand = useOffhandAnim == in.useOff;
         const bool sameUse = sameHand && usedItemName == user.name && (in.useOff || usedItemSlot == in.slot);
         const int drawnTicks = use.drawing && sameUse ? usedTicks : 0;
-        const ItemUse now = rules->use(in, look, drawnTicks);
+        TickIn state = in;
+        state.swinging = bedrockSwing.swinging;
+        const ItemUse now = rules->use(state, look, drawnTicks);
         const bool offShield = itemLook(in.off.name, in.off.aux).kind == ItemKind::Shield;
         const bool sameShield = use.shieldRaised && (sameHand || !rules->twoHands) &&
                                 offShield == (offHand.look.kind == ItemKind::Shield);

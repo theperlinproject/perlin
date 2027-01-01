@@ -16,6 +16,7 @@ namespace perlin::hand {
         ui::HudItem main, off;
         int slot = 0;
         bool sneaking = false;
+        bool swinging = false; // filled in by the hand itself
         bool usePressed = false;
         bool useOff = false;
         bool hasAmmo = false;

@@ -40,7 +40,9 @@ namespace perlin::hand {
 
         ItemUse useBedrockSneaking(const TickIn& in, const ItemLook& user, int drawnTicks) {
             ItemUse use = useBedrock(in, user, drawnTicks);
-            use.shieldRaised = in.sneaking && (holdsShield(in.main) || holdsShield(in.off));
+            // The game takes the shield down while the arm swings or an item is in use.
+            use.shieldRaised = in.sneaking && !in.swinging && in.useTicks < 0 &&
+                               (holdsShield(in.main) || holdsShield(in.off));
             return use;
         }
 
