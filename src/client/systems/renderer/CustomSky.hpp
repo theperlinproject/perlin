@@ -39,7 +39,7 @@ namespace perlin::sky {
         std::vector<Layer> layers;
         std::vector<Layer> endLayers;
         Celestial sun, moon;
-        std::vector<Texture> textures;
+        std::vector<std::vector<Texture>> textures; // each with its smaller levels
         std::string origin;
         bool Empty() const {
             return layers.empty() && endLayers.empty() && sun.texture < 0 && moon.texture < 0;
@@ -47,6 +47,8 @@ namespace perlin::sky {
     };
 
     Set Load(const std::vector<std::string>& serverPackDirs);
+    // The texture and its halves, for as long as each face of the sky halves evenly.
+    std::vector<Texture> WithSmallerLevels(Texture texture);
 
     struct Inputs {
         int64_t worldTime = 0;

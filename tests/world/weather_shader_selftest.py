@@ -38,11 +38,18 @@ with tempfile.TemporaryDirectory() as temp:
     # All generated terrain stages must consume the CPU's conservative bound.
     for name in ('terrain_solid', 'terrain_cutout', 'terrain_translucent'):
         terrain = (root / 'out' / (name + '.slang')).read_text()
-        assert 'light.x < u_dynParams.w' in terrain
-        assert 'dynamicLevel(v_lightRelative)' in terrain
-        assert 'fastBlockLevel(relative)' in terrain and 'output.v_lightRelative' in terrain
+        assert 'litUV.x * 256.0 - 8.0 < u_dynParams.w' in terrain
+        # Both light modes work on fragments. The corners of a merged face can all be out of reach.
+        assert 'u_dynParams.x > 0.5 && litUV.x' in terrain
+        assert 'dynamicBlockLevel(v_lightRelative)' in terrain and 'output.v_lightRelative' in terrain
+        assert 'fastBlockLevel(relative)' not in terrain
+        packed = (root / 'out' / (name + '_packed.slang')).read_text()
+        assert packed.startswith('// conduit:optional-program\n// conduit:targets spirv\n')
+        # Two packed words, the texture place and the fog are all that a corner writes.
+        outputs = packed[packed.index('struct VsOut'):packed.index('struct FsIn')]
+        assert outputs.count('vk::location') == 4 and 'v_lightRelative' not in outputs
+        assert 'u_terrainRelativeFromPixel' in packed and 'dynamicBlockLevel(v_lightRelative)' in packed
         vivid = (pathlib.Path(__file__).resolve().parents[2] /
                  'src/shaders/slang/programs' / ('vv_' + name + '.slang')).read_text()
-        assert 'light.x < u_dynParams.w' in vivid
-        assert 'fastBlockLevel(relative)' in vivid and 'fancyBlockLevel(input.v_rel' in vivid
+        assert 'fastBlockLevel(relative)' not in vivid and 'litBlockLevel(input.v_rel' in vivid
 print('Weather shader generation regression passed')

@@ -393,18 +393,25 @@ void vvCloudColors(out vec3 body, out vec3 rim)
     rim = mix(rim, vec3_splat(luma(rim)) * 0.68, rain);
 }
 
+// The four cells around a point, whose first one is at `i`.
+vec4 cloudCells(vec2 i)
+{
+    return vec4(cloudCell(i), cloudCell(i + vec2(1.0, 0.0)), cloudCell(i + vec2(0.0, 1.0)),
+                cloudCell(i + vec2(1.0, 1.0)));
+}
+
+float cloudCoverage(vec4 cells, vec2 p)
+{
+    vec2 f = smoothstep(0.0, 1.0, fract(p));
+    float blend = mix(mix(cells.x, cells.y, f.x), mix(cells.z, cells.w, f.x), f.y);
+    // Continuous coverage across the entire texture, including filled cells.
+    return smoothstep(0.40, 0.62, blend);
+}
+
 float cloudCoverage(vec2 coord)
 {
     vec2 p = coord - 0.5;
-    vec2 i = floor(p);
-    vec2 f = smoothstep(0.0, 1.0, fract(p));
-    float a = cloudCell(i);
-    float b = cloudCell(i + vec2(1.0, 0.0));
-    float c = cloudCell(i + vec2(0.0, 1.0));
-    float d = cloudCell(i + vec2(1.0, 1.0));
-    float blend = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-    // Continuous coverage across the entire texture, including filled cells.
-    return smoothstep(0.40, 0.62, blend);
+    return cloudCoverage(cloudCells(floor(p)), p);
 }
 
 // Integrate a continuous cloud density field over a fixed vertical slab.
@@ -433,11 +440,21 @@ vec4 vvCloudMarch(vec3 origin, vec3 dir, float maxDistance, float steps)
     float extinction = mix(1.45,1.7,rain)*S_CLOUD_OPACITY;
     vec3 scatter = vec3_splat(0.0);
     float trans = 1.0;
+    // The slab is thin, so most steps stay between the same cells.
+    vec2 cell = vec2_splat(0.5);
+    vec4 cells = vec4_splat(0.0);
     VV_LOOP for (int i=0; i<18; ++i) {
         if (i>=count) break;
         float t = t0+(float(i)+0.5)*dt;
         vec3 p = origin+dir*t;
-        float coverage = cloudCoverage(cloudCoord(p.xz));
+        vec2 q = cloudCoord(p.xz)-0.5;
+        vec2 at = floor(q);
+        VV_BRANCH if (any(at != cell)) {
+            cell = at;
+            cells = cloudCells(at);
+        }
+        float coverage = cloudCoverage(cells,q);
+        if (coverage<=0.0) continue;
         float h = clamp((p.y-base)/max(CLOUD_THICKNESS,0.001),0.0,1.0);
         float profile = smoothstep(0.0,0.12,h)*smoothstep(0.0,0.12,1.0-h);
         float density = extinction*coverage*profile;
@@ -447,6 +464,7 @@ vec4 vvCloudMarch(vec3 origin, vec3 dir, float maxDistance, float steps)
         trans *= 1.0-alpha;
         if (trans<0.005) break;
     }
+    if (trans==1.0) return clearSky;
     float fade = 1.0-smoothstep(950.0,2550.0,t0);
     scatter = mix(scatter,vvHorizonColor(dir)*(1.0-trans),smoothstep(180.0,1600.0,t0)*0.70);
     return vec4(scatter*fade,mix(1.0,trans,fade));
@@ -464,6 +482,7 @@ float vvCloudShadow(vec3 world)
     vec3 L = lightDirection();
     float mid = u_skyParams.x + CLOUD_THICKNESS * 0.5;
     float enabled = step(0.5, u_skyParams.z) * step(0.5, S_CLOUDS) * step(0.5, S_CLOUD_SHADOWS) * step(world.y, mid);
+    VV_BRANCH if (enabled < 0.5 || L.y <= 0.05) return 1.0;
     vec3 p = world + L * ((mid - world.y) / max(L.y, 0.05));
     float c = cloudCoverage(cloudCoord(p.xz));
     return max(1.0 - 0.3 * c * smoothstep(0.05, 0.25, L.y) * enabled * S_CLOUD_SHADOW_STRENGTH, 0.2);

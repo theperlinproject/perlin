@@ -129,7 +129,7 @@ float sunShadow(vec3 world, vec3 n, float ndl, out vec3 tint)
     float lit = shadowTap(sc, ndl, u_shadowInfo, 0.0, taps);
     VV_BRANCH if (fade > 0.0)
         lit = mix(lit, shadowTap(scB, ndl, u_shadowInfoB, 1.0, taps), fade);
-    VV_BRANCH if (u_shadowInfoE.w > 0.5)
+    VV_BRANCH if (u_shadowInfoE.w > 0.5 && lit > 0.0)
     {
         vec3 scE = mul(u_shadowMtxE, vec4(p, 1.0)).xyz;
         lit = min(lit, shadowTap(scE, ndl, u_shadowInfoE, 2.0, taps));

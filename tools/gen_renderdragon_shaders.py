@@ -51,12 +51,6 @@ TERRAIN_VERTEX = '''void main()
     vec2 light = floor(a_texcoord1.xy * 255.0 + 0.5);
     v_lightRelative = relative;
     v_color0 = a_color0;
-    if (u_dynParams.x == 1.0 && light.x < u_dynParams.w)
-    {
-        vec2 before = light;
-        light.x = max(light.x, fastBlockLevel(relative) * 16.0);
-        v_color0.rgb *= dynamicTint(relative, before, light);
-    }
     v_texcoord0 = a_texcoord0;
     v_layer = floor(a_texcoord1.z * 255.0 + 0.5) + floor(a_texcoord1.w * 255.0 + 0.5) * 256.0;
     v_lightmapUV = clamp(light / 256.0 + vec2_splat(0.5 / 16.0), vec2_splat(0.5 / 16.0), vec2_splat(15.5 / 16.0));
@@ -165,6 +159,89 @@ PROGRAMS = {
     'nametag': ('vs_flat_ui', 'fs_nametag', 'varying_ui'),
 }
 
+PACKED_TARGETS = '// conduit:optional-program\n// conduit:targets spirv\n'
+
+
+def pack_terrain(text):
+    """Terrain whose corners leave the vertex shader as the bytes they came in.
+
+    Each corner writes 5 values instead of 16, which is most of the cost of distant terrain on tile-based
+    GPUs. The pixel shader weighs the three corners of its triangle itself.
+    """
+    def swap(old, new, count=1):
+        nonlocal text
+        if text.count(old) != count:
+            raise ValueError(f'Terrain shader changed, expected {count} of: {old}')
+        text = text.replace(old, new)
+
+    def inputs(stage, qualifier, extra):
+        start = text.index('struct ' + stage)
+        end = text.index('};', start)
+        position = text[start:end].split('\n')[2]
+        return start, end, f'''struct {stage}
+{{
+{position}
+    [[vk::location(0)]] vec2 v_texcoord0 : TEXCOORD0;
+    [[vk::location(1)]] float v_fogAmount : TEXCOORD1;
+    [[vk::location(2)]] {qualifier} uint v_cornerColor : TEXCOORD2;
+    [[vk::location(3)]] {qualifier} uint v_cornerData : TEXCOORD3;
+{extra}'''
+
+    for stage, qualifier, extra in (('VsOut', 'nointerpolation', ''),
+                                    ('FsIn', 'pervertex', '    float3 weights : SV_Barycentrics;\n')):
+        start, end, struct = inputs(stage, qualifier, extra)
+        text = text[:start] + struct + text[end:]
+    swap('    v_cornerLight = texture2DLod(s_lightmap, v_lightmapUV, 0.0).rgb;\n', '')
+    for name in ('v_color0', 'v_lightmapUV', 'v_layer', 'v_lightRelative', 'v_cornerLight'):
+        swap(f'    output.{name} = vs_stage::{name};\n', '')
+        swap(f'    fs_stage::{name} = input.{name};\n', '')
+    swap('    return output;\n', '''    output.v_cornerColor = packBytes(input.a_color0);
+    output.v_cornerData = packBytes(input.a_texcoord1);
+    return output;
+''')
+    swap('struct VsIn\n', '''uint packBytes(vec4 value)
+{
+    uint4 bytes = uint4(value * 255.0 + 0.5);
+    return bytes.x | bytes.y << 8u | bytes.z << 16u | bytes.w << 24u;
+}
+vec4 unpackBytes(uint value)
+{
+    return vec4(uint4(value, value >> 8u, value >> 16u, value >> 24u) & 255u) / 255.0;
+}
+vec2 cornerLightUV(uint data)
+{
+    vec2 light = vec2(uint2(data, data >> 8u) & 255u);
+    return clamp(light / 256.0 + vec2_splat(0.5 / 16.0), vec2_splat(0.5 / 16.0), vec2_splat(15.5 / 16.0));
+}
+
+struct VsIn
+''')
+    swap('    fs_stage::stageMain();\n', '''    uint3 color = uint3(GetAttributeAtVertex(input.v_cornerColor, 0), GetAttributeAtVertex(input.v_cornerColor, 1),
+                        GetAttributeAtVertex(input.v_cornerColor, 2));
+    uint3 data = uint3(GetAttributeAtVertex(input.v_cornerData, 0), GetAttributeAtVertex(input.v_cornerData, 1),
+                       GetAttributeAtVertex(input.v_cornerData, 2));
+    fs_stage::v_color0 = unpackBytes(color.x) * input.weights.x + unpackBytes(color.y) * input.weights.y +
+                         unpackBytes(color.z) * input.weights.z;
+    fs_stage::v_lightmapUV = cornerLightUV(data.x) * input.weights.x + cornerLightUV(data.y) * input.weights.y +
+                             cornerLightUV(data.z) * input.weights.z;
+    fs_stage::v_layer = float(data.x >> 16u);
+    fs_stage::stageMain();
+''')
+    start = text.index('    // Most faces have the same light in every corner.')
+    end = text.index('    gl_FragColor = rdMain(', start)
+    text = text[:start] + '''    vec2 litUV = v_lightmapUV;
+    [branch] if (u_dynParams.x > 0.5 && litUV.x * 256.0 - 8.0 < u_dynParams.w)
+    {
+        vec4 place = mul(u_terrainRelativeFromPixel, vec4(gl_FragCoord.xyz, 1.0));
+        v_lightRelative = place.xyz / place.w;
+        litUV.x = max(litUV.x, (dynamicBlockLevel(v_lightRelative) + 0.5) / 16.0);
+        v_color0.rgb *= dynamicTint(v_lightRelative, v_lightmapUV * 256.0 - 8.0, litUV * 256.0 - 8.0);
+    }
+    vec3 light = texture2DLod(s_lightmap, litUV, 0.0).rgb;
+''' + text[end:]
+    return PACKED_TARGETS + text
+
+
 def generate(root, out):
     out.mkdir(parents=True, exist_ok=True)
     manifest = {}
@@ -204,12 +281,12 @@ void main() {
     // and only a face whose light changes reads the lightmap for each pixel.
     vec3 light = v_cornerLight;
     vec2 slope = abs(dFdx(v_lightmapUV)) + abs(dFdy(v_lightmapUV));
-    [branch] if (u_dynParams.x > 1.5 || slope.x + slope.y > 1.0e-6)
+    [branch] if (u_dynParams.x > 0.5 || slope.x + slope.y > 1.0e-6)
     {
         vec2 litUV = v_lightmapUV;
-        if (u_dynParams.x > 1.5 && litUV.x * 256.0 - 8.0 < u_dynParams.w)
+        if (u_dynParams.x > 0.5 && litUV.x * 256.0 - 8.0 < u_dynParams.w)
         {
-            litUV.x = max(litUV.x, (dynamicLevel(v_lightRelative) + 0.5) / 16.0);
+            litUV.x = max(litUV.x, (dynamicBlockLevel(v_lightRelative) + 0.5) / 16.0);
             v_color0.rgb *= dynamicTint(v_lightRelative, v_lightmapUV * 256.0 - 8.0, litUV * 256.0 - 8.0);
         }
         light = texture2DLod(s_lightmap, litUV, 0.0).rgb;
@@ -386,10 +463,14 @@ vec2 v_texcoord0 : TEXCOORD0;
                                      header='// Generated RenderDragon adapter; do not edit.\n',
                                      resources='rd_resources.slang', inline=False, shared=set(),
                                      flat_varyings=('v_layer', 'v_cornerLight', 'v_uiParams', 'v_uiOverlay'))
-        target = out / (program + '.slang')
-        if not target.exists() or target.read_text() != text:
-            target.write_text(text, encoding='utf-8')
-        programs[program] = {'file': target.name, 'upstream': manifest.get(fs + '.sc')}
+        variants = {program: text}
+        if varying == 'varying_terrain':
+            variants[program + '_packed'] = pack_terrain(text)
+        for name, source in variants.items():
+            target = out / (name + '.slang')
+            if not target.exists() or target.read_text() != source:
+                target.write_text(source, encoding='utf-8')
+            programs[name] = {'file': target.name, 'upstream': manifest.get(fs + '.sc')}
     (out / 'manifest.json').write_text(json.dumps(programs, indent=2) + '\n', encoding='utf-8')
 
 if __name__ == '__main__':

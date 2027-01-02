@@ -462,7 +462,10 @@ namespace perlin {
         virtual void DrawHudCursor(const ui::CursorLayers& layers) = 0;
         virtual void UploadSkyTextures(const Texture& sun, const Texture& moon, const Texture& clouds) = 0;
         virtual void UploadEndSkyTexture(const Texture&) {}
-        virtual void UploadCustomSkyTextures(const std::vector<Texture>&) {}
+        // Frees the old custom sky. A texture that is not uploaded yet is not drawn.
+        virtual void ResizeCustomSky(size_t) {}
+        // The levels are the texture and its halves.
+        virtual void UploadCustomSkyTexture(size_t, const std::vector<Texture>&) {}
 
         virtual void UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) = 0;
 

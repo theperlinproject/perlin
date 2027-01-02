@@ -21,6 +21,34 @@ if(PERLIN_SLANGC AND PERLIN_HAVE_STDFLOAT)
         COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang>:-w>"
         OBJECT_DEPENDS "${_cull_cpu}")
     list(APPEND PERLIN_GPU_TEST_SOURCES tests/gpu/terrain_cull_cpu_selftest.cpp "${_cull_cpu}")
+    cmake_path(GET PERLIN_SLANGC PARENT_PATH _slang_root)
+    cmake_path(GET _slang_root PARENT_PATH _slang_root)
+    set(_faces_cpu "${CMAKE_CURRENT_BINARY_DIR}/generated/terrain_faces_cpu.cpp")
+    add_custom_command(OUTPUT "${_faces_cpu}"
+        COMMAND "${PERLIN_SLANGC}" "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/slang/programs/terrain_faces.slang"
+                -DPERLIN_CULL_CPU -target cpp -entry csMain -stage compute -o "${_faces_cpu}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/slang/programs/terrain_faces.slang"
+        COMMENT "Compiling terrain_faces.slang for the cpu" VERBATIM)
+    set_source_files_properties("${_faces_cpu}" PROPERTIES HEADER_FILE_ONLY ON)
+    set_source_files_properties(tests/gpu/terrain_faces_cpu_selftest.cpp PROPERTIES
+        COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang>:-w>"
+        INCLUDE_DIRECTORIES "${_slang_root}/include"
+        OBJECT_DEPENDS "${_faces_cpu}")
+    list(APPEND PERLIN_GPU_TEST_SOURCES tests/gpu/terrain_faces_cpu_selftest.cpp "${_faces_cpu}")
+    set(_vv_cpu "${CMAKE_CURRENT_BINARY_DIR}/generated/vv_fast_paths_cpu.cpp")
+    file(GLOB _vv_shared CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/slang/*.slang")
+    add_custom_command(OUTPUT "${_vv_cpu}"
+        COMMAND "${PERLIN_SLANGC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/gpu/vv_fast_paths.slang"
+                -I "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/slang"
+                -target cpp -entry csMain -stage compute -o "${_vv_cpu}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/gpu/vv_fast_paths.slang" ${_vv_shared}
+        COMMENT "Compiling the Vibrant Visuals lighting for the cpu" VERBATIM)
+    set_source_files_properties("${_vv_cpu}" PROPERTIES HEADER_FILE_ONLY ON)
+    set_source_files_properties(tests/gpu/vv_fast_paths_cpu_selftest.cpp PROPERTIES
+        COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang>:-w;-ffp-contract=off>"
+        INCLUDE_DIRECTORIES "${_slang_root}/include"
+        OBJECT_DEPENDS "${_vv_cpu}")
+    list(APPEND PERLIN_GPU_TEST_SOURCES tests/gpu/vv_fast_paths_cpu_selftest.cpp "${_vv_cpu}")
 endif()
 perlin_test_program(perlin_gpu_tests SOURCES
     tests/gpu/gpu_features_selftest.cpp
@@ -28,6 +56,7 @@ perlin_test_program(perlin_gpu_tests SOURCES
     tests/gpu/gpu_terrain_selftest.cpp
     tests/gpu/terrain_gpu_work_selftest.cpp
     tests/gpu/terrain_prepass_gpu_selftest.cpp
+    tests/gpu/terrain_packed_gpu_selftest.cpp
     tests/gpu/chunk_visibility_selftest.cpp
     tests/gpu/mod_gpu_selftest.cpp
     tests/gpu/mod_gpu_hub_policy_selftest.cpp

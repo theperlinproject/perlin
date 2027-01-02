@@ -209,3 +209,16 @@ TEST(ChunkMeshUpload, RestoringAnEmptyColumnRebuildsItsGeometry) {
     EXPECT_FALSE(upload.unchanged);
     EXPECT_FALSE(mesh.Empty());
 }
+
+TEST(HangingVines, OnlyTheLastBlockIsTheTip) {
+    constexpr auto none = VineFamily::None, weeping = VineFamily::Weeping, twisting = VineFamily::Twisting,
+                   cave = VineFamily::Cave;
+    EXPECT_TRUE(IsVineTip(weeping, weeping, none));
+    EXPECT_FALSE(IsVineTip(weeping, none, weeping));
+    EXPECT_TRUE(IsVineTip(twisting, none, twisting));
+    EXPECT_FALSE(IsVineTip(twisting, twisting, none));
+    EXPECT_TRUE(IsVineTip(cave, cave, weeping)) << "another kind of vine does not go on";
+    EXPECT_FALSE(IsVineTip(none, weeping, weeping));
+    EXPECT_EQ(VineFamilyOf("minecraft:cave_vines_body_with_berries"), cave);
+    EXPECT_EQ(VineFamilyOf("minecraft:vine"), none);
+}

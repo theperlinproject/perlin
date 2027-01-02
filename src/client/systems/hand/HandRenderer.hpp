@@ -8,6 +8,7 @@
 #include "client/systems/attachable/AnimationStyle.hpp"
 #include "client/systems/attachable/Attachable.hpp"
 #include "client/systems/resources/SkinLoader.hpp"
+#include "client/systems/gfx/BedrockLighting.hpp"
 #include "client/systems/gfx/RenderContext.hpp"
 #include "client/systems/hud/HudState.hpp"
 #include "client/systems/hud/MapMarker.hpp"
@@ -163,6 +164,10 @@ namespace perlin {
         // `cell` leads from a block cell of size 1 to the world.
         void DrawWorldBlock(const ui::HudItem& item, const glm::mat4& cell, const glm::vec3& light,
                             float whiteFlash = 0.0f);
+        // Until this is reset, the faces of a world block are as dark as those of the terrain.
+        void SetTerrainFaces(std::optional<Dimension> dimension) {
+            terrainFaces = dimension;
+        }
 
         // The totem that whirls over the screen in Java Edition. `pose` leads from the space of a "fixed" item
         // to screen pixels.
@@ -456,6 +461,7 @@ namespace perlin {
         std::vector<uint32_t> pendingMeshes;
         std::vector<uint32_t> worldMeshes;
         bool worldPass = false;
+        std::optional<Dimension> terrainFaces;
         bool bedrockRendering = false;
         bool worldShadowOnly = false;
         std::string currentItem;

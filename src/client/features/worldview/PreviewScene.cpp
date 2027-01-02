@@ -315,7 +315,9 @@ namespace perlin::worldview {
             const double yaw = glm::radians(static_cast<double>(actor.yaw) + direction);
             actor.pos = *start->second + glm::dvec3(-std::sin(yaw), 0.0, std::cos(yaw)) * stride;
             actor.headYaw = actor.yaw + headTurn * static_cast<float>(std::clamp(seconds - 0.5, 0.0, 1.0));
-            deps.entities.Move(actor.runtimeId, actor.pos, actor.pitch, actor.yaw, actor.headYaw, true);
+            const glm::dvec3 sent =
+                actor.pos + glm::dvec3(0.0, actor.isItem ? entity::kItemMiddle : 0.0, 0.0);
+            deps.entities.Move(actor.runtimeId, sent, actor.pitch, actor.yaw, actor.headYaw, true);
         }
     }
 

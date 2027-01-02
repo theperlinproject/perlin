@@ -114,6 +114,20 @@ foreach(_program terrain_solid terrain_cutout terrain_translucent)
     list(APPEND _atlas_variants --optional-variant "${_program}:_hardware_lod_cells:PERLIN_TERRAIN_HARDWARE_LOD_CELLS:${_targets}")
     list(APPEND _atlas_variants --optional-variant "${_program}:_paged_lod:PERLIN_TERRAIN_PAGED_LOD:${_targets}")
 endforeach()
+if(CONDUIT_VULKAN)
+    # The corners of these stay packed until the pixel shader (gen_renderdragon_shaders.py).
+    foreach(_program terrain_solid_packed terrain_cutout_packed terrain_translucent_packed)
+        list(APPEND _atlas_variants
+            --optional-variant "${_program}:_hardware_lod:PERLIN_TERRAIN_HARDWARE_LOD:spirv"
+            --optional-variant "${_program}:_hardware_lod_cells:PERLIN_TERRAIN_HARDWARE_LOD_CELLS:spirv"
+            --optional-variant "${_program}:_paged_lod:PERLIN_TERRAIN_PAGED_LOD:spirv")
+        if(PERLIN_BUILD_INDEXED_ATLAS)
+            list(APPEND _atlas_variants
+                --optional-variant "${_program}:_indexed_atlas:PERLIN_INDEXED_ATLAS:spirv"
+                --optional-variant "${_program}:_hardware_lod_indexed_atlas:PERLIN_TERRAIN_INDEXED_HARDWARE_LOD:spirv")
+        endif()
+    endforeach()
+endif()
 if(CONDUIT_METAL OR "dxil" IN_LIST PERLIN_SHADER_TARGETS)
     foreach(_program terrain_solid terrain_cutout terrain_translucent)
         list(APPEND _atlas_variants --optional-variant "${_program}:_implicit_lod:PERLIN_TERRAIN_IMPLICIT_LOD:msl,dxil")

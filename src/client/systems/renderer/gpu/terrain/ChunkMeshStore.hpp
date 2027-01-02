@@ -264,6 +264,9 @@ namespace perlin::gpu {
         uint32_t VertexStride(uint32_t page) const {
             return pages[page].vb.ElementBytes();
         }
+        uint32_t VertexCapacity(uint32_t page) const {
+            return pages[page].vb.Capacity();
+        }
         void SetHalfUvPacking(bool enabled, bool positions = false);
         uint64_t FormatEpoch() const {
             return formatEpoch;

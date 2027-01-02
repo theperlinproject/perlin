@@ -16,8 +16,13 @@ namespace perlin::gpu {
                screen == conduit::format::rgba8_unorm && !software && !safeMode;
     }
 
-    constexpr bool D3D12PostOverlay(conduit::api api, conduit::format screen, bool software, bool safeMode) {
-        return api == conduit::api::d3d12 && !software && !safeMode &&
+    constexpr bool DrawsOverlayAfterPost(conduit::api api) {
+        return api == conduit::api::d3d12 || api == conduit::api::vulkan;
+    }
+
+    // Tiled GPUs save a store and a load of the whole screen when the hand and the HUD join the final pass.
+    constexpr bool PostOverlay(conduit::api api, conduit::format screen, bool software, bool safeMode) {
+        return DrawsOverlayAfterPost(api) && !software && !safeMode &&
                (screen == conduit::format::bgra8_unorm || screen == conduit::format::rgba8_unorm);
     }
 
@@ -69,7 +74,7 @@ namespace perlin::gpu {
 
     template <class Stage>
     constexpr size_t ScreenOverlayCount(std::span<const Stage> passes, conduit::api api) {
-        if (api != conduit::api::metal && api != conduit::api::gles && api != conduit::api::d3d12)
+        if (api != conduit::api::metal && api != conduit::api::gles && !DrawsOverlayAfterPost(api))
             return 0;
         size_t count = 0;
         for (View first : kScreenOverlays) {

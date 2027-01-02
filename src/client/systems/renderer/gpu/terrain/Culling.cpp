@@ -127,6 +127,7 @@ namespace perlin::gpu {
         nearFirst = false;
         shadowPending = false;
         reusedEarly = earlyRecorded = false;
+        skippingFaces = false;
         if (!ready)
             return false;
         const auto api = gpu->Api();
@@ -476,7 +477,44 @@ namespace perlin::gpu {
         stats.commandCapacity = commandCapacity;
         stats.occlusion = occluding;
         prepared = highWater > 0 && bucketCount > 0;
+        countFaces |= recordChanges;
+        skippingFaces = prepared && occluding && in.skipHiddenFaces && !graphPipeline &&
+                        api == conduit::api::vulkan && PrepareFaces();
         return prepared;
+    }
+
+    bool GpuTerrain::PrepareFaces() {
+        if (faceSetup == FaceSetup::Untried) {
+            faceSetup = faces.Init(*gpu) ? FaceSetup::Ready : FaceSetup::Failed;
+            if (faceSetup == FaceSetup::Failed)
+                faces.Shutdown();
+        }
+        if (faceSetup != FaceSetup::Ready)
+            return false;
+        if (countFaces || bucketFaces.size() != bucketCount) {
+            bucketFaces.assign(bucketCount, 0);
+            for (uint32_t i = 0; i < highWater; i++)
+                if (const Record& record = mirror[i]; record.bucket < bucketCount)
+                    for (const uint32_t indices : record.faces)
+                        bucketFaces[record.bucket] += indices / 6;
+            countFaces = false;
+        }
+        static thread_local std::vector<TerrainFaces::Page> pages;
+        static thread_local std::vector<TerrainFaces::Bucket> buckets;
+        pages.clear();
+        buckets.clear();
+        for (uint32_t p = 0; p < meshes->Pages(); p++)
+            pages.push_back({meshes->Vertices(p), meshes->VertexStride(p), meshes->VertexCapacity(p) / 4});
+        for (uint32_t b = 0; b < bucketCount; b++)
+            buckets.push_back({b / static_cast<uint32_t>(kLayers.size()), bucketFaces[b], bucketBase[b],
+                               bucketCap[b]});
+        faceView.width = depthW;
+        faceView.height = depthH;
+        faceView.hizLevels = hizLevels;
+        faceView.hizOffsets = hizOffsets;
+        return faces.Prepare(pages, buckets,
+                             {commandsEarly, commandsLate, counts, hiz, nearFirst ? commandCapacity : 0u,
+                              localIndices});
     }
 
     bool GpuTerrain::UploadOrder(const float (&camera)[3], bool edited) {
@@ -497,7 +535,7 @@ namespace perlin::gpu {
 
     bool GpuTerrain::TryRecordEarlyAsync() {
         if (!prepared || (cacheValid && !occluding && !shadowPending && currentCull == cachedCull) ||
-            graphPipeline || frameSlot >= paramBuffers.size())
+            graphPipeline || skippingFaces || frameSlot >= paramBuffers.size())
             return false;
         // Include every storage resource bound to the cull shader, even those
         // only used by the later occlusion or shadow phases. The frame chain
@@ -607,6 +645,8 @@ namespace perlin::gpu {
             list.barrier(conduit::buffer_barrier{lateDispatch, conduit::state::copy_dst,
                                                  conduit::state::indirect_argument});
         list.end_debug_label();
+        if (skippingFaces)
+            faces.RecordEarly(list, faceView);
     }
 
     void GpuTerrain::CommitFrame() {
@@ -961,6 +1001,8 @@ namespace perlin::gpu {
         };
         list.barrier({}, std::span(toDraw, dx12 ? 4u : 2u));
         list.end_debug_label();
+        if (skippingFaces)
+            faces.RecordLate(list, built);
     }
 
     void GpuTerrain::CullShadows(const float planes[6][4], uint32_t slice, uint32_t slices) {
@@ -1004,6 +1046,13 @@ namespace perlin::gpu {
         const int li = LayerSlot(layer);
         if (!prepared || li < 0 || (late && !occluding))
             return;
+        if (skippingFaces) {
+            for (const uint32_t b : activeBuckets[static_cast<size_t>(li)])
+                if (nearPlan.MayDraw(b))
+                    out.push_back({b / static_cast<uint32_t>(kLayers.size()),
+                                   TerrainFaces::CommandOffset(b, late), 1, 0});
+            return;
+        }
         const bool split = nearFirst && !late && layer == RenderLayer::Solid;
         const auto append = [&](bool nearStream) {
             for (uint32_t b : activeBuckets[static_cast<size_t>(li)]) {

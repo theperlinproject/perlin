@@ -167,8 +167,7 @@ namespace perlin {
 
     void RenderContext_rhi::StartShadowBuild(const glm::vec3& light, const glm::vec3& cam,
                                              const gpu::shadow::Volume& volume, float step,
-                                             const std::array<int64_t, 6>& key, double nowSeconds) {
-        shadow.lastBuildAt = nowSeconds;
+                                             const std::array<int64_t, 6>& key) {
         shadow.building = true;
         shadow.haveKey = true;
         shadow.framesSince = 0;
@@ -408,6 +407,8 @@ namespace perlin {
             shadow.building = false;
             if (shadow.front < 0) {
                 shadow.front = 0;
+            } else if (shadow.replaces) {
+                shadow.front = shadow.front == 0 ? 1 : 0;
             } else {
                 shadow.fading = true;
                 shadow.fadeT = 0.0f;
@@ -490,12 +491,12 @@ namespace perlin {
         shadow.framesSince++;
         const bool keyChanged =
             !shadow.haveKey || std::memcmp(key.data(), shadow.key, 5 * sizeof(int64_t)) != 0;
-        const bool meshOnly = !keyChanged && key[5] != shadow.key[5];
+        const bool blocksChanged = shadow.haveKey && key[5] != shadow.key[5];
         bool periodic = shadow.framesSince > 600;
         // The ordinary quantized key is not sufficient to skip a refresh.
         // Only reuse an unchanged, completed CPU caster build with identical actual matrices.
-        if (periodic && !shadow.building && !shadow.fading && !keyChanged && !meshOnly && shadow.front >= 0 &&
-            shadow.stableInputs && shadow.buildAtlasRevision == atlasShadowRevision &&
+        if (periodic && !shadow.building && !shadow.fading && !keyChanged && !blocksChanged &&
+            shadow.front >= 0 && shadow.stableInputs && shadow.buildAtlasRevision == atlasShadowRevision &&
             shadow.buildMeshEpoch == meshes.ShadowContentEpoch() &&
             shadow.buildWaterTile == frame.waterTile && shadow.buildWaterFlowTile == frame.waterFlowTile) {
             const auto basis = gpu::shadow::BasisOf(light->direction);
@@ -509,9 +510,22 @@ namespace perlin {
                 shadow.framesSince = 0;
             }
         }
-        const bool due = keyChanged || periodic || (meshOnly && nowSeconds - shadow.lastBuildAt > 0.5);
-        if (!shadow.building && !shadow.fading && due)
-            StartShadowBuild(light->direction, cam, volume, step, key, nowSeconds);
+        const auto refresh = gpu::shadow::NextRefresh({.viewChanged = keyChanged,
+                                                       .blocksChanged = blocksChanged,
+                                                       .periodic = periodic,
+                                                       .building = shadow.building,
+                                                       .fading = shadow.fading,
+                                                       .sinceBlocks = nowSeconds - shadow.blocksBuiltAt});
+        if (refresh != gpu::shadow::Refresh::None) {
+            if (shadow.fading) {
+                shadow.front = shadow.front == 0 ? 1 : 0;
+                shadow.fading = false;
+            }
+            shadow.replaces = refresh == gpu::shadow::Refresh::Replace;
+            if (shadow.replaces)
+                shadow.blocksBuiltAt = nowSeconds;
+            StartShadowBuild(light->direction, cam, volume, step, key);
+        }
 
         ConfigureShadowViews();
         if (shadow.building)

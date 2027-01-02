@@ -13,6 +13,8 @@ namespace perlin {
     namespace dynlight {
         int ItemLevel(const std::string& name);
         int EntityLevel(const entity::Entity& e);
+        // With the light of the items that it holds or is.
+        int ActorLevel(const entity::Entity& e);
 
         struct Light {
             glm::dvec3 pos;

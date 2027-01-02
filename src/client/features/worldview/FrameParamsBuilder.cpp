@@ -404,8 +404,15 @@ namespace perlin::worldview {
                 if (!le.isSelf || replayCtl.Playing())
                     dynlight::Collect(le, dyn, partial);
             if (!replayCtl.Playing() && interaction::SessionGameMode(live) != ui::GameMode::Spectator) {
-                const int own = std::max(dynlight::ItemLevel(player.Equipped().held().name),
-                                         dynlight::ItemLevel(player.Equipped().offhand.name));
+                // The player's own actor joins the others only after the lights are collected.
+                entity::Entity self;
+                self.mainHand = player.Equipped().held().name;
+                self.offHand = player.Equipped().offhand.name;
+                if (live)
+                    self.flags = live->Player().ActorFlags()[0];
+                if (localPlayerBurns(f))
+                    self.SetFlag(entity::flag::Onfire);
+                const int own = dynlight::ActorLevel(self);
                 if (own > 0) {
                     dyn.push_back({origin, static_cast<float>(own)});
                 }

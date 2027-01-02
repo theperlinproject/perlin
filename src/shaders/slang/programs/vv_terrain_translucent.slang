@@ -69,13 +69,9 @@ void stageMain()
 
     v_fog = vec2(length(relative), max(length(relative.xz), abs(relative.y)));
     vec2 light = floor(a_texcoord1.xy * 255.0 + 0.5);
-    vec2 before = light;
-    if (u_dynParams.x == 1.0 && light.x < u_dynParams.w)
-        light.x = max(light.x, fastBlockLevel(relative) * 16.0);
     v_rel = relative;
     v_light = clamp(light / 240.0, 0.0, 1.0);
     v_color0 = vec4(unshadeTerrainTint(a_color0.rgb, a_normal.w), a_color0.a);
-    v_color0.rgb *= dynamicTint(relative, before, light);
     v_texcoord0 = a_texcoord0;
     v_layer = layer;
 
@@ -342,22 +338,26 @@ void stageMain()
         reflection = mix(reflection, hit.rgb, hit.a);
 
         vec3 L = lightDirection();
-        vec3 Rg = reflect(viewDir, normalize(mix(N, wn, 0.7)));
-        float rl = max(dot(Rg, L), 0.0);
-        float lowSun = 1.0 - smoothstep(0.08, 0.4, L.y);
-        float core = vvPow(rl, 260.0) * 2.4 + vvPow(rl, 36.0) * 0.22 + vvPow(rl, 10.0) * 0.10 * lowSun;
-        vec2 cell = floor(world.xz * 8.0);
-        float seed = hash12(cell);
-        float twinkle = 0.5 + 0.5 * sin(t * (1.5 + seed * 2.0) + seed * 6.2831853);
-        twinkle = smoothstep(0.7, 1.0, twinkle) * step(0.88, hash12(cell + 19.7));
-        float sparkle = twinkle * vvPow(rl, 24.0) * S_WATER_SPARKLE * (1.0 - smoothstep(12.0, 48.0, dist));
         vec3 lightCol = u_sunDir.y >= 0.0 ? vec3(1.0, 0.95, 0.85) : vec3(0.70, 0.78, 1.0) * 0.5;
         float glintVisible = u_time.y * smoothstep(0.4, 0.8, skyl) * smoothstep(0.0, 0.06, L.y) * (fromAbove ? 1.0 : 0.0);
-        #ifdef PERLIN_SOFTWARE_RT
-        float g = vvPow(rl, 500.0) * 1.6 * glintVisible;
+        float g = 0.0;
+        VV_BRANCH if (glintVisible > 0.0)
+        {
+            vec3 Rg = reflect(viewDir, normalize(mix(N, wn, 0.7)));
+            float rl = max(dot(Rg, L), 0.0);
+            float lowSun = 1.0 - smoothstep(0.08, 0.4, L.y);
+            float core = vvPow(rl, 260.0) * 2.4 + vvPow(rl, 36.0) * 0.22 + vvPow(rl, 10.0) * 0.10 * lowSun;
+            vec2 cell = floor(world.xz * 8.0);
+            float seed = hash12(cell);
+            float twinkle = 0.5 + 0.5 * sin(t * (1.5 + seed * 2.0) + seed * 6.2831853);
+            twinkle = smoothstep(0.7, 1.0, twinkle) * step(0.88, hash12(cell + 19.7));
+            float sparkle = twinkle * vvPow(rl, 24.0) * S_WATER_SPARKLE * (1.0 - smoothstep(12.0, 48.0, dist));
+#ifdef PERLIN_SOFTWARE_RT
+            g = vvPow(rl, 500.0) * 1.6 * glintVisible;
 #else
-        float g = (core + sparkle * 0.5) * glintVisible;
+            g = (core + sparkle * 0.5) * glintVisible;
 #endif
+        }
         // Sun glitter must disappear under an opaque roof or cliff.
         VV_BRANCH if (g > 0.003) {
             vec3 glass;
@@ -506,8 +506,8 @@ float4 fsMain(FsIn input) : SV_Target
     fs_stage::v_light = input.v_light;
     fs_stage::v_foliage = input.v_foliage;
     fs_stage::v_haze = input.v_haze;
-    fs_stage::v_light.x = fancyBlockLevel(input.v_rel, input.v_light.x * 15.0) / 15.0;
-    if (u_dynParams.x > 1.5)
+    fs_stage::v_light.x = litBlockLevel(input.v_rel, input.v_light.x * 15.0) / 15.0;
+    if (u_dynParams.x > 0.5)
         fs_stage::v_color0.rgb *= dynamicTint(input.v_rel, input.v_light * 240.0, fs_stage::v_light * 240.0);
     fs_stage::stageMain();
     return fs_stage::gl_FragColor;

@@ -97,6 +97,16 @@ TEST(DynamicLightSelection, MatchesTheReference) {
     EXPECT_EQ(tied[1].pos, glm::dvec3(0, 0, 1));
 }
 
+TEST(DynamicLightSelection, BurningActorsOutshineWhatTheyHold) {
+    perlin::entity::Entity player;
+    player.mainHand = "minecraft:soul_torch";
+    EXPECT_EQ(perlin::dynlight::ActorLevel(player), 10);
+    player.SetFlag(perlin::entity::flag::Onfire);
+    EXPECT_EQ(perlin::dynlight::ActorLevel(player), 15);
+    player.SetFlag(perlin::entity::flag::FireImmune);
+    EXPECT_EQ(perlin::dynlight::ActorLevel(player), 10);
+}
+
 TEST(DynamicLightSelection, ItemLevels) {
     EXPECT_EQ(dynlight::ItemLevel("minecraft:torch"), 14);
     EXPECT_EQ(dynlight::ItemLevel("minecraft:yellow_candle"), 3);

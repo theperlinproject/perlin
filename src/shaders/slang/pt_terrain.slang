@@ -25,11 +25,6 @@ PtVarying ptVertex(PtVertex v) {
     o.uv=v.uv;
     o.color=vec4(clamp(v.color.rgb/(v.normal.w > 0.001 ? v.normal.w : 1.0),0.0,1.0),v.color.a);
     o.light=clamp(floor(v.lightTile.xy*255.0+0.5)/240.0,0.0,1.0);
-    if (u_dynParams.x == 1.0 && o.light.x * 240.0 < u_dynParams.w) {
-        vec2 before = o.light * 240.0;
-        o.light.x = max(o.light.x, fastBlockLevel(o.rel) / 15.0);
-        o.color.rgb *= dynamicTint(o.rel, before, o.light * 240.0);
-    }
     o.tile=floor(v.lightTile.z*255.0+0.5)+256.0*floor(v.lightTile.w*255.0+0.5);
     return o;
 }
@@ -41,8 +36,8 @@ vec3 ptSceneRadiance(vec2 uv) {
 }
 vec4 ptTerrain(PtVarying v, int layer) {
     vec2 light = v.light;
-    light.x = fancyBlockLevel(v.rel, light.x * 15.0) / 15.0;
-    if (u_dynParams.x > 1.5)
+    light.x = litBlockLevel(v.rel, light.x * 15.0) / 15.0;
+    if (u_dynParams.x > 0.5)
         v.color.rgb *= dynamicTint(v.rel, v.light * 240.0, light * 240.0);
     vec4 tex=sampleBlock(v.uv,v.tile);
     vec3 face=ptNormal(v.rel);

@@ -57,6 +57,7 @@ if(NOT TARGET perlin_gpu)
         terrain/ChunkUploads.cpp
         terrain/ChunkSelection.cpp
         terrain/GpuTerrain.cpp
+        terrain/TerrainFaces.cpp
         terrain/Culling.cpp
         terrain/GpuChunkCull.cpp
         device/GpuFeatures.cpp
