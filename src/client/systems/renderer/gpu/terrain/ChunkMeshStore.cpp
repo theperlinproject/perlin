@@ -529,6 +529,7 @@ namespace perlin::gpu {
         ClearSelections();
         InvalidateGatheredTerrain();
         caveGeneration = ~0ull;
+        caveMap.generation = 0;
         caveLastRun = -1e30;
         trimFrames = std::max(120u, gpu ? gpu->Frames() + 8u : 120u);
         trimCopyDelay = 0;

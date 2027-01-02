@@ -518,7 +518,14 @@ namespace perlin::gpu {
         mutable std::array<uint64_t, 1024> atlasTileBits{};
         double caveLastRun = 0.0;
         int caveCam[3] = {0, 0, 0};
-        std::vector<const Chunk*> caveGrid;
+        // The columns in one list and by position, kept until a column comes or goes.
+        struct CaveMap {
+            uint64_t generation = 0;
+            int minX = 0, minZ = 0, width = 0, depth = 0, minSection = 0, maxSection = 0;
+            std::vector<Chunk*> columns;
+            std::vector<const Chunk*> grid;
+        } caveMap;
+        void MapCaveColumns();
         CaveTraversal caveTraversal;
     };
 }

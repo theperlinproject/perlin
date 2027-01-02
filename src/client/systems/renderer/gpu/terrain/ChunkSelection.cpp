@@ -198,7 +198,7 @@ namespace perlin::gpu {
         for (SelectionCache& selection : selections)
             selection = SelectionCache{};
         // World/format reset: no reason to retain the previous world's BFS high-water scratch.
-        std::vector<const Chunk*>().swap(caveGrid);
+        caveMap = CaveMap{};
         caveTraversal = CaveTraversal{};
         std::vector<SurfaceStamp>().swap(visibleSurfaces);
         std::vector<SurfaceStamp>().swap(nextVisibleSurfaces);
@@ -807,7 +807,37 @@ namespace perlin::gpu {
         out.resize(w);
     }
 
+    void ChunkMeshStore::MapCaveColumns() {
+        CaveMap& map = caveMap;
+        map.generation = generation;
+        map.columns.clear();
+        map.columns.reserve(chunks.size());
+        int minX = INT_MAX, maxX = INT_MIN, minZ = INT_MAX, maxZ = INT_MIN;
+        map.minSection = INT_MAX;
+        map.maxSection = INT_MIN;
+        for (auto& [key, chunk] : chunks) {
+            map.columns.push_back(&chunk);
+            minX = std::min(minX, chunk.cx);
+            maxX = std::max(maxX, chunk.cx);
+            minZ = std::min(minZ, chunk.cz);
+            maxZ = std::max(maxZ, chunk.cz);
+            if (!chunk.conn.count)
+                continue; // nothing is known about it, so every view goes through
+            map.minSection = std::min(map.minSection, chunk.visMin);
+            map.maxSection = std::max(map.maxSection, chunk.visMin + static_cast<int>(chunk.conn.count) - 1);
+        }
+        map.minX = minX;
+        map.minZ = minZ;
+        map.width = maxX - minX + 1;
+        map.depth = maxZ - minZ + 1;
+        map.grid.assign(static_cast<size_t>(map.width) * map.depth, nullptr);
+        for (const Chunk* chunk : map.columns)
+            map.grid[static_cast<size_t>(chunk->cz - minZ) * map.width + (chunk->cx - minX)] = chunk;
+    }
+
     void ChunkMeshStore::UpdateCave(float camX, float camY, float camZ, double frameSeconds) {
+        if (chunks.empty())
+            return;
         const int cameraChunkX = static_cast<int>(std::floor(camX / 16.0f)),
                   cameraChunkZ = static_cast<int>(std::floor(camZ / 16.0f));
         const int cameraSectionY = static_cast<int>(std::floor(camY / 16.0f));
@@ -822,56 +852,47 @@ namespace perlin::gpu {
         }
         caveLastRun = frameSeconds;
         caveEpoch++;
-
-        int minX = INT_MAX, maxX = INT_MIN, minZ = INT_MAX, maxZ = INT_MIN, minSection = INT_MAX,
-            maxSection = INT_MIN;
-        bool allData = true;
-        for (auto& entry : chunks) {
-            Chunk& chunk = entry.second;
-            chunk.secVis = ~0u;
-            if (!chunk.conn.count) {
-                allData = false;
-                continue;
-            }
-            minX = std::min(minX, chunk.cx);
-            maxX = std::max(maxX, chunk.cx);
-            minZ = std::min(minZ, chunk.cz);
-            maxZ = std::max(maxZ, chunk.cz);
-            minSection = std::min(minSection, chunk.visMin);
-            maxSection = std::max(maxSection, chunk.visMin + static_cast<int>(chunk.conn.count) - 1);
-        }
         caveGeneration = generation;
         caveCam[0] = cameraChunkX;
         caveCam[1] = cameraSectionY;
         caveCam[2] = cameraChunkZ;
-        if (!allData || minX > maxX || minSection > maxSection)
-            return;
-        minSection = std::min(minSection, cameraSectionY);
-        maxSection = std::max(maxSection, cameraSectionY);
-        if (cameraChunkX < minX || cameraChunkX > maxX || cameraChunkZ < minZ || cameraChunkZ > maxZ)
-            return;
-        const int width = maxX - minX + 1, depth = maxZ - minZ + 1, height = maxSection - minSection + 1;
-        if (height > 32)
-            return;
 
-        caveGrid.assign(static_cast<size_t>(width) * depth, nullptr);
-        for (const auto& entry : chunks)
-            caveGrid[static_cast<size_t>(entry.second.cz - minZ) * width + (entry.second.cx - minX)] =
-                &entry.second;
+        if (caveMap.generation != generation)
+            MapCaveColumns();
+        const CaveMap& map = caveMap;
+        const auto showAll = [&] {
+            for (Chunk* chunk : map.columns)
+                chunk->secVis = ~0u;
+        };
+        const int column = cameraChunkX - map.minX, row = cameraChunkZ - map.minZ;
+        if (map.minSection > map.maxSection || column < 0 || column >= map.width || row < 0 ||
+            row >= map.depth)
+            return showAll();
+        // Only air lies above and below the columns. One section of it there sees as much as the eye far
+        // away does, so that a high flight still hides the caves.
+        const int section = std::clamp(cameraSectionY, map.minSection - 1, map.maxSection + 1);
+        const int minSection = std::min(map.minSection, section),
+                  maxSection = std::max(map.maxSection, section);
+        const int height = maxSection - minSection + 1;
+        if (height > 32)
+            return showAll();
 
         const auto reached = caveTraversal.Walk(
-            width, depth, height, cameraChunkX - minX, cameraChunkZ - minZ, cameraSectionY - minSection,
-            [&](size_t column) {
-                const Chunk* chunk = caveGrid[column];
-                return chunk ? CaveColumnView{&chunk->conn, static_cast<unsigned>(chunk->visMin - minSection)}
-                             : CaveColumnView{};
+            map.width, map.depth, height, column, row, section - minSection, [&](size_t at) {
+                const Chunk* chunk = map.grid[at];
+                return chunk && chunk->conn.count
+                           ? CaveColumnView{&chunk->conn, static_cast<unsigned>(chunk->visMin - minSection)}
+                           : CaveColumnView{};
             });
-        for (auto& entry : chunks) {
-            Chunk& chunk = entry.second;
+        for (Chunk* chunk : map.columns) {
+            if (!chunk->conn.count) {
+                chunk->secVis = ~0u;
+                continue;
+            }
             const uint32_t columnMask =
-                reached[static_cast<size_t>(chunk.cz - minZ) * width + (chunk.cx - minX)];
-            const int shift = chunk.visMin - minSection;
-            chunk.secVis = shift >= 0 ? (columnMask >> shift) : (columnMask << -shift);
+                reached[static_cast<size_t>(chunk->cz - map.minZ) * map.width + (chunk->cx - map.minX)];
+            const int shift = chunk->visMin - minSection;
+            chunk->secVis = shift >= 0 ? (columnMask >> shift) : (columnMask << -shift);
         }
     }
 }

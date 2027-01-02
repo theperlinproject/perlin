@@ -57,6 +57,19 @@ namespace perlin::gpu {
             }
             Miss(store);
         }
+        static void Close(ChunkMeshStore& store) {
+            for (auto& [key, chunk] : store.chunks) {
+                chunk.conn = {};
+                for (int section = 0; section < 8; ++section)
+                    chunk.conn.Append(0);
+            }
+            store.generation++;
+        }
+        static void Forget(ChunkMeshStore& store, int x, int z) {
+            store.chunks.at(ChunkMeshStore::Key(x, z)).conn = {};
+            store.generation++;
+            store.caveLastRun = -1;
+        }
         static void Miss(ChunkMeshStore& store) {
             store.selections[store.selected].valid = false;
         }
@@ -223,6 +236,29 @@ namespace {
         query.now += 60;
         query.Apply(store);
         EXPECT_EQ(store.CaveEpoch(), initial + 2) << "elapsed time alone does not invalidate cave visibility";
+    }
+
+    TEST(ChunkVisibility, CavesHideFromEveryHeightAndNextToUnknownColumns) {
+        Store store;
+        Access::Synthetic(store, 3);
+        Access::Close(store); // rock: no view goes through a section
+        Query query;
+        query.caves = true;
+        for (const float y : {140.0f, 300.0f, 2000.0f, 20000.0f}) {
+            query.y = y;
+            query.Apply(store);
+            EXPECT_TRUE(store.SectionReached(2, 7, 2, true)) << "the surface from " << y;
+            EXPECT_FALSE(store.SectionReached(2, 3, 2, true)) << "the rock below it from " << y;
+        }
+        Access::Forget(store, -3, -3);
+        query.Apply(store);
+        EXPECT_TRUE(store.SectionReached(-3, 3, -3, true)) << "a column that tells nothing stays visible";
+        EXPECT_FALSE(store.SectionReached(2, 3, 2, true)) << "and opens no other one";
+        store.Remove(false, 2, 2);
+        query.now += 1;
+        query.Apply(store);
+        EXPECT_TRUE(store.SectionReached(2, 3, 2, true)) << "gone";
+        EXPECT_FALSE(store.SectionReached(1, 2, 0, true)) << "not next to the hole";
     }
 
     TEST(ChunkVisibility, FullyReachedMeshSkipsSectionScratchAndPreservesCaveMask) {
