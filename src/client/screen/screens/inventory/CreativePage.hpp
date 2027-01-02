@@ -29,6 +29,14 @@ namespace perlin::screen {
                             InventoryPointer& pointer) = 0;
 
         std::string search;
+        // Whether the search box was tapped last. Phones show their keyboard only then.
+        bool typing = false;
+
+    protected:
+        // The pointer counts from the corner of the panel, which both editions share.
+        static bool InSearchBox(float x, float y) {
+            return x >= 80.0f && x < 172.0f && y >= 3.0f && y < 17.0f;
+        }
     };
 
     class BedrockCreative final : public CreativePage {
@@ -40,6 +48,7 @@ namespace perlin::screen {
             return tab == ui::kCreativeSurvivalTab;
         }
         void Open() override {
+            typing = false;
             drawn.reset();
             listed.reset();
             filled.clear();
@@ -92,6 +101,7 @@ namespace perlin::screen {
     class JavaCreative final : public CreativePage {
     public:
         void Open() override {
+            typing = false;
             opened = false;
             hover = {};
         }

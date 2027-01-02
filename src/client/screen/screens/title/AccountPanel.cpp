@@ -79,7 +79,8 @@ namespace perlin::ui::account_panel {
             else {
                 kit::Rect(b, 6, 5, head, head, a.microsoft ? "#396b41" : "#505359");
                 const auto initial = !a.name.empty() && static_cast<unsigned char>(a.name[0]) < 128
-                                         ? a.name.substr(0, 1) : "?";
+                                         ? a.name.substr(0, 1)
+                                         : "?";
                 Text(b, 6 + head / 2 - 3, h / 2 - 4, 10, initial);
             }
             int right = w - 6;
@@ -135,9 +136,11 @@ namespace perlin::ui::account_panel {
         Heading(b, x + 9, l.listY - 14, inner,
                 (p.search.empty() ? "SAVED ACCOUNTS (" : "RESULTS (") + std::to_string(count) + ")");
         if (!count)
-            Text(b, x + 10, l.listY + 9, inner, !p.search.empty() ? "No matching saved accounts."
-                                              : p.active >= 0 ? "No other accounts saved."
-                                                              : "Add an account to get started.", "#b8bbc3");
+            Text(b, x + 10, l.listY + 9, inner,
+                 !p.search.empty() ? "No matching saved accounts."
+                 : p.active >= 0   ? "No other accounts saved."
+                                   : "Add an account to get started.",
+                 "#b8bbc3");
         for (int i = 0; i < l.rows && l.scroll + i < count; ++i)
             Row(b, m, p.saved[l.scroll + i], x + 8, l.listY + i * l.row, inner, l.row - 2);
         kit::Button(b, kAccountDone, x, y + l.height - 20, width, kit::Plain("Done"));
@@ -176,26 +179,35 @@ namespace perlin::ui::account_panel {
             }
             kit::Label(b, 0, m.signInCode.empty() ? 24 : 69, full, "",
                        kit::Plain(m.signInStatus.empty() && m.signInCode.empty() ? "Contacting Microsoft..."
-                                                                                : m.signInStatus, "#b8bbc3"));
+                                                                                 : m.signInStatus,
+                                  "#b8bbc3"));
             kit::Button(b, kAccountCancel, 0, bottom, full, kit::Plain("Cancel"));
         } else {
             kit::Button(b, offline ? kAccountCancel : kCancel, 0, bottom, half, kit::Plain("Cancel"));
             if (offline) {
                 Heading(b, 0, 0, full, "ADD OFFLINE ACCOUNT");
                 Text(b, 0, 15, full, "Player name", "#b8bbc3");
-                Field(b, 0, 27, full, m.accountName, true, m.caret, false);
-                kit::Button(b, kAccountNameDone, half + 4, bottom, half, kit::Plain("Add"), m.accountName.empty());
+                Field(b, 0, 27, full, m.accountName, m.typing, m.caret, false);
+                kit::Button(b, kAccountNameDone, half + 4, bottom, half, kit::Plain("Add"),
+                            m.accountName.empty());
             } else {
                 const bool remove = p.dialog == AccountDialog::Remove, link = p.dialog == AccountDialog::Link;
-                Heading(b, 0, 0, full, remove ? "REMOVE ACCOUNT" : link ? "LINK ACCOUNTS" : "UNLINK ACCOUNTS");
+                Heading(b, 0, 0, full,
+                        remove ? "REMOVE ACCOUNT"
+                        : link ? "LINK ACCOUNTS"
+                               : "UNLINK ACCOUNTS");
                 Text(b, 0, 17, full, Name(*target));
                 if (link)
                     Text(b, 0, 32, full, "Link with " + Name(m.accounts[p.active]) + "?");
                 else
-                    kit::Label(b, 0, 32, full, "", kit::Plain(remove ? "Remove this account from this device?"
-                        : "Keep both profiles saved as separate accounts?", "#b8bbc3"));
+                    kit::Label(b, 0, 32, full, "",
+                               kit::Plain(remove ? "Remove this account from this device?"
+                                                 : "Keep both profiles saved as separate accounts?",
+                                          "#b8bbc3"));
                 auto& ok = kit::Button(b, kConfirm, half + 4, bottom, half,
-                                       kit::Plain(remove ? "Remove" : link ? "Link" : "Unlink"));
+                                       kit::Plain(remove ? "Remove"
+                                                  : link ? "Link"
+                                                         : "Unlink"));
                 if (remove)
                     ok.cls += " danger";
             }

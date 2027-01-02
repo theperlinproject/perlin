@@ -116,7 +116,7 @@ namespace perlin::ui {
             Plain(b, px, py + 10, pw, "Add Offline Account", "ctr", 13);
             Plain(b, px + 12, py + 28, pw - 24, "Username", "dim", 13);
             kit::Begin(b, 0, 0, 0, 0, {}, {}, "14");
-            Field(b, kAccountNameField, px + 12, py + 40, pw - 24, m.accountName, true, m.caret);
+            Field(b, kAccountNameField, px + 12, py + 40, pw - 24, m.accountName, m.typing, m.caret);
             b.End();
             SmallBtn(b, kAccountNameDone, px + 8, py + ph - 28, (pw - 20) / 2, "Add");
             SmallBtn(b, kAccountCancel, px + 12 + (pw - 20) / 2, py + ph - 28, (pw - 20) / 2, "Cancel");
@@ -326,11 +326,11 @@ namespace perlin::ui {
             Plain(b, 0, 17, w, m.adding ? "Add Server" : "Edit Server Info", "ctr");
             const auto l = ServerProtocolLayout(w, h, true);
             Text(b, l.x, l.nameLabel, l.width, "Server Name", "dim");
-            Field(b, kEditName, l.x, l.nameLabel + 12, l.width, m.name, m.focus == 0 && !m.protocolOpen,
-                  m.caret);
+            Field(b, kEditName, l.x, l.nameLabel + 12, l.width, m.name,
+                  m.typing && m.focus == 0 && !m.protocolOpen, m.caret);
             Text(b, l.x, l.addressLabel, l.width, "Server Address", "dim");
             Field(b, kEditAddress, l.x, l.addressLabel + 12, l.width, m.address,
-                  m.focus == 1 && !m.protocolOpen, m.caret);
+                  m.typing && m.focus == 1 && !m.protocolOpen, m.caret);
             Text(b, l.x, l.protocolLabel, l.width, "Protocol", "dim");
             if (m.serverProtocol == java::TargetProtocol::Bedrock) {
                 Btn(b, kEditMechanics, l.x, l.action, l.width,
@@ -353,7 +353,7 @@ namespace perlin::ui {
                 Plain(b, 4, std::max(32, l.addressLabel - 16), w - 8, m.joinMessage, "ctr yellow");
             Text(b, l.x, l.addressLabel, l.width, "Server Address", "dim");
             Field(b, kEditAddress, l.x, l.addressLabel + 12, l.width, m.address,
-                  m.focus != 2 && !m.protocolOpen, m.caret);
+                  m.typing && m.focus != 2 && !m.protocolOpen, m.caret);
             Text(b, l.x, l.protocolLabel, l.width, "Protocol", "dim");
             Btn(b, kEditDone, l.x, l.action, l.width, "Join Server");
             Btn(b, kEditCancel, l.x, l.cancel, l.width, "Cancel");
@@ -365,7 +365,7 @@ namespace perlin::ui {
             const int cx = w / 2;
             Plain(b, 0, 20, w, "Add Realm", "ctr");
             Text(b, cx - 100, 94, 200, "Realm invite code or link", "dim");
-            Field(b, kEditAddress, cx - 100, 106, 200, m.address, true, m.caret);
+            Field(b, kEditAddress, cx - 100, 106, 200, m.address, m.typing, m.caret);
             if (!m.joinMessage.empty())
                 Plain(b, 0, 132, w, m.joinMessage, "ctr yellow");
             Btn(b, kEditDone, cx - 100, h / 4 + 96 + 12, 200, "Add Realm");
@@ -432,7 +432,7 @@ namespace perlin::ui {
             const int cx = w / 2;
             Plain(b, 0, 17, w, "Edit Replay", "ctr");
             Text(b, cx - 100, 53, 200, "Replay Name", "dim");
-            Field(b, kReplayNameField, cx - 100, 66, 200, m.replayName, true, m.caret);
+            Field(b, kReplayNameField, cx - 100, 66, 200, m.replayName, m.typing, m.caret);
             Btn(b, kReplayRenameOk, cx - 100, h / 4 + 96 + 18, 200, "Save Changes");
             Btn(b, kReplayDialogCancel, cx - 100, h / 4 + 120 + 18, 200, "Cancel");
         }
@@ -551,7 +551,7 @@ namespace perlin::ui {
                 int y = top + 2 + (area - contentH) / 6;
                 Plain(b, cx - 104, y, 208, "World Name", "");
                 Field(b, kCreateName, cx - 104, y + 13, 208, m.createName,
-                      m.createFocus == creation::kNameField, m.caret);
+                      m.typing && m.createFocus == creation::kNameField, m.caret);
                 // the save folder shows while the pointer is over the name, as the game's tooltip does
                 kit::Begin(b, static_cast<float>(cx - 104), static_cast<float>(y + 13), 208, 20, "btn",
                            kCreateName, "7");
@@ -577,7 +577,8 @@ namespace perlin::ui {
                 Btn(b, kCreateFlat, cx + 5, y, 150, m.createFlat ? "Superflat: ON" : "Superflat: OFF");
                 Plain(b, cx - 154, y + 28, 308, "Seed for the world generator", "");
                 HintField(b, kCreateSeed, cx - 154, y + 41, 308, m.createSeed,
-                          m.createFocus == creation::kSeedField, m.caret, "Leave blank for a random seed");
+                          m.typing && m.createFocus == creation::kSeedField, m.caret,
+                          "Leave blank for a random seed");
                 const auto toggle = [&](int row, const std::string& id, const std::string& label, bool on,
                                         const std::string& info) {
                     const int ry = y + 69 + row * 24;
@@ -589,7 +590,7 @@ namespace perlin::ui {
                     Btn(b, kCreateCustomize, cx - 155, y + 69, 310, "Customize Superflat Layers");
                 else
                     toggle(0, kCreateStructures, "Generate Structures", m.createStructures,
-                       "Villages, Shipwrecks, etc.");
+                           "Villages, Shipwrecks, etc.");
                 toggle(1, kCreateBonus, "Bonus Chest", m.createBonus, "");
             } else {
                 const int y = top + 2 + (area - 48) / 6;
@@ -613,7 +614,7 @@ namespace perlin::ui {
                 Plain(b, 0, std::max(2, y - 14), w, m.editWorldMessage, "ctr yellow");
             y += 14;
             Plain(b, cx - 100, y, 200, "World Name", "");
-            Field(b, kEditWorldName, cx - 100, y + 13, 200, m.editWorldName, true, m.caret);
+            Field(b, kEditWorldName, cx - 100, y + 13, 200, m.editWorldName, m.typing, m.caret);
             y += 13 + 20 + 5;
             Btn(b, icon ? kEditWorldResetIcon : "", cx - 100, y, 200, "Reset Icon", !icon);
             Btn(b, kEditWorldFolder, cx - 100, y + 25, 200, "Open World Folder");
@@ -659,7 +660,7 @@ namespace perlin::ui {
                       "ctr yellow");
             else
                 Plain(b, 0, bottom + 2, w, "Total height: " + std::to_string(height) + " of 384", "ctr");
-            Field(b, kFlatField, cx - 155, h - 70, 310, m.flatEdit, true, m.caret);
+            Field(b, kFlatField, cx - 155, h - 70, 310, m.flatEdit, m.typing, m.caret);
             const int preset = screen::FlatPresetIndex(m.flatEdit);
             Btn(b, kFlatPreset, cx - 155, h - 46, 310,
                 std::string("Preset: ") + (preset < 0 ? "Custom" : screen::kFlatPresets[preset].name));

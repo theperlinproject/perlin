@@ -199,6 +199,7 @@ namespace perlin::screen {
 
     void JavaCreative::Press(InventoryFrame& frame, glm::ivec2 panel, const Target& target,
                              bool cursorEmpty) {
+        typing = Searching() && InSearchBox(frame.pointer.x - panel.x, frame.pointer.y - panel.y);
         const auto* control = std::get_if<ui::ControlRef>(&hover.target);
         if (frame.left.pressed && control && control->kind == ui::ControlKind::CreativeTab) {
             // setCurrentCreativeTab (on release in the reference client; no packets).

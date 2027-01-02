@@ -275,7 +275,7 @@ namespace perlin::screen {
         const bool searching = page && page->Searching();
         const bool windowTyping = live && window->Typing(view);
         const bool packTyping = jsonPanel && chestUi.Editing();
-        wantsKeyboard = searching || windowTyping || packTyping;
+        wantsKeyboard = (searching && (!platform::kMobile || page->typing)) || windowTyping || packTyping;
         bool close = closing;
         for (const auto& typed : host.inputManager.TakeTyped()) {
             if (close || Clock::now() - openedAt < kTypingDelay)

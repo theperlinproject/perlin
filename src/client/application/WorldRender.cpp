@@ -147,18 +147,19 @@ namespace perlin {
                         const bool server = title.page == Page::Edit || title.page == Page::Direct;
                         const bool serverText =
                             !perlin::platform::kMobile || (!title.protocolOpen && title.focus != 2);
-                        keyboard = keyboard || (server && serverText) || title.page == Page::AddRealm ||
-                                   title.page == Page::AccountName || title.page == Page::ReplayRename ||
-                                   (title.page == Page::Accounts && title.accountPanel.focused);
+                        bool box = (server && serverText) || title.page == Page::AddRealm ||
+                                   title.page == Page::AccountName || title.page == Page::ReplayRename;
 #ifdef PERLIN_MOBILE
                         const bool creating = title.page == Page::CreateWorld &&
                                               (title.createTab == ui::world_creation::kGameTab ||
                                                title.createTab == ui::world_creation::kWorldTab) &&
                                               title.createFocus == title.createTab;
-                        keyboard = keyboard || creating ||
-                                   (title.page == Page::Worlds && title.worldSearchFocus) ||
-                                   title.page == Page::EditWorld || title.page == Page::SuperflatWorld;
+                        box = box || creating || title.page == Page::EditWorld ||
+                              title.page == Page::SuperflatWorld ||
+                              (title.page == Page::Worlds && title.worldSearchFocus);
 #endif
+                        keyboard = keyboard || (box && title.typing) ||
+                                   (title.page == Page::Accounts && title.accountPanel.focused);
                     }
                     if (form.IsOpen() && form.model.focus >= 0 &&
                         static_cast<size_t>(form.model.focus) < form.model.elements.size())

@@ -292,6 +292,13 @@ namespace perlin::test {
         EXPECT_EQ(r.title.page, ui::TitlePage::CreateWorld) << "pending installation allows singleplayer";
     }
 
+    TEST(TitleText, OnlyBoxesOpenTheKeyboardOfAPhone) {
+        for (const char* box : {ui::kCreateName, ui::kCreateSeed, ui::kEditAddress, ui::kWorldSearch})
+            EXPECT_TRUE(screen::title::IsTextBox(box)) << box;
+        for (const char* other : {"", ui::kCreateMode, ui::kCreateDone, ui::kTitleSingle})
+            EXPECT_FALSE(screen::title::IsTextBox(other)) << other;
+    }
+
     TEST_F(TitleControllerTest, CreatesAWorld) {
         Rig r;
         r.Click(ui::kTitleSingle);

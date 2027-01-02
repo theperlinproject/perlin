@@ -2,6 +2,7 @@
 #include "world/level/GeneratorProfile.hpp"
 #include "client/systems/storage/WorldLaunch.hpp"
 #include "network/java/JavaTarget.hpp"
+#include "util/Platform.hpp"
 #include <chrono>
 #include <cstdint>
 #include <string>
@@ -153,6 +154,8 @@ namespace perlin::ui {
         std::string name;
         std::string address;
         int focus = 0;
+        // On a phone a box waits for a tap, because the keyboard covers half of the page.
+        bool typing = !platform::kMobile;
         bool caret = false;
         int spinner = 0;
         std::string version;

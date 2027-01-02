@@ -267,6 +267,7 @@ namespace perlin::screen {
                                 InventoryPointer& pointer) {
         const bool primary = frame.left.pressed;
         const glm::vec2 at = frame.pointer;
+        typing = Searching() && InSearchBox(at.x - page.panel.x, at.y - page.panel.y);
         auto& actions = frame.live->Inventory();
         if (const auto clicked = primary ? TabAt(at, page.panel, page.tabs) : std::nullopt) {
             if (*clicked != tab)

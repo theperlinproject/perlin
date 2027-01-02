@@ -328,6 +328,7 @@ namespace perlin::screen {
     }
 
     void TitleController::HandleTitleTyping() {
+        const ui::TitlePage before = title.page;
         for (const auto& t : inputManager.TakeTyped()) {
             if (!titleScreen.active)
                 break;
@@ -405,6 +406,8 @@ namespace perlin::screen {
                     title.selected = std::max(0, title.selected - 1);
             }
         }
+        if (title.page != before)
+            title.typing = !platform::kMobile;
     }
 
     void TitleController::ScrollTitleLists(int guiH) {
@@ -557,6 +560,7 @@ namespace perlin::screen {
                                 std::to_string(title.selected) + "|" + std::to_string(title.scroll) + "|" +
                                 std::to_string(title.focus) + (title.nativePanorama ? "|np" : "|sp") + "|" +
                                 title.logoSrc;
+        signature += title.typing ? "|t" : "|-";
         signature += "|" + title.updateText + (title.updateAction ? "!" : "");
         signature += "|" + title.accountLabel + "|" + title.accountUser + "|" + title.accountHead;
         signature += "|" + std::to_string(title.accountScroll);
@@ -726,6 +730,7 @@ namespace perlin::screen {
     }
 
     void TitleController::HandleTitleClick(const std::string& element, TimePoint now) {
+        title.typing = !platform::kMobile || title::IsTextBox(element);
         const bool panel = title.page == ui::TitlePage::Accounts;
         const std::string hover = panel ? ui::account_panel::Route(title, element) : element;
         if (panel && hover.empty())

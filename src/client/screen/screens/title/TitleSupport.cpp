@@ -279,6 +279,14 @@ namespace perlin::screen::title {
                page == ui::TitlePage::SuperflatWorld;
     }
 
+    bool IsTextBox(std::string_view element) {
+        static constexpr std::string_view kBoxes[] = {
+            ui::kEditName,   ui::kEditAddress, ui::kAccountNameField, ui::kReplayNameField, ui::kWorldSearch,
+            ui::kCreateName, ui::kCreateSeed,  ui::kEditWorldName,    ui::kFlatField,
+        };
+        return std::ranges::contains(kBoxes, element);
+    }
+
     bool IsServerFieldPage(ui::TitlePage page) {
         return page == ui::TitlePage::Edit || page == ui::TitlePage::Direct ||
                page == ui::TitlePage::AddRealm;

@@ -4,6 +4,7 @@
 #include "client/ui/TitleModel.hpp"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace perlin::screen::title {
@@ -18,6 +19,8 @@ namespace perlin::screen::title {
     bool IsReplayPage(ui::TitlePage page);
     bool IsServerFieldPage(ui::TitlePage page);
     bool IsWorldPage(ui::TitlePage page);
+    // Whether the element is a box that takes text.
+    bool IsTextBox(std::string_view element);
     ui::TitlePage ParentPage(ui::TitlePage page);
     void ApplyPingResult(ui::ServerEntry& entry, const ui::ServerEntry& result, bool withMotd);
     ui::ServerEntry SectionHeader(std::string name, size_t count, int sectionId);
