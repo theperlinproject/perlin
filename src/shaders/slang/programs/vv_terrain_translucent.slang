@@ -522,8 +522,10 @@ float4 fsMain(FsIn input) : SV_Target
             float dz = world.z - c.z;
             float along = dx * cos(m) + dz * sin(m);
             float side = -dx * sin(m) + dz * cos(m);
-            if (abs(along) < 0.87 && abs(side) < 0.51 && world.y > c.y + 0.10 &&
-                world.y < c.y + 0.66)
+            // Long axis: hull length (1.75). Side axis: inner hull width (1.0).
+            // Wide height band so bobbing never lets the surface flicker back in.
+            if (abs(along) < 0.87 && abs(side) < 0.51 && world.y > c.y + 0.05 &&
+                world.y < c.y + 0.95)
                 discard;
         }
     }

@@ -429,6 +429,11 @@ namespace perlin::worldview {
         for (const entity::Entity& e : stage.loop.frameEntities) {
             if (e.type != "minecraft:boat" && e.type != "minecraft:chest_boat")
                 continue;
+            // Java boats keep their own model origin and heading.
+            if (e.javaEdition)
+                continue;
+            // The snapshot still has the server pose: the model drops 0.375 and turns -90
+            // only later, in EntityPass. The mask axis below uses the server yaw.
             const glm::dvec3 p = e.InterpolatedPosition(f.partial) - glm::dvec3(0.0, 0.375, 0.0);
             const glm::dvec3 d = p - cam;
             const double dist2 = glm::dot(d, d);
@@ -445,7 +450,8 @@ namespace perlin::worldview {
             params.boatHoles[i][1] = static_cast<float>(p.y);
             params.boatHoles[i][2] = static_cast<float>(p.z);
             const float yaw = e.prevYaw + math::WrapDegrees(e.yaw - e.prevYaw) * f.partial;
-            params.boatHoles[i][3] = glm::radians(yaw - 90.0f);
+            // Bedrock yaw 0 heads along +X, which is this mask's long axis.
+            params.boatHoles[i][3] = glm::radians(yaw);
         }
         params.boatHoleCount = static_cast<int>(count);
     }

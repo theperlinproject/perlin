@@ -3448,6 +3448,24 @@ FsOut fsMain(FsIn input)
     fs_stage::u_jProjectionMatrix = u_jProjectionMatrix;
     fs_stage::u_jTextureMatrix0 = u_jTextureMatrix0;
     fs_stage::u_jTextureMatrix1 = u_jTextureMatrix1;
+    // Hide the water surface inside a floating boat hull, as vanilla's water_hole does.
+    if (u_boatInfo.x > 0.5)
+    {
+        float3 world = input.v_playerPos + u_jcameraPosition;
+        int count = int(u_boatInfo.x + 0.5);
+        for (int i = 0; i < count; ++i)
+        {
+            float3 c = u_boatHole[i].xyz;
+            float m = u_boatHole[i].w;
+            float dx = world.x - c.x;
+            float dz = world.z - c.z;
+            float along = dx * cos(m) + dz * sin(m);
+            float side = -dx * sin(m) + dz * cos(m);
+            if (abs(along) < 0.87 && abs(side) < 0.51 && world.y > c.y + 0.05 &&
+                world.y < c.y + 0.95)
+                discard;
+        }
+    }
     fs_stage::stageMain();
     FsOut output;
     output.t0 = fs_stage::gl_FragData0;
