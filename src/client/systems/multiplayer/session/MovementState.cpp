@@ -1,5 +1,5 @@
 #include "client/systems/multiplayer/session/MovementState.hpp"
-#include "client/systems/player/component/shared/TickHistory.hpp"
+#include "client/systems/multiplayer/session/PredictionWindow.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
 

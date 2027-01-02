@@ -73,7 +73,7 @@ namespace {
         EXPECT_EQ(ride.history.ticks.front().tick, 3) << "ticks before the answer are forgotten";
         EXPECT_FALSE(ride.answer({.tick = 1})) << "an answer to a forgotten tick is ignored";
         EXPECT_FALSE(ride.answer({.tick = 50})) << "an answer to an unknown tick leaves the vehicle alone";
-        EXPECT_TRUE(ride.history.ticks.empty());
+        EXPECT_EQ(ride.history.ticks.front().tick, 3) << "and keeps what is known";
 
         for (int i = 0; i < 5; ++i) {
             ride.tick();
