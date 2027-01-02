@@ -28,6 +28,35 @@
   var starting = false;
   var lastSaved = {};
 
+  // The browser takes Escape for itself while the mouse is locked: it frees the mouse and tells the page
+  // nothing about the key. Hand the key to the game when the mouse was freed without being asked to.
+  (function () {
+    var askedFor = false, escapeAt = -Infinity;
+    var exit = document.exitPointerLock;
+    if (!exit) return;
+    document.exitPointerLock = function () {
+      askedFor = true;
+      return exit.call(document);
+    };
+    window.addEventListener('keydown', function (event) {
+      if (event.code === 'Escape') escapeAt = performance.now();
+    }, true);
+    document.addEventListener('pointerlockchange', function () {
+      var wasAskedFor = askedFor;
+      askedFor = false;
+      if (document.pointerLockElement || wasAskedFor) return;
+      setTimeout(function () {
+        // Another tab or window frees the mouse too, and some browsers do pass the key on.
+        if (document.hidden || !document.hasFocus() || performance.now() - escapeAt < 250) return;
+        ['keydown', 'keyup'].forEach(function (type) {
+          window.dispatchEvent(new KeyboardEvent(type, {
+            code: 'Escape', key: 'Escape', keyCode: 27, bubbles: true, cancelable: true
+          }));
+        });
+      }, 30);
+    });
+  })();
+
   function setStatus(text, isError) {
     statusEl.textContent = text;
     statusEl.className = isError ? 'error' : '';
