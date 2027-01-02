@@ -2142,7 +2142,12 @@ jobs:
           python3 tools/package/collect_release.py stale release previous-assets.json > stale-assets.txt
           while IFS= read -r asset; do
             [ -n "$asset" ] || continue
-            gh release delete-asset "$RELEASE_TAG" "$asset" --yes
+            # An old file left behind is removed by the next build; it must not stop this one.
+            for attempt in 1 2 3; do
+              gh release delete-asset "$RELEASE_TAG" "$asset" --yes < /dev/null && continue 2
+              sleep $((attempt * 5))
+            done
+            echo "::warning::Could not remove $asset"
           done < stale-assets.txt
 
       - name: Move the nightly tag
