@@ -1291,7 +1291,7 @@ int main(int argc, char** argv) {
             carol.inbox.clear();
             proto::PlayerAuthInputPacket in;
             in.position = {0.5f, -58.38f, 0.5f};
-            in.tick = 1;
+            in.tick = 900001;
             proto::PlayerAuthInputPacketBlockActionEntry start;
             start.action = proto::Action::StartBreak;
             start.position = {2, -60, 2};
@@ -1307,7 +1307,7 @@ int main(int argc, char** argv) {
             CHECK(started);
             // The client says nothing more until the end. The others still see the punches.
             in.blockAction.reset();
-            in.tick = 2;
+            in.tick = 900002;
             carol.Send(in);
             carol.Settle();
             const auto digging = carol.Take<proto::LevelEventPacket>();
@@ -1317,7 +1317,7 @@ int main(int argc, char** argv) {
             proto::PlayerAuthInputPacketBlockActionEntry abort = start;
             abort.action = proto::Action::AbortBreak;
             in.blockAction = std::vector{abort};
-            in.tick = 3;
+            in.tick = 900003;
             carol.Send(in);
             carol.Settle();
             bool stopped = false;
@@ -1334,7 +1334,7 @@ int main(int argc, char** argv) {
             carol.inbox.clear();
             proto::PlayerAuthInputPacket in;
             in.position = {0.5f, -58.38f, 0.5f};
-            in.tick = 5;
+            in.tick = 900005;
             proto::PlayerAuthInputPacketBlockActionEntry br;
             br.action = proto::Action::PredictBreak;
             br.position = {1, -60, 1};
@@ -1362,7 +1362,7 @@ int main(int argc, char** argv) {
                     }
                 proto::PlayerAuthInputPacket walk;
                 walk.position = {ix, -58.38f, iz};
-                walk.tick = 70;
+                walk.tick = 900070;
                 carol.Send(walk);
                 carol.Settle(10);
                 const auto taken = carol.Take<proto::TakeItemEntityPacket>();
