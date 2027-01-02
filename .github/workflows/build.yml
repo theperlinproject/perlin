@@ -2107,6 +2107,8 @@ jobs:
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
 
       - name: Publish available nightly packages
+        id: nightly
+        continue-on-error: true # GitHub drops an upload now and then; the next step repairs that
         uses: softprops/action-gh-release@v2
         if: env.RELEASE_TAG == 'nightly' && steps.order.outputs.latest == 'true'
         with:
@@ -2118,6 +2120,17 @@ jobs:
           files: release/*
           fail_on_unmatched_files: true
           body_path: release-notes.md
+
+      - name: Publish again what GitHub did not take
+        if: steps.nightly.outcome == 'failure'
+        run: |
+          for attempt in 1 2 3 4; do
+            sleep $((attempt * 15))
+            gh release edit "$RELEASE_TAG" --title "Nightly build" --notes-file release-notes.md \
+              --prerelease --target "$PERLIN_SOURCE_SHA" &&
+              gh release upload "$RELEASE_TAG" release/* --clobber && exit 0
+          done
+          exit 1
 
       - name: Publish available versioned packages
         uses: softprops/action-gh-release@v2
