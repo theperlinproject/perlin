@@ -554,11 +554,18 @@ namespace perlin::interaction {
         const auto [x, y, z] = std::array{cell.x, cell.y, cell.z};
         auto& level = live.NetLevel();
         const auto otherHalf = OtherHalfOf(blockPalette.Registry(), level.GetBlock(x, y, z));
-        level.SetBlock(x, y, z, 0);
+        // The water around a block takes its place.
+        const auto remove = [&level](glm::ivec3 at) {
+            const uint16_t liquid = level.GetLiquid(at.x, at.y, at.z);
+            level.SetBlock(at.x, at.y, at.z, liquid);
+            if (liquid != 0)
+                level.SetLiquid(at.x, at.y, at.z, 0);
+        };
+        remove(cell);
         level.PrioritizeEdit(x, z);
         std::vector<std::pair<glm::ivec3, uint16_t>> gone;
         const auto clear = [&](glm::ivec3 at, uint16_t block) {
-            level.SetBlock(at.x, at.y, at.z, 0);
+            remove(at);
             gone.emplace_back(at, block);
         };
         if (otherHalf) {
@@ -820,7 +827,8 @@ namespace perlin::interaction {
         const bool authoritative = live.ServerAuthoritativeBlockBreaking();
         const std::string name = blockPalette.Registry().Name(block);
         const auto report = [&](proto::Action action) {
-            return live.Actions().SendBreakAction(static_cast<uint32_t>(action), cell.x, cell.y, cell.z, face);
+            return live.Actions().SendBreakAction(static_cast<uint32_t>(action), cell.x, cell.y, cell.z,
+                                                  face);
         };
         if (!authoritative)
             report(proto::Action::CrackBreak);

@@ -33,6 +33,8 @@ namespace perlin::bedrock {
         void EndItemUseOn() override;
         // False when the server sent this block before it could have seen the newest prediction there.
         bool ConfirmPlace(int x, int y, int z, int32_t runtimeId);
+        // A block of the server, and what becomes of the water in its cell.
+        void ReceiveBlock(int x, int y, int z, uint16_t id);
         // The water that the server puts around a block.
         void ReceiveLiquid(int x, int y, int z, uint16_t id);
         void ExpirePredictions();

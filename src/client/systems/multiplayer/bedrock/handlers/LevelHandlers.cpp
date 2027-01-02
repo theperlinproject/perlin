@@ -403,8 +403,7 @@ namespace perlin {
                         mm.Queue(abi::Event::BlockChanged, std::move(w));
                     }
                 }
-                level.SetBlock(x, y, z, id);
-                chunks.RecordChunkCellUpdate(x, y, z, 0, id);
+                game.bedrockPlayer.ReceiveBlock(x, y, z, id);
                 const auto now = std::chrono::steady_clock::now();
                 std::erase_if(
                     game.BlockChanges().brokenSupports, [&](const session::BlockChanges::BrokenSupport& b) {
@@ -477,10 +476,11 @@ namespace perlin {
                 const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(b.runtimeId));
                 if (game.bedrockPlayer.ConfirmPlace(b.position.x, static_cast<int32_t>(b.position.y),
                                                     b.position.z, static_cast<int32_t>(b.runtimeId)))
-                    game.NetLevel().SetBlock(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
-                                             id);
-                chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y), b.position.z,
-                                             0, id);
+                    game.bedrockPlayer.ReceiveBlock(b.position.x, static_cast<int32_t>(b.position.y),
+                                                    b.position.z, id);
+                else
+                    chunks.RecordChunkCellUpdate(b.position.x, static_cast<int32_t>(b.position.y),
+                                                 b.position.z, 0, id);
             }
         });
 
@@ -494,11 +494,13 @@ namespace perlin {
             const uint16_t id = game.Palette().InternRuntime(static_cast<int32_t>(p.blockRuntimeId));
             if (p.layer == 0) {
                 if (game.bedrockPlayer.ConfirmPlace(x, y, z, static_cast<int32_t>(p.blockRuntimeId)))
-                    game.NetLevel().SetBlock(x, y, z, id);
-            } else if (p.layer == 1)
+                    game.bedrockPlayer.ReceiveBlock(x, y, z, id);
+                else
+                    chunks.RecordChunkCellUpdate(x, y, z, 0, id);
+            } else if (p.layer == 1) {
                 game.bedrockPlayer.ReceiveLiquid(x, y, z, id);
-            if (p.layer <= 1)
-                chunks.RecordChunkCellUpdate(x, y, z, p.layer, id);
+                chunks.RecordChunkCellUpdate(x, y, z, 1, id);
+            }
         });
     }
 }

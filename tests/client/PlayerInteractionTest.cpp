@@ -318,6 +318,51 @@ namespace perlin::test {
         EXPECT_EQ(level.GetLiquid(2, 64, 3), 0) << "a refused web takes its water along";
     }
 
+    // Servers may tell only what became of the block. Water that stays in its own layer is a ghost later.
+    TEST(PlayerInteraction, WaterFollowsTheBlockOfItsCell) {
+        LoadBlockData();
+        bedrock::GameSession session;
+        session.BeginReplayMode("wet-cell", 7, kBedrockProtocol);
+        MovementProtocolTestAccess::Initialize(session);
+        auto& palette = G().blockPalette;
+        const bool sequential = palette.Sequential();
+        palette.SetSequential(false);
+        auto& level = session.NetLevel();
+        level.EnsureChunk(0, 0);
+        const StateList full{{"liquid_depth", int32_t{0}}};
+        const int32_t waterHash = BlockNetworkHash("minecraft:water", full);
+        G().blockRegistry.LearnName(waterHash, "minecraft:water");
+        G().blockRegistry.LearnState(waterHash, "minecraft:water", full);
+        const uint16_t water = palette.InternRuntime(waterHash);
+        const int32_t air = palette.RuntimeId(0);
+        const int32_t stone = BlockNetworkHash("minecraft:stone", {});
+        G().blockRegistry.LearnName(stone, "minecraft:stone");
+        const uint16_t web = G().blockRegistry.Intern("minecraft:web");
+        const auto hear = [&](int32_t block) {
+            proto::UpdateBlockPacket update;
+            update.position = {2, 64, 3};
+            update.blockRuntimeId = static_cast<uint32_t>(block);
+            session.InjectIncoming(update.kId, net::Encode(update));
+            MovementProtocolTestAccess::FinishBlockUpdates(session);
+            return std::pair(level.GetBlock(2, 64, 3), level.GetLiquid(2, 64, 3));
+        };
+        const auto soak = [&] {
+            level.SetBlock(2, 64, 3, web);
+            level.SetLiquid(2, 64, 3, water);
+        };
+        const uint16_t dry = 0;
+        ASSERT_NE(water, dry);
+        soak();
+        EXPECT_EQ(hear(waterHash), std::pair(water, dry)) << "the web broke and its water is the block now";
+        EXPECT_EQ(hear(air), std::pair(dry, dry)) << "a bucket takes it, and nothing is left";
+        soak();
+        EXPECT_EQ(hear(air), std::pair(water, dry)) << "without the web, its water remains";
+        EXPECT_EQ(hear(air), std::pair(dry, dry)) << "and can be taken as well";
+        soak();
+        EXPECT_EQ(hear(stone).second, dry) << "a full block leaves no room for water";
+        palette.SetSequential(sequential);
+    }
+
     // A player who holds an item and clicks blocks in an empty level.
     struct Builder {
         InteractionRig rig;

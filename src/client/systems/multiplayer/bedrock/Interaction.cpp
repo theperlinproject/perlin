@@ -98,6 +98,10 @@ namespace perlin {
             return use == static_cast<int>(blockuse::Use::Spawn);
         }
 
+        bool isLiquid(uint16_t block) {
+            return LevelCollision::ShapeOf(block).fluid != 0;
+        }
+
         bool isWaterSource(uint16_t block) {
             const auto& shape = LevelCollision::ShapeOf(block);
             return shape.fluid == 1 && shape.fluidDepth == 0;
@@ -908,6 +912,31 @@ namespace perlin {
             if (place.x == x && place.y == y && place.z == z)
                 place.liquid = id;
         game.NetLevel().SetLiquid(x, y, z, id);
+    }
+
+    // The game settles the water of a cell whenever a block changes, so servers need not mention it. Water that
+    // stayed behind in its own layer would show up again once the block is gone.
+    void bedrock::Interactions::ReceiveBlock(int x, int y, int z, uint16_t id) {
+        auto& level = game.NetLevel();
+        bool loaded = false;
+        const uint16_t old = level.GetBlock(x, y, z, loaded);
+        const uint16_t liquid = loaded ? level.GetLiquid(x, y, z) : 0;
+        uint16_t shown = id, left = liquid;
+        if (loaded && old != id) {
+            if (id == BlockRegistry::kAir) {
+                shown = liquid; // the water around a block stays when the block goes
+                left = 0;
+            } else if (isLiquid(id) || !blockuse::Soaks(game.Palette().Registry(), id))
+                left = 0;
+            else if (isWaterSource(old))
+                left = old;
+        }
+        level.SetBlock(x, y, z, shown);
+        game.chunkPipeline.RecordChunkCellUpdate(x, y, z, 0, shown);
+        if (left != liquid) {
+            level.SetLiquid(x, y, z, left);
+            game.chunkPipeline.RecordChunkCellUpdate(x, y, z, 1, left);
+        }
     }
 
     void bedrock::Interactions::ExpirePredictions() {
