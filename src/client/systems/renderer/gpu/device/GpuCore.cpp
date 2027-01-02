@@ -4,7 +4,7 @@
 #include "client/systems/renderer/gpu/device/GpuCore.hpp"
 #include "client/systems/renderer/gpu/device/DeviceRecovery.hpp"
 #include "client/systems/renderer/gpu/device/PipelineList.hpp"
-#if defined(__APPLE__) && !defined(PERLIN_IOS)
+#ifdef __APPLE__
 #include "client/systems/renderer/gpu/device/MetalPresentation.hpp"
 #endif
 #include "util/GraphicsDebugger.hpp"
@@ -405,7 +405,7 @@ namespace perlin::gpu {
             sc.present = s.present;
             sc.hdr = s.hdr;
             sc.allow_sampling = true;
-#if defined(__APPLE__) && !defined(PERLIN_IOS)
+#ifdef __APPLE__
             MetalPresentation::Configure(sc);
 #endif
             swapchainLifetime = settings.windowLifetime;

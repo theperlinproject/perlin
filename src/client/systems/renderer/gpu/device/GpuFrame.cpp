@@ -6,7 +6,7 @@
 #if defined(__ANDROID__)
 #include "util/AndroidFramePacing.hpp"
 #endif
-#if defined(__APPLE__) && !defined(PERLIN_IOS)
+#ifdef __APPLE__
 #include "client/systems/renderer/gpu/device/MetalPresentation.hpp"
 #endif
 #include "util/GamePerformance.hpp"
@@ -631,7 +631,7 @@ namespace perlin::gpu {
         sc.present = settings.present;
         sc.hdr = settings.hdr;
         sc.allow_sampling = true;
-#if defined(__APPLE__) && !defined(PERLIN_IOS)
+#ifdef __APPLE__
         MetalPresentation::Configure(sc);
 #endif
         swapchainLifetime = settings.windowLifetime;
