@@ -167,6 +167,8 @@ namespace perlin::screen {
         const bool containerOpened = live && live->Carried().TakeChestOpened();
         if (containerOpened)
             menuPage = 0;
+        if (containerOpened || horseOpened || workbenchOpened)
+            mountAsked.reset();
         const bool packs = live && edition->HasPackLayouts();
         if (packs && (now - lastWarm > kChestWarmInterval || containerOpened)) {
             lastWarm = now;
@@ -181,22 +183,29 @@ namespace perlin::screen {
         const bool canOpen = (live || preview) && !dead && !host.screens.IsOpen(Id::Form) &&
                              !host.screens.IsOpen(Id::Pause) && !host.chat.IsOpen() &&
                              host.hudState.mode != ui::GameMode::Spectator;
-        if (!IsOpen() && canOpen &&
-            (host.inputManager.Pressed(Action::Inventory) || (preview && !previewOpened))) {
+        // While riding, the server decides the window: wait for it instead of showing the
+        // player inventory first when the mount is a chest boat.
+        const bool mountAnswered = mountAsked && live && live->Carried().window.open;
+        const bool opening = host.inputManager.Pressed(Action::Inventory) && !mountAsked;
+        if (!IsOpen() && canOpen && (opening || mountAnswered || (preview && !previewOpened))) {
             previewOpened = true;
-            Open(now);
-            mountAsked.reset();
-            if (live) {
-                if (live->Movement().RidingUid() != 0 && live->Inventory().OpenMount())
-                    mountAsked = now;
-                else
+            if (opening && live && live->Movement().RidingUid() != 0 && live->Inventory().OpenMount()) {
+                mountAsked = now;
+            } else {
+                mountAsked.reset();
+                Open(now);
+                // The mount already answered with its window; do not ask for the inventory again.
+                if (live && !mountAnswered)
                     live->Inventory().Open();
             }
         }
-        if (IsOpen() && live && mountAsked && now - *mountAsked > kMountOpenTimeout) {
+        if (live && mountAsked && now - *mountAsked > kMountOpenTimeout) {
             mountAsked.reset();
-            if (live->Movement().RidingUid() != 0 && !live->Carried().inventory.horseOpen)
+            if (live->Movement().RidingUid() != 0 && !live->Carried().inventory.horseOpen &&
+                !live->Carried().inventory.chestOpen)
                 live->Inventory().Open();
+            if (!IsOpen())
+                Open(now);
         }
     }
 

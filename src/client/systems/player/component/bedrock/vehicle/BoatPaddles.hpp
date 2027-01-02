@@ -5,6 +5,7 @@ namespace perlin::movement::vehicle {
     struct BoatPaddles {
         struct Paddle {
             float force = 0;
+            float rowTime = 0;
             int32_t strokeStart = 0;
         };
 

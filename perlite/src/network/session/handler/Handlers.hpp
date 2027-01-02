@@ -71,7 +71,7 @@ namespace perlin::server {
                            PluginEvents& events);
         void resync(const proto::InventoryTransactionPacket& packet, Session& who);
         void useOnEntity(const proto::InventoryTransactionPacket& packet, Session& who, ActorWorlds& actors,
-                         Equipment& equipment, PlayerAttack& attack);
+                         Equipment& equipment, PlayerAttack& attack, ContainerWindows& windows);
         void releaseItem(const proto::InventoryTransactionPacket& packet, Session& who, HeldItemUse& itemUse);
 
         // Inventory.cpp
@@ -81,7 +81,8 @@ namespace perlin::server {
         void selectSlot(const proto::MobEquipmentPacket& packet, Session& who, Equipment& equipment);
         void pickBlock(const proto::BlockPickRequestPacket& packet, Session& who, const BlockWorld& blocks,
                        Equipment& equipment);
-        void openInventory(const proto::InteractPacket& packet, Session& who, ActorWorlds& actors);
+        void openInventory(const proto::InteractPacket& packet, Session& who, ActorWorlds& actors,
+                           ContainerWindows& windows);
         void closeWindow(const proto::ContainerClosePacket& packet, Session& who, ContainerWindows& windows);
         void toggleCrafterSlot(const proto::ToggleCrafterSlotRequestPacket& packet, Session& who,
                                ContainerWindows& windows);

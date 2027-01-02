@@ -55,6 +55,16 @@ namespace perlin::entity {
             return vehicle.type.starts_with("minecraft:") && vehicle.type.ends_with("minecart") ? 0.35 : 0.0;
         }
 
+        std::optional<std::array<float, 3>> DefaultBoatSeat(const Entity& vehicle) {
+            if (vehicle.javaEdition)
+                return std::nullopt;
+            const bool chest = vehicle.type == "minecraft:chest_boat";
+            if (!chest && vehicle.type != "minecraft:boat")
+                return std::nullopt;
+            const float y = (vehicle.variant == 7 ? 0.1f : -0.2f) + 1.22001f;
+            return std::array<float, 3>{chest ? 0.2f : 0.0f, y, 0.0f};
+        }
+
         void PlaceVehicleModel(Entity& vehicle) {
             const double height = VehicleHeight(vehicle);
             vehicle.pos.y -= height;

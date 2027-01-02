@@ -19,6 +19,7 @@
 #include "client/systems/player/DamageEffect.hpp"
 #include "client/systems/player/InteractionRules.hpp"
 #include "client/systems/player/PlayerFov.hpp"
+#include "client/systems/multiplayer/TitleTextState.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
@@ -192,11 +193,40 @@ namespace perlin {
         entity::Entity& seatVehicle = frameLocals.seatVehicle;
         bool seated = false;
         bool lockView = false;
+        const auto rideHint = [&](const entity::Entity& v) {
+            const std::string& type = v.type;
+            std::string hint;
+            if (type == "minecraft:boat" || type == "minecraft:chest_boat")
+                hint = v.variant == 7 ? "Press SPACE to exit the raft" : "Press SPACE to exit the boat";
+            else if (type.contains("minecart"))
+                hint = "Press SPACE to exit the minecart";
+            else if (type == "minecraft:cushion")
+                hint = "Press SHIFT to get up";
+            else if (type == "minecraft:horse" || type == "minecraft:donkey" || type == "minecraft:mule" ||
+                     type == "minecraft:llama" || type == "minecraft:trader_llama" ||
+                     type == "minecraft:skeleton_horse" || type == "minecraft:zombie_horse" ||
+                     type == "minecraft:pig" || type == "minecraft:strider" || type == "minecraft:camel")
+                hint = "Press SHIFT to dismount";
+            if (!hint.empty())
+                live.ServerUi().titleText.SetAction(std::move(hint), TitleTextState::Clock::now());
+        };
         if (rideUid != 0 && live.Entities().FindUnique(rideUid, seatVehicle)) {
+            // Use the same interpolated mount pose as the renderer, so the camera turns smoothly.
+            const double partial = player.PartialTick();
+            const glm::dvec3 origin = seatVehicle.InterpolatedPosition(partial);
+            const float yaw = math::WrapDegrees(
+                seatVehicle.prevYaw + math::WrapDegrees(seatVehicle.yaw - seatVehicle.prevYaw) *
+                                          static_cast<float>(partial));
+            seatVehicle.pos = origin;
+            seatVehicle.prevPos = origin;
+            seatVehicle.yaw = yaw;
+            seatVehicle.prevYaw = yaw;
             glm::dvec3 seat;
-            if (options.BedrockAnimations() && live.Rules().bedrockPoses) {
+            if (live.Rules().bedrockPoses) {
                 if (const auto offset = live.Movement().ownSeatOffset) {
-                    seat = entity::motion::BedrockPlayerSeat(seatVehicle.pos, seatVehicle.yaw, *offset);
+                    seat = entity::motion::BedrockPlayerSeat(origin, yaw, *offset);
+                } else if (const auto fallback = entity::motion::DefaultBoatSeat(seatVehicle)) {
+                    seat = entity::motion::BedrockPlayerSeat(origin, yaw, *fallback);
                 } else {
                     const auto& feet = player.State();
                     seat = {feet.x, feet.y, feet.z};
@@ -206,15 +236,22 @@ namespace perlin {
                 if (lockView) {
                     const auto& lastSeat = frameLocals.lastSeat;
                     const float turn = frameLocals.rideViewLocked && lastSeat.uniqueId == rideUid
-                                           ? math::WrapDegrees(seatVehicle.yaw - lastSeat.yaw)
+                                           ? math::WrapDegrees(yaw - lastSeat.yaw)
                                            : 0.0f;
-                    camera.yaw = rotation.ViewYaw(seatVehicle.yaw, camera.yaw - 90.0f, turn) + 90.0f;
+                    camera.yaw = rotation.ViewYaw(yaw, camera.yaw - 90.0f, turn) + 90.0f;
+                }
+                if (frameLocals.rideHintUid != rideUid) {
+                    frameLocals.rideHintUid = rideUid;
+                    if (inputManager.Device() != InputDevice::Touch)
+                        rideHint(seatVehicle);
                 }
             } else {
                 seat = entityRenderer.SeatPosition(seatVehicle);
             }
             player.Sit(seat);
             seated = true;
+        } else {
+            frameLocals.rideHintUid = 0;
         }
         frameLocals.rideViewLocked = lockView;
         {
@@ -260,7 +297,7 @@ namespace perlin {
             } else
                 entityRenderer.CollisionBoxOf(e.type, w, h);
 
-            const double x = e.pos.x, y = e.pos.y, z = e.pos.z;
+            const double x = e.pos.x, y = e.pos.y - e.yOffset, z = e.pos.z;
             const double top = y + h;
             if (fallingBlock && !e.stackable && top > static_cast<float>(feetY))
                 continue;

@@ -906,6 +906,9 @@ namespace perlin {
             packSettings[9] = 0.0f;
         uni.Set("u_packSettings", packSettings, 32);
         uni.Set("u_packEffects", &params.packSettings[32], 4);
+        uni.Vec4("u_boatInfo", static_cast<float>(std::clamp(params.boatHoleCount, 0, 8)), 0.0f, 0.0f,
+                 0.0f);
+        uni.Set("u_boatHole", &params.boatHoles[0][0], 32);
         {
             const auto smooth = [](float e0, float e1, float x) {
                 const float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);

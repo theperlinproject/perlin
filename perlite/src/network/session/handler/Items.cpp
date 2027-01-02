@@ -8,6 +8,7 @@
 #include "server/player/ItemClick.hpp"
 #include "server/player/PlayerAttack.hpp"
 #include "world/actor/interaction/Interaction.hpp"
+#include "world/container/ContainerWindows.hpp"
 
 #include <variant>
 
@@ -87,7 +88,7 @@ namespace perlin::server::handler {
     }
 
     void useOnEntity(const proto::InventoryTransactionPacket& packet, Session& who, ActorWorlds& actors,
-                     Equipment& equipment, PlayerAttack& attack) {
+                     Equipment& equipment, PlayerAttack& attack, ContainerWindows& windows) {
         const auto* on =
             std::get_if<proto::TransactionTransactionDataCase1>(&packet.transaction.transactionData);
         if (packet.transaction.transactionType != Kind::ItemUseOnEntity || !on || !who.CanAct()) {
@@ -105,6 +106,8 @@ namespace perlin::server::handler {
             who.SendInventory();
         } else if (on->actionType == proto::TransactionTransactionDataCase1ActionType::Attack) {
             attack.Strike(who, on->entityRuntimeId);
+        } else if (who.Sneaking() && windows.OpenBoat(who, on->entityRuntimeId)) {
+            // A sneaking use on a chest boat opens its chest without boarding it.
         } else {
             actor::interact(actors.In(who.DimensionId()).World(), who, on->entityRuntimeId);
         }

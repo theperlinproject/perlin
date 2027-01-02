@@ -23,6 +23,8 @@ UNIFORMS_BEGIN
     vec4 u_dynLights[8];
     vec4 u_dynColors[8]; // rgb, w: what a light loses for each block
     vec4 u_packSettings[8];
+    vec4 u_boatHole[8]; // xyz: hull origin in the world, w: boat heading in radians
+    vec4 u_boatInfo;    // x: number of boat hulls whose water surface is clipped
     mat4 u_shadowMtx;
     vec4 u_shadowInfo;
     mat4 u_shadowMtxB;

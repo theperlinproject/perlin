@@ -136,8 +136,9 @@ namespace perlin::entity::bedrock {
         void Walk(attachable::Pose& pose, const QueryContext& c, bool leftHanded, float speed, float idle) {
             const auto& e = *c.e;
             const bool riding = e.Has(flag::Riding);
-            const float stride =
-                std::cos(glm::radians(38.17f * c.limbSwing)) * speed / c.glidingSpeed * 57.3f;
+            const float stride = riding ? 0.0f
+                                        : std::cos(glm::radians(38.17f * c.limbSwing)) * speed /
+                                              c.glidingSpeed * 57.3f;
             for (const bool left : {false, true}) {
                 const float side = left ? -1.0f : 1.0f;
                 auto& arm = pose[left ? "leftarm" : "rightarm"].rotation;

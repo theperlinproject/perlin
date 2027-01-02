@@ -509,6 +509,24 @@ float4 fsMain(FsIn input) : SV_Target
     fs_stage::v_light.x = fancyBlockLevel(input.v_rel, input.v_light.x * 15.0) / 15.0;
     if (u_dynParams.x > 1.5)
         fs_stage::v_color0.rgb *= dynamicTint(input.v_rel, input.v_light * 240.0, fs_stage::v_light * 240.0);
+    // Hide the water surface inside a floating boat hull, as vanilla's water_hole does.
+    if (u_boatInfo.x > 0.5)
+    {
+        float3 world = input.v_rel + u_camera.xyz;
+        int count = int(u_boatInfo.x + 0.5);
+        for (int i = 0; i < count; ++i)
+        {
+            float3 c = u_boatHole[i].xyz;
+            float m = u_boatHole[i].w;
+            float dx = world.x - c.x;
+            float dz = world.z - c.z;
+            float along = dx * cos(m) + dz * sin(m);
+            float side = -dx * sin(m) + dz * cos(m);
+            if (abs(along) < 0.87 && abs(side) < 0.51 && world.y > c.y + 0.10 &&
+                world.y < c.y + 0.66)
+                discard;
+        }
+    }
     fs_stage::stageMain();
     return fs_stage::gl_FragColor;
 }

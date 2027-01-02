@@ -240,7 +240,9 @@ namespace perlin {
             const double cap = rules.farEntityCoversBlock ? std::max(reach, entityReach)
                                : entityReach >= 0.0       ? entityReach
                                                           : reach;
-            const double limit = std::min(best.distance, cap);
+            // A boat in hand aims at water, but that must not hide an entity behind the surface.
+            const double limit =
+                best.kind == AimHit::Kind::Block && best.fluidHit ? cap : std::min(best.distance, cap);
             if (RayBox(eye, dir, lo, hi, limit, t, f) &&
                 (best.kind == AimHit::Kind::Entity
                      ? t < best.distance

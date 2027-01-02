@@ -14,6 +14,7 @@
 #include "world/actor/mob/MobItems.hpp"
 #include "world/actor/component/Boat.hpp"
 #include "world/actor/spawn/Spawner.hpp"
+#include "world/level/block/BlockCatalog.hpp"
 #include "world/level/end/DragonFight.hpp"
 
 #include <algorithm>
@@ -171,10 +172,33 @@ namespace perlin::server::actor {
         if (dx * dx + dy * dy + dz * dz > reach * reach) {
             return false;
         }
-        if (const auto* boat = world->try_get<Boat>(actor)) {
+        if (auto* boat = world->try_get<Boat>(actor)) {
             auto& level = world->ctx().get<Level>();
+            const double y = position.y + 0.375;
+            if (!by.Creative()) {
+                // Bedrock boats have 40 health units: each point of damage adds ten, and a hit
+                // breaks the boat once the total is above 40.
+                boat->damage += damage * 10.0f;
+                boat->hurtTime = 10;
+                if (const auto* rotation = world->try_get<Rotation>(actor)) {
+                    const float a = (90.0f - rotation->yaw) * 0.017453292f;
+                    const float side = static_cast<float>(by.X() - position.x) * std::cos(a) -
+                                       static_cast<float>(by.Z() - position.z) * std::sin(a);
+                    boat->hurtDirection = side >= 0 ? 1 : -1;
+                }
+            }
+            level.eachPlayer([&](Session* player) { player->PlaySound("Hit", position.x, y, position.z); });
+            const bool broke = by.Creative() || boat->damage > 40.0f;
+            if (!broke)
+                return true;
+            // A broken boat drops its chest contents and its item. It is an entity, not a block:
+            // it makes no block-breaking particles or sound.
+            for (const ItemStack& item : boat->slots) {
+                if (!item.Empty())
+                    level.dropItem(item, position.x, y, position.z, 0, 0.1, 0);
+            }
             if (!by.Creative() && level.rule("doentitydrops"))
-                level.dropItem(stackOf(boat->item, 1), position.x, position.y, position.z, 0, 0.1, 0);
+                level.dropItem(stackOf(boat->item, 1), position.x, y, position.z, 0, 0.1, 0);
             Spawner(*world).remove(actor);
             return true;
         }

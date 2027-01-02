@@ -2,6 +2,10 @@
 
 #include "network/session/Session.hpp"
 #include "plugin/PluginEvents.hpp"
+#include "server/level/ActorWorlds.hpp"
+#include "world/actor/access/Level.hpp"
+#include "world/actor/access/Roster.hpp"
+#include "world/actor/component/Boat.hpp"
 #include "server/blocks/BlockRules.hpp"
 #include "server/blocks/Redstone.hpp"
 #include "server/level/DroppedItems.hpp"
@@ -17,9 +21,10 @@
 namespace perlin::server {
     ContainerWindows::ContainerWindows(Containers& containers, BlockWorld& blocks,
                                        const BlockRuleTable& rules, const PlayerList& players,
-                                       Redstone& redstone, DroppedItems& items, PluginEvents& events)
+                                       Redstone& redstone, DroppedItems& items, PluginEvents& events,
+                                       ActorWorlds& actors)
         : containers(containers), blocks(blocks), rules(rules), players(players), redstone(redstone),
-          items(items), events(events) {}
+          items(items), events(events), actors(actors) {}
 
     int ContainerWindows::Viewers(const BlockPos& at) const {
         return static_cast<int>(std::ranges::count_if(players.InGame(), [&](const Session* s) {
@@ -39,6 +44,28 @@ namespace perlin::server {
             return OpenEnderChest(by, at, lastWindow);
         return container::Persistent(kind) ? OpenBlock(by, at, kind, lastWindow)
                                            : OpenStation(by, at, kind, lastWindow);
+    }
+
+    bool ContainerWindows::OpenBoat(Session& by, uint64_t actorId) {
+        auto& world = actors.In(by.DimensionId()).World();
+        const auto entity = world.ctx().get<actor::Roster>().find(actorId);
+        if (entity == entt::null || !world.all_of<actor::Boat>(entity) || by.Spectator() || by.Visitor())
+            return false;
+        const auto& storage = world.get<actor::Boat>(entity);
+        if (storage.item.find("chest") == std::string::npos)
+            return false;
+        Close(by);
+        lastWindow = lastWindow % 99 + 1;
+        auto& inv = by.Inventory();
+        inv.containerKind = container::ChestBoat;
+        inv.container.assign(storage.slots.begin(), storage.slots.end());
+        for (ItemStack& item : inv.container)
+            if (!item.Empty() && item.stackId == 0)
+                item.stackId = inv.NewStackId();
+        by.openBoat = actorId;
+        by.OpenWindow(lastWindow, proto::WindowType::ChestBoat, 0, 0, 0, static_cast<int64_t>(actorId));
+        by.SendWindowContents(proto::ContainerSlotType::Container, inv.container);
+        return true;
     }
 
     bool ContainerWindows::OpenEnderChest(Session& by, const BlockPos& at, int window) {
@@ -107,6 +134,19 @@ namespace perlin::server {
                 std::ranges::copy(shown, inv.enderChest.begin());
             return;
         }
+        if (inv.containerKind == container::ChestBoat) {
+            if (!by.openBoat)
+                return;
+            auto& world = actors.In(by.DimensionId()).World();
+            const auto entity = world.ctx().get<actor::Roster>().find(*by.openBoat);
+            if (entity == entt::null || !world.all_of<actor::Boat>(entity))
+                return;
+            auto& storage = world.get<actor::Boat>(entity);
+            if (shown.size() != storage.slots.size())
+                return;
+            std::ranges::copy(shown, storage.slots.begin());
+            return;
+        }
         BlockContainer* c = by.openContainer ? containers.At(*by.openContainer) : nullptr;
         BlockContainer* other = c ? containers.Partner(*c) : nullptr;
         if (!c || (c->partner && !other) ||
@@ -147,6 +187,7 @@ namespace perlin::server {
             Sync(by);
         const int kind = std::exchange(inv.containerKind, container::None);
         const auto at = std::exchange(by.openContainer, std::nullopt);
+        by.openBoat.reset();
         inv.crafterDisabled = 0;
         inv.container.clear();
         if (at)

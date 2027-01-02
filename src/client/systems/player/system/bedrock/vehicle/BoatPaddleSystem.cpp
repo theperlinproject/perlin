@@ -9,8 +9,10 @@ namespace perlin::movement::vehicle {
         void row(BoatPaddles::Paddle& paddle, float intent, int32_t tick) {
             if (intent == 0.0f) {
                 paddle.force = intent;
+                paddle.rowTime = 0.0f;
                 return;
             }
+            paddle.rowTime += 0.04f;
             const float full = 3.0f * intent;
             if (tick - paddle.strokeStart >= kStrokeTicks) {
                 paddle.force = full;

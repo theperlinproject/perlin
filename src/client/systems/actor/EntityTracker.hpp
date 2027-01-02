@@ -383,6 +383,7 @@ namespace perlin::entity {
         glm::dvec3 pos{0.0};
         float boxWidth = 0, boxHeight = 0;
         bool mob = false, stackable = false, fallingBlock = false, cushion = false;
+        double yOffset = 0.0; // wire height above the bottom of the collision box (boats: 0.375)
         std::string type; // Only needed for dimensions not supplied by the server.
     };
     struct CollisionSource {
@@ -399,6 +400,7 @@ namespace perlin::entity {
         const bool stackable = e.java ? e.type == "minecraft:boat" && !e.dying : e.stackable;
         const bool falling = !e.java && e.type == "minecraft:falling_block";
         const bool cushion = !e.java && e.type == "minecraft:cushion";
+        const bool boat = !e.java && (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat");
         if (!mob && !stackable && !falling && !cushion)
             return false;
         out.runtimeId = e.runtimeId;
@@ -411,6 +413,7 @@ namespace perlin::entity {
         out.stackable = stackable;
         out.fallingBlock = falling;
         out.cushion = cushion;
+        out.yOffset = boat ? 0.375 : 0.0;
         if (e.box.boxWidth > 0.0f && e.box.boxHeight > 0.0f)
             out.type.clear();
         else

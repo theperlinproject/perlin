@@ -143,7 +143,7 @@ namespace perlin::server {
         void SendEnchantOffers();
         // All the slots a request may have touched, after one that was refused.
         void ResyncStackWindows();
-        void OpenWindow(int window, proto::WindowType type, int x, int y, int z);
+        void OpenWindow(int window, proto::WindowType type, int x, int y, int z, int64_t entityId = -1);
         void SendWindowContents(proto::ContainerSlotType type, const std::vector<ItemStack>& slots);
         void SendWindowData(int property, int value);
         void CloseWindowFromServer();
@@ -158,6 +158,7 @@ namespace perlin::server {
             openType = proto::WindowType::Inventory;
         }
         std::optional<BlockPos> openContainer; // the block whose window is open
+        std::optional<uint64_t> openBoat;      // the chest boat whose window is open
 
         bool Damage(float amount, DamageCause cause, double fromX, double fromZ,
                     const std::string& source = {}, Session* attacker = nullptr, float knockback = 0.4f,

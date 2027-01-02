@@ -12,7 +12,8 @@ namespace perlin::movement::vehicle {
         BoatGrip gripOutOfWater(const physics::World& world, const Position& position, bool onGround,
                                 BoatGrip inAir) {
             const int x = static_cast<int>(std::floor(position.x));
-            const int y = static_cast<int>(std::floor(position.y));
+            // The game tests the blocks at the boat's waterline, not at its model origin.
+            const int y = static_cast<int>(std::floor(position.y + kBoatWaterlineOffset));
             const int z = static_cast<int>(std::floor(position.z));
             const physics::BlockShape here = world.Query(x, y, z);
             const physics::BlockShape below = world.Query(x, y - 1, z);
@@ -38,7 +39,8 @@ namespace perlin::movement::vehicle {
                        boats,
                    Shared<Terrain> terrain) {
         for (const auto [boat, grip, submersion, velocity, turning, position] : boats.each()) {
-            switch (immersionAt(*terrain->blocks, position, Liquids::Water)) {
+            const Position waterline{position.x, position.y + kBoatWaterlineOffset, position.z};
+            switch (immersionAt(*terrain->blocks, waterline, Liquids::Water)) {
             case Immersion::Surface:
                 submersion.ticks = 0;
                 grip = kWaterGrip;

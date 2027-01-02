@@ -32,9 +32,10 @@ namespace perlin {
 
         entt::entity mountBoat(entt::registry& vehicles, const entity::Entity& from) {
             const auto boat = spawn(vehicles, vehicle::DrivenBoat{});
-            vehicles.get<vehicle::Position>(boat) = {static_cast<float>(from.pos.x),
-                                                     static_cast<float>(from.pos.y),
-                                                     static_cast<float>(from.pos.z)};
+            vehicles.get<vehicle::Position>(boat) = {
+                static_cast<float>(from.pos.x),
+                static_cast<float>(from.pos.y - entity::motion::VehicleHeight(from)),
+                static_cast<float>(from.pos.z)};
             if (from.boxWidth > 0.0f && from.boxHeight > 0.0f) {
                 vehicles.get<vehicle::BoatSize>(boat) = {from.boxWidth, from.boxHeight};
             }
@@ -126,7 +127,11 @@ namespace perlin {
     void LocalPlayer::ShowVehicle(GameSession& session) {
         if (const auto driven = Vehicle()) {
             const auto& pose = driven->pose;
-            session.Entities().Drive(driven->runtimeId, pose.position, pose.pitch, pose.yaw, pose.onGround);
+            entity::Entity target;
+            glm::dvec3 pos = pose.position;
+            if (session.Entities().Find(driven->runtimeId, target))
+                pos.y += entity::motion::VehicleHeight(target);
+            session.Entities().Drive(driven->runtimeId, pos, pose.pitch, pose.yaw, pose.onGround);
         }
     }
 
@@ -141,22 +146,27 @@ namespace perlin {
 
         vehicle::drive(vehicles, world);
         ShowVehicle(session);
+        if (const auto paddled = vehicles.view<const vehicle::VehicleId, const vehicle::BoatPaddles>().front();
+            paddled != entt::null) {
+            const auto& id = vehicles.get<vehicle::VehicleId>(paddled);
+            const auto& paddles = vehicles.get<vehicle::BoatPaddles>(paddled);
+            session.Entities().SetRowTime(id.runtimeId, 0, paddles.left.rowTime);
+            session.Entities().SetRowTime(id.runtimeId, 1, paddles.right.rowTime);
+        }
 
         const auto driven = Vehicle();
         session.Movement().predictedVehicleRuntime = driven ? driven->runtimeId : 0;
         if (driven) {
             ridden.pos = driven->pose.position;
+            ridden.pos.y += entity::motion::VehicleHeight(ridden);
             ridden.yaw = driven->pose.yaw;
         }
         if (!passenger) {
             return;
         }
         auto seat = riding ? session.Movement().ownSeatOffset : std::nullopt;
-        if (riding && isBoat(ridden) && !seat) {
-            passenger->seat = ridden.pos + glm::dvec3(0, 0.35, 0);
-            passenger->seatKnown = false;
-            return;
-        }
+        if (riding && isBoat(ridden) && !seat)
+            seat = entity::motion::DefaultBoatSeat(ridden);
         passenger->seatKnown = seat.has_value();
         if (seat) {
             passenger->seat = entity::motion::BedrockPlayerSeat(ridden.pos, ridden.yaw, *seat);
@@ -165,6 +175,8 @@ namespace perlin {
 
     void LocalPlayer::ApplyVehicleCorrections(GameSession& session) {
         const auto driven = Vehicle();
+        entity::Entity vehicle;
+        const bool hasVehicle = driven && session.Entities().Find(driven->runtimeId, vehicle);
         const bool teleported = std::exchange(session.Movement().vehicleTeleported, false) && driven;
         entity::Entity target;
         std::optional<entity::ActorPose> server;
@@ -176,18 +188,24 @@ namespace perlin {
             if (vehicles.view<vehicle::VehicleId>().empty()) {
                 continue;
             }
+            if (hasVehicle)
+                correction.pos[1] -= entity::motion::VehicleHeight(vehicle);
             const LevelCollision world(session.NetLevel(), blocksPtr);
             const physics::LidWorld lidded(world, session.NetLevel().ShulkerLids());
             if (vehicle::correct(vehicles, correction, lidded)) {
                 const vehicle::VehiclePose pose = Vehicle()->pose;
-                session.Entities().Move(driven->runtimeId, pose.position, pose.pitch, pose.yaw, pose.yaw,
-                                        pose.onGround);
+                glm::dvec3 pos = pose.position;
+                if (hasVehicle)
+                    pos.y += entity::motion::VehicleHeight(vehicle);
+                session.Entities().Move(driven->runtimeId, pos, pose.pitch, pose.yaw, pose.yaw, pose.onGround);
             }
         }
         if (server &&
             ValidPlayerPosition(static_cast<float>(server->pos.x), static_cast<float>(server->pos.y),
                                 static_cast<float>(server->pos.z))) {
-            vehicle::teleport(vehicles, glm::vec3(server->pos), server->pitch, server->yaw, target.onGround);
+            glm::dvec3 pos = server->pos;
+            pos.y -= entity::motion::VehicleHeight(target);
+            vehicle::teleport(vehicles, glm::vec3(pos), server->pitch, server->yaw, target.onGround);
             ShowVehicle(session);
         }
     }

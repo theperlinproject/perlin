@@ -676,13 +676,14 @@ namespace perlin::entity {
             refitLimbs = now.rotation == limbs[i].rotation && now.position == limbs[i].position &&
                          now.scale == limbs[i].scale;
         }
-        if (!serverPosed && v.traits.paddles && (rules.java || !javaLook)) {
+        if (!serverPosed && v.traits.paddles) {
             for (int side = 0; side < 2; ++side) {
                 const auto angles = rules.java ? physics::java1201::PaddleAngles(e.javaRowing[side],
                                                                                  in.partialTick, side == 1)
                                                : BoatPaddleAngles(e, side, in.partialTick);
                 auto& paddle = pose[side == 0 ? "paddle_left" : "paddle_right"];
-                paddle.rotation.x = glm::degrees(angles[0]) + 11.25f;
+                // The stroke adds to the paddle's authored rest rotation in the geometry.
+                paddle.rotation.x = glm::degrees(angles[0]);
                 paddle.rotation.y = glm::degrees(angles[1]) - (side == 0 ? 0.f : 180.f);
             }
         }

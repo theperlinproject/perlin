@@ -236,6 +236,9 @@ namespace perlin {
         float dynLights[8][4] = {};
         // Red, green, blue, and what a light loses for each block.
         float dynColors[8][4] = {};
+        // Boat hulls whose water surface is clipped: xyz hull origin, w heading in radians.
+        int boatHoleCount = 0;
+        float boatHoles[8][4] = {};
         bool dynColored = false;
         float packSettings[36] = {};
         float heldLight = 0.0f;

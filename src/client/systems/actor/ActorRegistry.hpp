@@ -112,7 +112,8 @@ namespace perlin::entity {
             set<RaisedArms>(actor, is({"villager", "villager_v2", "wandering_trader"}));
             set<RailRide>(actor, type.ends_with("minecart"));
             set<BoatStroke>(actor, is({"boat", "chest_boat"}));
-            set<VehicleHit>(actor, type.ends_with("minecart") || type == "armor_stand");
+            set<VehicleHit>(actor, type.ends_with("minecart") || type == "armor_stand" ||
+                                       type == "boat" || type == "chest_boat");
             set<Immersion>(actor, fish || type.ends_with("squid") || type.contains(':') ||
                                       is({"axolotl", "camel", "camel_husk", "elder_guardian", "frog",
                                           "guardian", "tadpole", "turtle"}));

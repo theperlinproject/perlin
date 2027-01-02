@@ -18,7 +18,8 @@ namespace perlin::movement::vehicle {
         }
     }
 
-    Immersion immersionAt(const physics::World& world, const Position& position, Liquids liquids) {
+    Immersion immersionAt(const physics::World& world, const Position& position, Liquids liquids,
+                          float* fluidHeight) {
         const int x = static_cast<int>(std::floor(position.x));
         const int y = static_cast<int>(std::floor(position.y));
         const int z = static_cast<int>(std::floor(position.z));
@@ -26,21 +27,28 @@ namespace perlin::movement::vehicle {
         if (!carries(here, liquids)) {
             return Immersion::None;
         }
+        if (fluidHeight) {
+            *fluidHeight = std::clamp(liquidTop(here, y) - static_cast<float>(y), 0.0f, 1.0f);
+        }
         if (carries(world.Query(x, y + 1, z), liquids)) {
             return Immersion::Submerged;
         }
         return liquidTop(here, y) > position.y ? Immersion::Surface : Immersion::None;
     }
 
-    float liftAt(Immersion immersion, float y) {
+    float liftAt(Immersion immersion, float y, float fluidHeight) {
         if (immersion == Immersion::None) {
             return 0.0f;
         }
         if (immersion == Immersion::Submerged) {
             return 1.0f;
         }
+        // The surface of a water block is not at the top of the block but at its fluid
+        // height (8/9 for a full block). Measuring into that height keeps the boat on the
+        // real surface instead of lifting it out of the water and dropping it forever.
+        const float height = std::max(fluidHeight, 1.0f / 64.0f);
         const float fraction = y - static_cast<float>(static_cast<int>(std::floor(y)));
-        return std::clamp((1.0f - fraction) * 0.9f + 0.1f, 0.0f, 1.0f);
+        return std::clamp((height - fraction) / height * 0.9f + 0.1f, 0.1f, 1.0f);
     }
 
     float floatingSpeed(float lift, float wave) {

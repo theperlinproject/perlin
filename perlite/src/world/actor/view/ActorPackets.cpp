@@ -33,6 +33,14 @@ namespace perlin::server::actor {
             return {static_cast<float>(from.x), static_cast<float>(from.y), static_cast<float>(from.z)};
         }
 
+        // A Bedrock boat is 0.375 above its base in the packets.
+        proto::Vec3F wirePosition(const entt::registry& world, entt::entity actor) {
+            auto at = world.get<Position>(actor);
+            if (world.all_of<Boat>(actor))
+                at.y += 0.375;
+            return vector(at);
+        }
+
         Entry entry(Key key, Type type) {
             Entry out;
             out.key = key;
@@ -111,6 +119,11 @@ namespace perlin::server::actor {
             if (look.owner || world.all_of<Tamed>(actor)) {
                 out.push_back(longEntry(Key::OwnerEid, look.owner));
             }
+            if (world.all_of<Boat>(actor)) {
+                out.push_back(intEntry(Key::HurtTime, look.hurtTime));
+                out.push_back(intEntry(Key::HurtDirection, look.hurtDirection));
+                out.push_back(intEntry(Key::Health, look.integrity));
+            }
             return out;
         }
     }
@@ -142,6 +155,8 @@ namespace perlin::server::actor {
         set(world->all_of<Sheared>(actor), F::Sheared);
         set(world->all_of<Tamed>(actor), F::Tamed);
         set(world->all_of<CustomName>(actor), F::CanShowNametag);
+        // Bedrock boats are stackable: players can stand on their hull.
+        set(world->all_of<Boat>(actor), F::Stackable);
         return out;
     }
 
@@ -180,6 +195,11 @@ namespace perlin::server::actor {
         }
         if (const auto* name = world->try_get<CustomName>(actor)) {
             out.name = name->text;
+        }
+        if (const auto* boat = world->try_get<Boat>(actor)) {
+            out.hurtTime = boat->hurtTime;
+            out.hurtDirection = boat->hurtDirection;
+            out.integrity = std::max(0, 40 - static_cast<int>(std::ceil(boat->damage)));
         }
         return out;
     }
@@ -272,7 +292,7 @@ namespace perlin::server::actor {
             packet.links.push_back(boatLink(id, boat->driver, true));
         packet.runtimeId = id;
         packet.entityType = def.wireId ? def.wireId : def.id;
-        packet.position = vector(world->get<Position>(actor));
+        packet.position = wirePosition(*world, actor);
         packet.velocity = vector(world->get<Velocity>(actor));
         packet.pitch = rotation.pitch;
         packet.yaw = packet.bodyYaw = rotation.yaw;
@@ -295,7 +315,7 @@ namespace perlin::server::actor {
         proto::MoveEntityPacket packet;
         packet.runtimeEntityId = world->get<ActorId>(actor).value;
         packet.flags = world->all_of<OnGround>(actor) ? 1 : 0;
-        packet.position = vector(world->get<Position>(actor));
+        packet.position = wirePosition(*world, actor);
         if (const auto* rotation = world->try_get<Rotation>(actor)) {
             packet.rotation.pitch = angle(rotation->pitch);
             packet.rotation.yaw = angle(rotation->yaw);

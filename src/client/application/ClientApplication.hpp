@@ -518,6 +518,7 @@ namespace perlin {
             float glideLostFor = 0.0f;
             bool wasSeated = false;
             bool rideViewLocked = false;
+            uint64_t rideHintUid = 0;
             entity::Entity lastSeat, seatVehicle;
             std::vector<entity::CollisionActor> collisionActors;
             std::vector<physics::Box> mobScratch;

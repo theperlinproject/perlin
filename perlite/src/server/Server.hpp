@@ -143,7 +143,7 @@ namespace perlin::server {
         Redstone redstone{blocks, clock, CircuitSurroundings()};
         PressurePlates plates{redstone, players, actors};
         Containers containers{blocks, blockRules, updates, players, redstone, items, windows};
-        ContainerWindows windows{containers, blocks, blockRules, players, redstone, items, events};
+        ContainerWindows windows{containers, blocks, blockRules, players, redstone, items, events, actors};
         BlockDrops drops{config, blocks, items, actors, containers};
         Gravity gravity{blocks, actors.In(kOverworld)};
         Support support{blocks, blockRules, rules, drops, players};

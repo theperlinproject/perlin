@@ -157,14 +157,14 @@ namespace perlin::server {
         }
     }
 
-    void Session::OpenWindow(int window, proto::WindowType type, int x, int y, int z) {
+    void Session::OpenWindow(int window, proto::WindowType type, int x, int y, int z, int64_t entityId) {
         openWindow = window;
         openType = type;
         proto::ContainerOpenPacket open;
         open.windowId = static_cast<proto::WindowID>(window);
         open.windowType = type;
         open.coordinates = {x, y, z};
-        open.runtimeEntityId = -1;
+        open.runtimeEntityId = entityId;
         Send(open);
     }
 

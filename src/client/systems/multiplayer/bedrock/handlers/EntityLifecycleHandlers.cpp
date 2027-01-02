@@ -293,8 +293,12 @@ namespace perlin {
                         continue;
                     }
                     if (m.key == MetadataDictionaryEntryKey::RiderSeatPosition) {
-                        if (const auto seat = MetaRiderSeat(m))
-                            motion.ownSeatOffset = seat;
+                        if (const auto seat = MetaRiderSeat(m)) {
+                            if (*seat == std::array<float, 3>{})
+                                motion.ownSeatOffset.reset();
+                            else
+                                motion.ownSeatOffset = seat;
+                        }
                         continue;
                     }
                     if (m.key == MetadataDictionaryEntryKey::Nametag) {

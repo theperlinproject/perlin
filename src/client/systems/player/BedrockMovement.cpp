@@ -198,9 +198,28 @@ namespace perlin {
         const bool commanded = input.Commanded(Action::Sneak).has_value();
         actors.get<movement::SneakInput>(self).update(
             sneakToggle && !commanded ? sneakLatch : input.IsDown(Action::Sneak));
+        // A boat has no sprint: suppress the sprint key (and its FOV change) while rowing one.
+        // The mount type is looked up once per mount, not every tick.
+        bool rowBoat = false;
+        if (const int64_t mount = session.Movement().RidingUid(); mount != 0) {
+            if (mount != rowMountUid) {
+                entity::Entity ridden;
+                if (session.Entities().FindUnique(mount, ridden)) {
+                    rowMountUid = mount;
+                    rowingBoat = ridden.type == "minecraft:boat" || ridden.type == "minecraft:chest_boat";
+                }
+            }
+            rowBoat = mount == rowMountUid && rowingBoat;
+        } else {
+            rowMountUid = 0;
+            rowingBoat = false;
+        }
         actors.get<movement::SprintInput>(self).update(
-            !session.World().betaWorld && (sprintToggle && !commanded ? sprintLatch || input.InjectedDown(Action::Sprint)
-                                                        : input.IsDown(Action::Sprint)));
+            !rowBoat && !session.World().betaWorld &&
+            (sprintToggle && !commanded ? sprintLatch || input.InjectedDown(Action::Sprint)
+                                        : input.IsDown(Action::Sprint)));
+        if (rowBoat)
+            actors.remove<movement::Sprinting, movement::SprintRequest>(self);
         movement::setFlag<movement::TouchInput>(actors, self, input.Device() == InputDevice::Touch);
         actors.emplace_or_replace<movement::Look>(self, camera.yaw, camera.pitch);
         if (!session.World().betaWorld && itemSlow && input.IsDown(Action::Use) &&
@@ -409,8 +428,11 @@ namespace perlin {
         const double horizontalTravel = std::hypot(state.x - previous.x, state.z - previous.z);
         const double verticalTravel = state.y - previous.y;
         const double horizontalVelocity = attributes.speed > 0.0f ? std::hypot(state.vx, state.vz) : 0.0;
-        walkBob.Tick(horizontalTravel, horizontalVelocity, state.onGround && !Flying(),
-                     state.inWater && Sprinting(), verticalTravel, Sneaking());
+        // Riding a boat or another mount is not walking: no walking camera bob.
+        const bool riding = Riding();
+        walkBob.Tick(riding ? 0.0 : horizontalTravel, riding ? 0.0 : horizontalVelocity,
+                     !riding && state.onGround && !Flying(), !riding && state.inWater && Sprinting(),
+                     riding ? 0.0 : verticalTravel, !riding && Sneaking());
         // Measure the simulated step, excluding teleports and prediction corrections.
         tickTravelDistance = std::hypot(horizontalTravel, verticalTravel);
         travelDistance += tickTravelDistance;

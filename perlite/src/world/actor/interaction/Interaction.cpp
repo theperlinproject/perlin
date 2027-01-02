@@ -335,9 +335,10 @@ namespace perlin::server::actor {
         if (mob.all_of<Boat>()) {
             if (by.Sneaking() || mob.get<Boat>().driver)
                 return false;
+            // Bedrock lets a rider move straight from one boat into another.
             for (auto e : world.view<Boat>())
-                if (world.get<Boat>(e).driver == by.Id())
-                    return false;
+                if (e != mob.entity() && world.get<Boat>(e).driver == by.Id())
+                    setDriver(world, e, 0);
             setDriver(world, mob.entity(), by.Id());
             return true;
         }

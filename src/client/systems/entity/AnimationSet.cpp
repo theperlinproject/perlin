@@ -301,6 +301,11 @@ namespace perlin::entity {
         state.spearAttack = mainSpear;
         state.spearItem = mainSpear ? e.mainHand : e.offHand;
         state.riding = e.Has(flag::Riding);
+        // A seated player keeps the riding pose: no walking swing of the arms or legs.
+        if (state.riding) {
+            state.walk = 0.0f;
+            state.speed = 0.0f;
+        }
         state.crouching = e.Has(flag::Sneaking) && !state.riding;
         state.usingItem = c.using_;
         state.useTicks = c.usedTicks;

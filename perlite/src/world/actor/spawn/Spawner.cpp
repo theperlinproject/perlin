@@ -179,8 +179,8 @@ namespace perlin::server::actor {
         if (variant < 0 || !BlockCatalog::Instance().ItemByName(item))
             return {};
         const auto hull = [](const char* type) {
-            MobDef def = thing(type, 1.375f);
-            def.height = 0.5625f;
+            MobDef def = thing(type, 1.4f);
+            def.height = 0.455f;
             return def;
         };
         static const auto plain = hull("minecraft:boat");

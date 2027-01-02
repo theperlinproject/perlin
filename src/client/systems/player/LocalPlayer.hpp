@@ -396,6 +396,8 @@ namespace perlin {
         uint32_t abilitiesSeq = 0;
         std::optional<float> forcedYaw;
         std::optional<float> forcedPitch;
+        int64_t rowMountUid = 0;
+        bool rowingBoat = false;
         bool resetControlPitch = false;
         std::optional<std::array<float, 3>> cameraView;
         std::optional<movement::Look> drawnLook;

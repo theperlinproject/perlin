@@ -86,11 +86,13 @@ namespace perlin::interaction {
     void Player::ReadButtons(const FrameContext& f) {
         const auto actor = player.Actor();
         const bool listening = input.Captured() && !input.TextMode();
-        actor.emplace_or_replace<UseInput>(listening && inputManager.IsDown(Action::Use),
-                                           inputManager.Pressed(Action::Use));
+        const bool useHeld = listening && inputManager.IsDown(Action::Use);
+        actor.emplace_or_replace<UseInput>(useHeld, inputManager.Pressed(Action::Use));
         actor.emplace_or_replace<AttackInput>(inputManager.IsDown(Action::Attack),
                                               inputManager.Pressed(Action::Attack));
         auto& clock = actor.get_or_emplace<UseClock>();
+        if (!useHeld)
+            clock.entityUse = false;
         clock.tick = player.TickCount();
         clock.beta = f.live && f.live->World().betaWorld;
         clock.frame = f.frameStart;
@@ -450,11 +452,14 @@ namespace perlin::interaction {
         const bool entityAnswered =
             live && actor.get<UseInput>().pressed && click.aim.kind == AimHit::Kind::Entity &&
             actor.get<UseClock>().airUseReady() && InteractWithEntity(*live, held, click.aim);
-        if (entityAnswered)
-            actor.get<UseClock>().delayAirUse();
-        if (request.click && !entityAnswered)
+        auto& clock = actor.get<UseClock>();
+        if (entityAnswered) {
+            clock.delayAirUse();
+            clock.entityUse = true;
+        }
+        if (request.click && !entityAnswered && !clock.entityUse)
             UseOnBlock(live, held, click);
-        if (request.inAir && !entityAnswered && live && !held.Empty())
+        if (request.inAir && !entityAnswered && !clock.entityUse && live && !held.Empty())
             UseHeldInAir(*live, held);
     }
 

@@ -14,13 +14,19 @@ namespace perlin::movement::vehicle {
                 1.0;
             waves.time += static_cast<double>(static_cast<float>(speed * static_cast<double>(0.05f)));
 
-            const Immersion immersion = immersionAt(*terrain->blocks, position, Liquids::Water);
-            const float lift = liftAt(immersion, position.y);
+            const Position waterline{position.x, position.y + kBoatWaterlineOffset, position.z};
+            float fluidHeight = 1.0f;
+            const Immersion immersion =
+                immersionAt(*terrain->blocks, waterline, Liquids::Water, &fluidHeight);
+            const float lift = liftAt(immersion, waterline.y, fluidHeight);
             if (lift == 0.0f) {
                 continue;
             }
+            // A boat at rest floats still, exactly where the server puts it; waves only while rowing.
+            const float rowing = std::fmin(
+                1.0f, std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z) * 20.0f);
             const float wave = immersion == Immersion::Surface
-                                   ? (static_cast<float>(std::sin(waves.time)) + 1.0f) * 0.035f
+                                   ? (static_cast<float>(std::sin(waves.time)) + 1.0f) * 0.035f * rowing
                                    : 0.0f;
             const float target = floatingSpeed(lift, wave);
             const float damped = velocity.y * 0.7f;

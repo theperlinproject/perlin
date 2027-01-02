@@ -14,11 +14,13 @@ namespace perlin::movement::vehicle {
             const float speed = static_cast<float>(state.vy);
             state.vy = speed;
 
-            const Immersion immersion = immersionAt(*terrain->blocks, position, Liquids::WaterAndLava);
+            float fluidHeight = 1.0f;
+            const Immersion immersion =
+                immersionAt(*terrain->blocks, position, Liquids::WaterAndLava, &fluidHeight);
             if (immersion == Immersion::Surface) {
                 once.put(horse);
             }
-            const float lift = liftAt(immersion, position.y);
+            const float lift = liftAt(immersion, position.y, fluidHeight);
             if (lift == 0.0f) {
                 continue;
             }

@@ -62,7 +62,8 @@ namespace perlin::server::handler {
         who.SendHeldSelection();
     }
 
-    void openInventory(const proto::InteractPacket& packet, Session& who, ActorWorlds& actors) {
+    void openInventory(const proto::InteractPacket& packet, Session& who, ActorWorlds& actors,
+                       ContainerWindows& windows) {
         if (packet.actionId == proto::InteractPacketActionId::LeaveVehicle) {
             auto& world = actors.In(who.DimensionId()).World();
             const auto boat = world.ctx().get<actor::Roster>().find(packet.targetEntityId);
@@ -72,6 +73,13 @@ namespace perlin::server::handler {
         }
         if (packet.actionId != proto::InteractPacketActionId::OpenInventory) {
             return;
+        }
+        {
+            auto& world = actors.In(who.DimensionId()).World();
+            const auto boat = world.ctx().get<actor::Roster>().find(packet.targetEntityId);
+            if (boat != entt::null && world.all_of<actor::Boat>(boat) &&
+                world.get<actor::Boat>(boat).driver == who.Id() && windows.OpenBoat(who, packet.targetEntityId))
+                return;
         }
         proto::ContainerOpenPacket open;
         open.windowId = proto::WindowID::Inventory;

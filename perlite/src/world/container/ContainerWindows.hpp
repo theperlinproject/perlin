@@ -6,6 +6,7 @@
 #include <string>
 
 namespace perlin::server {
+    class ActorWorlds;
     class BlockRuleTable;
     class Containers;
     class DroppedItems;
@@ -20,10 +21,12 @@ namespace perlin::server {
     public:
         ContainerWindows(Containers& containers, BlockWorld& blocks, const BlockRuleTable& rules,
                          const PlayerList& players, Redstone& redstone, DroppedItems& items,
-                         PluginEvents& events);
+                         PluginEvents& events, ActorWorlds& actors);
 
         // True when the block has a window; also when a plugin kept it shut.
         bool Open(Session& by, const BlockPos& at, uint16_t block);
+        // Opens the 27-slot storage of a chest boat for the player riding it.
+        bool OpenBoat(Session& by, uint64_t actorId);
         // Puts what the player did in their window into the container.
         void Sync(Session& by);
         // Closes the player's window and gives back what lies in the crafting grid and on the cursor.
@@ -51,6 +54,7 @@ namespace perlin::server {
         Redstone& redstone;
         DroppedItems& items;
         PluginEvents& events;
+        ActorWorlds& actors;
         int lastWindow = 0;
     };
 }

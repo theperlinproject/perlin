@@ -212,6 +212,15 @@ namespace perlin::entity {
             model = glm::rotate(model, in.ownPose.z * kDeg, glm::vec3(0, 0, 1));
             model = glm::translate(model, glm::vec3(0.0f, -0.9f, 0.0f));
         }
+        // Bedrock boats rock about their base when struck; the rock grows as integrity falls.
+        if (!e.javaEdition && e.hitTicks > 0 && e.hitDirection != 0 &&
+            (e.type == "minecraft:boat" || e.type == "minecraft:chest_boat")) {
+            const float time = static_cast<float>(e.hitTicks) - in.partialTick;
+            const int lost = std::max(0, 40 - e.integrity);
+            const float damage = std::max(0.0f, static_cast<float>(lost) - in.partialTick);
+            const float angle = static_cast<float>(e.hitDirection) * time * std::sin(time) * damage / 10.0f;
+            model = glm::rotate(model, glm::radians(angle), glm::vec3(1, 0, 0));
+        }
         if (look.lodges) {
             model = motion::OrientModel(model, e.type, v.pitch, scale, e.javaEdition);
             if (classicLook && e.arrowShakeTicks > 0)

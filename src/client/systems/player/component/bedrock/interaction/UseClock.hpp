@@ -14,6 +14,8 @@ namespace perlin::interaction {
         Time frame{};
         Time nextAirUse{};
         double sinceUse = 0.0;
+        // This press already interacted with an entity; do not also use the block under it.
+        bool entityUse = false;
 
         bool repeatDue() const {
             return beta ? tick - lastUseTick >= 5 : sinceUse >= kRepeatSeconds;

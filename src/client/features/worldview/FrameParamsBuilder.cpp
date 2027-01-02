@@ -13,6 +13,7 @@
 #include "client/features/worldview/LocalPlayerView.hpp"
 #include "client/systems/sprites/ItemData.hpp"
 #include "client/ui/GuiScale.hpp"
+#include "util/Angles.hpp"
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/constants.hpp>
 #include <algorithm>
@@ -402,6 +403,7 @@ namespace perlin::worldview {
                                               const ScreenState& screen) {
         const FogState fog = ComputeFrameFog(f, stage);
         CollectDynamicLights(f, stage);
+        CollectBoatHoles(f, stage);
         FillSettingsParams(f, stage, screen);
         FillPackAndLightParams(f);
         FillCameraParams(f, fog);
@@ -413,6 +415,39 @@ namespace perlin::worldview {
         FillLightmapParams(f, stage);
         modHost.StyleModFrame(f.params);
         modHost.StyleSceneFrame(f.params);
+    }
+
+    void FrameParamsBuilder::CollectBoatHoles(FrameContext& f, const Stage& stage) {
+        auto& params = f.params;
+        params.boatHoleCount = 0;
+        struct NearBoat {
+            double dist2;
+            const entity::Entity* e;
+        };
+        std::vector<NearBoat> boats;
+        const glm::dvec3 cam(camera.x, camera.y, camera.z);
+        for (const entity::Entity& e : stage.loop.frameEntities) {
+            if (e.type != "minecraft:boat" && e.type != "minecraft:chest_boat")
+                continue;
+            const glm::dvec3 p = e.InterpolatedPosition(f.partial) - glm::dvec3(0.0, 0.375, 0.0);
+            const glm::dvec3 d = p - cam;
+            const double dist2 = glm::dot(d, d);
+            if (dist2 < 64.0 * 64.0)
+                boats.push_back({dist2, &e});
+        }
+        std::sort(boats.begin(), boats.end(),
+                  [](const NearBoat& a, const NearBoat& b) { return a.dist2 < b.dist2; });
+        const size_t count = std::min<size_t>(boats.size(), 8);
+        for (size_t i = 0; i < count; i++) {
+            const entity::Entity& e = *boats[i].e;
+            const glm::dvec3 p = e.InterpolatedPosition(f.partial) - glm::dvec3(0.0, 0.375, 0.0);
+            params.boatHoles[i][0] = static_cast<float>(p.x);
+            params.boatHoles[i][1] = static_cast<float>(p.y);
+            params.boatHoles[i][2] = static_cast<float>(p.z);
+            const float yaw = e.prevYaw + math::WrapDegrees(e.yaw - e.prevYaw) * f.partial;
+            params.boatHoles[i][3] = glm::radians(yaw - 90.0f);
+        }
+        params.boatHoleCount = static_cast<int>(count);
     }
 
     void FrameParamsBuilder::FillSettingsParams(FrameContext& f, const Stage& stage,

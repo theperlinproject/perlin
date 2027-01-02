@@ -1,4 +1,7 @@
 #pragma once
+#include "world/inventory/Inventory.hpp"
+
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -7,6 +10,13 @@ namespace perlin::server::actor {
     struct Boat {
         std::string item;
         uint64_t driver = 0;
+        // Bedrock health units: an attack adds ten times its damage, and it decays by one each tick.
+        float damage = 0.0f;
+        // Bedrock sends these as HurtTime, HurtDirection and Health (the integrity, 40 down to 0).
+        int hurtTime = 0;
+        int hurtDirection = 0;
+        // The storage of a chest boat, 27 slots.
+        std::array<ItemStack, 27> slots{};
     };
 
     inline int boatVariant(std::string_view name) {

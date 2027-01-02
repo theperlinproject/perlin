@@ -11,6 +11,7 @@
 #include "world/actor/projectile/ProjectileKinds.hpp"
 #include "world/actor/spawn/Spawner.hpp"
 #include "world/actor/storage/TridentStorage.hpp"
+#include "world/inventory/ItemNbt.hpp"
 #include "world/level/block/BlockCatalog.hpp"
 
 #include <algorithm>
@@ -49,8 +50,11 @@ namespace perlin::server::actor {
             const auto& health = mob.get<Health>();
             value.SetLong("UniqueId", static_cast<int64_t>(mob.get<ActorId>().value));
             value.SetString("identifier", mob.get<Definition>().def->id);
-            if (const auto* boat = mob.try_get<Boat>())
+            if (const auto* boat = mob.try_get<Boat>()) {
                 value.SetString("BoatItem", boat->item);
+                if (std::ranges::any_of(boat->slots, [](const ItemStack& item) { return !item.Empty(); }))
+                    value.Set("BoatSlots", ItemListToNbt(boat->slots));
+            }
             value.Set("X", real(position.x));
             value.Set("Y", real(position.y));
             value.Set("Z", real(position.z));
@@ -175,8 +179,14 @@ namespace perlin::server::actor {
                 const auto id = freeId(saved);
                 if (id && insideWorld(position) && (type == "minecraft:boat" || type == "minecraft:chest_boat")) {
                     const Reader read(saved);
-                    return static_cast<bool>(Spawner(world).boat(saved.String("BoatItem"), position,
-                                              read.number("Yaw", 0, -360, 360), *id));
+                    const auto boat = Spawner(world).boat(saved.String("BoatItem"), position,
+                                              read.number("Yaw", 0, -360, 360), *id);
+                    if (!boat)
+                        return false;
+                    if (const auto* slots = saved.Find("BoatSlots"); slots && slots->type == nbt::List) {
+                        ItemListFromNbt(slots, nullptr, boat.get<Boat>().slots);
+                    }
+                    return true;
                 }
                 if (!known || type == "minecraft:ender_dragon" || !id || !insideWorld(position) ||
                     saved.String("Owner").size() > 256 || saved.String("CustomName").size() > 256) {

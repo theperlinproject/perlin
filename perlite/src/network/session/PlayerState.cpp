@@ -1,6 +1,7 @@
 #include "network/session/GameplayRules.hpp"
 #include "network/session/Session.hpp"
 #include "server/Server.hpp"
+#include "world/actor/interaction/Boats.hpp"
 #include "server/player/component/Air.hpp"
 #include "server/player/component/AttributesChanged.hpp"
 #include "server/player/component/Dead.hpp"
@@ -135,6 +136,22 @@ namespace perlin::server {
         meta.push_back(EntryOf(Key::PlayerBedPosition, Type::Vec3I));
         meta.back().value.template emplace<4>().template emplace<7>(
             sleep ? proto::Vec3I{sleep->bed.x, sleep->bed.y, sleep->bed.z} : proto::Vec3I{});
+        const auto seat = actor::driverSeatOffset(server.actors.In(dimension).World(), Id());
+        meta.push_back(EntryOf(Key::RiderSeatPosition, Type::Vec3F));
+        meta.back().value.template emplace<4>().template emplace<9>(
+            proto::Vec3F{seat[0], seat[1], seat[2]});
+        // Bedrock locks a boat rider to the seat: the view turns 90 degrees either side of the bow.
+        const bool driving = seat[0] != 0.0f || seat[1] != 0.0f || seat[2] != 0.0f;
+        meta.push_back(EntryOf(Key::RiderRotationLocked, Type::Byte));
+        meta.back().value.template emplace<4>().template emplace<1>(static_cast<int8_t>(driving ? 1 : 0));
+        if (driving) {
+            meta.push_back(EntryOf(Key::RiderMaxRotation, Type::Float));
+            meta.back().value.template emplace<4>().template emplace<4>(90.0f);
+            meta.push_back(EntryOf(Key::RiderMinRotation, Type::Byte));
+            meta.back().value.template emplace<4>().template emplace<1>(static_cast<int8_t>(1));
+            meta.push_back(EntryOf(Key::RiderSeatRotationOffset, Type::Float));
+            meta.back().value.template emplace<4>().template emplace<4>(-90.0f);
+        }
         for (Session* s : server.players.In(dimension))
             s->Send(p);
     }

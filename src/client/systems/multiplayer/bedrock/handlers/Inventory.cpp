@@ -663,6 +663,8 @@ namespace perlin {
                                    : has("shulker_box") ? "container.shulkerbox"
                                    : has("barrel")      ? "container.barrel"
                                                         : "container.chest";
+                if (wt == WindowType::ChestBoat)
+                    slots.chestTitle = "Boat with Chest";
                 if (wt == WindowType::Container)
                     contents.type = has("ender_chest")   ? "ender_chest"
                                     : has("shulker_box") ? "shulker_box"

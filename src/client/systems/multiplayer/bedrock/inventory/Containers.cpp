@@ -68,6 +68,9 @@ namespace perlin {
         packet.actionId = InteractPacketActionId::OpenInventory;
         packet.targetEntityId = mount.runtimeId;
         packet.hasPosition = false;
+        // The server can answer with the mount's window or with the player inventory.
+        ownInventoryAskedAt = std::chrono::steady_clock::now();
+        ownInventoryUnwanted = false;
         Log("inventory", "open mount inventory (target {})", mount.runtimeId);
         return game.Send(packet);
     }

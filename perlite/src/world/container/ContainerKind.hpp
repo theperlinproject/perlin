@@ -28,6 +28,7 @@ namespace perlin::server::container {
         Shulker = 18,
         EnderChest = 19,
         Crafter = 20,
+        ChestBoat = 21,
         KindCount
     };
     // The kind of container a block is, or None.
@@ -54,6 +55,7 @@ namespace perlin::server::container {
                Automation(kind) || kind == Shulker;
     }
     constexpr bool GeneralStorage(int kind) {
-        return kind == Chest || kind == Barrel || Automation(kind) || kind == Shulker || kind == EnderChest;
+        return kind == Chest || kind == Barrel || Automation(kind) || kind == Shulker || kind == EnderChest ||
+               kind == ChestBoat;
     }
 }

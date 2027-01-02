@@ -8,7 +8,9 @@
 #include "server/level/Portals.hpp"
 #include "server/player/PlayerList.hpp"
 #include "world/actor/mob/MobRegistry.hpp"
+#include "world/actor/access/Body.hpp"
 #include "world/actor/component/Boat.hpp"
+#include "world/actor/component/Definition.hpp"
 #include "world/actor/projectile/Flight.hpp"
 #include "world/level/block/Waterlog.hpp"
 #include "world/level/block/BlockCatalog.hpp"
@@ -87,24 +89,54 @@ namespace perlin::server {
                 !by.InReach(spot.x, spot.y, spot.z))
                 return false;
             const int depth = bedrock::Blocks::Get().Int(*below, "liquid_depth").value_or(0);
-            const double height =
-                waterlog::IsWater(*below) ? (depth >= 8 ? 1.0 : (8 - depth) / 9.0) - 0.15 : 0;
+            const double surface = depth >= 8 ? 1.0 : (8 - depth) / 9.0;
+            const double height = waterlog::IsWater(*below) ? surface - 0.15 : 0;
             auto& dimension = actors.In(at.dimension);
             const actor::Position pos{spot.x + 0.5, spot.y + height, spot.z + 0.5};
-            for (const auto other : dimension.World().view<actor::Boat>()) {
-                const auto& p = dimension.World().get<actor::Position>(other);
-                if (std::abs(p.x - pos.x) < 1.375 && std::abs(p.z - pos.z) < 1.375 &&
-                    std::abs(p.y - pos.y) < 0.6)
+            // Bedrock refuses a boat that overlaps another entity (MCPE-178055).
+            const double boatLoY = pos.y - 0.375, boatHiY = boatLoY + 0.455;
+            const auto overlaps = [&](double x0, double y0, double z0, double x1, double y1, double z1) {
+                return x0 < pos.x + 0.7 && x1 > pos.x - 0.7 && y0 < boatHiY && y1 > boatLoY &&
+                       z0 < pos.z + 0.7 && z1 > pos.z - 0.7;
+            };
+            auto& world = dimension.World();
+            for (const auto other : world.view<actor::Boat>()) {
+                const auto& p = world.get<actor::Position>(other);
+                if (overlaps(p.x - 0.7, p.y - 0.375, p.z - 0.7, p.x + 0.7, p.y + 0.08, p.z + 0.7))
+                    return false;
+            }
+            for (Session* other : players.In(at.dimension)) {
+                if (!other->InGame() || other->Dead() || other->Spectator() || other->Visitor() ||
+                    other->ChangingDimension())
+                    continue;
+                const double feet = other->Y() - Session::kEyeHeight;
+                if (overlaps(other->X() - 0.3, feet, other->Z() - 0.3, other->X() + 0.3, feet + 1.8,
+                             other->Z() + 0.3))
+                    return false;
+            }
+            for (const auto [entity, p] : world.view<const actor::Position>().each()) {
+                if (world.all_of<actor::Boat>(entity) || !world.all_of<actor::Definition>(entity))
+                    continue;
+                const auto body = actor::bodyOf(world, entity);
+                if (overlaps(p.x - body.width * 0.5, p.y, p.z - body.width * 0.5, p.x + body.width * 0.5,
+                             p.y + body.height, p.z + body.width * 0.5))
                     return false;
             }
             if (!dimension.Spawn().boat(n, pos, by.Yaw() + 90.f))
                 return false;
             TakeOne(by);
             for (Session* s : players.In(at.dimension))
-                if (onWater)
-                    s->PlaySound("Splash", pos.x, pos.y, pos.z);
-                else
+                if (onWater) {
+                    s->PlaySound("Splash", spot.x + 0.5, spot.y + surface, spot.z + 0.5);
+                    for (int k = 0; k < 8; ++k) {
+                        const double a = k * 0.785398;
+                        s->SpawnParticle("minecraft:water_splash_particle_manual",
+                                         spot.x + 0.5 + std::cos(a) * 0.6, spot.y + surface + 0.05,
+                                         spot.z + 0.5 + std::sin(a) * 0.6);
+                    }
+                } else {
                     s->PlaySound("Place", pos.x, pos.y, pos.z, BlockRegistry::Instance().Hash(*base));
+                }
             return true;
         }
         if (n == "minecraft:bucket")
