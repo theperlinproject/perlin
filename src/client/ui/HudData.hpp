@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace perlin::ui {
@@ -20,6 +22,10 @@ namespace perlin::ui {
     class HudData final : public UiData {
     public:
         explicit HudData(const HudState& state) : s(state) {}
+
+        static constexpr std::string_view kTipBackground = "$item_text_background_alpha";
+        // See TipBackground.
+        std::optional<double> tipBackground;
 
         bool Global(const std::string& name, json::Value& out) const override;
         int CollectionSize(const std::string& collection) const override;
@@ -58,6 +64,8 @@ namespace perlin::ui {
         Lists,
         Count
     };
+    // The opacity that the interface files give the background of a tip.
+    std::optional<double> TipBackground(UiLibrary& library);
     std::string_view HudPartName(HudPart part);
 
     struct HudSignatures {

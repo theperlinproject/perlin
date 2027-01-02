@@ -285,11 +285,12 @@ namespace perlin {
         });
 
         game.On<SetHudPacket>([&game](const SetHudPacket& p) {
-            uint32_t mask = 0;
-            if (p.visibility == SetHudPacketVisibility::Hide)
-                for (const auto& e : p.elements)
-                    mask |= 1u << (static_cast<uint32_t>(e) & 31);
-            game.ServerUi().hiddenHud = mask;
+            // Only the listed parts change; the others stay hidden or shown.
+            uint32_t& hidden = game.ServerUi().hiddenHud;
+            for (const auto& e : p.elements) {
+                const uint32_t part = 1u << (static_cast<uint32_t>(e) & 31);
+                hidden = p.visibility == SetHudPacketVisibility::Hide ? hidden | part : hidden & ~part;
+            }
         });
     }
 }

@@ -120,3 +120,48 @@ TEST_F(HudTextBackgroundTest, HotbarShowItemBinding) {
     EXPECT_TRUE(value.IsBool());
     EXPECT_FALSE(value.BoolOr());
 }
+
+TEST_F(HudTextBackgroundTest, TipsAreAsOpaqueAsTheFilesSay) {
+    state.tipText = "test";
+    state.tipVisible = true;
+    EXPECT_FALSE(data.Factory("hud_tip_text_factory").front().vars.contains("$item_text_background_alpha"));
+    data.tipBackground = 0.6;
+    EXPECT_EQ(data.Factory("hud_tip_text_factory").front().vars.at("$item_text_background_alpha").NumberOr(),
+              0.6);
+}
+
+TEST_F(HudTextBackgroundTest, AServerHidesSingleParts) {
+    state.visible = true;
+    state.paperDoll = true;
+    state.armor = 5;
+    state.xpLevel = 3;
+    state.hotbar[0].name = "minecraft:stone";
+    const auto shown = [&](const char* name) {
+        perlin::json::Value value;
+        EXPECT_TRUE(data.Global(name, value)) << name;
+        return value.BoolOr();
+    };
+    const auto slot = [&] {
+        perlin::json::Value value;
+        EXPECT_TRUE(data.CollectionValue("hotbar_items", 0, "#hotbar_visible", value));
+        return value.BoolOr();
+    };
+    const auto hide = [&](HudElement part) {
+        state.hiddenParts |= 1u << static_cast<uint32_t>(part);
+    };
+    const auto before = ComputeHudSignatures(state, nullptr).layout;
+    EXPECT_TRUE(shown("#hotbar_visible") && slot() && shown("#is_armor_visible"));
+    hide(HudElement::Hotbar);
+    EXPECT_NE(ComputeHudSignatures(state, nullptr).layout, before);
+    EXPECT_FALSE(shown("#hotbar_visible") || slot());
+    EXPECT_TRUE(shown("#is_armor_visible") && shown("#paper_doll_visible") && shown("#level_number_visible"));
+    EXPECT_TRUE(shown("#hud_visible")) << "the chat and the titles stay";
+    hide(HudElement::Armor);
+    hide(HudElement::PaperDoll);
+    hide(HudElement::ProgressBar);
+    hide(HudElement::ItemText);
+    EXPECT_FALSE(shown("#is_armor_visible") || shown("#paper_doll_visible") ||
+                 shown("#level_number_visible"));
+    EXPECT_TRUE(data.Factory("item_text_factory").empty());
+    EXPECT_TRUE(state.Shows(HudElement::Crosshair));
+}

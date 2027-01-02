@@ -155,6 +155,7 @@ namespace perlin::ui {
         std::vector<std::pair<unsigned, Texture>> glyphs;
         uint32_t generation = 0;
         uint64_t textureGeneration = 0;
+        std::optional<double> tipBackground;
         int slot = 0;
         size_t nodes = 0;
     };
@@ -330,6 +331,7 @@ namespace perlin::ui {
         const std::vector<std::string> serverRoots(
             packRoots.begin(), packRoots.begin() + static_cast<long>(ready->server.size()));
         library.PreservePackHud(DefinesTitleText(packRoots), DrawsBesideTheHotbar(serverRoots));
+        ready->tipBackground = TipBackground(library);
         const double scanMs = stage();
         const auto collectRules = [&](const auto& self, const Node& node) -> void {
             auto rules = ChatVisibilityRules(node.bindings);
@@ -426,6 +428,7 @@ namespace perlin::ui {
         openChatRows = std::move(ready->openChatRows);
         const bool samePacks = builtPackDirsKnown && builtPackDirs == ready->server;
         builtPackDirs = std::move(ready->server);
+        data.tipBackground = ready->tipBackground;
         builtPackDirsKnown = true;
         packUiSlot = ready->slot;
         publishedTextureGeneration = ready->textureGeneration;
@@ -516,9 +519,9 @@ namespace perlin::ui {
             signatures.layout != lastIncoming.layout || incoming.recentTitles != state.recentTitles;
         const bool atOnce = incoming.selectedSlot != state.selectedSlot ||
                             incoming.chatOpen != state.chatOpen || incoming.tabOpen != state.tabOpen ||
-                            incoming.visible != state.visible || incoming.mode != state.mode ||
-                            incoming.style != state.style || incoming.itemNameSerial != lastItemNameSerial ||
-                            fbW != lastFbW || fbH != lastFbH;
+                            incoming.visible != state.visible || incoming.hiddenParts != state.hiddenParts ||
+                            incoming.mode != state.mode || incoming.style != state.style ||
+                            incoming.itemNameSerial != lastItemNameSerial || fbW != lastFbW || fbH != lastFbH;
         if (newLayout && !atOnce && evalCache.Tree() && Now() - lastAnimEval < kLayoutInterval)
             signatures = lastIncoming;
         const bool stateChanged = signatures.scene != lastIncoming.scene;
@@ -720,7 +723,8 @@ namespace perlin::ui {
     void Hud::RecordCursorRect() const {
         float dx = 0, dy = 0;
         const auto& center = hudCursor ? hudCursor : screenCursor;
-        if (!state.visible || !center || !FilterHudElement("cursor_renderer", dx, dy))
+        if (!state.visible || !center || !state.Shows(HudElement::Crosshair) ||
+            !FilterHudElement("cursor_renderer", dx, dy))
             return;
         constexpr float half = kBedrockCrosshairSize * 0.5f;
         const float x = center->x + dx, y = center->y + dy;

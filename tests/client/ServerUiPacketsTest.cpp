@@ -418,4 +418,24 @@ namespace perlin::test {
         camera.Observers().SetSentTap({});
         net::context::SetProtocol(previousProtocol);
     }
+
+    TEST_F(ServerUiPackets, HidingPartsOfTheHudAddsUp) {
+        proto::SetHudPacket hud;
+        const auto send = [&](proto::SetHudPacketVisibility visibility, std::vector<uint32_t> parts) {
+            hud.visibility = visibility;
+            hud.elements.clear();
+            for (const uint32_t part : parts)
+                hud.elements.push_back(static_cast<proto::Element>(part));
+            Inject(hud);
+        };
+        using enum proto::SetHudPacketVisibility;
+        send(Hide, {4, 5});
+        EXPECT_EQ(session.ServerUi().HiddenHud(), 1u << 4 | 1u << 5);
+        send(Hide, {6});
+        EXPECT_EQ(session.ServerUi().HiddenHud(), 1u << 4 | 1u << 5 | 1u << 6);
+        send(Reset, {5});
+        EXPECT_EQ(session.ServerUi().HiddenHud(), 1u << 4 | 1u << 6) << "only the listed parts come back";
+        send(Reset, {4, 6});
+        EXPECT_EQ(session.ServerUi().HiddenHud(), 0u);
+    }
 }
