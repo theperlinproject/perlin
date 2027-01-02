@@ -2,6 +2,7 @@
 
 #include "network/session/Session.hpp"
 #include "server/blocks/BlockBreaking.hpp"
+#include "server/blocks/Fire.hpp"
 #include "server/player/BlockTouch.hpp"
 #include "server/player/PlayerList.hpp"
 #include "server/player/component/Digging.hpp"
@@ -66,8 +67,8 @@ namespace perlin::server {
     }
 
     BlockDigging::BlockDigging(const BlockWorld& blocks, const BlockTouches& touches,
-                               const PlayerList& players, BlockBreaking& breaking)
-        : blocks(blocks), touches(touches), players(players), breaking(breaking) {}
+                               const PlayerList& players, BlockBreaking& breaking, Fire& fire)
+        : blocks(blocks), touches(touches), players(players), breaking(breaking), fire(fire) {}
 
     double BlockDigging::ProgressPerTick(const Session& who, const std::string& block) const {
         const float hardness = LootTables::Hardness(block);
@@ -103,6 +104,27 @@ namespace perlin::server {
         for (Session* s : players.In(at.dimension))
             if (s->HasSent(at.Chunk()))
                 s->SendLevelEvent(event, at.x + 0.5, at.y + 0.5, at.z + 0.5, data);
+    }
+
+    bool BlockDigging::Extinguish(Session& who, const BlockPos& at, int face) {
+        if (face < 0 || face >= static_cast<int>(kFaceOffsets.size()))
+            return false;
+        const BlockPos flame = at.Beside(face);
+        const std::string name =
+            BlockRegistry::Instance().Name(blocks.Read(flame).value_or(BlockRegistry::kAir));
+        if (name != "minecraft:fire" && name != "minecraft:soul_fire")
+            return false;
+        Stop(who);
+        if (!who.CanBuild() || !who.InReach(at.x, at.y, at.z)) {
+            who.CorrectBlock(flame.x, flame.y, flame.z);
+            return true;
+        }
+        fire.Extinguish(flame);
+        // The one who hit it hears it already.
+        for (Session* s : players.In(at.dimension))
+            if (s != &who)
+                s->PlaySound("ExtinguishFire", flame.x + 0.5, flame.y + 0.5, flame.z + 0.5);
+        return true;
     }
 
     void BlockDigging::Start(Session& who, const BlockPos& at, int face) {

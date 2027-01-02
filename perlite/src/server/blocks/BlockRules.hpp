@@ -42,7 +42,8 @@ namespace perlin::server {
             Cocoa,
             Copper,
             Budding,
-            Kelp
+            Kelp,
+            WetSponge
         };
 
         // What the block needs to stay where it is.
@@ -78,7 +79,10 @@ namespace perlin::server {
             Bedrock = 1 << 13,
             TurnsToDirt = 1 << 14, // under a tree
             SupportsLeaves = 1 << 15,
-            MarksLeaves = 1 << 16
+            MarksLeaves = 1 << 16,
+            Sponge = 1 << 17,
+            Obsidian = 1 << 18,
+            NetherPortal = 1 << 19
         };
 
         bool Is(Trait trait) const {

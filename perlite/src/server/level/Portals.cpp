@@ -64,10 +64,11 @@ namespace perlin::server {
         }
     }
 
-    Portals::Portals(LevelBlocks& blocks, Dimensions& dimensions, const PlayerList& players,
-                     const GameRules& rules, const WorldSpawn& spawn, DragonFight& fight, Presence& presence)
-        : blocks(blocks), dimensions(dimensions), players(players), rules(rules), spawn(spawn), fight(fight),
-          presence(presence) {}
+    Portals::Portals(LevelBlocks& blocks, const BlockRuleTable& table, Dimensions& dimensions,
+                     const PlayerList& players, const GameRules& rules, const WorldSpawn& spawn,
+                     DragonFight& fight, Presence& presence)
+        : blocks(blocks), table(table), dimensions(dimensions), players(players), rules(rules), spawn(spawn),
+          fight(fight), presence(presence) {}
 
     bool Portals::IsPortal(const BlockPos& at) const {
         return NameOf(blocks, at) == "minecraft:portal";
@@ -111,6 +112,8 @@ namespace perlin::server {
     }
 
     bool Portals::Light(const BlockPos& at) {
+        if (IsPortal(at))
+            return false;
         for (int axis = 0; axis < 2 && at.dimension != kEnd; axis++)
             if (const auto frame = Measure(at, axis)) {
                 Fill(*frame);
@@ -122,36 +125,64 @@ namespace perlin::server {
     void Portals::Fill(const Frame& frame) {
         const uint16_t portal = bedrock::Blocks::Get().IdWith(
             "minecraft:portal", {{"portal_axis", std::string(frame.axis == 0 ? "x" : "z")}});
+        changing = true;
         for (int up = 0; up < frame.height; up++)
             for (int across = 0; across < frame.width; across++)
                 blocks.Write(frame.Inside(across, up), portal);
+        changing = false;
         std::erase_if(frames, [&](const Frame& f) {
             return f.corner == frame.corner;
         });
         frames.push_back(frame);
     }
 
-    void Portals::OnBroken(const BlockPos& at, uint16_t block) {
-        const std::string& name = bedrock::Blocks::Get().NameOf(block);
-        if (name != "minecraft:obsidian" && name != "minecraft:portal")
-            return;
-        std::vector<BlockPos> open{at};
-        int removed = 0;
-        while (!open.empty() && removed < kLargest * kLargest * 2) {
+    bool Portals::Stands(const BlockPos& inside) const {
+        const std::string* axis =
+            bedrock::Blocks::Get().Text(blocks.Read(inside).value_or(BlockRegistry::kAir), "portal_axis");
+        const auto frame = Measure(inside, axis && *axis == "z" ? 1 : 0);
+        if (!frame)
+            return false;
+        for (int up = 0; up < frame->height; up++)
+            for (int across = 0; across < frame->width; across++)
+                if (!IsPortal(frame->Inside(across, up)))
+                    return false;
+        return true;
+    }
+
+    void Portals::Collapse(const BlockPos& inside) {
+        changing = true;
+        std::vector<BlockPos> open{inside};
+        while (!open.empty()) {
             const BlockPos here = open.back();
             open.pop_back();
+            if (!IsPortal(here))
+                continue;
+            blocks.Write(here, BlockRegistry::kAir);
             for (int face = 0; face < 6; face++)
-                if (const BlockPos beside = here.Beside(face); IsPortal(beside)) {
-                    blocks.Write(beside, BlockRegistry::kAir);
-                    open.push_back(beside);
-                    removed++;
-                }
+                open.push_back(here.Beside(face));
         }
-        if (removed > 0)
-            std::erase_if(frames, [&](const Frame& f) {
-                return f.corner.dimension == at.dimension && std::abs(f.corner.x - at.x) <= kLargest + 1 &&
-                       std::abs(f.corner.z - at.z) <= kLargest + 1 && !IsPortal(f.corner);
-            });
+        changing = false;
+        std::erase_if(frames, [&](const Frame& f) {
+            return f.corner.dimension == inside.dimension &&
+                   std::abs(f.corner.x - inside.x) <= kLargest + 1 &&
+                   std::abs(f.corner.z - inside.z) <= kLargest + 1 && blocks.Read(f.corner) &&
+                   !IsPortal(f.corner);
+        });
+    }
+
+    void Portals::OnBlockChanged(const BlockChange& change) {
+        if (changing)
+            return;
+        if (table[change.after].Is(BlockRules::Fire) && !table[change.before].Is(BlockRules::Fire)) {
+            Light(change.at);
+            return;
+        }
+        const BlockRules& before = table[change.before];
+        if (!before.Is(BlockRules::Obsidian) && !before.Is(BlockRules::NetherPortal))
+            return;
+        for (int face = 0; face < 6; face++)
+            if (const BlockPos beside = change.at.Beside(face); IsPortal(beside) && !Stands(beside))
+                Collapse(beside);
     }
 
     void Portals::BuildEndPlatform() {
@@ -298,17 +329,22 @@ namespace perlin::server {
     }
 
     std::optional<Portals::Frame> Portals::Known(const BlockPos& nearby, int reach) {
-        const Frame* best = nullptr;
-        for (const Frame& f : frames)
-            if (f.corner.dimension == nearby.dimension && std::abs(f.corner.x - nearby.x) <= reach &&
-                std::abs(f.corner.z - nearby.z) <= reach &&
-                (!best || PortalDistance(f.corner, nearby, dimensions.Beta()) <
-                              PortalDistance(best->corner, nearby, dimensions.Beta())))
-                best = &f;
-        if (!best)
-            return std::nullopt;
-        dimensions.World(nearby.dimension).Load(best->corner.Chunk());
-        return IsPortal(best->corner) ? std::optional(*best) : std::nullopt;
+        while (true) {
+            auto best = frames.end();
+            for (auto f = frames.begin(); f != frames.end(); ++f)
+                if (f->corner.dimension == nearby.dimension && std::abs(f->corner.x - nearby.x) <= reach &&
+                    std::abs(f->corner.z - nearby.z) <= reach &&
+                    (best == frames.end() || PortalDistance(f->corner, nearby, dimensions.Beta()) <
+                                                 PortalDistance(best->corner, nearby, dimensions.Beta())))
+                    best = f;
+            if (best == frames.end())
+                return std::nullopt;
+            dimensions.World(nearby.dimension).Load(best->corner.Chunk());
+            if (IsPortal(best->corner))
+                return *best;
+            // It went out unseen. The next nearest may still stand.
+            frames.erase(best);
+        }
     }
 
     bool Portals::TargetReady(const Session& who, bool toEnd) {

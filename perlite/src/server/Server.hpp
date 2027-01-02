@@ -30,6 +30,7 @@
 #include "server/blocks/Rails.hpp"
 #include "server/blocks/RandomTicks.hpp"
 #include "server/blocks/Redstone.hpp"
+#include "server/blocks/Sponges.hpp"
 #include "server/blocks/Support.hpp"
 #include "server/commands/CommandRegistry.hpp"
 #include "server/commands/Console.hpp"
@@ -151,22 +152,23 @@ namespace perlin::server {
         Rails rails{blocks};
         Fluids fluids{blocks, blockRules, drops, players, &config};
         Fire fire{blocks, blockRules, rules, weather, actors};
+        Sponges sponges{blocks, blockRules, config, rules, weather, drops, players};
         RandomTicks randomTicks{config, dimensions, players, blocks, blockRules,
-                                rules,  weather,    clock,   drops};
+                                rules,  weather,    clock,   drops, sponges};
 
         Presence presence{players, dimensions, actors, windows, rules, weather, events};
-        Portals portals{blocks, dimensions, players, rules, spawn, fight, presence};
+        Portals portals{blocks, blockRules, dimensions, players, rules, spawn, fight, presence};
         Buckets buckets{blocks, blockRules, fluids, players, actors, items};
         ItemOnBlock itemOnBlock{blocks, buckets, fire, portals, fight, actors, players, randomTicks};
         BlockPlacement placement{blocks,      blockRules, support, rails,
                                  itemOnBlock, containers, players, events};
         BlockBreaking breaking{blocks,  blockRules, drops,   containers, support,
-                               portals, rules,      players, events,     equipment};
+                               rules,      players, events,     equipment};
         BlockUse blockUse{blocks, blockRules, redstone, windows, containers, players, sleep, drops, actors, rules};
 
         // What players do and what happens to them.
         BlockTouches touches;
-        BlockDigging digging{blocks, touches, players, breaking};
+        BlockDigging digging{blocks, touches, players, breaking, fire};
         Equipment equipment{players, digging};
         PlayerEffects effects{clock, damage};
         PlayerDeath death{config, rules, players, events,  windows, items,

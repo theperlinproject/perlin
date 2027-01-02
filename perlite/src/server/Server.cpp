@@ -85,6 +85,15 @@ namespace perlin::server {
             redstone.OnBlockChanged(c);
         });
         blocks.OnChange([this](const BlockChange& c) {
+            fire.OnBlockChanged(c);
+        });
+        blocks.OnChange([this](const BlockChange& c) {
+            sponges.OnBlockChanged(c);
+        });
+        blocks.OnChange([this](const BlockChange& c) {
+            portals.OnBlockChanged(c);
+        });
+        blocks.OnChange([this](const BlockChange& c) {
             events.BlockChanged(c);
         });
         player::prepare(players.Bodies(), {config, rules, clock, weather, blocks, touches},
