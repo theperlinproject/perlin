@@ -15,7 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <format>
 #include <iterator>
 #include "util/Log.hpp"
 
@@ -542,7 +541,8 @@ namespace perlin {
         }
 
         std::string PartKey(const std::string& mat, float tw, float th, int x, int y) {
-            return std::format("{}|{}x{}|{},{}", mat, tw, th, x, y);
+            return mat + '|' + std::to_string(tw) + 'x' + std::to_string(th) + '|' + std::to_string(x) + ',' +
+                   std::to_string(y);
         }
     }
 
