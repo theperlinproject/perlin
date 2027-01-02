@@ -20,12 +20,8 @@ namespace perlin::movement {
             const int top = Floor(wet.y1 + 1);
             const int x0 = Floor(wet.x0), x1 = Floor(wet.x1 + 1);
             const int z0 = Floor(wet.z0), z1 = Floor(wet.z1 + 1);
-            // Legacy World.handleMaterialAcceleration checks the inclusive
-            // chunk range before sampling the half-open volume.
-            for (int cx = x0 >> 4; cx <= (x1 >> 4); ++cx)
-                for (int cz = z0 >> 4; cz <= (z1 >> 4); ++cz)
-                    if (!blocks.CollisionChunkReady(cx, cz))
-                        return water;
+            // The game asks first whether the chunks around are loaded, but its client
+            // answers yes for every chunk, so a missing one never hides the water.
             for (int x = x0; x < x1; ++x) {
                 for (int y = Floor(wet.y0); y < top; ++y) {
                     for (int z = z0; z < z1; ++z) {
