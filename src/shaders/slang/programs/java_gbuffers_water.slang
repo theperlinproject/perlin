@@ -3461,8 +3461,8 @@ FsOut fsMain(FsIn input)
             float dz = world.z - c.z;
             float along = dx * cos(m) + dz * sin(m);
             float side = -dx * sin(m) + dz * cos(m);
-            if (abs(along) < 0.875 && abs(side) < 0.57 && world.y > c.y + 0.05 &&
-                world.y < c.y + 0.95)
+            if (abs(along) < 0.875 && abs(side) < 0.57 && world.y > c.y - 0.6 &&
+                world.y < c.y + 1.0)
                 discard;
         }
     }
