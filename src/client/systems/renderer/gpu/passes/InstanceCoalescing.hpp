@@ -8,6 +8,21 @@
 #include <utility>
 
 namespace perlin::gpu {
+    // If a compute upload or descriptor allocation fails, replay the exact
+    // indexed arguments that would have gone to the shader.
+    template <class Entry, class Emit>
+    bool ReplayUiArguments(std::span<const Entry> entries, uint64_t offset, uint32_t count, Emit emit) {
+        constexpr size_t stride = 5 * sizeof(uint32_t);
+        const uint64_t first = offset / stride;
+        if (offset % stride || first > entries.size() || count > entries.size() - first)
+            return false;
+        for (const auto& entry : entries.subspan(static_cast<size_t>(first), count)) {
+            const auto& cmd = entry.command;
+            emit(cmd[0], cmd[1], cmd[2], static_cast<int32_t>(cmd[3]), cmd[4]);
+        }
+        return true;
+    }
+
     enum class OpaqueOrder { Ordered, Partition, Group };
 
     // The caller has already split at barriers. A single opaque state needs
@@ -48,6 +63,27 @@ namespace perlin::gpu {
             last = i;
         }
         return std::max(last + 1, knownOpaqueEnd) == opaque ? OpaqueOrder::Ordered : OpaqueOrder::Partition;
+    }
+
+    // Ranged HUD triangles share the same uploaded transform. Extend the
+    // previous draw in place without changing index, texture or clip order.
+    template <class Draw> bool JoinHudTriangles(Draw& a, const Draw& b) {
+        if (!a.builtinInstances || !b.builtinInstances || !a.instances || !a.indices ||
+            a.instanceCount != 1 || b.instanceCount != 1 || a.indirectDraws || b.indirectDraws ||
+            a.runCount || b.runCount || a.baseVertex != b.baseVertex ||
+            a.countBuffer || b.countBuffer || a.compactParticles || b.compactParticles ||
+            a.cullable || b.cullable || !a.count || !b.count || a.count % 3 || b.count % 3 ||
+            uint64_t{a.first} + a.count != b.first || uint64_t{b.first} + b.count > UINT32_MAX ||
+            a.instances != b.instances || a.instanceOffset != b.instanceOffset ||
+            a.pipeline != b.pipeline || a.textures != b.textures || a.uniformChunk != b.uniformChunk ||
+            a.uniformOffset != b.uniformOffset || a.vertexOffset != b.vertexOffset ||
+            a.vertices != b.vertices || a.indices != b.indices || a.indexOffset != b.indexOffset ||
+            a.indexType != b.indexType || a.scissor != b.scissor ||
+            (a.scissor && (a.rect.x != b.rect.x || a.rect.y != b.rect.y ||
+                           a.rect.width != b.rect.width || a.rect.height != b.rect.height)))
+            return false;
+        a.count += b.count;
+        return true;
     }
 
     template <class Draw> bool SameInstanceCull(const Draw& a, const Draw& b) {

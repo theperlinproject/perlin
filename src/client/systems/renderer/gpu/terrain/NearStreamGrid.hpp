@@ -18,6 +18,8 @@ namespace perlin::gpu {
             struct Total {
                 uint32_t bucket;
                 uint64_t commands;
+                float lo[3], hi[3];
+                float magnitude;
             };
             std::vector<Total> totals;
             bool finite = true;
@@ -35,10 +37,18 @@ namespace perlin::gpu {
                             continue;
                         finite &= run.finite;
                         auto it = std::ranges::find(totals, run.bucket, &Total::bucket);
-                        if (it == totals.end())
-                            totals.push_back({run.bucket, run.commands});
-                        else
+                        const float a[]{block->lo[0], run.minLo, block->lo[2]};
+                        const float b[]{block->hi[0], run.maxHi, block->hi[2]};
+                        if (it == totals.end()) {
+                            totals.push_back({run.bucket, run.commands, {a[0], a[1], a[2]},
+                                              {b[0], b[1], b[2]}, magnitude});
+                        } else {
                             it->commands += run.commands;
+                            for (int axis = 0; axis < 3; ++axis) {
+                                it->lo[axis] = std::min(it->lo[axis], a[axis]);
+                                it->hi[axis] = std::max(it->hi[axis], b[axis]);
+                            }
+                        }
                     }
                 }
             }
@@ -216,13 +226,17 @@ namespace perlin::gpu {
         const auto& Counts() const {
             return counts;
         }
-        template <class Reject, class Add> void CountCommands(Reject reject, Add add) {
+        template <class Reject, class Add> void CountCommands(Reject reject, Add add, bool refine) {
             for (auto& [key, cell] : cells) {
                 cell.RefreshTotals();
                 if (cell.finite && reject(cell))
                     continue;
+                // A visible cell can contain pages from opposite sides of the
+                // frustum or separate vertical layers. Test each live union once.
+                const bool mixed = refine && cell.finite && cell.totals.size() > 1;
                 for (const auto& total : cell.totals)
-                    add(total.bucket, total.commands);
+                    if (!mixed || !reject(total))
+                        add(total.bucket, total.commands);
             }
             // Spanning LODs and malformed bounds always retain their full budget.
             for (const auto* block : spanning.blocks)

@@ -843,7 +843,7 @@ namespace perlin::gpu {
         void ReadGeometryProbe();
         void ReleaseGeometryProbe();
         int terrainCullRadius = 0;
-        bool HasGpuRuns(RenderLayer layer);
+        bool PrepareGpuRuns(RenderLayer layer);
         void DrawGpuRuns(conduit::command_list& list, RenderLayer layer);
         std::array<std::vector<ChunkMeshStore::Run>, kRenderLayerCount> layerRuns;
         std::array<std::vector<ChunkMeshStore::Run>, kRenderLayerCount> shadowRuns, previousShadowRuns;

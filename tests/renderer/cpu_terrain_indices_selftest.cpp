@@ -373,3 +373,52 @@ namespace {
         }
     }
 }
+
+TEST(CpuTerrainIndices, OversizedPagesSplitAtDeviceLimitInOrder) {
+    EXPECT_TRUE(PlanCpuIndirect(4097, true, true, 256));
+    EXPECT_FALSE(PlanCpuIndirect(4097, false, true, 256));
+    EXPECT_FALSE(PlanCpuIndirect(4097, true, false, 0));
+    EXPECT_FALSE(PlanCpuIndirect(4097, true, true, 3));
+    size_t next = 0, calls = 0;
+    SubmitIndirectRanges(4097, 256, [&](size_t first, uint32_t count) {
+        EXPECT_EQ(first, next);
+        EXPECT_EQ(count, calls < 16 ? 256u : 1u);
+        next += count;
+        ++calls;
+    });
+    EXPECT_EQ(calls, 17u);
+    EXPECT_EQ(next, 4097u);
+}
+
+TEST(CpuTerrainIndices, SmallOrderedWaterBatchesRespectCopyCost) {
+    std::vector<IndexRun> runs;
+    for (uint32_t i = 0; i < 12; ++i)
+        runs.push_back({i % 2, 0, 6});
+    std::vector<BlendBatch> batches;
+    auto plan = [&](BlendSavings savings) {
+        return PlanBlendedTerrain(std::span<const IndexRun>(runs), 1024, 4096, true,
+                                  [](uint32_t) { return 16u; }, batches, savings);
+    };
+    EXPECT_EQ(plan({8, 1024}), 768u);
+    ASSERT_EQ(batches.size(), 1u);
+    EXPECT_EQ(batches[0].indices, 72u);
+    EXPECT_EQ(plan({24, 1024}), 0u);
+    EXPECT_EQ(plan({8, 32}), 0u);
+    EXPECT_TRUE(batches.empty());
+}
+
+TEST(CpuTerrainIndices, DirectPairKeepsOrderAndRespectsLimitedBudget) {
+    std::array<IndexRun, 2> runs{{{0, 120, 18}, {0, 6, 12}}};
+    const auto input = std::span<const IndexRun>(runs);
+    const auto batch = PlanDirectPair(input, 256, 192, false);
+    ASSERT_TRUE(batch.local);
+    ASSERT_EQ(batch.draw.runs, 2u);
+    EXPECT_EQ(batch.origin, 6u);
+    EXPECT_EQ(batch.Bytes(), 60u);
+    EXPECT_FALSE(PlanDirectPair(input, 256, 192, true).local);
+    EXPECT_FALSE(PlanDirectPair(input, 256, 59, false).local);
+    runs[0].count = 6;
+    EXPECT_TRUE(PlanDirectPair(input, 256, 192, true).local);
+    runs[0].page = 1;
+    EXPECT_FALSE(PlanDirectPair(input, 256, 192, true).local);
+}

@@ -2,6 +2,7 @@
 #include "util/Log.hpp"
 #include "util/RenderWorkerBudget.hpp"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <utility>
 
@@ -28,13 +29,22 @@ namespace perlin {
         // Only transfer newly completed results, never shift the entire deferred
         // queue back into the worker queue every frame.
         const uint32_t current = generation.load();
-        MeshResult result{};
-        while (TakeMesh(result)) {
+        const auto accept = [&](MeshResult& result) {
             if (result.generation != current)
-                continue;
+                return;
             if (result.ms > 0.0f)
                 meshJobMs = meshJobMs > 0.0 ? meshJobMs * 0.95 + result.ms * 0.05 : result.ms;
             pendingUploads.push_back(std::move(result));
+        };
+        // Only the render thread consumes results. Drain bursts in one queue operation.
+        if (MeshResult first{}; TakeMesh(first)) {
+            accept(first);
+            std::array<MeshResult, 16> batch;
+            while (const size_t n = completedMeshes.try_dequeue_bulk(batch.begin(), batch.size()))
+                for (size_t i = 0; i < n; ++i)
+                    accept(batch[i]);
+            while (hasOverflow.load(std::memory_order_acquire) && TakeMesh(first))
+                accept(first);
         }
         // The column of a block that the player broke or placed should get the first upload budget,
         // including when the previous mesh was already waiting for upload.
@@ -142,7 +152,7 @@ namespace perlin {
     }
 
     std::shared_ptr<MeshReuse> LevelRenderer::TakeReuse(const ChunkPos& pos) {
-        std::lock_guard lock(reuseMutex);
+        std::unique_lock lock(reuseMutex);
         for (auto it = reuseCache.begin(); it != reuseCache.end(); ++it)
             if (it->first == pos) {
                 std::shared_ptr<MeshReuse> found = std::move(it->second);
@@ -150,6 +160,7 @@ namespace perlin {
                 reuseCache.erase(it);
                 return found;
             }
+        lock.unlock();
         return std::make_shared<MeshReuse>();
     }
 
@@ -163,11 +174,12 @@ namespace perlin {
         // Evicted meshes can release megabytes and return objects to a
         // second pool. Destroy them after releasing the cache mutex.
         static thread_local std::vector<std::shared_ptr<MeshReuse>> retired;
-        std::unique_lock lock(reuseMutex);
-        if (reuse->generation != generation.load() || !reuseColumns)
-            return;
         const size_t bytes = ReuseBytes(*reuse);
-        if (bytes > reuseBudget)
+        if (bytes > reuseBudget || !reuseColumns)
+            return;
+        retired.reserve(reuseColumns);
+        std::unique_lock lock(reuseMutex);
+        if (reuse->generation != generation.load())
             return;
         for (auto it = reuseCache.begin(); it != reuseCache.end(); ++it) {
             if (it->first == pos) {

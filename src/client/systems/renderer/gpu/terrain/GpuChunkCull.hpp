@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/terrain/FixedVisibility.hpp"
 #include "client/systems/gfx/Frustum.hpp"
 #include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 #include "client/systems/renderer/gpu/device/GpuCore.hpp"
@@ -74,7 +75,8 @@ namespace perlin::gpu {
         std::vector<ChunkMeshStore::CullBucket> layerBuckets;
         std::vector<Bucket> previousBuckets;
         std::vector<uint64_t> builtPages;
-        std::array<std::vector<Bucket>, 3> buckets;
+        std::array<std::vector<Bucket>, 3> buckets, visibleBuckets;
+        std::array<std::vector<FixedVisibility>, 3> visibility;
         CullOrigin origin;
         uint64_t builtGeneration = ~0ull, builtCave = ~0ull;
         bool builtCaveEnabled = false, dispatchPending = false, commandsInitialized = false;

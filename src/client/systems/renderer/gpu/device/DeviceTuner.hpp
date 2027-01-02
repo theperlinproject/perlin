@@ -29,7 +29,7 @@
 #include <string_view>
 
 namespace perlin::gpu {
-    enum class Tunable : uint8_t { TerrainPrepass, TerrainReplay, HudIndirect, Count };
+    enum class Tunable : uint8_t { TerrainPrepass, TerrainReplay, HudIndirect, EntityCompute, Count };
 
     inline const char* TunableName(Tunable t) {
         switch (t) {
@@ -39,6 +39,8 @@ namespace perlin::gpu {
             return "terrain-replay";
         case Tunable::HudIndirect:
             return "hud-indirect";
+        case Tunable::EntityCompute:
+            return "entity-compute";
         default:
             return "?";
         }
@@ -140,6 +142,7 @@ namespace perlin::gpu {
                 trialStart = frame;
                 step = 0;
                 received = 0;
+                prep.fill(0);
                 ++generation;
                 if (!generation)
                     ++generation;
@@ -155,12 +158,23 @@ namespace perlin::gpu {
             return trial >= 0;
         }
 
+        bool Testing(Tunable knob) const {
+            return trial == static_cast<int>(knob);
+        }
+        // The timestamp arrives later. Charge CPU preparation to its own
+        // sample so moving work off the GPU cannot appear to be free.
+        void SetEntityPrep(TunerSample s, double ms) {
+            if (Testing(Tunable::EntityCompute) && s && s.generation == generation &&
+                s.index < prep.size() && ms >= 0 && std::isfinite(ms))
+                prep[s.index] = ms;
+        }
+
         // Returns true when this observation completed a decision (for logging).
         bool Observe(TunerSample s, double ms) {
             if (trial < 0 || s.generation != generation || s.index >= times.size() || !std::isfinite(ms) ||
                 ms <= 0 || (received & (1u << s.index)))
                 return false;
-            times[s.index] = ms;
+            times[s.index] = ms + prep[s.index];
             received |= 1u << s.index;
             if (received != (1u << times.size()) - 1u)
                 return false;
@@ -307,7 +321,7 @@ namespace perlin::gpu {
         }
 
         std::array<Knob, kTunables> knobs{};
-        std::array<double, kBlocks * kMeasured> times{};
+        std::array<double, kBlocks * kMeasured> times{}, prep{};
         std::string deviceKey, stored;
         uint32_t resolutionBucket = 0;
         uint64_t scene = 0, frame = 0, trialStart = 0, nextTrial = 0, generation = 0;

@@ -448,7 +448,7 @@ namespace perlin {
         bool tryLocal = glesLocal;
         // Moving views miss the persistent index cache. All three native desktop
         // backends support base vertex on direct draws, independently of MDI.
-        const bool desktopGather = platform::kDesktop && nativeBlend && stock && runs.size() >= 3 &&
+        const bool desktopGather = platform::kDesktop && nativeBlend && stock && runs.size() >= 2 &&
                                    !meshes.UnderMemoryPressure() && (!multi || allowLocal);
         const bool metalGather = platform::kDesktop && api == conduit::api::metal && canGather && stock &&
                                  allowLocal && !meshes.UnderMemoryPressure();
@@ -457,6 +457,8 @@ namespace perlin {
             desktopGather || (canGather && stock && (androidGl || api == conduit::api::metal));
         const bool directOffsets = (desktopGather || metalGather) && NormalizeDirectOffsets();
         const bool smallDirect = desktopGather && UseSmallDirectDraws();
+        const bool pairGather = desktopGather && gatherLocal && (!multi || smallDirect);
+        const bool limitedPairs = pairGather && gpu::LimitedIndirectBudget(gpu.Caps().adapter);
         const uint32_t indirectLimit = desktopGather && multi ? gpu.Caps().limits.max_indirect_draw_count : 0;
         uint32_t budgetBytes = transientGather ? (androidGl ? 32u : 128u) << 10 : 0;
         const bool rangeGather = metalGather || (glesLocal && transientGather);
@@ -505,11 +507,15 @@ namespace perlin {
             }
             const auto vb = meshes.Vertices(page);
             const auto ib = meshes.Indices(page, layer);
-            if (budgetBytes && vb && ib && (!multi || j - i >= 3)) {
-                const bool indirect = gpu::BatchCpuTerrainRuns(j - i, multi, smallDirect, indirectLimit);
+            const bool pair = pairGather && j - i == 2;
+            if (budgetBytes && vb && ib && (pair || !multi || j - i >= 3)) {
+                const bool indirect = gpu::PlanCpuIndirect(j - i, multi, smallDirect, indirectLimit);
                 const auto remaining = runs.subspan(i, end - i);
                 gpu::TransientQuadBatch batch;
-                if (indirect)
+                if (pair)
+                    batch = gpu::PlanDirectPair(runs.subspan(i, 2), meshes.PatternIndices(), budgetBytes,
+                                                limitedPairs);
+                else if (indirect)
                     batch =
                         gpu::PlanIndirectQuads(runs.subspan(i, j - i), meshes.PatternIndices(), budgetBytes,
                                                sizeof(conduit::draw_indexed_indirect_command));
@@ -518,7 +524,7 @@ namespace perlin {
                 else
                     batch =
                         gpu::PlanTransientQuads(remaining, meshes.PatternIndices(), budgetBytes, gatherLocal);
-                if (batch.draw.runs >= 3) {
+                if (batch.draw.runs >= 3 || (pair && batch.draw.runs == 2)) {
                     const auto slice = gpu.IndexRing(batch.Bytes(), 4);
                     if (slice.data) {
                         DrawCall dc = *selected;

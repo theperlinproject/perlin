@@ -164,10 +164,12 @@ namespace perlin {
 
         // A failed TrySubmit never moves the supplied job.
         bool TrySubmit(std::function<void()>& job, bool urgent = false) {
-            std::lock_guard lock(mutex);
+            std::unique_lock lock(mutex);
             if (stopping || workerCount == 0 || PendingLocked() >= capacity)
                 return false;
             (urgent ? urgentJobs : jobs).push_back(std::move(job));
+            PublishDepth();
+            lock.unlock();
             cv.notify_one();
             return true;
         }
@@ -182,6 +184,8 @@ namespace perlin {
             if (!lock.owns_lock() || stopping || workerCount == 0 || PendingLocked() >= capacity)
                 return false;
             jobs.push_back(std::move(job));
+            PublishDepth();
+            lock.unlock();
             cv.notify_one();
             return true;
         }
@@ -198,12 +202,17 @@ namespace perlin {
                 Execute(std::move(job));
                 return true;
             }
-            space.wait(lock, [&] {
-                return stopping || PendingLocked() < capacity;
-            });
+            if (PendingLocked() >= capacity) {
+                ++waitingProducers;
+                space.wait(lock, [&] {
+                    return stopping || PendingLocked() < capacity;
+                });
+                --waitingProducers;
+            }
             if (stopping)
                 return false;
             (urgent ? urgentJobs : jobs).push_back(std::move(job));
+            PublishDepth();
             lock.unlock();
             cv.notify_one();
             return true;
@@ -222,6 +231,7 @@ namespace perlin {
             const size_t wake = std::min(batch.size(), workerCount);
             for (auto& job : batch)
                 (job.urgent ? urgentJobs : jobs).push_back(std::move(job.work));
+            PublishDepth();
             lock.unlock();
             for (size_t i = 0; i < wake; ++i)
                 cv.notify_one();
@@ -241,21 +251,17 @@ namespace perlin {
             return workerCount;
         }
         size_t Pending() const {
-            std::lock_guard lock(mutex);
-            return PendingLocked();
+            return publishedDepth.load(std::memory_order_relaxed);
         }
         size_t Capacity() const {
             return capacity;
         }
-        // A render producer can retry next frame without waiting for a
-        // worker to finish taking a job from the queue.
+        // Advisory snapshots only. Admission always rechecks capacity under the queue lock.
         size_t TryAvailable() const {
-            std::unique_lock lock(mutex, std::try_to_lock);
-            return !lock.owns_lock() || stopping ? 0 : capacity - PendingLocked();
+            return Available();
         }
         size_t Available() const {
-            std::lock_guard lock(mutex);
-            return stopping ? 0 : capacity - PendingLocked();
+            return stopping.load(std::memory_order_acquire) ? 0 : capacity - Pending();
         }
         size_t Failures() const {
             return failures.load(std::memory_order_relaxed);
@@ -273,7 +279,7 @@ namespace perlin {
                          size_t maxHelpers = SIZE_MAX) {
             if (count == 0)
                 return;
-            if (count == 1 || workerCount == 0 || maxHelpers == 0 || currentPool == this) {
+            if (count == 1 || workerCount == 0 || maxHelpers == 0 || currentPool == this || Pending() != 0) {
                 for (size_t i = 0; i < count; ++i)
                     body(i);
                 return;
@@ -286,14 +292,15 @@ namespace perlin {
             shared->grain = ParallelWorkGrain(count, helpers + 1);
             shared->ranges = count / shared->grain + (count % shared->grain != 0);
             // Frame work expires as soon as the caller drains the ranges.
-            // Never queue stale helpers behind unrelated work or wait for
-            // the queue mutex when this thread can make progress itself.
+            // Skip a busy queue above. Serialize admission with workers going
+            // idle so a transient lock collision cannot lose every helper.
             bool wake = false;
             {
-                std::unique_lock lock(mutex, std::try_to_lock);
-                if (lock.owns_lock() && !stopping && PendingLocked() == 0 && running < workerCount) {
+                std::lock_guard lock(mutex);
+                if (!stopping && PendingLocked() == 0 && running < workerCount) {
                     shared->toWake = std::min({helpers, workerCount - running, capacity}) - 1;
                     jobs.emplace_back(Helper{shared});
+                    PublishDepth();
                     wake = true;
                 }
             }
@@ -302,11 +309,7 @@ namespace perlin {
             shared->Drain();
             // The caller can finish even while unrelated work occupies every
             // worker. Late helpers see closed before touching the caller's body.
-            std::unique_lock lock(shared->m);
-            shared->closed = true;
-            shared->cv.wait(lock, [&] {
-                return shared->active == 0;
-            });
+            shared->Close();
             if (shared->error)
                 std::rethrow_exception(shared->error);
         }
@@ -330,16 +333,57 @@ namespace perlin {
     private:
         struct Loop {
             ThreadPool* pool = nullptr;
-            size_t toWake = 0; // helpers that may still join, under the mutex of the pool
+            // Writes are serialized by the pool mutex. The last helpers can
+            // skip that mutex entirely once all slots have been assigned.
+            std::atomic<size_t> toWake{0};
             const std::function<void(size_t)>* body = nullptr;
             size_t count = 0, grain = 0, ranges = 0;
             std::atomic<size_t> next{0};
             std::atomic<bool> cancelled{false};
-            size_t active = 0;
-            bool closed = false;
             std::exception_ptr error;
-            std::mutex m;
-            std::condition_variable cv;
+            // The low bit closes admission. A helper must acquire its lease before reading body.
+            // A single modification order prevents late helpers racing the caller's return.
+            std::atomic<size_t> leases{0};
+#if !defined(__cpp_lib_atomic_wait) || defined(__EMSCRIPTEN__) || defined(__APPLE__)
+            std::mutex waitMutex;
+            std::condition_variable finished;
+#endif
+            bool Enter() {
+                auto state = leases.load(std::memory_order_relaxed);
+                while (!(state & 1)) {
+                    if (leases.compare_exchange_weak(state, state + 2, std::memory_order_acquire,
+                                                    std::memory_order_relaxed))
+                        return true;
+                }
+                return false;
+            }
+            void Leave() {
+                if (leases.fetch_sub(2, std::memory_order_acq_rel) != 3)
+                    return;
+#if defined(__cpp_lib_atomic_wait) && !defined(__EMSCRIPTEN__) && !defined(__APPLE__)
+                leases.notify_one();
+#else
+                std::lock_guard lock(waitMutex);
+                finished.notify_one();
+#endif
+            }
+            void Close() {
+                const auto active = leases.fetch_or(1, std::memory_order_acq_rel);
+                if (!active)
+                    return;
+#if defined(__cpp_lib_atomic_wait) && !defined(__EMSCRIPTEN__) && !defined(__APPLE__)
+                auto state = active | 1;
+                while (state != 1) {
+                    leases.wait(state, std::memory_order_acquire);
+                    state = leases.load(std::memory_order_acquire);
+                }
+#else
+                std::unique_lock lock(waitMutex);
+                finished.wait(lock, [&] {
+                    return leases.load(std::memory_order_acquire) == 1;
+                });
+#endif
+            }
 
             bool Done() const {
                 return next.load(std::memory_order_relaxed) >= ranges;
@@ -356,9 +400,7 @@ namespace perlin {
                             (*body)(i);
                     }
                 } catch (...) {
-                    cancelled.store(true, std::memory_order_relaxed);
-                    std::lock_guard lock(m);
-                    if (!error)
+                    if (!cancelled.exchange(true, std::memory_order_relaxed))
                         error = std::current_exception();
                 }
             }
@@ -370,19 +412,14 @@ namespace perlin {
             std::shared_ptr<Loop> loop;
 
             void operator()() const {
-                if (loop->Done())
+                if (loop->Done() || loop->cancelled.load(std::memory_order_relaxed))
                     return;
-                loop->pool->WakeMore(*this);
-                {
-                    std::lock_guard lock(loop->m);
-                    if (loop->closed || loop->Done())
-                        return;
-                    ++loop->active;
-                }
+                if (loop->toWake.load(std::memory_order_relaxed))
+                    loop->pool->WakeMore(*this);
+                if (!loop->Enter())
+                    return;
                 loop->Drain();
-                std::lock_guard lock(loop->m);
-                if (--loop->active == 0 && loop->closed)
-                    loop->cv.notify_one();
+                loop->Leave();
             }
         };
         void WakeMore(const Helper& helper) {
@@ -392,15 +429,22 @@ namespace perlin {
                 const size_t taken = running + PendingLocked();
                 if (stopping || taken >= workerCount || PendingLocked() >= capacity)
                     return;
-                wake = std::min(
-                    {helper.loop->toWake, workerCount - taken, capacity - PendingLocked(), size_t{2}});
+                const auto remaining = helper.loop->toWake.load(std::memory_order_relaxed);
+                if (!remaining || helper.loop->Done() || helper.loop->cancelled.load(std::memory_order_relaxed))
+                    return;
+                wake = std::min({remaining, workerCount - taken, capacity - PendingLocked(), size_t{2}});
                 for (size_t i = 0; i < wake; ++i) {
                     jobs.push_back(helper);
-                    --helper.loop->toWake;
+                    helper.loop->toWake.store(remaining - i - 1, std::memory_order_relaxed);
                 }
+                if (wake)
+                    PublishDepth();
             }
             for (size_t i = 0; i < wake; ++i)
                 cv.notify_one();
+        }
+        void PublishDepth() {
+            publishedDepth.store(PendingLocked(), std::memory_order_relaxed);
         }
         size_t PendingLocked() const {
             return jobs.size() + urgentJobs.size();
@@ -420,7 +464,8 @@ namespace perlin {
             currentPool = previous;
             {
                 std::lock_guard lock(mutex);
-                --running;
+                if (--running || PendingLocked())
+                    return;
             }
             idle.notify_all();
         }
@@ -433,6 +478,7 @@ namespace perlin {
             unsigned urgentBurst = 0;
             for (;;) {
                 std::function<void()> job;
+                bool notifyProducer;
                 {
                     std::unique_lock lock(mutex);
                     cv.wait(lock, [&] {
@@ -444,10 +490,13 @@ namespace perlin {
                     auto& queue = urgent ? urgentJobs : jobs;
                     job = std::move(queue.front());
                     queue.pop_front();
+                    notifyProducer = waitingProducers != 0;
+                    PublishDepth();
                     ++running;
                     urgentBurst = urgent ? std::min(urgentBurst + 1, 4u) : 0;
                 }
-                space.notify_one();
+                if (notifyProducer)
+                    space.notify_one();
                 Execute(std::move(job));
             }
         }
@@ -456,13 +505,14 @@ namespace perlin {
         bool background, performanceCores;
         std::string name;
         std::vector<std::thread> workers;
-        size_t workerCount = 0, running = 0;
+        size_t workerCount = 0, running = 0, waitingProducers = 0;
         inline static thread_local ThreadPool* currentPool = nullptr;
         std::deque<std::function<void()>> jobs, urgentJobs;
         mutable std::mutex mutex;
         std::mutex stopMutex;
         std::condition_variable cv, space, idle;
         std::atomic<size_t> failures{0};
-        bool stopping = false;
+        std::atomic<size_t> publishedDepth{0};
+        std::atomic<bool> stopping{false};
     };
 }

@@ -1,4 +1,5 @@
 #include "client/systems/renderer/gpu/passes/UiMeshUpdate.hpp"
+#include "client/systems/renderer/gpu/passes/InstanceCoalescing.hpp"
 #include <conduit/instance_stream.hpp>
 #include "client/systems/renderer/gpu/passes/UiBounds.hpp"
 #include "client/systems/renderer/gpu/pack/PackHandPolicy.hpp"
@@ -1248,6 +1249,11 @@ namespace perlin {
                 draw.depth && draw.depthWrite && draw.colorWrite && !draw.scissor && !draw.alphaToCoverage &&
                 (draw.depthFunc == DepthFunc::Less || draw.depthFunc == DepthFunc::LessEqual);
             queued.afterOpaque = view == View::Entity && !queued.reorderable && draw.depth && !draw.scissor;
+            if (flat && ranged && first && !javaActive && !packActive && !PackRunning()) {
+                auto& draws = views[static_cast<size_t>(view)].draws;
+                if (draws.size() > 1 && gpu::JoinHudTriangles(draws[draws.size() - 2], queued))
+                    draws.pop_back();
+            }
         }
     }
 

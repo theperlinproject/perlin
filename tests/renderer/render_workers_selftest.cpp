@@ -221,3 +221,23 @@ TEST(RenderWorkers, CallersOnlyDoTheirOwnWork) {
     EXPECT_EQ(order[0], 1);
     EXPECT_EQ(order[4], 0);
 }
+
+TEST(RenderWorkers, ExceptionsCloseHelperAdmissionBeforeReturn) {
+    perlin::ThreadPool pool(4, false, "loop-test", false, 16);
+    for (int trial = 0; trial < 200; ++trial) {
+        std::atomic<int> active{0};
+        EXPECT_THROW(pool.ParallelFor(512, [&](size_t i) {
+            if (i == 17)
+                throw 17;
+            ++active;
+            std::this_thread::yield();
+            --active;
+        }), int);
+        EXPECT_EQ(active.load(), 0);
+    }
+    pool.WaitIdle();
+    EXPECT_EQ(pool.Pending(), 0u);
+    EXPECT_EQ(pool.TryAvailable(), pool.Capacity());
+    pool.Stop();
+    EXPECT_EQ(pool.Available(), 0u);
+}

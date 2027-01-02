@@ -71,6 +71,7 @@ namespace perlin::gpu {
         if (ops.size() >= kModMaxPendingOps)
             return false;
         ops.push_back(std::move(op));
+        pendingOps.store(true, std::memory_order_release);
         return true;
     }
 
@@ -926,6 +927,7 @@ namespace perlin::gpu {
         op.plugin = plugin;
         op.generation = generation;
         ops.push_back(std::move(op));
+        pendingOps.store(true, std::memory_order_release);
     }
 
     bool ModGpuHub::HasPlugin(const std::string& plugin) const {
@@ -958,7 +960,9 @@ namespace perlin::gpu {
         plugins.clear();
         layers.clear();
         layerCache = {};
+        layerFlags.store(0, std::memory_order_release);
         ops.clear();
+        pendingOps.store(false, std::memory_order_release);
         readbacks.clear();
         info.available = false;
     }
@@ -971,33 +975,48 @@ namespace perlin::gpu {
     }
 
     void ModGpuHub::Drain(std::vector<ModOp>& out) {
+        if (!pendingOps.load(std::memory_order_acquire)) {
+            out.clear();
+            return;
+        }
         std::lock_guard lock(mutex);
         out.swap(ops);
         ops.clear();
+        pendingOps.store(false, std::memory_order_release);
+    }
+
+    unsigned ModGpuHub::LayerFlags() const {
+        unsigned flags = layerFlags.load(std::memory_order_acquire);
+        if (flags != dirtyLayers)
+            return flags;
+        std::lock_guard lock(mutex);
+        flags = 0;
+        for (const auto& entry : layers) {
+            const auto& layer = entry.second;
+            if (!layer.visible)
+                continue;
+            flags |= 1u << static_cast<unsigned>(layer.stage);
+            if (layer.stage == ModStage::UnderHud && layer.stream && layer.stream->samplesWorldDepth)
+                flags |= worldDepth;
+        }
+        layerFlags.store(flags, std::memory_order_release);
+        return flags;
     }
 
     bool ModGpuHub::NeedsWorldDepth() const {
-        std::lock_guard lock(mutex);
-        return std::ranges::any_of(layers, [](const auto& entry) {
-            const auto& layer = entry.second;
-            return layer.visible && layer.stage == ModStage::UnderHud && layer.stream &&
-                   layer.stream->samplesWorldDepth;
-        });
+        return (LayerFlags() & worldDepth) != 0;
     }
 
     bool ModGpuHub::AnyLayers() const {
-        std::lock_guard lock(mutex);
-        return std::ranges::any_of(layers, [](const auto& pair) {
-            return pair.second.visible;
-        });
+        return LayerFlags() != 0;
     }
 
     std::shared_ptr<const ModGpuHub::LayerList> ModGpuHub::SnapshotLayers(ModStage stage) {
-        std::lock_guard lock(mutex);
         static const auto empty = std::make_shared<const LayerList>();
         const auto idx = static_cast<size_t>(stage);
-        if (idx >= layerCache.size())
+        if (idx >= layerCache.size() || !(LayerFlags() & (1u << idx)))
             return empty;
+        std::lock_guard lock(mutex);
         auto& cache = layerCache[idx];
         if (cache)
             return cache;
@@ -1011,6 +1030,7 @@ namespace perlin::gpu {
             snapshot->push_back(it->second);
             if (it->second.once) {
                 consumedOnce = true;
+                layerFlags.store(dirtyLayers, std::memory_order_release);
                 it = layers.erase(it);
             } else
                 ++it;

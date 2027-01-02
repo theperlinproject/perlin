@@ -16,6 +16,8 @@ namespace {
         uint32_t indirectDraws = 0, countBuffer = 0, instanceCount = 1;
         bool scissor = false, builtinInstances = true, compactParticles = false, cullable = false;
         float bounds[4]{};
+        uint32_t runCount = 0;
+        int32_t baseVertex = 0;
         struct {
             int x = 0, y = 0, width = 0, height = 0;
         } rect;
@@ -256,4 +258,48 @@ TEST(FpsV3, BestFit) {
     arena.Free(0, 32);
     EXPECT_EQ(arena.BestFitSize(32), 32);
     EXPECT_EQ(arena.BestFitSize(33), 64);
+}
+
+TEST(FpsV3, AdjacentHudTrianglesRequireIdenticalState) {
+    Draw a, b;
+    b.first = 6;
+    EXPECT_TRUE(gpu::JoinHudTriangles(a, b));
+    EXPECT_EQ(a.count, 12u);
+    b.first = 12;
+    for (int change = 0; change < 10; ++change) {
+        Draw other = b;
+        switch (change) {
+        case 0: other.first++; break;
+        case 1: other.textures++; break;
+        case 2: other.scissor = true; break;
+        case 3: other.instanceOffset++; break;
+        case 4: other.baseVertex++; break;
+        case 5: other.builtinInstances = false; break;
+        case 6: other.uniformChunk++; break;
+        case 7: other.indirectDraws++; break;
+        case 8: other.count = 4; break;
+        case 9: other.vertexOffset++; break;
+        }
+        EXPECT_FALSE(gpu::JoinHudTriangles(a, other));
+        EXPECT_EQ(a.count, 12u);
+    }
+}
+
+TEST(FpsV3, UploadFailureReplaysOnlyTheRequestedIndirectCommands) {
+    struct Entry {
+        uint32_t command[5];
+        float bounds[4]{};
+    };
+    const Entry source[]{{{3, 2, 1, 0, 0}}, {{6, 4, 12, 17, 3}}, {{18, 7, 9, 1, 23}}};
+    std::vector<std::array<int64_t, 5>> draws;
+    const auto emit = [&](auto... args) { draws.push_back({int64_t(args)...}); };
+    const auto entries = std::span<const Entry>(source);
+    EXPECT_TRUE(gpu::ReplayUiArguments(entries, 20, 2, emit));
+    EXPECT_FALSE(gpu::ReplayUiArguments(entries, 4, 2, emit));
+    EXPECT_FALSE(gpu::ReplayUiArguments(entries, 40, 2, emit));
+    EXPECT_FALSE(gpu::ReplayUiArguments(entries, UINT64_MAX, 1, emit));
+    ASSERT_EQ(draws.size(), 2u);
+    for (size_t i = 0; i < 2; ++i)
+        for (size_t k = 0; k < 5; ++k)
+            EXPECT_EQ(draws[i][k], source[i + 1].command[k]);
 }

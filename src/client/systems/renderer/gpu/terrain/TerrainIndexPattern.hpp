@@ -33,6 +33,23 @@ namespace perlin::gpu {
         const size_t minimumBatchSize = dx12 ? 4u : 2u;
         return multi && count >= minimumBatchSize && count <= limit;
     }
+    // An oversized page still needs only ceil(count / limit) submissions. Keep
+    // each command at its original position in one contiguous argument upload.
+    constexpr bool PlanCpuIndirect(size_t count, bool multi, bool dx12, uint32_t limit) noexcept {
+        return BatchCpuTerrainRuns(std::min<size_t>(count, limit), multi, dx12, limit);
+    }
+
+    template <class Submit>
+    void SubmitIndirectRanges(size_t count, uint32_t limit, Submit submit) {
+        if (!limit)
+            return;
+        for (size_t first = 0; first < count;) {
+            const auto n = static_cast<uint32_t>(std::min<size_t>(count - first, limit));
+            submit(first, n);
+            first += n;
+        }
+    }
+
     // ES 3.2 guarantees base-vertex drawing. Keep indirect commands unchanged
     // because some ES multi-draw extensions reserve the base-vertex field.
     constexpr bool GlesBaseVertex(uint32_t version) {
@@ -109,6 +126,18 @@ namespace perlin::gpu {
         if (CanUseLocalCpuRun(first, end - first))
             return {group, first, true};
         return {};
+    }
+
+    // Two tiny direct runs can share a single local index upload. Cap the
+    // copy independently of the frame budget and preserve back-to-front order.
+    template <class Run>
+    constexpr TransientQuadBatch PlanDirectPair(std::span<const Run> runs, uint32_t patternSize,
+                                                uint32_t byteBudget, bool limited) {
+        if (runs.size() != 2)
+            return {};
+        const auto bytes = std::min(byteBudget, limited ? 48u : 192u);
+        const auto group = GatherableRuns(runs, patternSize, bytes / sizeof(uint16_t));
+        return group.runs == 2 ? PlanLocalQuads(runs, group) : TransientQuadBatch{};
     }
 
     // Never split one draw into several just to use smaller indices.
@@ -209,11 +238,17 @@ namespace perlin::gpu {
         uint64_t vertexOffset;
     };
 
+    struct BlendSavings {
+        size_t minSpans = 32;
+        uint64_t maxBytesPerSavedDraw = UINT64_MAX;
+    };
+
     // Preserve primitive order across pages. A change of vertex layout or the
     // end of the shared quad pattern starts a fresh draw at the next vertex.
     template <class Run, class PageStride>
     uint64_t PlanBlendedTerrain(std::span<const Run> runs, uint32_t patternSize, uint64_t budget,
-                                bool requireSavings, PageStride strideFor, std::vector<BlendBatch>& batches) {
+                                bool requireSavings, PageStride strideFor, std::vector<BlendBatch>& batches,
+                                BlendSavings savings = {}) {
         batches.clear();
         uint64_t bytes = 0;
         size_t spans = 0;
@@ -239,7 +274,9 @@ namespace perlin::gpu {
         }
         // Even indirect draws need a new binding at each page boundary.
         // Leave small or already well-batched streams on their original path.
-        if (requireSavings && (spans < 32 || batches.size() > spans / 4)) {
+        if (requireSavings && (spans < savings.minSpans || batches.size() > spans / 4 ||
+                               spans <= batches.size() ||
+                               bytes / (spans - batches.size()) > savings.maxBytesPerSavedDraw)) {
             batches.clear();
             return 0;
         }

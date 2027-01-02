@@ -543,17 +543,21 @@ namespace perlin::gpu {
     bool JavaPack::DrawLayers(conduit::command_list& list, const char* programName,
                               std::initializer_list<RenderLayer> layers, bool translucent, bool shadow,
                               int stage, float alphaRef) {
-        bool any = false;
         if (trace)
             std::fprintf(stderr, "[jshader] draw %s shadow=%d runs: solid %zu cutout %zu translucent %zu\n",
                          programName, shadow ? 1 : 0, layerRuns[0].size(), layerRuns[1].size(),
                          layerRuns[2].size());
-        for (RenderLayer layer : layers) {
-            const auto& list2 =
-                shadow ? shadowRuns[static_cast<size_t>(layer)] : layerRuns[static_cast<size_t>(layer)];
-            any = any || !list2.empty() || (!shadow && HasGpuRuns(layer));
+        // Prepare the first live layer once. Its draw list stays valid until
+        // the next layer, including when the first few pages are invisible.
+        auto first = layers.begin();
+        bool firstGpu = false;
+        for (; first != layers.end(); ++first) {
+            const auto slot = static_cast<size_t>(*first);
+            firstGpu = !shadow && PrepareGpuRuns(*first);
+            if (firstGpu || !(shadow ? shadowRuns[slot] : layerRuns[slot]).empty())
+                break;
         }
-        if (!any)
+        if (first == layers.end())
             return true;
         Program* p = GetProgram(programName, false, nullptr, nullptr, conduit::format::unknown,
                                 AlphaFor(programName, alphaRef));
@@ -628,10 +632,11 @@ namespace perlin::gpu {
         }
         list.set_bind_group(1, textures);
         BindStorage(list, *p);
-        for (RenderLayer layer : layers) {
+        for (auto it = first; it != layers.end(); ++it) {
+            const RenderLayer layer = *it;
             const auto& runList =
                 shadow ? shadowRuns[static_cast<size_t>(layer)] : layerRuns[static_cast<size_t>(layer)];
-            const bool gpuRuns = !shadow && HasGpuRuns(layer);
+            const bool gpuRuns = it == first ? firstGpu : !shadow && PrepareGpuRuns(layer);
             if (runList.empty() && !gpuRuns)
                 continue;
             PipeState ls = st;
@@ -676,7 +681,7 @@ namespace perlin::gpu {
         return !frameIncomplete;
     }
 
-    bool JavaPack::HasGpuRuns(RenderLayer layer) {
+    bool JavaPack::PrepareGpuRuns(RenderLayer layer) {
         if (gpuTerrain && GpuTerrain::Handles(layer)) {
             gpuTerrain->Draws(layer, lateTerrain, gpuDraws);
             return !gpuDraws.empty();
@@ -688,7 +693,6 @@ namespace perlin::gpu {
         constexpr uint32_t stride = sizeof(conduit::draw_indexed_indirect_command);
         if (gpuTerrain) {
             const bool local = gpuTerrain->LocalIndices();
-            gpuTerrain->Draws(layer, lateTerrain, gpuDraws);
             for (const auto& d : gpuDraws) {
                 const auto vb = meshes.Extension(d.page);
                 const auto ib = local ? meshes.LocalIndices() : meshes.Indices(d.page, layer);

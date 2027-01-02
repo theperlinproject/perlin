@@ -232,6 +232,7 @@ namespace perlin::gpu {
         const bool recordChanges = !dirtyRanges.empty();
         if (recordChanges) {
             nearPlan.Invalidate();
+            shadowPlan.Invalidate();
             if (!std::ranges::is_sorted(dirtyRanges))
                 std::ranges::sort(dirtyRanges);
             uint32_t from = dirtyRanges[0].first, to = from + dirtyRanges[0].second;
@@ -370,7 +371,11 @@ namespace perlin::gpu {
         const auto layers = static_cast<uint32_t>(kLayers.size());
         const auto solid = static_cast<uint32_t>(LayerSlot(RenderLayer::Solid));
         const bool spatial = nearFirst && entries.size() >= 1024;
-        const bool limitCommands = api == conduit::api::d3d12 && !graphPipeline && BucketFrustumEnabled();
+        const bool native = api == conduit::api::d3d12 || api == conduit::api::vulkan;
+        const bool limitPages = native && !graphPipeline && BucketFrustumEnabled();
+        const bool refine = limitPages && !LimitedIndirectBudget(gpu->Caps().adapter) &&
+                            !meshes->UnderMemoryPressure();
+        const bool limitCommands = limitPages && (api == conduit::api::d3d12 || refine);
         if (recordChanges || !BucketFrustumEnabled()) {
             if (spatial)
                 nearPlan.BuildSpatial(records, nearGrid, in.camera, bucketCount, layers, solid);
@@ -391,8 +396,10 @@ namespace perlin::gpu {
                 nearPlan.UpdateCommandBounds(records);
             }
         }
-        if (limitCommands && (spatial || (recordChanges && nearFirst)))
-            nearPlan.LimitByCells(nearGrid, in.frustum.planes, bucketCount);
+        // Streaming frames cannot reuse the per-column plan. The incremental
+        // grid also covers cutouts and views below the near/far split threshold.
+        if (limitPages && (spatial || (recordChanges && (nearFirst || (refine && entries.size() >= 64)))))
+            nearPlan.LimitByCells(nearGrid, in.frustum.planes, bucketCount, refine);
         static const bool allowOrder = !PERLIN_ENV("PERLIN_NO_TERRAIN_ORDER");
         const bool ordered =
             allowOrder && !graphPipeline && highWater >= kOrderedRecords &&
@@ -962,7 +969,14 @@ namespace perlin::gpu {
         std::memcpy(shadowPlanes, planes, sizeof(shadowPlanes));
         shadowFirst = static_cast<uint32_t>(uint64_t{highWater} * slice / slices);
         shadowEnd = static_cast<uint32_t>(uint64_t{highWater} * (slice + 1) / slices);
-        shadowPending = true;
+        shadowSlice = slice;
+        const bool limited = LimitedIndirectBudget(gpu->Caps().adapter);
+        if (BucketFrustumEnabled() && slices > 1 && !meshes->UnderMemoryPressure() &&
+            entries.size() <= (limited ? 4096u : 32768u))
+            shadowPlan.Build(entries, highWater, bucketCount, slices);
+        else
+            shadowPlan.Invalidate();
+        shadowPending = shadowEnd > shadowFirst;
     }
 
     void GpuTerrain::ShadowDraws(RenderLayer layer, std::vector<Draw>& out) const {
@@ -978,8 +992,10 @@ namespace perlin::gpu {
             d.page = b / static_cast<uint32_t>(kLayers.size());
             d.commandOffset = uint64_t{bucketBase[b]} * kCommandBytes;
             d.maxDraws = submission::DrawBound(bucketNeed[b], bucketCap[b]);
+            d.maxDraws = shadowPlan.Limit(shadowSlice, b, shadowPlanes, d.maxDraws);
             d.countOffset = (uint64_t{bucketCount} * 2 + b) * 4;
-            out.push_back(d);
+            if (d.maxDraws)
+                out.push_back(d);
         }
     }
 
@@ -1002,7 +1018,8 @@ namespace perlin::gpu {
                     d.maxDraws = nearPlan.CommandLimit(b, nearStream, d.maxDraws);
                 d.maxDraws = nearPlan.VisibleLimit(b, d.maxDraws);
                 d.countOffset = (uint64_t{nearStream ? 3u * bucketCount : late ? bucketCount : 0u} + b) * 4;
-                out.push_back(d);
+                if (d.maxDraws)
+                    out.push_back(d);
             }
         };
         // All near opaque pages precede all far pages. Cutout and late

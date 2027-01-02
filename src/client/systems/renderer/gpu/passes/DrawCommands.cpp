@@ -353,7 +353,8 @@ namespace perlin {
             return;
         }
         const bool dx12 = UseSmallDirectDraws();
-        if (gpu::BatchCpuTerrainRuns(runs.size(), multi, dx12, gpu.Caps().limits.max_indirect_draw_count)) {
+        const uint32_t limit = gpu.Caps().limits.max_indirect_draw_count;
+        if (gpu::PlanCpuIndirect(runs.size(), multi, dx12, limit)) {
             const gpu::RingSlice slice =
                 gpu.Ring(runs.size() * sizeof(conduit::draw_indexed_indirect_command), 16);
             if (slice.data) {
@@ -361,9 +362,11 @@ namespace perlin {
                 for (size_t i = 0; i < runs.size(); ++i)
                     cmds[i] = command(runs[i]);
                 dc.indirect = slice.buffer;
-                dc.indirectOffset = slice.offset;
-                dc.indirectDraws = static_cast<uint32_t>(runs.size());
-                draws.push_back(dc);
+                gpu::SubmitIndirectRanges(runs.size(), limit, [&](size_t first, uint32_t count) {
+                    dc.indirectOffset = slice.offset + first * sizeof(*cmds);
+                    dc.indirectDraws = count;
+                    draws.push_back(dc);
+                });
                 return;
             }
         }
@@ -516,21 +519,34 @@ namespace perlin {
 
     void RenderContext_rhi::BatchUiDraws(View view, bool cull) {
         std::vector<DrawCall>& draws = views[static_cast<size_t>(view)].draws;
-        if (draws.empty() ||
-            (draws.size() == 1 && !(cull && draws[0].cullable && draws[0].instanceCount > 1)))
+        if (draws.empty() || (draws.size() == 1 && !cull))
             return;
+        // Singletons and failed ring allocations bypass the compute shader.
+        // Test those bounds here instead of submitting an invisible direct draw.
+        Frustum directFrustum{};
+        if (cull)
+            directFrustum = Frustum::FromViewProjection(glm::make_mat4(frame.viewProjection));
         constexpr uint64_t kInst = sizeof(gpu::UiInstance);
-        const auto batchable = [](const DrawCall& d) {
-            return !d.compactParticles && d.instances && d.indices && !d.indirectDraws &&
-                   d.instanceCount != 0 && d.indexType == conduit::index_type::u32 &&
-                   d.vertexOffset % sizeof(UiVertex) == 0 && d.indexOffset % 4 == 0 &&
-                   d.instanceOffset % kInst == 0;
+        const auto limit = gpu.Caps().limits.max_indirect_draw_count;
+        if (!limit)
+            return;
+        const bool allowPlain = NormalizeDirectOffsets() && !javaActive && !packActive && !PackRunning();
+        const auto batchable = [&](const DrawCall& d) {
+            if (d.compactParticles || !d.indices || d.indirectDraws || d.runCount || d.baseVertex ||
+                !d.instanceCount || !d.count)
+                return false;
+            if (!d.instances && !(allowPlain && d.builtinUiOffsets && !d.builtinInstances))
+                return false;
+            const uint32_t stride = d.indexType == conduit::index_type::u16 ? 2u : 4u;
+            return gpu::NormalizeDirectDraw(d.vertexOffset, sizeof(UiVertex), d.indexOffset, stride,
+                                            d.first, d.count, d.instanceOffset, d.instances ? kInst : 0,
+                                            d.instanceCount).valid;
         };
         const auto same = [](const DrawCall& a, const DrawCall& b) {
             return a.pipeline == b.pipeline && a.uniformChunk == b.uniformChunk &&
                    a.uniformOffset == b.uniformOffset && a.textures == b.textures &&
                    a.vertices == b.vertices && a.indices == b.indices && a.instances == b.instances &&
-                   a.scissor == b.scissor &&
+                   a.indexType == b.indexType && a.scissor == b.scissor &&
                    (!a.scissor || (a.rect.x == b.rect.x && a.rect.y == b.rect.y &&
                                    a.rect.width == b.rect.width && a.rect.height == b.rect.height));
         };
@@ -538,6 +554,10 @@ namespace perlin {
         // input. Keep the view's allocation for subsequent frames.
         size_t written = 0;
         const auto retain = [&](size_t index) {
+            const auto& draw = draws[index];
+            if (cull && draw.builtinInstances && draw.cullable &&
+                gpu::SphereOutside(directFrustum.planes, draw.bounds))
+                return;
             if (written != index)
                 draws[written] = std::move(draws[index]);
             ++written;
@@ -545,7 +565,7 @@ namespace perlin {
         for (size_t i = 0; i < draws.size();) {
             size_t j = i + 1;
             if (batchable(draws[i]))
-                while (j < draws.size() && batchable(draws[j]) && same(draws[i], draws[j]))
+                while (j < draws.size() && j - i < limit && same(draws[i], draws[j]) && batchable(draws[j]))
                     j++;
             const size_t n = j - i;
             if (n < 2 && !(cull && batchable(draws[i]) && draws[i].cullable && draws[i].instanceCount > 1)) {
@@ -553,7 +573,7 @@ namespace perlin {
                 i = j;
                 continue;
             }
-            bool cullRun = cull;
+            bool cullRun = cull && draws[i].instances;
             for (size_t k = i; k < j && cullRun; k++)
                 cullRun = draws[k].cullable;
             DrawCall merged = draws[i];
@@ -565,7 +585,8 @@ namespace perlin {
             const auto command = [&](const DrawCall& d, uint32_t* c) {
                 c[0] = d.count;
                 c[1] = d.instanceCount;
-                c[2] = static_cast<uint32_t>(d.indexOffset / 4) + d.first;
+                const uint32_t stride = d.indexType == conduit::index_type::u16 ? 2u : 4u;
+                c[2] = static_cast<uint32_t>(d.indexOffset / stride) + d.first;
                 c[3] = static_cast<uint32_t>(d.vertexOffset / sizeof(UiVertex));
                 c[4] = static_cast<uint32_t>(d.instanceOffset / kInst);
             };
@@ -605,10 +626,9 @@ namespace perlin {
         const uint64_t align = std::max<uint64_t>(256, gpu.Caps().limits.storage_buffer_alignment);
         const uint64_t bytes = uiCull.entries.size() * sizeof(UiCullEntry);
         const gpu::RingSlice slice = gpu.Ring(bytes, align);
-        if (!slice.data) {
-            uiCull.entries.clear();
+        // Retain the CPU commands until a dispatch has been recorded.
+        if (!slice.data)
             return;
-        }
         std::memcpy(slice.data, uiCull.entries.data(), bytes);
         conduit::bind_group_entry entries[2] = {};
         entries[0].binding = 0;
@@ -637,8 +657,8 @@ namespace perlin {
             list.dispatch((push.count + 63) / 64, 1, 1);
             list.barrier(conduit::buffer_barrier{uiCull.output, conduit::state::shader_write,
                                                  conduit::state::indirect_argument});
+            uiCull.entries.clear();
         }
-        uiCull.entries.clear();
     }
 
     void RenderContext_rhi::Submit(View view, const DrawState& state, const Source& vertices,
@@ -666,7 +686,7 @@ namespace perlin {
         const bool counted = gpu.Caps().features.draw_indirect_count && CountedIndirect();
         const uint32_t indirectLimit = gpu.Caps().limits.max_indirect_draw_count;
         // Built-in shaders do not consume draw ID. Runtime shader packs may do so.
-        const bool merge = draws.size() > 1 && !javaActive && !packActive && !PackRunning() && !counted &&
+        const bool merge = draws.size() > 1 && !javaActive && !packActive && !PackRunning() &&
                            UseMultiDraw() && !PERLIN_ENV("PERLIN_NO_INDIRECT_MERGE") &&
                            !diagnostics::Profile().views;
         static const char* skipPipe = std::getenv("PERLIN_SKIP_PIPE");
@@ -766,7 +786,10 @@ namespace perlin {
                 list.set_scissor({0, 0, gpu.TargetWidth(), gpu.TargetHeight()});
                 scissored = false;
             }
-            if (drawCount && dc.countBuffer)
+            if (drawCount && !uiCull.entries.empty() && dc.indirect == uiCull.output) {
+                gpu::ReplayUiArguments(std::span<const UiCullEntry>(uiCull.entries), dc.indirectOffset,
+                                       drawCount, [&](auto... args) { list.draw_indexed(args...); });
+            } else if (drawCount && dc.countBuffer)
                 list.draw_indexed_indirect_count(dc.indirect, dc.indirectOffset, dc.countBuffer,
                                                  dc.countOffset, drawCount,
                                                  sizeof(conduit::draw_indexed_indirect_command));

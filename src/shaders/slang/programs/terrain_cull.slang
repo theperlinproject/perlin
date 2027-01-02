@@ -351,6 +351,16 @@ uint visibleFaces(SectionRecord r)
     return mask;
 }
 
+// All occlusion paths must agree on history, including compact indirect
+// dispatch. Reject only masks for which emit is guaranteed to do no work.
+bool survivesOcclusionInput(SectionRecord r)
+{
+    if (!survivesCoarse(r))
+        return false;
+    uint occupied = (r.flags >> 1) & 0x7Fu;
+    return (r.flags >> 8) == 0u || (occupied & visibleFaces(r)) != 0u;
+}
+
 bool reserveCommands(SectionRecord r, bool late, uint needed, out uint at)
 {
     uint2 b = buckets[r.bucket];
@@ -574,7 +584,7 @@ void csMain(uint3 id : SV_DispatchThreadID)
                 }
             }
             SectionRecord candidate = unpackSection(records[i]);
-            if (!survivesCoarse(candidate))
+            if (!survivesOcclusionInput(candidate))
             {
                 if (visibility[i] != 0u)
                     visibility[i] = 0u;
@@ -653,7 +663,7 @@ void csMain(uint3 id : SV_DispatchThreadID)
     SectionRecord r = unpackSection(records[i]);
     bool alive = true;
     if (!(push.mode == 2u && reuseCoarse && was == kEarlyAccepted))
-        alive = survivesCoarse(r);
+        alive = push.mode == 0u ? survivesCoarse(r) : survivesOcclusionInput(r);
     if (push.mode == 0u || push.mode == 1u)
     {
         if (push.mode == 1u && reuseCoarse && (!alive || previous != kEarlyAccepted))

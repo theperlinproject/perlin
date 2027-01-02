@@ -8,6 +8,7 @@ TEST(ModGpuHubPolicy, SharesLayersAndMergesWrites) {
     namespace S = perlin::gpu::stream;
     auto& hub = ModGpuHub::Instance();
     hub.RendererUp({});
+    EXPECT_TRUE(hub.SnapshotLayers(ModStage::Overlay)->empty());
     const std::string plugin = "test";
     S::Writer writer;
     writer.add(S::Cmd::Draw, S::Draw{3, 1, 0, 0});
@@ -45,6 +46,7 @@ TEST(ModGpuHubPolicy, SharesLayersAndMergesWrites) {
     EXPECT_EQ(hub.Submit(plugin, "depth", ModStage::UnderHud, 0, true, sample), HubStatus::Ok);
     EXPECT_TRUE(hub.NeedsWorldDepth());
     EXPECT_EQ(hub.SnapshotLayers(ModStage::UnderHud)->size(), 1);
+    EXPECT_TRUE(hub.SnapshotLayers(ModStage::UnderHud)->empty());
     EXPECT_FALSE(hub.NeedsWorldDepth());
 
     ModBufferDesc desc;
@@ -119,6 +121,7 @@ TEST(ModGpuHubPolicy, SharesLayersAndMergesWrites) {
     }
     EXPECT_EQ(hub.Submit(plugin, "c", ModStage::Overlay, 0, false, commands), HubStatus::Ok);
     hub.DropPlugin(plugin);
+    EXPECT_FALSE(hub.AnyLayers());
     EXPECT_TRUE(hub.SnapshotLayers(ModStage::Overlay)->empty());
     hub.RendererDown();
 }

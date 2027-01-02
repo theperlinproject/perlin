@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/terrain/TerrainBounds.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainRecordSummary.hpp"
 #include <algorithm>
 #include <array>
@@ -165,15 +166,15 @@ namespace perlin::gpu {
                 b.visibleLimit = UINT32_MAX;
                 if (!b.count)
                     continue;
-                if (b.finite && planes && Outside(b, planes))
+                if (b.finite && planes && OutsideTerrainBounds(b, planes))
                     continue;
                 // ExecuteIndirect can reserve work for MaxCommandCount even
                 // when the GPU counter is small. A solid run bounds every
                 // section of one column. Both passes test these same planes.
-                if (limitCommands && planes && b.finite && b.streams.size() >= 16) {
+                if (limitCommands && planes && b.finite && b.streams.size() >= 2) {
                     uint64_t commands = 0;
                     for (const Stream& stream : b.streams)
-                        if (!Outside(stream, planes))
+                        if (!OutsideTerrainBounds(stream, planes))
                             commands += stream.commands;
                     if (!commands)
                         continue;
@@ -201,6 +202,8 @@ namespace perlin::gpu {
                 // Ambiguous buckets use the original per-record test. Only
                 // visit solid records of this bucket; stop once both are possible.
                 for (const Stream& stream : b.streams) {
+                    if (limitCommands && planes && OutsideTerrainBounds(stream, planes))
+                        continue;
                     AddStreams(records.subspan(stream.first, stream.count), static_cast<uint32_t>(i),
                                stream.lo, stream.hi, camera);
                     if (mayNear[i] && mayFar[i])
@@ -250,8 +253,9 @@ namespace perlin::gpu {
 
         // Streaming and large spatial views have no per-column stream list.
         // Apply the same conservative frustum test to groups of columns.
-        template <class Grid> void LimitByCells(Grid& grid, const float (*planes)[4], uint32_t buckets) {
-            if (limitGrid == &grid && limitRevision == grid.Revision() && cachedLimits.size() == buckets &&
+        template <class Grid>
+        void LimitByCells(Grid& grid, const float (*planes)[4], uint32_t buckets, bool refine = false) {
+            if (refine == refinedLimits && limitGrid == &grid && limitRevision == grid.Revision() && cachedLimits.size() == buckets &&
                 std::memcmp(limitPlanes.data(), planes, sizeof(limitPlanes)) == 0) {
                 cellLimits = cachedLimits;
                 return;
@@ -275,7 +279,7 @@ namespace perlin::gpu {
             grid.CountCommands(
                 [&](const auto& cell) {
                     if (!safe || !(cell.magnitude < 1e20f))
-                        return Outside(cell, planes);
+                        return OutsideTerrainBounds(cell, planes);
                     for (const auto& p : cull) {
                         const double support = p.w + p.x * (p.x >= 0 ? cell.hi[0] : cell.lo[0]) +
                                                p.y * (p.y >= 0 ? cell.hi[1] : cell.lo[1]) +
@@ -290,7 +294,8 @@ namespace perlin::gpu {
                         auto& total = cellLimits[bucket];
                         total = static_cast<uint32_t>(std::min<uint64_t>(UINT32_MAX, total + count));
                     }
-                });
+                }, refine);
+            refinedLimits = refine;
             limitGrid = &grid;
             limitRevision = grid.Revision();
             std::memcpy(limitPlanes.data(), planes, sizeof(limitPlanes));
@@ -358,7 +363,7 @@ namespace perlin::gpu {
                 mayDraw.resize(buckets);
                 for (uint32_t i = 0; i < buckets; ++i) {
                     const auto& b = bounds[i];
-                    mayDraw[i] = b.count && (!b.finite || !Outside(b, planes));
+                    mayDraw[i] = b.count && (!b.finite || !OutsideTerrainBounds(b, planes));
                 }
                 if (samePosition)
                     return;
@@ -419,7 +424,7 @@ namespace perlin::gpu {
             if (!valid || bucket >= bounds.size())
                 return true;
             const auto& b = bounds[bucket];
-            return b.count && (!b.finite || !planes || !Outside(b, planes));
+            return b.count && (!b.finite || !planes || !OutsideTerrainBounds(b, planes));
         }
 
     private:
@@ -429,6 +434,7 @@ namespace perlin::gpu {
         std::vector<SpatialLimit> spatialLimits;
         std::vector<uint32_t> cellLimits, cachedLimits;
         std::array<float, 24> limitPlanes{};
+        bool refinedLimits = false;
         const void* limitGrid = nullptr;
         uint64_t limitRevision = 0;
         bool spatial = false, spatialBounds = false;
@@ -468,26 +474,6 @@ namespace perlin::gpu {
             const float dy = std::max({lo[1] - c[1], c[1] - hi[1], 0.0f});
             const float dz = std::max({lo[2] - c[2], c[2] - hi[2], 0.0f});
             return dx * dx + dy * dy + dz * dz;
-        }
-        template <class Box> static bool Outside(const Box& b, const float (*planes)[4]) {
-            for (size_t i = 0; i < 6; ++i) {
-                const auto& p = planes[i];
-                double support = p[3], magnitude = std::abs(double(p[3]));
-                for (size_t axis = 0; axis < 3; ++axis) {
-                    const double term = double(p[axis]) * (p[axis] >= 0 ? b.hi[axis] : b.lo[axis]);
-                    support += term;
-                    // Bound the rounding error of *any* contained section,
-                    // not just the union's positive support vertex.
-                    magnitude += std::abs(double(p[axis])) *
-                                 std::max(std::abs(double(b.lo[axis])), std::abs(double(b.hi[axis])));
-                }
-                const double margin = magnitude * (32 * std::numeric_limits<float>::epsilon()) + 0.001;
-                // Keep near-plane and large-coordinate cancellation cases.
-                if (std::isfinite(margin) && magnitude < std::numeric_limits<float>::max() &&
-                    support < -margin)
-                    return true;
-            }
-            return false;
         }
         std::vector<Bounds> bounds;
         std::vector<uint8_t> mayNear, mayFar, mayDraw;

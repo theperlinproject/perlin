@@ -585,9 +585,28 @@ namespace perlin {
                               gpu::ForceGpuCull(PERLIN_ENV("PERLIN_GPU_ENTITIES"));
         const bool indirectUi = UseMultiDraw() && gpu.Caps().features.draw_indirect_first_instance;
         const auto entityLimit = gpu::IndirectPolicy(gpu.Caps().adapter).entity_cpu;
-        const bool cpuCull = cullEnabled && (CpuEntityFallback() || !indirectUi || noBatch ||
-                                             gpu::PreferCpuCull(candidates, entityLimit, forceGpu));
-        const bool noCull = !cullEnabled || cpuCull;
+        const bool canCompute = cullEnabled && !CpuEntityFallback() && indirectUi && !noBatch &&
+                                gpu.RingStorage() && !uiCull.failed;
+        bool compute = canCompute && !gpu::PreferCpuCull(candidates, entityLimit, forceGpu);
+        if (worldTuningFrame) {
+            const bool limited = gpu::LimitedIndirectBudget(gpu.Caps().adapter);
+            const bool eligible = acquired && canCompute && !forceGpu && !lastGpuWork.safeMode &&
+                                  !javaActive && !packActive && !PackRunning() && !frame.frameGenRequested &&
+                                  !offscreen && !meshes.UnderMemoryPressure() &&
+                                  (gpu.Api() == conduit::api::vulkan || gpu.Api() == conduit::api::d3d12) &&
+                                  gpu::CompareEntityCull(candidates, entityLimit, limited);
+            // Keep the trial baseline constant even when the candidate count
+            // oscillates around the crossover while the camera is stationary.
+            const bool chosen = tuner.Choose(gpu::Tunable::EntityCompute, eligible, !limited);
+            if (eligible && (tuner.Testing(gpu::Tunable::EntityCompute) ||
+                             tuner.Decided(gpu::Tunable::EntityCompute)))
+                compute = chosen;
+        }
+        const bool measureEntities = worldTuningFrame && tuner.Testing(gpu::Tunable::EntityCompute) &&
+                                     bool(tuner.Sample());
+        const auto prepStart = measureEntities ? StageClock::now() : StageClock::time_point{};
+        const bool cpuCull = cullEnabled && !compute;
+        const bool noCull = !compute;
         size_t entityDrawsIn = 0;
         if (acquired) {
             frame::ProfileScope prep(frame::Profiler::CommandRecording);
@@ -623,6 +642,7 @@ namespace perlin {
             if (!noBatch && !noGrouping && !javaActive && !packActive && !PackRunning())
                 GroupOpaqueDraws(View::Entity);
         }
+        const double prepMs = measureEntities ? StageMs(StageClock::now() - prepStart).count() : 0;
         if (acquired && frameAcquireEarly)
             image = frameImage;
         else if (acquired) {
@@ -736,14 +756,16 @@ namespace perlin {
         }
         {
             if (!noBatch && indirectUi) {
+                const auto batchStart = measureEntities ? StageClock::now() : StageClock::time_point{};
                 size_t worldDraws = views[static_cast<size_t>(View::Entity)].draws.size() +
                                     views[static_cast<size_t>(View::Late)].draws.size();
                 const bool cull = !noCull && worldDraws && gpu.RingStorage() && EnsureUiCull();
+                const uint32_t floor = gpu::LimitedIndirectBudget(gpu.Caps().adapter) ? 512u : 4096u;
                 const bool shrinkCull =
-                    gpu::BufferShrinkDue(uiCull.capacity, worldDraws, 0, 4096u, uiCull.lowFrames);
+                    gpu::BufferShrinkDue(uiCull.capacity, worldDraws, 0, floor, uiCull.lowFrames);
                 if ((cull && worldDraws > uiCull.capacity) || (shrinkCull && uiCull.output)) {
-                    uint64_t size = shrinkCull ? 4096u : std::max(uiCull.capacity, 4096u);
-                    const uint64_t need = shrinkCull ? std::max<uint64_t>(4096u, worldDraws * 2) : worldDraws;
+                    uint64_t size = shrinkCull ? floor : std::max(uiCull.capacity, floor);
+                    const uint64_t need = shrinkCull ? std::max<uint64_t>(floor, worldDraws * 2) : worldDraws;
                     const uint64_t max =
                         std::min<uint64_t>(UINT32_MAX, gpu.Caps().limits.max_buffer_size /
                                                            sizeof(conduit::draw_indexed_indirect_command));
@@ -768,6 +790,8 @@ namespace perlin {
                 uiCull.entries.clear();
                 for (View v : {View::Entity, View::Late})
                     BatchUiDraws(v, cull && uiCull.output);
+                if (measureEntities)
+                    tuner.SetEntityPrep(tunerSample, prepMs + StageMs(StageClock::now() - batchStart).count());
                 for (View v : {View::Hand, View::HudDoll, View::Doll, View::ExportUi})
                     BatchUiDraws(v, false);
                 if (indirectHud)

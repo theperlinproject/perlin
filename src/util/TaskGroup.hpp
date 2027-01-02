@@ -45,6 +45,14 @@ namespace perlin {
             std::unique_lock lock(mutex);
             if (closed)
                 return false;
+#if defined(__cpp_lib_move_only_function)
+            pending.emplace_back([owned = Task(std::forward<Fn>(task)), token = StopToken(stop)]() mutable {
+                if constexpr (std::is_invocable_v<Task&, StopToken>)
+                    owned(token);
+                else
+                    owned();
+            });
+#else
             auto owned = std::make_shared<Task>(std::forward<Fn>(task));
             pending.emplace_back([owned = std::move(owned), token = StopToken(stop)]() mutable {
                 if constexpr (std::is_invocable_v<Task&, StopToken>)
@@ -52,6 +60,7 @@ namespace perlin {
                 else
                     (*owned)();
             });
+#endif
             if (workers.size() < limit && pending.size() > workers.size() - running) {
                 try {
                     workers.emplace_back([this] {
@@ -64,6 +73,7 @@ namespace perlin {
                     }
                 }
             }
+            active.store(pending.size() + running, std::memory_order_release);
             lock.unlock();
             ready.notify_one();
             return true;
@@ -85,8 +95,7 @@ namespace perlin {
             workers.clear();
         }
         size_t Active() const {
-            std::lock_guard lock(mutex);
-            return pending.size() + running;
+            return active.load(std::memory_order_acquire);
         }
         size_t WorkerCount() const {
             std::lock_guard lock(mutex);
@@ -108,7 +117,7 @@ namespace perlin {
             NameThisThread("perlin-io");
             current = this;
             for (;;) {
-                std::function<void()> task;
+                Work task;
                 {
                     std::unique_lock lock(mutex);
                     ready.wait(lock, [&] {
@@ -130,6 +139,9 @@ namespace perlin {
                 {
                     std::lock_guard lock(mutex);
                     --running;
+                    active.store(pending.size() + running, std::memory_order_release);
+                    if (running || !pending.empty())
+                        continue;
                 }
                 idle.notify_all();
             }
@@ -139,7 +151,13 @@ namespace perlin {
         mutable std::mutex mutex;
         std::mutex shutdownMutex;
         std::condition_variable ready, idle;
-        std::deque<std::function<void()>> pending;
+#if defined(__cpp_lib_move_only_function)
+        using Work = std::move_only_function<void()>;
+#else
+        using Work = std::function<void()>;
+#endif
+        std::deque<Work> pending;
+        std::atomic<size_t> active{0};
         std::vector<std::thread> workers;
         size_t running = 0;
         std::atomic<size_t> failures{0};

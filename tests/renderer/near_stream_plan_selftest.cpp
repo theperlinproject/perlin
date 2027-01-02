@@ -1,3 +1,5 @@
+#include "client/systems/renderer/gpu/terrain/ShadowSlicePlan.hpp"
+#include "client/systems/renderer/gpu/terrain/FixedVisibility.hpp"
 // NearStreamPlan never skips a near/far terrain stream the cull shader could write.
 #include "client/systems/renderer/gpu/terrain/NearStreamPlan.hpp"
 #include "client/systems/renderer/gpu/terrain/NearStreamGrid.hpp"
@@ -319,7 +321,7 @@ TEST(NearStreamPlan, SpatialBoundsSurviveSwapRemovalCompactionAndReset) {
             ASSERT_EQ(actual.Far(b), expected.Far(b));
             ASSERT_EQ(actual.Near(b), expected.Near(b));
         }
-        actual.LimitByCells(grid, planes, 60);
+        actual.LimitByCells(grid, planes, 60, true);
         std::array<uint32_t, 60> needed{};
         for (const auto& r : records)
             if (perlin::FrustumVisible(planes, r.minX, r.minY, r.minZ, r.maxX, r.maxY, r.maxZ))
@@ -329,4 +331,146 @@ TEST(NearStreamPlan, SpatialBoundsSurviveSwapRemovalCompactionAndReset) {
             EXPECT_TRUE(!needed[b] || actual.MayDraw(b));
         }
     }
+}
+
+TEST(FixedVisibility, PreservesDrawIdsAndKeepsLodAndUncertainBounds) {
+    struct Section {
+        float minX = -2, minY = 0, minZ = 0, maxX = -1, maxY = 1, maxZ = 1;
+        int32_t chunkX = -5, chunkZ = -4;
+        uint32_t flags = 0, count = 6;
+    };
+    std::vector<Section> records(129);
+    perlin::gpu::FixedVisibility plan;
+    float planes[6][4]{{1, 0, 0, 0}};
+    auto prefix = [&](int radius) {
+        plan.Build(std::span<const Section>(records));
+        return plan.Prefix(129, planes, 0, 0, radius);
+    };
+    EXPECT_EQ(prefix(0), 0u);
+    records[92].maxX = 0;
+    EXPECT_EQ(prefix(0), 128u);
+    EXPECT_EQ(prefix(5), 0u);
+    EXPECT_EQ(prefix(6), 128u);
+    records.back().flags = 2;
+    records.back().minX = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_EQ(prefix(1), 129u);
+    records.back().flags |= 1;
+    EXPECT_EQ(prefix(1), 0u);
+    records[92].count = 0;
+    EXPECT_EQ(prefix(0), 0u);
+}
+
+TEST(FixedVisibility, PrefixContainsEveryShaderSurvivor) {
+    struct Section {
+        float minX, minY, minZ, maxX, maxY, maxZ;
+        int32_t chunkX, chunkZ;
+        uint32_t flags, count;
+    };
+    std::mt19937 random(37);
+    perlin::gpu::FixedVisibility plan;
+    std::vector<Section> records;
+    for (int trial = 0; trial < 30000; ++trial) {
+        const int x = int(random() % 3500000) - 1750000;
+        const int z = int(random() % 3500000) - 1750000;
+        const int radius = int(random() % 128);
+        float planes[6][4]{};
+        for (auto& p : planes) {
+            for (int j = 0; j < 3; ++j)
+                p[j] = float(int(random() % 2001) - 1000) * 0.001f;
+            p[3] = -(p[0] * x * 16 + p[2] * z * 16) + float(int(random() % 5000) - 2000);
+        }
+        records.resize(1 + random() % 400);
+        int cx = x, cz = z;
+        uint32_t required = 0;
+        for (uint32_t i = 0; i < records.size(); ++i) {
+            if (i % 64 == 0) {
+                cx = x + int(random() % 256) - 128;
+                cz = z + int(random() % 256) - 128;
+            }
+            const int a = cx + int(random() % 8), b = cz + int(random() % 8);
+            const float y = float(int(random() % 384) - 64);
+            auto& r = records[i];
+            r = {float(a * 16), y, float(b * 16), float(a * 16 + 16), y + 16, float(b * 16 + 16),
+                 a, b, uint32_t(random() % 300 == 0 ? 2 : random() % 9 == 0), uint32_t(random() % 10)};
+            if (!r.count || (r.flags & 1))
+                continue;
+            const int dx = std::max(0, std::abs(a - x) - 1), dz = std::max(0, std::abs(b - z) - 1);
+            if (radius && !(r.flags & 2) && dx * dx + dz * dz >= radius * radius)
+                continue;
+            bool visible = true;
+            for (const auto& p : planes)
+                if (p[0] * (p[0] >= 0 ? r.maxX : r.minX) + p[1] * (p[1] >= 0 ? r.maxY : r.minY) +
+                        p[2] * (p[2] >= 0 ? r.maxZ : r.minZ) + p[3] < 0)
+                    visible = false;
+            if (visible)
+                required = i + 1;
+        }
+        plan.Build(std::span<const Section>(records));
+        const auto count = static_cast<uint32_t>(records.size());
+        const auto prefix = plan.Prefix(count, planes, x, z, radius);
+        ASSERT_GE(prefix, required);
+        ASSERT_LE(prefix, count);
+    }
+}
+
+TEST(NearStreamPlan, RefinesMixedCellsWithoutReusingCoarseLimits) {
+    using namespace perlin::gpu;
+    std::vector<Rec> records{{0, -64, 0, 16, -32, 16, 0}, {0, 16, 0, 16, 32, 16, 1}};
+    auto blocks = Blocks(records);
+    NearStreamGrid<RecordBlock> grid;
+    for (auto& item : blocks)
+        grid.Add(item.second);
+    NearStreamPlan plan;
+    float planes[6][4]{{0, 1, 0, 0}};
+    plan.LimitByCells(grid, planes, 2, false);
+    EXPECT_TRUE(plan.MayDraw(0));
+    plan.LimitByCells(grid, planes, 2, true);
+    EXPECT_FALSE(plan.MayDraw(0));
+    EXPECT_TRUE(plan.MayDraw(1));
+    plan.LimitByCells(grid, planes, 2, false);
+    EXPECT_TRUE(plan.MayDraw(0));
+}
+
+TEST(NearStreamPlan, SplitStreamsIgnoreOffscreenColumns) {
+    using namespace perlin::gpu;
+    std::vector<Rec> records{{0, 0, 0, 16, 16, 16, 0}, {64, 0, 0, 80, 16, 16, 0}};
+    NearStreamPlan plan;
+    plan.Rebuild(Blocks(records), 2, 3, 3, 0);
+    const float camera[3]{};
+    float planes[6][4]{{1, 0, 0, -48}};
+    plan.Update(std::span<const Rec>(records), camera, true, planes, true);
+    EXPECT_FALSE(plan.Near(0));
+    EXPECT_TRUE(plan.Far(0));
+    planes[0][0] = -1;
+    planes[0][3] = 32;
+    plan.Update(std::span<const Rec>(records), camera, true, planes, true);
+    EXPECT_TRUE(plan.Near(0));
+    EXPECT_FALSE(plan.Far(0));
+}
+
+TEST(ShadowSlices, BoundsFollowHolesPartialRunsAndChangingLight) {
+    using namespace perlin::gpu;
+    ShadowSlicePlan plan;
+    float planes[6][4]{};
+    std::vector<Rec> records(11, {0, 0, 0, 16, 16, 16, 0});
+    records[10].bucket = 1;
+    const auto data = std::span<const Rec>(records);
+    std::vector<std::pair<int, RecordBlock>> blocks{{0, SummarizeRecords(data.subspan(1, 5), 1)},
+                                                    {1, SummarizeRecords(data.subspan(10), 10)}};
+    for (uint32_t parts = 1; parts <= 16; ++parts) {
+        plan.Build(blocks, 11, 2, parts);
+        for (uint32_t s = 0; s < parts; ++s) {
+            const auto first = 11 * s / parts, end = 11 * (s + 1) / parts;
+            EXPECT_EQ(plan.Limit(s, 0, planes, 1), uint32_t(first < end && first < 6 && end > 1));
+            EXPECT_EQ(plan.Limit(s, 1, planes, 1), uint32_t(first < end && end == 11));
+        }
+    }
+    plan.Build(blocks, 11, 2, 4);
+    planes[0][0] = 1;
+    planes[0][3] = -17;
+    EXPECT_EQ(plan.Limit(3, 1, planes, 10), 0u);
+    planes[0][3] = -16;
+    EXPECT_GT(plan.Limit(3, 1, planes, 10), 0u);
+    plan.Invalidate();
+    EXPECT_EQ(plan.Limit(0, 1, planes, 10), 10u);
 }

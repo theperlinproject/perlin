@@ -68,3 +68,13 @@ TEST(CullWorkPolicy, SphereTestIsConservative) {
     }
     EXPECT_GT(rejected, 100000);
 }
+
+TEST(CullWorkPolicy, BoundsMeasurementWindowForLimitedDevices) {
+    EXPECT_FALSE(CompareEntityCull(0, 0, true));
+    EXPECT_FALSE(CompareEntityCull(31, 512, false));
+    EXPECT_TRUE(CompareEntityCull(256, 512, true));
+    EXPECT_TRUE(CompareEntityCull(1024, 512, true));
+    EXPECT_FALSE(CompareEntityCull(1025, 512, true));
+    EXPECT_TRUE(CompareEntityCull(1025, 512, false));
+    EXPECT_FALSE(CompareEntityCull(2049, 512, false));
+}

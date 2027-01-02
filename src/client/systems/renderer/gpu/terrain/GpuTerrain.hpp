@@ -1,4 +1,5 @@
 #pragma once
+#include "client/systems/renderer/gpu/terrain/ShadowSlicePlan.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainWire.hpp"
 #include "client/systems/renderer/gpu/terrain/NearStreamGrid.hpp"
 #include "client/systems/gfx/Frustum.hpp"
@@ -261,6 +262,8 @@ namespace perlin::gpu {
             commandsLate, counts, hiz, commandsShadow, orderBuffer, lateDispatch;
         bool compactLate = false, dispatchInitialized = false, hasWorklist = false;
         bool shadowPending = false;
+        ShadowSlicePlan shadowPlan;
+        uint32_t shadowSlice = 0;
         float shadowPlanes[6][4] = {};
         uint32_t shadowFirst = 0, shadowEnd = 0;
         std::vector<conduit::buffer_handle> paramBuffers;

@@ -1,4 +1,5 @@
 #include "client/systems/renderer/gpu/terrain/FlatSurface.hpp"
+#include "client/systems/renderer/gpu/device/IndirectPolicy.hpp"
 #include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 
 #include "client/systems/renderer/gpu/terrain/TerrainDistanceSort.hpp"
@@ -562,9 +563,18 @@ namespace perlin::gpu {
 
     ChunkMeshStore::GatheredBlend
     ChunkMeshStore::GatherBlendedTerrain(RenderLayer layer, std::span<const Run> runs, uint64_t byteBudget) {
-        if (trimFrames || memoryPressure || extBytes || !selections[selected].reused || runs.size() < 128)
+        if (trimFrames || memoryPressure || extBytes || !selections[selected].reused || runs.size() < 8)
             return {};
         const bool metal = gpu->Api() == conduit::api::metal;
+        const bool native = gpu->Api() == conduit::api::vulkan || gpu->Api() == conduit::api::d3d12;
+        const bool limited = LimitedIndirectBudget(gpu->Caps().adapter);
+        const BlendSavings savings = !native ? BlendSavings{}
+                                             : limited ? BlendSavings{24, 16u << 10}
+                                                       : BlendSavings{8, 128u << 10};
+        if (runs.size() < (native ? savings.minSpans : 128u))
+            return {};
+        if (native && limited)
+            byteBudget = std::min<uint64_t>(byteBudget, 2u << 20);
         if (metal ? runs.size() > 128 * 1024 : pages.size() < 2 || runs.size() > 8192)
             return {};
         auto& cache = blendCaches[layer == RenderLayer::TranslucentCull ? 1 : 0];
@@ -586,7 +596,7 @@ namespace perlin::gpu {
             return {};
         }
         // Decide before the direct index cache would allocate for the same layer.
-        const uint32_t warmup = metal ? 8u : 7u;
+        const uint32_t warmup = metal ? 8u : !native ? 7u : limited ? 12u : 5u;
         if (cache.stableFrames < warmup)
             ++cache.stableFrames;
         if (cache.retireFrames || cache.stableFrames < warmup)
@@ -603,7 +613,7 @@ namespace perlin::gpu {
             return page < pages.size() && Vertices(page) ? VertexStride(page) : 0u;
         };
         const uint64_t bytes =
-            PlanBlendedTerrain(runs, PatternIndices(), byteBudget, !metal, strideFor, cache.batches);
+            PlanBlendedTerrain(runs, PatternIndices(), byteBudget, !metal, strideFor, cache.batches, savings);
         if (!bytes || bytes > gpu->Caps().limits.max_buffer_size)
             return {};
         auto& device = gpu->Dev();

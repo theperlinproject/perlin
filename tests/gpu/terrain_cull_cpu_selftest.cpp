@@ -358,7 +358,15 @@ TEST(TerrainCullCpu, ShaderMatchesTheReference) {
         const auto* recs = terrain.RecordData();
         for (uint32_t i = 0; i < terrain.RecordCount(); i++) {
             const auto& r = recs[i];
-            if (r.bucket == ~0u || b.visibility[i])
+            if (r.bucket == ~0u)
+                continue;
+            // A certified empty face set must never enter the depth worklist.
+            const auto occupied = (r.flags >> 1) & 0x7fu;
+            if (fi.faceCull && (r.flags >> 8) && !(occupied & gpu::GpuTerrain::VisibleFaces(r, fi.camera, 0.5f))) {
+                EXPECT_EQ(b.visibility[i], 0u);
+                continue;
+            }
+            if (b.visibility[i])
                 continue;
             if (fi.frustum.Test(r.minX, r.minY, r.minZ, r.maxX, r.maxY, r.maxZ) == Frustum::Result::Outside)
                 continue;

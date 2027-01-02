@@ -134,7 +134,7 @@ namespace perlin::gpu {
         static const std::vector<Bucket> none;
         for (size_t i = 0; i < kLayers.size(); i++)
             if (kLayers[i] == layer)
-                return buckets[i];
+                return visibleBuckets[i];
         return none;
     }
 
@@ -148,8 +148,9 @@ namespace perlin::gpu {
         const int cameraChunkX = static_cast<int>(std::floor(camX / 16.0f)),
                   cameraChunkZ = static_cast<int>(std::floor(camZ / 16.0f));
         const bool reorder = origin.Follow(cameraChunkX, cameraChunkZ);
-        if (reorder || builtGeneration != meshes.MeshEpoch() || builtCaveEnabled != caveCulling ||
-            (caveCulling && builtCave != meshes.CaveEpoch())) {
+        const bool changed = reorder || builtGeneration != meshes.MeshEpoch() || builtCaveEnabled != caveCulling ||
+            (caveCulling && builtCave != meshes.CaveEpoch());
+        if (changed) {
             const bool rebuild = builtGeneration == ~0ull;
             const bool keep = !rebuild && !reorder && builtCaveEnabled == caveCulling &&
                               (!caveCulling || builtCave == meshes.CaveEpoch());
@@ -167,6 +168,7 @@ namespace perlin::gpu {
                 &origin);
             const auto pages = static_cast<uint32_t>(meshes.Pages());
             for (size_t i = 0; i < kLayers.size(); ++i) {
+                visibility[i].resize(pages);
                 buckets[i].swap(previousBuckets);
                 buckets[i].clear();
                 // Buckets are kept in draw order, and the merge below needs page order.
@@ -192,8 +194,11 @@ namespace perlin::gpu {
                         continue;
                     meshes.BuildCullRecords(kLayers[i], records, layerBuckets, caveCulling, true,
                                             {first, column});
-                    for (const auto& b : layerBuckets)
+                    for (const auto& b : layerBuckets) {
                         buckets[i].push_back({b.page, b.first, b.count, first->distance});
+                        visibility[i][b.page].Build(
+                            std::span<const ChunkMeshStore::CullRecord>(records).subspan(b.first, b.count));
+                    }
                 }
                 // A page is one draw, so pages follow the distance of their nearest column.
                 std::ranges::stable_sort(buckets[i], {}, &Bucket::distance);
@@ -240,6 +245,20 @@ namespace perlin::gpu {
             builtGeneration = meshes.MeshEpoch();
             builtCave = meshes.CaveEpoch();
             builtCaveEnabled = caveCulling;
+        }
+        if (changed || params.cameraChunkX != cameraChunkX || params.cameraChunkZ != cameraChunkZ ||
+            params.cullRadius != cullRadius ||
+            std::memcmp(params.planes, frustum.planes, sizeof(params.planes)) != 0) {
+            for (size_t layer = 0; layer < buckets.size(); ++layer) {
+                auto& visible = visibleBuckets[layer];
+                visible.clear();
+                for (auto bucket : buckets[layer]) {
+                    bucket.commands = visibility[layer][bucket.page].Prefix(
+                        bucket.commands, frustum.planes, cameraChunkX, cameraChunkZ, cullRadius);
+                    if (bucket.commands)
+                        visible.push_back(bucket);
+                }
+            }
         }
         std::memcpy(params.planes, frustum.planes, sizeof(params.planes));
         params.recordCount = static_cast<uint32_t>(records.size());

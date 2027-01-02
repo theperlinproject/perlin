@@ -18,6 +18,12 @@ namespace perlin::gpu {
         return !forceGpu && work <= threshold;
     }
 
+    // Only compare paths near the adapter's crossover. Small streams avoid
+    // setup costs and very large streams cannot push unlimited work to the CPU.
+    constexpr bool CompareEntityCull(size_t draws, size_t threshold, bool limited) {
+        return threshold && draws >= threshold / 2 && draws <= threshold * (limited ? 2u : 4u);
+    }
+
     // Conservative equivalent of ui_cull.slang. Use double intermediates and
     // a rounding margin so cancellation at a frustum plane never drops a
     // visible object compared to the float shader. Invalid bounds stay visible.

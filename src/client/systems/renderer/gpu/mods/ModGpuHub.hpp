@@ -3,6 +3,7 @@
 #include <perlin/gpu_stream.hpp>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -301,8 +302,14 @@ namespace perlin::gpu {
         void ForgetLocked(const std::string& plugin);
         void InvalidateLayers(ModStage stage) {
             layerCache[static_cast<size_t>(stage)].reset();
+            layerFlags.store(dirtyLayers, std::memory_order_release);
         }
 
+        // Low three bits are visible stages. Readers only take the lock after a mutation.
+        static constexpr unsigned dirtyLayers = 16, worldDepth = 8;
+        unsigned LayerFlags() const;
+        mutable std::atomic<unsigned> layerFlags{0};
+        std::atomic<bool> pendingOps{false};
         mutable std::mutex mutex;
         ModDeviceInfo info;
         uint32_t generation = 1;

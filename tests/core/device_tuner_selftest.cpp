@@ -319,3 +319,27 @@ TEST(DeviceTuner, PackedDepthPreservesEveryHigherLevel) {
         }
     }
 }
+
+TEST(DeviceTuner, EntityTimingIncludesCpuPreparationAndHonorsFallback) {
+    DeviceTuner tuner;
+    tuner.SetDevice("shared-memory");
+    tuner.SetBucket(3);
+    for (int frame = 0; frame < 1200; ++frame) {
+        tuner.BeginFrame(78, true);
+        const bool compute = tuner.Choose(Tunable::EntityCompute, true, false);
+        if (auto sample = tuner.Sample()) {
+            tuner.SetEntityPrep(sample, compute ? 0.1 : 1.0);
+            tuner.Observe(sample, compute ? 2.2 : 2.0);
+        }
+    }
+    EXPECT_TRUE(tuner.Decided(Tunable::EntityCompute));
+    EXPECT_TRUE(tuner.Value(Tunable::EntityCompute));
+    EXPECT_FALSE(tuner.Choose(Tunable::EntityCompute, false, true));
+    DeviceTuner fresh;
+    fresh.SetDevice("shared-memory");
+    fresh.SetBucket(3);
+    fresh.Load(tuner.Save());
+    EXPECT_TRUE(fresh.Choose(Tunable::EntityCompute, true, false));
+    fresh.SetBucket(4);
+    EXPECT_FALSE(fresh.Choose(Tunable::EntityCompute, true, false));
+}

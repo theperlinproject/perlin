@@ -801,6 +801,7 @@ namespace perlin::gpu {
     }
 
     void GpuTerrain::FullResync() {
+        shadowPlan.Invalidate();
         // With an empty free list all new records overwrite a dense prefix.
         // Nothing beyond highWater participates in the next dispatch.
         nearPlan.Invalidate();
@@ -841,6 +842,7 @@ namespace perlin::gpu {
     }
 
     void GpuTerrain::CompactRecords() {
+        shadowPlan.Invalidate();
         std::vector<Entry*> ordered;
         ordered.reserve(entries.size());
         for (auto& [key, entry] : entries)
