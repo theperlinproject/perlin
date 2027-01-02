@@ -44,9 +44,16 @@ namespace perlin::ui::draw {
         uint32_t fontStamp = 0;
     };
 
+    // How far the screen goes on around the scene, in GUI units.
+    struct Edges {
+        float left = 0, top = 0, right = 0, bottom = 0;
+        bool operator==(const Edges&) const = default;
+    };
+
     float MeasureWrappedTextHeight(const std::vector<SceneRun>& runs, float width);
+    // What reaches from one side of the scene to the other is drawn up to the real edges.
     void RenderScene(const Scene& scene, const HoverSet& hover, TextureSource& textures, int guiW, int guiH,
-                     Rendered& out);
+                     Rendered& out, const Edges& edges = {});
     // Where the plugins put a batch or hit of this shift, in GUI pixels.
     struct ShiftState {
         Affine transform;

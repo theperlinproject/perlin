@@ -46,7 +46,14 @@ namespace perlin::ui {
             return false;
         const double seconds = std::chrono::duration<double>(now - clock).count();
         ui::PanoramaFace faces[6];
-        ui::BuildPanorama(ui::PanoramaViewAt(seconds), fbW, fbH, faces);
+        // It fills the screen behind a page that keeps away from the edges.
+        int width = 0, height = 0;
+        renderer->FramebufferSize(width, height);
+        if (width <= 0 || height <= 0) {
+            width = fbW;
+            height = fbH;
+        }
+        ui::BuildPanorama(ui::PanoramaViewAt(seconds), width, height, faces);
         std::vector<UiVertex> vertices;
         for (int i = 0; i < 6; i++) {
             const ui::PanoramaFace& f = faces[i];
@@ -65,6 +72,7 @@ namespace perlin::ui {
             draw.mesh = mesh;
             draw.texture = faceTextures[i];
             draw.premultiplied = true;
+            draw.wholeScreen = true;
             renderer->UiSubmit(UiLayer::Gui, draw);
             renderer->UiDestroyMesh(mesh);
             drawn = true;

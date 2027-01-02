@@ -36,7 +36,7 @@ namespace perlin {
     void Input::OnMouseMove(float x, float y) {
         mouseX = x;
         mouseY = y;
-        events.enqueue({InputEvent::MouseMove, 0, x, y});
+        events.enqueue({InputEvent::MouseMove, 0, MouseX(), MouseY()});
     }
 
     void Input::OnMouseDown(int button, bool physical) {
@@ -46,7 +46,7 @@ namespace perlin {
         // notification must not restart item use or placement on another frame.
         if (buttons[button].exchange(true, std::memory_order_relaxed))
             return;
-        events.enqueue({InputEvent::MouseDown, button, mouseX, mouseY, physical, QuickMoveHeld(),
+        events.enqueue({InputEvent::MouseDown, button, MouseX(), MouseY(), physical, QuickMoveHeld(),
                         IsKeyDown(Key::Control)});
     }
 
@@ -55,7 +55,7 @@ namespace perlin {
             return;
         if (!buttons[button].exchange(false, std::memory_order_relaxed))
             return;
-        events.enqueue({InputEvent::MouseUp, button, mouseX, mouseY, physical, QuickMoveHeld(),
+        events.enqueue({InputEvent::MouseUp, button, MouseX(), MouseY(), physical, QuickMoveHeld(),
                         IsKeyDown(Key::Control)});
     }
 

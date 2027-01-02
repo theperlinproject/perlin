@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <utility>
 #include <concurrentqueue.h>
 
@@ -308,11 +309,27 @@ namespace perlin {
         bool MenuPrimaryDown() const {
             return IsMouseDown(Mouse::Left) || menuTap.load(std::memory_order_relaxed);
         }
+        // Framebuffer pixels from the corner of the interface, which keeps away from the edges of some screens.
         float MouseX() const {
-            return mouseX.load(std::memory_order_relaxed);
+            return mouseX.load(std::memory_order_relaxed) - areaX.load(std::memory_order_relaxed);
         }
         float MouseY() const {
+            return mouseY.load(std::memory_order_relaxed) - areaY.load(std::memory_order_relaxed);
+        }
+        // From the corner of the window, as OnMouseMove takes them.
+        float WindowMouseX() const {
+            return mouseX.load(std::memory_order_relaxed);
+        }
+        float WindowMouseY() const {
             return mouseY.load(std::memory_order_relaxed);
+        }
+        void SetAreaCorner(float x, float y) {
+            areaX.store(x, std::memory_order_relaxed);
+            areaY.store(y, std::memory_order_relaxed);
+        }
+        // Moves the pointer to a place that MouseX and MouseY would return.
+        void MoveMouseInArea(float x, float y) {
+            OnMouseMove(x + areaX.load(std::memory_order_relaxed), y + areaY.load(std::memory_order_relaxed));
         }
 
         // What rounded corners, the camera and system bars take from the edges, in framebuffer pixels.
@@ -323,9 +340,18 @@ namespace perlin {
             std::lock_guard lock(insetsMutex);
             safeInsets = insets;
         }
-        Insets SafeInsets() const {
+        Insets DeviceInsets() const {
             std::lock_guard lock(insetsMutex);
             return safeInsets;
+        }
+        // The player's own choice replaces what the device says.
+        void SetChosenInsets(const std::optional<Insets>& insets) {
+            std::lock_guard lock(insetsMutex);
+            chosenInsets = insets;
+        }
+        Insets SafeInsets() const {
+            std::lock_guard lock(insetsMutex);
+            return chosenInsets.value_or(safeInsets);
         }
 
         // The pointer as the open screen sees it. It differs while a plugin moves or scales that screen.
@@ -402,6 +428,8 @@ namespace perlin {
         ScreenMap screenMap; // of the render thread
         mutable std::mutex insetsMutex;
         Insets safeInsets;
+        std::optional<Insets> chosenInsets;
+        std::atomic<float> areaX{0}, areaY{0};
         void QueueKey(InputEvent::Type type, int key);
         friend class InputManager;
         std::atomic<bool> consumedPrimary{false};

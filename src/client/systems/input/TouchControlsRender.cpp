@@ -309,6 +309,7 @@ namespace perlin {
             draw.mesh = id;
             draw.texture = texture;
             draw.premultiplied = blend == TouchBlend::Premultiplied;
+            draw.wholeScreen = true;
             if (blend == TouchBlend::Invert) {
                 draw.customBlend = true;
                 draw.blendSrc = BlendFactor::InvDstColor;
@@ -590,6 +591,7 @@ namespace perlin {
                 draw.mesh = buttonDraws[i].mesh;
                 draw.texture = buttonDraws[i].texture;
                 draw.premultiplied = true;
+                draw.wholeScreen = true;
                 renderer.UiSubmit(UiLayer::Top, draw);
             }
             if (drawsBelowStick == buttonDraws.size())

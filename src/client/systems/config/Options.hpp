@@ -1,6 +1,7 @@
 #pragma once
 #include "client/systems/config/UiMotion.hpp"
 #include "client/systems/config/ParticleDensity.hpp"
+#include "client/systems/config/SafeArea.hpp"
 #include "client/systems/bindings/KeyMapping.hpp"
 #include "client/systems/actor/EmoteCatalog.hpp"
 #include "client/systems/config/FullscreenResolution.hpp"
@@ -345,6 +346,7 @@ namespace perlin {
         bool touchLeftHanded = false;
         bool touchInvertY = false;
         bool touchCircle = true;
+        SafeArea safeArea;
         int mobileTune = 0;
         std::map<std::string, TouchPlace> touchLayout;
 

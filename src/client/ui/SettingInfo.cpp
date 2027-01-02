@@ -31,6 +31,8 @@ namespace perlin::ui {
              "Moves the pointer to the middle of the window when the inventory, a menu or a form opens.", 0},
             {"GUI Scale", "options.guiScale.optionName", "options.guiScale.optionName.description",
              "Size of the HUD and menus.", 1},
+            {"Screen Safe Area...", "options.safeZone.title", "",
+             "Keeps the HUD and menus away from rounded corners, the camera and the edges of a TV.", 0},
             {"Fancy Graphics", "options.graphics.fancy", "",
              "Enables higher quality leaves, water and other visual details.", 2},
             {"Motion Blur", "options.motionBlur", "", "Blurs the screen while you turn the camera quickly.",

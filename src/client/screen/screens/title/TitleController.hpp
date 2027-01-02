@@ -71,6 +71,7 @@ namespace perlin::screen {
         void RefreshSavedServers();
         void ClickServerRow(int row, TimePoint now);
         void HandleTitleClick(const std::string& hover, TimePoint now);
+        bool AsksForSafeArea() const;
 
         TitleScreen& titleScreen;
         ui::TitleModel& title;

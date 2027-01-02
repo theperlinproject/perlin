@@ -213,14 +213,19 @@ namespace perlin {
             int width = 0, height = 0;
             if (renderer)
                 renderer->FramebufferSize(width, height);
+            const UiArea area = renderer ? renderer->CurrentUiArea() : UiArea{};
+            if (area.w) {
+                width = area.w;
+                height = area.h;
+            }
             if (!r.Ok() || r.Remaining() || !std::isfinite(q.x) || !std::isfinite(q.y) || q.x < 0 ||
                 q.y < 0 || q.x >= static_cast<float>(width) || q.y >= static_cast<float>(height))
                 return Status::BadArguments;
             if (!input.TextMode())
                 return Status::Unavailable;
-            input.OnMouseMove(q.x, q.y);
+            input.MoveMouseInArea(q.x, q.y);
             if (devices)
-                devices->MovePointer(q.x, q.y);
+                devices->MovePointer(q.x + static_cast<float>(area.x), q.y + static_cast<float>(area.y));
             return Status::Ok;
         }
         case Op::ServerListGet: {

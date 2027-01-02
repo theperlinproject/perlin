@@ -192,6 +192,36 @@ TEST(UiCanvas, ClipsAndBatches) {
     EXPECT_EQ(batches.size(), 7) << "Layer boundary lost";
 }
 
+TEST(UiCanvas, BackdropsAndBarsReachTheRealEdges) {
+    Source source;
+    Scene scene;
+    const auto box = [&](float x, float y, float w, float h) {
+        auto& node = scene.nodes.emplace_back();
+        node.kind = SceneNode::Rect;
+        node.x = x;
+        node.y = y;
+        node.w = w;
+        node.h = h;
+        node.color = "#ffffff";
+    };
+    Rendered out;
+    const Edges edges{10, 4, 12, 6};
+    const auto bounds = [&] {
+        RenderScene(scene, {}, source, 320, 240, out, edges);
+        const auto b = out.batches.at(0).bounds;
+        scene.nodes.clear();
+        return std::array{b.left, b.top, b.right, b.bottom};
+    };
+    box(0, 0, 320, 240);
+    EXPECT_EQ(bounds(), (std::array{-10.f, -4.f, 332.f, 246.f})) << "backdrop";
+    box(0, 50, 320, 20);
+    EXPECT_EQ(bounds(), (std::array{-10.f, 50.f, 332.f, 70.f})) << "bar";
+    box(0, 0, 80, 240);
+    EXPECT_EQ(bounds(), (std::array{-10.f, -4.f, 80.f, 246.f})) << "side panel";
+    box(0, 0, 80, 20);
+    EXPECT_EQ(bounds(), (std::array{0.f, 0.f, 80.f, 20.f})) << "an element in the corner moved";
+}
+
 TEST(UiCanvas, LabelsAreMeasuredOnce) {
     Source source;
 

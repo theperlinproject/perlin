@@ -2,6 +2,7 @@
 #include "ModPanel.hpp"
 #include "ScriptEditor.hpp"
 #include "client/ui/PauseMenu.hpp"
+#include "SafeAreaPage.hpp"
 #include "ScreenshotGallery.hpp"
 #include "client/screen/PauseNavigation.hpp"
 #include "ReportForm.hpp"
@@ -352,6 +353,8 @@ namespace perlin::screen {
         bool previewOpened = false, players = false;
         screenshots::Gallery gallery;
         void UpdateGallery(PauseFrame& f);
+        // The page with the sliders for the edges of the screen. It goes back to where it was opened.
+        void OpenSafeArea();
         int view = pause_view::kMenu;
         WardrobeState wardrobe;
 
@@ -451,6 +454,10 @@ namespace perlin::screen {
         void UpdateMyReports(PauseFrame& f);
         void ShowReport(ui::Hud& hud, int page);
         void CloseMyReports(ui::Hud& hud);
+        int safeAreaBack = pause_view::kMenu, safeAreaDrag = -1;
+        bool safeAreaReady = false; // the press that opened the page is over
+        void UpdateSafeArea(PauseFrame& f);
+        void CloseSafeArea(ui::Hud& hud);
         void UpdateLogsPage(PauseFrame& f);
         void UpdateStoragePage(PauseFrame& f, const PackMenuInput& in, OptionsModel* panelModel = nullptr);
         void BuildChatOptions(OptionsModel& m, PauseFrame& f);

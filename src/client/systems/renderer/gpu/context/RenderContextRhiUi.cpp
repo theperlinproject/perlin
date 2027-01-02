@@ -1015,6 +1015,25 @@ namespace perlin {
     void RenderContext_rhi::UiSubmit(UiLayer layer, const UiDraw& input) {
         if (!initialized || !frameOpen)
             return;
+        const bool inWorld = layer == UiLayer::World || layer == UiLayer::WorldLate || layer == UiLayer::Hand;
+        if (const UiArea area = CurrentUiArea(); (area.x || area.y) && !inWorld && !input.wholeScreen) {
+            UiDraw moved = input;
+            UiEffect effect;
+            moved.wholeScreen = true;
+            moved.model[12] += area.x;
+            moved.model[13] += area.y;
+            moved.scissorRect[0] += area.x;
+            moved.scissorRect[1] += area.y;
+            if (input.effect) {
+                effect = *input.effect;
+                effect.clip[0] += area.x;
+                effect.clip[1] += area.y;
+                effect.clip[2] += area.x;
+                effect.clip[3] += area.y;
+                moved.effect = &effect;
+            }
+            return UiSubmit(layer, moved);
+        }
         std::optional<UiDraw> animatedGlint;
         if (input.glintTexture) {
             if (frame.glintStrength <= 0.0f)

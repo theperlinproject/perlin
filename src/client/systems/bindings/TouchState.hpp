@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/bindings/KeyMapping.hpp"
+#include "client/systems/bindings/UiArea.hpp"
 
 #include <map>
 #include <string>
@@ -29,6 +30,9 @@ namespace perlin {
         // Only what moves a free camera, and the button that ends its flight.
         bool cameraOnly = false;
         float hudScale = 0;
+        // Where the interface is. The buttons keep to it when the player chose it.
+        UiArea area;
+        bool keepsToArea = false;
         float hotbarScale = 1.f;
         float scale = 1.0f;
         float opacity = 0.85f;

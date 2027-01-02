@@ -9,9 +9,12 @@
 #include "client/systems/gfx/Lightmap.hpp"
 #include "client/systems/gfx/SkyGeometry.hpp"
 #include "client/systems/gfx/SkinVertex.hpp"
+#include "client/systems/bindings/UiArea.hpp"
 #include "client/systems/resources/TextureLoader.hpp"
 
 #include <array>
+#include <atomic>
+#include <bit>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -149,6 +152,7 @@ namespace perlin {
         bool particleBasis = false;
         bool particleBillboards = false;
         const UiEffect* effect = nullptr; // read while the draw is submitted
+        bool wholeScreen = false;         // keeps its place when the interface leaves the edges free
     };
 
     struct FrameParams {
@@ -562,6 +566,13 @@ namespace perlin {
             return false;
         }
         virtual void FramebufferSize(int& width, int& height) const = 0;
+        // Where the interface is. Its draws count from the corner of the area. An empty one is the whole screen.
+        void SetUiArea(const UiArea& area) {
+            uiArea.store(std::bit_cast<uint64_t>(area), std::memory_order_relaxed);
+        }
+        UiArea CurrentUiArea() const {
+            return std::bit_cast<UiArea>(uiArea.load(std::memory_order_relaxed));
+        }
 
         // On failure the previously published mesh stays drawable.
         virtual bool UpdateChunkMesh(int cx, int cz, const Tessellator& tess, uint64_t version) = 0;
@@ -593,5 +604,8 @@ namespace perlin {
         virtual UiTextureStatus UiTextureState(uint32_t texture) {
             return texture ? UiTextureStatus::Ready : UiTextureStatus::Missing;
         }
+
+    private:
+        std::atomic<uint64_t> uiArea{0};
     };
 }

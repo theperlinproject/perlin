@@ -156,6 +156,8 @@ namespace perlin {
         void bindClipboard();
         void notifyResourcesReloaded();
         void platformFramebufferSize(int& w, int& h);
+        void PlaceInterface(int& fbW, int& fbH);
+        UiArea uiArea; // of the last frame, empty for the whole screen
         void platformSetClipboard(const std::string& text);
         void loadConfiguration();
         void startReports();

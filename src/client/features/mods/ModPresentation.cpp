@@ -488,7 +488,11 @@ namespace perlin {
         }
         if (!deps.renderer || ((t.color >> 24) == 0 && t.vignette <= 0.0f))
             return;
-        const float w = static_cast<float>(fbW), h = static_cast<float>(fbH);
+        // The tint covers the edges that the interface leaves free too.
+        int fullW = 0, fullH = 0;
+        deps.renderer->FramebufferSize(fullW, fullH);
+        const float w = static_cast<float>(std::max(fbW, fullW)),
+                    h = static_cast<float>(std::max(fbH, fullH));
         std::vector<UiVertex> v;
         std::vector<uint32_t> idx;
         const auto quad = [&](float x0, float y0, float x1, float y1, uint32_t c00, uint32_t c10,
@@ -521,6 +525,7 @@ namespace perlin {
         draw.mesh = mesh;
         draw.premultiplied = false;
         draw.blend = 1;
+        draw.wholeScreen = true;
         deps.renderer->UiSubmit(UiLayer::Gui, draw);
     }
 

@@ -68,6 +68,8 @@ namespace perlin::screen {
             gallery.Clear();
         reportForm.Focus(report_form::Field::None);
         myReports = {};
+        safeAreaBack = pause_view::kMenu;
+        safeAreaDrag = -1;
         packUi.browser.focused = false;
         packUi.removing.clear();
         packUi.shaderPendingInit = packUi.closeWhenLoaded = false;
@@ -217,6 +219,11 @@ namespace perlin::screen {
                 if (OnReport()) {
                     if (!reportForm.Type(t))
                         CloseReport(hud);
+                    continue;
+                }
+                if (view == pause_view::kSafeArea) {
+                    if (!t.character && t.mouse < 0 && (t.key == Key::Escape || t.key == Key::Enter))
+                        CloseSafeArea(hud);
                     continue;
                 }
                 if (view == pause_view::kMyReports) {
@@ -514,6 +521,8 @@ namespace perlin::screen {
             return UpdateReportPage(f);
         if (view == pause_view::kMyReports)
             return UpdateMyReports(f);
+        if (view == pause_view::kSafeArea)
+            return UpdateSafeArea(f);
         if (this->view == pause_view::kOptions && optionsUi.page == options_page::kKeyBindings)
             return UpdateKeybindPage(f);
         if (this->view == pause_view::kWardrobe)

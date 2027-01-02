@@ -85,8 +85,15 @@ namespace perlin {
             abi::ScreenPoint out;
             if (clip.w > 0.0001f) {
                 const float nx = clip.x / clip.w, ny = clip.y / clip.w;
-                out.x = (nx * 0.5f + 0.5f) * static_cast<float>(modGuiW);
-                out.y = (1.0f - (ny * 0.5f + 0.5f)) * static_cast<float>(modGuiH);
+                float x = nx * 0.5f + 0.5f, y = 0.5f - ny * 0.5f;
+                if (const UiArea area = deps.renderer ? deps.renderer->CurrentUiArea() : UiArea{}; area.w) {
+                    int width = 0, height = 0;
+                    deps.renderer->FramebufferSize(width, height);
+                    x = (x * static_cast<float>(width) - area.x) / area.w;
+                    y = (y * static_cast<float>(height) - area.y) / area.h;
+                }
+                out.x = x * static_cast<float>(modGuiW);
+                out.y = y * static_cast<float>(modGuiH);
                 out.depth = clip.w;
                 out.visible = std::abs(nx) <= 1.0f && std::abs(ny) <= 1.0f;
             }

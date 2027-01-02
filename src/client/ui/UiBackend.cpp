@@ -55,6 +55,7 @@ namespace perlin::ui {
         UiAssets& uiAssets = UiAssets::Instance();
         int guiW = 0, guiH = 0, scale = 1;
         float unit = 1; // framebuffer pixels per GUI unit, at most the scale
+        draw::Edges edges;
         struct Doc {
             SceneDoc document;
             std::unique_ptr<Scene> unmodified;
@@ -510,7 +511,7 @@ namespace perlin::ui {
             d.hitValid = false;
             d.hoverValid = false;
             d.previews.reset();
-            draw::RenderScene(d.document.scene, d.hover, *this, guiW, guiH, d.rendered);
+            draw::RenderScene(d.document.scene, d.hover, *this, guiW, guiH, d.rendered, edges);
             d.upload = true;
         }
 
@@ -838,6 +839,30 @@ namespace perlin::ui {
             state.alpha = place.alpha;
             draw::PlaceDraw(draw, state, unit);
             return true;
+        }
+
+        // The room between the interface and the edges of the screen.
+        void SyncEdges() {
+            draw::Edges next;
+            if (const UiArea area = renderer->CurrentUiArea(); area.w && area.h) {
+                int width = 0, height = 0;
+                renderer->FramebufferSize(width, height);
+                next = {
+                    area.x / unit, area.y / unit,
+                    std::max(0.0f, static_cast<float>(width - area.x) / unit - static_cast<float>(guiW)),
+                    std::max(0.0f, static_cast<float>(height - area.y) / unit - static_cast<float>(guiH))};
+            }
+            if (next == edges)
+                return;
+            edges = next;
+            settled = false;
+            for (Slot& slot : slots)
+                if (slot.current)
+                    slot.current->dirty = true;
+            ClearHosted();
+            ClearPackTooltip();
+            if (dimmer)
+                dimmer->renderW = -1;
         }
 
         void SubmitDimmer(float dim) {
@@ -1240,6 +1265,7 @@ namespace perlin::ui {
         impl->guiH = h;
         impl->scale = std::max(1, s);
         impl->unit = unit;
+        impl->SyncEdges();
     }
 
     const SceneDoc& UiBackend::Document() const {

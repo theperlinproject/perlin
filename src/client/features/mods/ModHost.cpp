@@ -354,6 +354,11 @@ namespace perlin {
             int fw = 0, fh = 0;
             if (deps.renderer)
                 deps.renderer->FramebufferSize(fw, fh);
+            // Plugins count from the corner of the interface.
+            if (const UiArea area = deps.renderer ? deps.renderer->CurrentUiArea() : UiArea{}; area.w) {
+                fw = area.w;
+                fh = area.h;
+            }
             s.framebufferWidth = fw;
             s.framebufferHeight = fh;
             s.fps = static_cast<float>(deps.frameStats().fps);

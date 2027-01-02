@@ -817,6 +817,10 @@ namespace perlin {
         if (deps.renderer) {
             int w = 0, h = 0;
             deps.renderer->FramebufferSize(w, h);
+            if (const UiArea area = deps.renderer->CurrentUiArea(); area.w) {
+                w = area.w;
+                h = area.h;
+            }
             modFbW = w;
             modFbH = h;
         }

@@ -161,6 +161,7 @@ namespace perlin {
         });
         UiDraw draw{};
         draw.premultiplied = false;
+        draw.wholeScreen = true;
         if (!quads.empty())
             draw.mesh = renderer->UiCreateFrameQuadMesh(quads.data(), static_cast<uint32_t>(quads.size()));
         if (draw.mesh)

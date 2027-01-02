@@ -151,9 +151,10 @@ namespace perlin::ui::draw {
 
         class Drawer {
         public:
-            Drawer(const Scene& scene, const HoverSet& hover, TextureSource& tex, Rendered& out)
+            Drawer(const Scene& scene, const HoverSet& hover, TextureSource& tex, Rendered& out,
+                   const Edges& edges)
                 : scene(scene), hover(hover), tex(tex), canvas(tex, out.batches, &out.spare), out(out),
-                  device(std::max(1, tex.Device())) {}
+                  device(std::max(1, tex.Device())), edges(edges) {}
 
             void Run(int guiW, int guiH) {
                 viewportW = static_cast<float>(guiW);
@@ -213,6 +214,8 @@ namespace perlin::ui::draw {
             Rendered& out;
             int device;
             float viewportW = 0, viewportH = 0;
+            static constexpr float kOnEdge = .5f;
+            Edges edges;
             Style rootStyle;
             std::vector<Ctx> arena;
 
@@ -410,7 +413,46 @@ namespace perlin::ui::draw {
             float clipRect[4] = {0, 0, 0, 0};
             std::vector<std::array<float, 4>> clipStack;
 
+            // Moves the sides of a box that stand on the sides of the scene out to the real edges.
+            void Widen(float& x0, float& y0, float& x1, float& y1) const {
+                if (x0 <= kOnEdge)
+                    x0 -= edges.left;
+                if (y0 <= kOnEdge)
+                    y0 -= edges.top;
+                if (x1 >= viewportW - kOnEdge)
+                    x1 += edges.right;
+                if (y1 >= viewportH - kOnEdge)
+                    y1 += edges.bottom;
+            }
+
+            // A backdrop, a bar or a side panel. A small element in a corner stays as it is.
+            bool Spans(const Ctx& c) const {
+                if (edges == Edges{} || followsPointer || c.bevel || viewportW <= 0 || viewportH <= 0)
+                    return false;
+                const auto kind = c.n->kind;
+                if (kind != SceneNode::Box && kind != SceneNode::Rect && kind != SceneNode::Gradient &&
+                    kind != SceneNode::Image)
+                    return false;
+                return (c.ax <= kOnEdge && c.ax + c.w >= viewportW - kOnEdge) ||
+                       (c.ay <= kOnEdge && c.ay + c.h >= viewportH - kOnEdge);
+            }
+
+            void PaintWide(Ctx& c) {
+                const float ax = c.ax, ay = c.ay, w = c.w, h = c.h;
+                float right = ax + w, bottom = ay + h;
+                Widen(c.ax, c.ay, right, bottom);
+                c.w = right - c.ax;
+                c.h = bottom - c.ay;
+                PaintBox(c);
+                PaintContent(c);
+                c.ax = ax;
+                c.ay = ay;
+                c.w = w;
+                c.h = h;
+            }
+
             void PushPaintClip(float x0, float y0, float x1, float y1) {
+                Widen(x0, y0, x1, y1);
                 canvas.PushClip(x0, y0, x1, y1);
                 clipStack.push_back({clipDepth > 0 ? clipRect[0] : -1e9f, clipDepth > 0 ? clipRect[1] : -1e9f,
                                      clipDepth > 0 ? clipRect[2] : 1e9f, clipDepth > 0 ? clipRect[3] : 1e9f});
@@ -507,8 +549,12 @@ namespace perlin::ui::draw {
                 const int contentShift = canvas.Shift();
                 if (!followsPointer && PackBackdrop(c))
                     canvas.SetShift(kFixedBackdrop);
-                PaintBox(c);
-                PaintContent(c);
+                if (Spans(c)) {
+                    PaintWide(c);
+                } else {
+                    PaintBox(c);
+                    PaintContent(c);
+                }
                 canvas.SetShift(contentShift);
                 if (!n.children.empty() && CreatesContext(c)) {
                     const bool clip = c.style.clip && !followsPointer;
@@ -1028,8 +1074,8 @@ namespace perlin::ui::draw {
     }
 
     void RenderScene(const Scene& scene, const HoverSet& hover, TextureSource& textures, int guiW, int guiH,
-                     Rendered& out) {
-        Drawer drawer(scene, hover, textures, out);
+                     Rendered& out, const Edges& edges) {
+        Drawer drawer(scene, hover, textures, out, edges);
         drawer.Run(guiW, guiH);
         FinishViews(out);
         if (scene.opacityPercent < 100) {

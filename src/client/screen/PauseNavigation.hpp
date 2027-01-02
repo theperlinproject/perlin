@@ -13,6 +13,7 @@ namespace perlin::pause_view {
     inline constexpr int kReport = 8;
     inline constexpr int kScreenshots = 9;
     inline constexpr int kMyReports = 10;
+    inline constexpr int kSafeArea = 11;
 }
 
 namespace perlin::options_page {

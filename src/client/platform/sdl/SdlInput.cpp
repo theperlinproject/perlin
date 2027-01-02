@@ -235,8 +235,8 @@ void AppPlatform_SDL::MovePointer(float dx, float dy) {
     const float w = static_cast<float>(pixels.width), h = static_cast<float>(pixels.height);
     if (!pointerShown) {
         perlin::Input& in = game->GetInput();
-        pointerX = in.MouseX() > 0 ? in.MouseX() : w * 0.5f;
-        pointerY = in.MouseY() > 0 ? in.MouseY() : h * 0.5f;
+        pointerX = in.WindowMouseX() > 0 ? in.WindowMouseX() : w * 0.5f;
+        pointerY = in.WindowMouseY() > 0 ? in.WindowMouseY() : h * 0.5f;
         pointerShown = true;
     }
     pointerX = std::clamp(pointerX.load() + dx, 0.0f, std::max(0.0f, w - 1.0f));

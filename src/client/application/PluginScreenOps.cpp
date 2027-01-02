@@ -40,6 +40,7 @@ namespace perlin {
             Route{"mods", pause_view::kMods},
             Route{"skins", pause_view::kWardrobe},
             Route{"screenshots", pause_view::kScreenshots},
+            Route{"safe-area", pause_view::kSafeArea},
             Route{"report", pause_view::kReport},
             Route{"statistics", pause_view::kJavaStatistics, kNoPanel, Where::EventOnly},
             Route{"advancements", pause_view::kJavaAdvancements, kNoPanel, Where::EventOnly},

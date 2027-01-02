@@ -60,6 +60,7 @@ void AppPlatform_SDL::DrawPointerOverlay(perlin::RenderContext& renderer) {
         draw.mesh = mesh;
         draw.texture = pointerTexture;
         draw.premultiplied = true;
+        draw.wholeScreen = true;
         renderer.UiSubmit(perlin::UiLayer::Top, draw);
         renderer.UiDestroyMesh(mesh);
     }

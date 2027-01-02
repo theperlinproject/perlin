@@ -1196,7 +1196,15 @@ namespace perlin::screen {
             // A Java pack's 15x15 crosshair keeps its own placement on Bedrock servers too.
             hud->Cursor(hudState.betaWorld || hudState.style == ui::HudStyle::Java ||
                             (levelRenderer && levelRenderer->JavaCrosshair()),
-                        hudState.javaAttackIndicator, cursor))
+                        hudState.javaAttackIndicator, cursor)) {
+            // It marks where the player aims, so it stays in the middle of the screen, not of the interface.
+            int width = 0, height = 0;
+            renderer->FramebufferSize(width, height);
+            for (ui::CursorQuad& quad : cursor.quads) {
+                quad.x += static_cast<float>(std::max(0, width - fbW)) * 0.5f;
+                quad.y += static_cast<float>(std::max(0, height - fbH)) * 0.5f;
+            }
             renderer->DrawHudCursor(cursor);
+        }
     }
 }

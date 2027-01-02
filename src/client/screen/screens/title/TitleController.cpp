@@ -116,10 +116,22 @@ namespace perlin::screen {
         if (!consumed && !down && titleScreen.leftDown &&
             now - titleScreen.openedAt > std::chrono::milliseconds(150))
             HandleTitleClick(hud.Overlay().OverlayHover(), now);
+        else if (title.page == ui::TitlePage::Main && !titleScreen.options && AsksForSafeArea())
+            OpenTitleOptions(pause_view::kSafeArea);
         else if (title.page == ui::TitlePage::Main && !titleScreen.options && ports.TakeReportNews())
             OpenTitleOptions(pause_view::kMyReports);
         titleScreen.leftDown = down;
         return titleScreen.active || titleScreen.IsOpen();
+    }
+
+    // The game asks once at the first start, when the device has edges that are not fully visible. Every
+    // iPhone of the last years has round corners.
+    bool TitleController::AsksForSafeArea() const {
+        if (!platform::kMobile || options.safeArea.chosen)
+            return false;
+        const auto edges = input.DeviceInsets();
+        return platform::kOs == platform::Os::Ios || edges.left > 0 || edges.top > 0 || edges.right > 0 ||
+               edges.bottom > 0;
     }
 
     void TitleController::HideOverlay(ui::Hud& hud) {

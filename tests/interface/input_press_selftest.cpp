@@ -244,6 +244,7 @@ namespace {
         options.touchScale = 1.5f;
         options.touchAutoSprint = false;
         options.touchLayout["jump"].hidden = true;
+        options.safeArea = {.width = 0.9f, .height = 0.95f, .right = 0.05f, .chosen = true};
         options.Save();
         const auto loaded = Options::Load();
         EXPECT_EQ(loaded.GetKey(Action::Forward), Binding::KeyboardKey('V'));
@@ -251,6 +252,7 @@ namespace {
         EXPECT_EQ(loaded.touchScale, 1.5f);
         EXPECT_FALSE(loaded.touchAutoSprint);
         EXPECT_TRUE(loaded.touchLayout.at("jump").hidden);
+        EXPECT_EQ(loaded.safeArea, options.safeArea);
         EXPECT_FALSE(loaded.BedrockRendering());
         EXPECT_FALSE(loaded.BedrockLighting());
         EXPECT_EQ(loaded.GetKey(Action::Jump).device, Binding::Device::None);

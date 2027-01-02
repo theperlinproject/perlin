@@ -466,6 +466,23 @@ TEST_F(TouchInputTest, ButtonsFollowTheSafeArea) {
     EXPECT_TRUE(in.IsKeyDown(Key::Space)) << "insets moved a saved button";
 }
 
+TEST_F(TouchInputTest, TheHotbarIsWhereTheInterfaceIs) {
+    TouchControls controls;
+    Input in;
+    TouchState settings;
+    settings.hudScale = 4;
+    settings.area = {100, 0, 1800, 900};
+    settings.keepsToArea = true;
+    controls.SetViewport(2000, 1000);
+    controls.SetState(settings);
+    in.SetCaptured(true);
+    controls.Update(in);
+    // The hotbar is 22 units high. Its middle slot stands above the 100 free pixels.
+    controls.FingerDown(in, 1, 1000, 860);
+    EXPECT_TRUE(in.IsKeyDown('5')) << "the hotbar did not move with the interface";
+    controls.Cancel(in);
+}
+
 TEST_F(TouchInputTest, FloatingStickStartsUnderTheFinger) {
     state.interaction = 1;
     state.dpad = false;

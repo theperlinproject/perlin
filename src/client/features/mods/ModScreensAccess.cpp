@@ -340,7 +340,7 @@ namespace perlin {
             abi::ScreenWidgetRect widget;
             if (route != press.route || FindWidget(host, press.id, widget) != Status::Ok || !widget.enabled) {
                 if (press.step > 0)
-                    input.OnMouseMove(press.backX, press.backY);
+                    input.MoveMouseInArea(press.backX, press.backY);
                 presses.erase(presses.begin());
                 return;
             }
@@ -351,13 +351,14 @@ namespace perlin {
                 press.backX = input.MouseX();
                 press.backY = input.MouseY();
             }
-            input.OnMouseMove((widget.x + widget.width / 2) * scale, (widget.y + widget.height / 2) * scale);
+            input.MoveMouseInArea((widget.x + widget.width / 2) * scale,
+                                  (widget.y + widget.height / 2) * scale);
             if (press.step == 1)
                 input.OnMouseDown(0, false);
         } else if (press.step == 2) {
             input.OnMouseUp(0, false);
         } else if (press.step > 4) { // the click counts some frames after the button is up
-            input.OnMouseMove(press.backX, press.backY);
+            input.MoveMouseInArea(press.backX, press.backY);
             presses.erase(presses.begin());
             return;
         }

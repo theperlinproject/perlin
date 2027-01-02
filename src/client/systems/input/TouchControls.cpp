@@ -103,7 +103,8 @@ namespace perlin {
                               s.scale != state.scale || s.dpad != state.dpad ||
                               s.interaction != state.interaction || s.dpadGap != state.dpadGap ||
                               s.debugButtons != state.debugButtons || s.cameraOnly != state.cameraOnly ||
-                              s.leftHanded != state.leftHanded || (!editing && s.layout != state.layout);
+                              s.leftHanded != state.leftHanded || s.area != state.area ||
+                              s.keepsToArea != state.keepsToArea || (!editing && s.layout != state.layout);
         const bool startEditing = s.editing && !lastStateEditing && !editing;
         lastStateEditing = s.editing;
         const bool stopEditing = !s.editing && editing;
@@ -143,13 +144,20 @@ namespace perlin {
         const float screenWidth = static_cast<float>(width);
         const float screenHeight = static_cast<float>(height);
         const float controlScale = state.scale;
+        const float areaX = state.area.x, areaY = state.area.y;
+        const float areaW = state.area.w ? state.area.w : screenWidth;
+        const float areaH = state.area.h ? state.area.h : screenHeight;
+        const bool chosen = state.keepsToArea && state.area.w && state.area.h;
+        const float edgeLeft = chosen ? areaX : insetLeft, edgeTop = chosen ? areaY : insetTop;
+        const float edgeRight = chosen ? screenWidth - areaX - areaW : insetRight;
+        const float edgeBottom = chosen ? screenHeight - areaY - areaH : insetBottom;
         // Shift default clusters together. Saved positions and the HUD hotbar
         // use full-frame coordinates, including in the touch layout editor.
         const auto defaultX = [&](float x) {
             const float mirrored = state.leftHanded ? screenWidth - x : x;
-            return mirrored < screenWidth * 0.5f ? mirrored + insetLeft : mirrored - insetRight;
+            return mirrored < screenWidth * 0.5f ? mirrored + edgeLeft : mirrored - edgeRight;
         };
-        const float bottom = screenHeight - insetBottom;
+        const float bottom = screenHeight - edgeBottom;
         layout = {};
         auto placeButton = [&](Button button, float cx, float cy, float r, Action action, Kind kind,
                                const char* label, bool system) {
@@ -213,7 +221,7 @@ namespace perlin {
 
         const float topScale = std::max(1.0f, std::floor(0.09f * shortAxis * controlScale / 18.0f));
         const float topRadius = 9.0f * topScale, pitch = 2.0f * topRadius + 2.0f * topScale;
-        const float topY = insetTop + topRadius + 0.02f * shortAxis;
+        const float topY = edgeTop + topRadius + 0.02f * shortAxis;
         struct TopButton {
             Button button;
             Action action;
@@ -237,17 +245,17 @@ namespace perlin {
 
         const float guiScale =
             state.hudScale > 0 ? state.hudScale : std::max(1.0f, std::floor(shortAxis / 240.0f));
-        const float scale = guiScale * ui::HotbarScale(std::ceil(screenWidth / guiScale), state.hotbarScale);
+        const float scale = guiScale * ui::HotbarScale(std::ceil(areaW / guiScale), state.hotbarScale);
         hotbarW = kHotbarWidth * scale;
         hotbarH = kHotbarHeight * scale;
-        hotbarX = screenWidth * 0.5f - hotbarW * 0.5f;
-        hotbarY = screenHeight - hotbarH;
+        hotbarX = areaX + areaW * 0.5f - hotbarW * 0.5f;
+        hotbarY = areaY + areaH - hotbarH;
         // A tenth hotbar slot. It overlaps the edge of the hotbar and grows away from it.
         const float slotScale = scale * std::max(0.4f, Place(kButtonNames[Inventory]).scale);
         const float slotRadius = kInventoryRadius * slotScale;
         placeButton(Inventory,
                     state.leftHanded ? hotbarX + scale - slotRadius : hotbarX + hotbarW - scale + slotRadius,
-                    screenHeight - kHotbarHeight * 0.5f * slotScale, 0.0f, Action::Inventory, Kind::Tap,
+                    areaY + areaH - kHotbarHeight * 0.5f * slotScale, 0.0f, Action::Inventory, Kind::Tap,
                     "...", true);
         layout[Inventory].r = slotRadius;
         if (!editing)
@@ -332,8 +340,8 @@ namespace perlin {
     bool TouchControls::OnSlotButton(float x, float y, int& slot) const {
         if (state.hudScale <= 0 || state.cameraOnly)
             return false;
-        const float guiX = x / state.hudScale;
-        const float guiY = y / state.hudScale;
+        const float guiX = (x - state.area.x) / state.hudScale;
+        const float guiY = (y - state.area.y) / state.hudScale;
         // The last one is drawn on top.
         for (const TouchSlotButton& button : state.slotButtons | std::views::reverse)
             if (guiX >= button.x && guiX < button.x + button.w && guiY >= button.y &&

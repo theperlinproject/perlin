@@ -378,6 +378,13 @@ namespace perlin::screen {
             m.rows.back().numericInput = false;
         }
         AddVideoDisplay(m, services.options, panel);
+        m.Group(settings::Page::Video, "World & Camera");
+        OptRow edges{"Screen Safe Area...", "", -1.0f, [this](float, bool click) {
+                         if (click)
+                             OpenSafeArea();
+                     }};
+        edges.wide = true;
+        m.rows.push_back(std::move(edges));
         AddVideoWorld(m, services.options, live, panel);
         AddVideoLighting(m, services.options);
         AddVideoCamera(m, services.options);

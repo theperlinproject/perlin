@@ -116,6 +116,7 @@ namespace perlin {
             bool touchLeftHanded = false;
             bool touchInvertY = false;
             bool touchCircle = true;
+            SafeArea safeArea{};
             std::map<std::string, TouchPlace> touchLayout{};
             float mouseLook = 0.0f;
             float mouseLookFor = 0.0f;
@@ -686,6 +687,7 @@ namespace perlin {
         o.touchSensitivity = std::clamp(extra.touchSensitivity, kMinTouchSensitivity, kMaxTouchSensitivity);
         o.touchScale = std::clamp(extra.touchScale, 0.5f, 1.8f);
         o.touchOpacity = std::clamp(extra.touchOpacity, 0.2f, 1.0f);
+        o.safeArea = extra.safeArea.Checked();
         o.touchDpad = extra.touchDpad;
         o.touchAutoSprint = extra.touchAutoSprint;
         o.touchFloatingStick = extra.touchFloatingStick;
@@ -872,6 +874,7 @@ namespace perlin {
         extra.touchLeftHanded = touchLeftHanded;
         extra.touchInvertY = touchInvertY;
         extra.touchCircle = touchCircle;
+        extra.safeArea = safeArea;
         stored.mobileTune = mobileTune;
         extra.touchLayout = touchLayout;
         extra.borderlessFullscreen = borderlessFullscreen;

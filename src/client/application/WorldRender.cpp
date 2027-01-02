@@ -48,6 +48,30 @@ namespace perlin {
         hudState.profileImages = images.Revision();
     }
 
+    // Leaves the edges of the screen free that the player asked for. The sizes become those of the interface.
+    void ClientApplication::PlaceInterface(int& fbW, int& fbH) {
+        const auto& wanted = options.safeArea;
+        const UiArea chosen = wanted.In(fbW, fbH);
+        input.SetChosenInsets(wanted.chosen ? std::optional(Input::Insets{
+                                                  static_cast<float>(chosen.x), static_cast<float>(chosen.y),
+                                                  static_cast<float>(fbW - chosen.x - chosen.w),
+                                                  static_cast<float>(fbH - chosen.y - chosen.h)})
+                                            : std::nullopt);
+        // The replay studio draws its picture between its own controls and keeps to the edges by itself.
+        // The page that sets the area shows all of the screen.
+        const bool whole = replayCtl.Playing() || replayStudio.Exporting() ||
+                           (pause.IsOpen() && pause.view == pause_view::kSafeArea);
+        const UiArea area = whole ? UiArea{} : chosen;
+        const bool full = !area.w || !area.h || (area.w == fbW && area.h == fbH);
+        uiArea = full ? UiArea{} : area;
+        renderer->SetUiArea(uiArea);
+        input.SetAreaCorner(uiArea.x, uiArea.y);
+        if (!full) {
+            fbW = area.w;
+            fbH = area.h;
+        }
+    }
+
     void ClientApplication::updateHudAndScreens(FrameContext& f) {
         auto& live = f.live;
         if (f.bedrockSleepTime) {
@@ -66,6 +90,7 @@ namespace perlin {
                 draw.mesh = renderer->UiCreateFrameQuadMesh(vertices, 4);
                 draw.premultiplied = false;
                 draw.blend = 1;
+                draw.wholeScreen = true;
                 renderer->UiSubmit(UiLayer::Gui, draw);
             }
         }
@@ -74,6 +99,7 @@ namespace perlin {
         if (hud) {
             int fbW = 0, fbH = 0;
             renderer->FramebufferSize(fbW, fbH);
+            PlaceInterface(fbW, fbH);
             hud->SetExactScale(replayStudio.ExactGuiScale());
             frame::ProfileScope hudScope(frame::Profiler::Hud);
             const bool pointerUi = !input.Captured() || input.TextMode() || input.FreeCursor() || !live ||
@@ -250,6 +276,8 @@ namespace perlin {
         touchState.editing = pause.optionsUi.touchEditing;
         touchState.hotbarScale = options.hotbarScale;
         touchState.hudScale = hud ? hud->Unit() : 0;
+        touchState.area = uiArea;
+        touchState.keepsToArea = options.safeArea.chosen;
         if (hud)
             touchState.slotButtons = hud->SlotButtons();
         touchState.scale = options.touchScale;
