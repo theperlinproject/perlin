@@ -194,6 +194,12 @@ namespace perlin::ui {
     }
 
     void McFont::ResetDynamicAtlas() {
+        ClearDynamicAtlas();
+        origin.clear();
+        version++;
+    }
+
+    void McFont::ClearDynamicAtlas() const {
         if (dynNext > 0 || !shelves.empty()) {
             const size_t row = static_cast<size_t>(atlasWidth) * 4;
             std::fill(atlas.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(dynY0) * row),
@@ -204,8 +210,43 @@ namespace perlin::ui {
         dynNext = 0;
         shelves.clear();
         dynLimitY = atlasHeight;
-        origin.clear();
+    }
+
+    void McFont::MakeRoom() const {
+        constexpr int largestHeight = 4096;
         version++;
+        if (atlasHeight * 2 > largestHeight) {
+            ClearDynamicAtlas();
+            return;
+        }
+        const size_t row = static_cast<size_t>(atlasWidth) * 4;
+        const int added = atlasHeight;
+        const int pages = std::exchange(dynLimitY, dynLimitY + added);
+        atlasHeight += added;
+        atlas.resize(static_cast<size_t>(atlasHeight) * row);
+        // The glyph pages stay at the bottom.
+        const auto at = [&](int y) {
+            return atlas.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(y) * row);
+        };
+        std::copy_backward(at(pages), at(added), atlas.end());
+        std::fill(at(pages), at(added), uint8_t{0});
+        for (Shelf& shelf : shelves)
+            shelf.y += added;
+        const auto move = [&](Glyph& glyph) {
+            const bool onPage = glyph.v0 * static_cast<float>(added) >= static_cast<float>(pages) - 0.5f;
+            const float shift = onPage ? 0.5f : 0.0f;
+            glyph.v0 = glyph.v0 * 0.5f + shift;
+            glyph.v1 = glyph.v1 * 0.5f + shift;
+        };
+        for (Glyph& glyph : glyphs)
+            move(glyph);
+        for (auto& [codepoint, glyph] : mapped)
+            move(glyph);
+        for (auto& [codepoint, glyph] : dyn)
+            move(glyph);
+        move(fallback);
+        dirty.clear();
+        atlasSerial++;
     }
 
     bool McFont::Holds(const std::string& from) const {
@@ -550,8 +591,12 @@ namespace perlin::ui {
 
     bool McFont::NextFixedCell(int& x, int& y) const {
         const int perRow = atlasWidth / kFixedCellSize;
-        const int rows = (dynLimitY - dynY0) / kFixedCellSize;
-        if (dynNext >= perRow * rows)
+        const auto full = [&] {
+            return dynNext >= perRow * ((dynLimitY - dynY0) / kFixedCellSize);
+        };
+        if (full())
+            MakeRoom();
+        if (full())
             return false;
         // A missing TrueType glyph must leave this cell available for the Unihex fallback.
         x = (dynNext % perRow) * kFixedCellSize;
@@ -562,6 +607,13 @@ namespace perlin::ui {
     bool McFont::ReserveGlyphCell(int w, int h, int& x, int& y) const {
         if (w > atlasWidth || w <= 0 || h <= 0)
             return false;
+        if (FindGlyphCell(w, h, x, y))
+            return true;
+        MakeRoom();
+        return FindGlyphCell(w, h, x, y);
+    }
+
+    bool McFont::FindGlyphCell(int w, int h, int& x, int& y) const {
         Shelf* best = nullptr;
         for (Shelf& shelf : shelves)
             if (shelf.x + w <= atlasWidth && shelf.height >= h && (!best || shelf.height < best->height))

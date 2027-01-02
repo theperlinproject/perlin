@@ -228,3 +228,58 @@ TEST_F(FontCacheTest, APictureStartsAgainOnlyAfterNewLetters) {
     font.Get(0xe000);
     EXPECT_FALSE(font.Holds("here")) << "the icon of a server stays in the picture";
 }
+
+TEST_F(FontCacheTest, AFullPictureStillTakesNewGlyphs) {
+    // 81 x 128 pixels in every cell of 128, as on the pages of a server with more icons than fit at once.
+    constexpr int side = 2048, cell = side / 16;
+    std::vector<uint8_t> page(static_cast<size_t>(side) * side * 4, 0);
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+            if (x % cell <= 80) {
+                uint8_t* pixel = &page[(static_cast<size_t>(y) * side + x) * 4];
+                pixel[0] = static_cast<uint8_t>(x / cell * 16 + y / cell);
+                pixel[3] = 255;
+            }
+    for (uint32_t number = 0xe8; number < 0xee; number++)
+        font.AddGlyphPage(number, page, side, side);
+    const perlin::test::TempDirectory sandbox;
+    const auto file = sandbox.Path() / "glyphs.hex";
+    std::ofstream(file) << "4E00:" << std::string(32, 'F') << '\n';
+    ASSERT_TRUE(font.LoadUnihexFile(file.string()));
+
+    const auto shade = [&](const perlin::ui::McFont::Glyph& glyph) {
+        const auto x = std::lround(glyph.u0 * font.AtlasWidth());
+        const auto y = std::lround(glyph.v0 * font.AtlasHeight());
+        return font.Atlas()[(static_cast<size_t>(y) * font.AtlasWidth() + x) * 4];
+    };
+    const auto letter = [&](uint32_t codePoint) {
+        const auto& glyph = font.Get(codePoint);
+        const auto x0 = std::lround(glyph.u0 * font.AtlasWidth());
+        const auto x1 = std::lround(glyph.u1 * font.AtlasWidth());
+        const auto y0 = std::lround(glyph.v0 * font.AtlasHeight());
+        const auto y1 = std::lround(glyph.v1 * font.AtlasHeight());
+        std::vector<uint8_t> pixels;
+        for (auto y = y0; y < y1; y++)
+            for (auto x = x0; x < x1; x++)
+                pixels.push_back(font.Atlas()[(static_cast<size_t>(y) * font.AtlasWidth() + x) * 4 + 3]);
+        return pixels;
+    };
+    const auto plain = letter('A'), rare = letter(0x4e00);
+    font.Get(0xe812);
+    const auto version = font.Version();
+    bool grew = false;
+    for (uint32_t cp = 0xe800; cp < 0xee00; cp++) {
+        const auto& icon = font.Get(cp);
+        ASSERT_TRUE(icon.colored) << "icon " << cp - 0xe800 << " is drawn as a question mark";
+        ASSERT_EQ(shade(icon), (cp & 15) * 16 + (cp >> 4 & 15));
+        if (!grew && font.Version() != version) {
+            grew = true;
+            ASSERT_EQ(shade(font.Get(0xe812)), 2 * 16 + 1)
+                << "an icon keeps its pixels when the picture grows";
+        }
+    }
+    EXPECT_TRUE(grew);
+    EXPECT_LE(font.AtlasHeight(), 4096);
+    EXPECT_EQ(letter('A'), plain);
+    EXPECT_EQ(letter(0x4e00), rare);
+}

@@ -28,6 +28,8 @@ namespace {
             "rotation": {"0": [0, 0, 0], "1": [0, 360, 0]}}}},
         "animation.test.replace": {"loop": true, "override_previous_animation": true, "bones": {
             "rightarm": {"rotation": [10, 0, 0]}}},
+        "animation.test.swing": {"animation_length": 0.05,
+            "timeline": {"0.0": "v.swings = (v.swings ?? 0) + 1;"}},
         "animation.test.tilt": {"loop": true, "bones": {"rightarm": {"rotation": ["v.tilt", 5, 0]}}}
     }})";
 
@@ -211,6 +213,31 @@ TEST_F(Stage, TheSameClipAgainStartsOver) {
     run(0.4, [&](double t) {
         ASSERT_NEAR(added("rightarm").rotation.z, 400 * (t + lead), 1e-2f) << t;
     });
+}
+
+// Servers start the swing of their packs with a clip that only runs a script.
+TEST_F(Stage, AClipThatRanOutBeforeTheActorAppearedDoesNotRun) {
+    const auto swings = [&] {
+        return scope.variables.Number(molang::Intern("swings"));
+    };
+    SimClock::EnterVirtual();
+    send("animation.test.swing", "swing");
+    send("animation.test.spin", "spin", 0, "default", "0");
+    SimClock::Advance(1000);
+    sample();
+    EXPECT_EQ(swings(), 0) << "the swing was over before anyone saw the player";
+    EXPECT_TRUE(posed) << "a loop still plays";
+    send("animation.test.swing", "swing");
+    SimClock::Advance(1000);
+    sample();
+    EXPECT_EQ(swings(), 1) << "a slow frame loses no swing of a player on screen";
+    player.rest();
+    requests.clear();
+    send("animation.test.swing", "swing");
+    SimClock::Advance(1000);
+    sample();
+    SimClock::ExitVirtual();
+    EXPECT_EQ(swings(), 2) << "the first clip of a player who was there already";
 }
 
 TEST_F(Stage, UnknownClipsAreIgnored) {

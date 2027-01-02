@@ -333,9 +333,27 @@ namespace perlin::attachable {
                     return x.first < y.first;
                 });
             }
-            if (const Json* timeline = def.Find("timeline"); measured && timeline)
-                for (const auto& [key, events] : timeline->ObjectOrEmpty())
-                    a.length = std::max(a.length, static_cast<float>(std::atof(key.c_str())));
+            if (const Json* timeline = def.Find("timeline")) {
+                for (const auto& [key, events] : timeline->ObjectOrEmpty()) {
+                    const float time = static_cast<float>(std::atof(key.c_str()));
+                    if (measured)
+                        a.length = std::max(a.length, time);
+                    const auto add = [&](const Json& event) {
+                        const std::string text = event.StringOr("");
+                        if (text.empty() || text.front() == '/' || text.front() == '@')
+                            return;
+                        if (auto script = Expr::Parse(text); script->Ok())
+                            a.scripts.emplace_back(time, std::move(script));
+                    };
+                    if (events.IsArray())
+                        std::ranges::for_each(events.ArrayOrEmpty(), add);
+                    else
+                        add(events);
+                }
+                std::ranges::stable_sort(a.scripts, {}, [](const auto& entry) {
+                    return entry.first;
+                });
+            }
             a.source = std::hash<std::string>()(def.Dump());
             animations[id] = std::move(a);
             if (superseded)
@@ -537,10 +555,16 @@ namespace perlin::attachable {
         if (!time && !finished)
             return;
         const double now = time.value_or(animation.length);
+        const auto due = [&](float at) {
+            return now >= fired ? at > fired && at <= now : at > fired || at <= now;
+        };
         if (frame.fire)
             for (const auto& [at, cue] : animation.particles)
-                if (now >= fired ? at > fired && at <= now : at > fired || at <= now)
+                if (due(at))
                     frame.fire(cue);
+        for (const auto& [at, script] : animation.scripts)
+            if (due(at))
+                script->Eval(frame.scope);
         fired = now;
         if (time)
             Apply(animation, frame.scope, static_cast<float>(now), weight, pose);

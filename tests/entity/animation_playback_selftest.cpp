@@ -310,6 +310,37 @@ TEST(AnimationPlayback, LengthComesFromTheKeysAndEvents) {
     EXPECT_EQ(actor.library.Find("one")->length, 1.0f);
 }
 
+TEST(AnimationPlayback, TimelinesRunTheirScriptsOnce) {
+    Actor actor(R"("swing":{"animation_length":0.05,"timeline":{"0.0":"v.swings = (v.swings ?? 0) + 1;",
+        "0.04":["v.ends = (v.ends ?? 0) + 1;","/say v.swings = 9;","@s swing_done"]}},
+        "step":{"loop":true,"animation_length":1,"timeline":{"0.5":"v.steps = (v.steps ?? 0) + 1;"}})");
+    const auto play = [&](Playback& playback, const char* clip, double delta) {
+        PlaybackFrame frame{actor.scope, delta, actor.host.animTime, actor.host.all, actor.host.any};
+        playback.Play({actor.library.Find(clip), nullptr}, frame, 1, actor.pose);
+    };
+    const auto value = [&](const char* name) {
+        return actor.scope.variables.Number(molang::Intern(name));
+    };
+    Playback swing;
+    play(swing, "swing", 0);
+    EXPECT_EQ(value("swings"), 1);
+    EXPECT_EQ(value("ends"), 0);
+    play(swing, "swing", 0);
+    EXPECT_EQ(value("swings"), 1) << "a frame that is evaluated again runs nothing again";
+    for (int i = 0; i < 5; ++i)
+        play(swing, "swing", 0.2);
+    EXPECT_EQ(value("swings"), 1);
+    EXPECT_EQ(value("ends"), 1) << "a long frame skips no script";
+    swing.Restart();
+    play(swing, "swing", 0.2);
+    EXPECT_EQ(value("swings"), 2);
+    EXPECT_EQ(value("ends"), 2);
+    Playback step;
+    for (int i = 0; i < 32; ++i)
+        play(step, "step", 0.125);
+    EXPECT_EQ(value("steps"), 4) << "once in every pass";
+}
+
 TEST(AnimationPlayback, TurnsAroundOneAxisAfterTheOther) {
     Actor actor(
         R"("t":{"loop":true,"bones":{"arm":{"rotation":[{"y":"180 - this"},{"x":"v.pitch"},{"y":"v.roll"}]}}})");

@@ -102,6 +102,8 @@ namespace perlin::attachable {
         ClipBones bones;
 
         std::vector<std::pair<float, ParticleCue>> particles;
+        // Scripts of the timeline. Its commands and events are for the server.
+        std::vector<std::pair<float, std::shared_ptr<molang::Expr>>> scripts;
         // A hash of its definition.
         uint64_t source = 0;
     };

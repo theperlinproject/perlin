@@ -61,6 +61,7 @@
 #include "network/java/JavaVersions.hpp"
 #include "world/item/ItemDefinition.hpp"
 #include "client/systems/actor/EntityVisibility.hpp"
+#include "util/SimClock.hpp"
 #include <unordered_set>
 #include <vector>
 
@@ -83,6 +84,7 @@ namespace perlin::entity {
         std::string animation, controller, nextState;
         std::shared_ptr<molang::Expr> stop;
         float blendOutTime = 0.0f;
+        SimClock::clock::time_point at = SimClock::Now();
     };
 
     using ServerAnimations = std::vector<std::shared_ptr<const ServerAnimation>>;
