@@ -18,6 +18,16 @@ for(let i=0;i<1000;i++){
 assert.equal(gate.stats().submitted,1002);assert.equal(gate.stats().completed,1002);
 gate.submit();pending.at(-1).reject(new Error('device lost'));await Promise.resolve();
 assert.equal(gate.ready(2),false);assert.equal(failures.length,1);gate.submit();assert.equal(gate.stats().submitted,1003);
+// A browser that looks for finished work only when something is submitted.
+const timers=[];let empty=0;
+const lateCreate=vm.runInNewContext(source+'\ncreateWebGpuFrameGate',{console,setTimeout:fn=>timers.push(fn)});
+pending=[];
+const quiet={queue:{submit(list){assert.equal(list.length,0);empty++;pending.splice(0).forEach(p=>p.resolve());},onSubmittedWorkDone:device.queue.onSubmittedWorkDone}};
+const late=lateCreate(quiet,e=>failures.push(e),true);
+late.submit();late.submit();assert.equal(late.ready(2),false);assert.equal(timers.length,1);
+timers.shift()();await Promise.resolve();assert.equal(late.ready(2),true);assert.equal(empty,1);
+timers.shift()();assert.equal(timers.length,0);assert.equal(empty,1);
+const prompt=lateCreate(quiet,e=>failures.push(e),false);prompt.submit();assert.equal(timers.length,0);
 const core=fs.readFileSync(new URL('../../src/client/systems/renderer/gpu/device/GpuFrame.cpp',import.meta.url),'utf8');
 const render=fs.readFileSync(new URL('../../src/client/systems/renderer/gpu/passes/Frame.cpp',import.meta.url),'utf8');
 assert.match(core,/device->end_frame\(\);\s*#ifdef __EMSCRIPTEN__\s*if \(settings.api == api::webgpu\)\s*perlin_web_gpu_submit_frame\(\)/);

@@ -17,7 +17,7 @@ async function run({saved={}, query='', mode='good', installed=false, tint=false
     if(mode==='device-fail') throw Error('device rejected'); return device;
   }};
   const Module = {FS:{readFile:()=>JSON.stringify(saved),stat(name){if (!installed || !name.endsWith('custom.zip')) throw Error('missing'); return {}; }}, _perlin_web_has_tint:()=>tint?1:0};
-  const context = vm.createContext({Module, DATA_DIR:'/perlin',location:{href:'https://example.test/perlin/'+query},URL, setTimeout,clearTimeout,
+  const context = vm.createContext({Module, DATA_DIR:'/perlin',location:{href:'https://example.test/perlin/'+query},URL, setTimeout,clearTimeout,performance,
     console:{info(){},warn(){}},navigator:mode==='missing'?{}:{gpu:{requestAdapter:async()=>{requests++; return mode==='no-adapter'?null:adapter;},getPreferredCanvasFormat:()=> 'bgra8unorm'}},
     document:{createElement(tag){assert.equal(tag,'canvas');canvases++;return{getContext(type){assert.equal(type,'webgpu');return{configure(){},getCurrentTexture:()=>({createView:()=>({})}),unconfigure(){released++;}};}};}},GPUTextureUsage:{RENDER_ATTACHMENT:16,COPY_SRC:1}});
   const result=await vm.runInContext(source+'\nacquireWebGpu()',context);
@@ -31,6 +31,6 @@ for(const opts of [{query:'?renderer=webgl'},{saved:{renderer:'gles'}},{saved:{r
   const r=await run(opts);assert.equal(r.requests,0);assert.equal(r.result,false);
 }
 for(const opts of [{},{saved:null},{saved:{shaderPack:123}},{saved:{renderer:'auto',shaderPack:'custom.zip'}},{saved:{renderer:'auto',shaderPack:'custom.zip'},installed:true,tint:true},{query:'?renderer=webgpu',saved:{shaderPack:'custom.zip'}}]) {
-  const r=await run(opts); assert.equal(r.result,true); assert.equal(r.canvases,1);assert.equal(r.submits,1);assert.equal(r.released,1);assert.equal(r.Module.perlinWebGpuInfo.name,'Intel GPU');
+  const r=await run(opts); assert.equal(r.result,true); assert.equal(r.canvases,1);assert.equal(r.submits,2);assert.equal(r.released,1);assert.equal(r.Module.perlinWebGpuInfo.name,'Intel GPU');
 }
 console.log('WebGPU hardware, fallback, temporary canvas and renderer preference tests passed');

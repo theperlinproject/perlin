@@ -466,8 +466,22 @@
   // Queue completions are native browser promises. Emscripten's C callback
   // delivery is not guaranteed to keep pace with the requestAnimationFrame
   // loop. Use the actual device queue as the frame-ring backpressure authority.
-  function createWebGpuFrameGate(device, onError) {
-    var submitted = 0, completed = 0, failed = false;
+  //
+  // Firefox only looks for finished work on a submission or ten times per second. A game that waits for
+  // its queue submits nothing, so it would wait for that tenth. `late` keeps asking with empty submissions.
+  function createWebGpuFrameGate(device, onError, late) {
+    var submitted = 0, completed = 0, failed = false, asking = false;
+    function ask() {
+      asking = false;
+      if (failed || completed >= submitted) return;
+      try { device.queue.submit([]); } catch (e) { failure(e); return; }
+      askSoon();
+    }
+    function askSoon() {
+      if (!late || asking) return;
+      asking = true;
+      setTimeout(ask, 3);
+    }
     function failure(error) {
       if (failed) return;
       failed = true;
@@ -483,6 +497,7 @@
             if (completed === 0) console.info('[webgpu] first engine frame completed');
             completed = Math.max(completed, serial);
           }, failure);
+          askSoon();
         } catch (e) { failure(e); }
       },
       ready: function (depth) { return !failed && submitted - completed < Math.max(1, depth); },
@@ -543,13 +558,19 @@
         device.queue.submit([encoder.finish()]);
         var validation = await gpuTimeout(device.popErrorScope(), 5000);
         if (validation) throw new Error(validation.message);
+        // The second of two answers shows how late they come; the first one may compile shaders.
         await gpuTimeout(device.queue.onSubmittedWorkDone(), 5000);
+        device.queue.submit([device.createCommandEncoder().finish()]);
+        var asked = performance.now();
+        await gpuTimeout(device.queue.onSubmittedWorkDone(), 5000);
+        var late = performance.now() - asked > 30;
+        if (late) console.info('[webgpu] finished work is reported late; asking for it');
       } finally { context.unconfigure(); }
       Module.preinitializedWebGPUDevice = device;
       Module['perlinWebGpuGate'] = createWebGpuFrameGate(device, function (error) {
         if (Module.preinitializedWebGPUDevice === device)
           webGpuFailure('WebGPU queue completion failed: ' + String(error));
-      });
+      }, late);
       Module.perlinWebGpuInfo = {vendor: info.vendor || '', name: info.description || info.device || info.architecture || 'Browser GPU', format: format};
       device.lost.then(function (lost) {
         if (Module.preinitializedWebGPUDevice !== device) return;
