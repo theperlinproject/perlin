@@ -48,7 +48,8 @@ namespace perlin::ui {
         void Shutdown();
         bool UnloadLevelUi(bool keepVanilla = false);
 
-        int Update(const HudState& state, int framebufferW, int framebufferH, int guiScaleOption);
+        int Update(const HudState& state, int framebufferW, int framebufferH, int guiScaleOption,
+                   float exactScaleOption = 0.0f);
         void Render();
 
         bool Cursor(bool java, int attack, CursorLayers& layers) const {
@@ -74,7 +75,8 @@ namespace perlin::ui {
         UiBackend& Overlay() {
             return backend;
         }
-        void UpdateOverlay(int framebufferW, int framebufferH, int guiScaleOption);
+        void UpdateOverlay(int framebufferW, int framebufferH, int guiScaleOption,
+                           float exactScaleOption = 0.0f);
         void FireUiEvent(const std::string& name) {
             animHost.Fire(name);
             animHost.animating = true;
@@ -91,6 +93,9 @@ namespace perlin::ui {
         }
         int Scale() const {
             return scale;
+        }
+        float ExactScale() const {
+            return exactScale;
         }
         const std::vector<TouchSlotButton>& SlotButtons() const {
             return slotButtons;
@@ -174,6 +179,7 @@ namespace perlin::ui {
         HudSignatures lastIncoming;
         uint32_t lastItemNameSerial = 0;
         int scale = 1;
+        float exactScale = 1.0f;
         float guiW = 0, guiH = 0;
         int lastFbW = 0, lastFbH = 0;
         double sinceCheck = 0;

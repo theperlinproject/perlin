@@ -739,7 +739,10 @@ namespace perlin::worldview {
         {
             int cw = 0, ch = 0;
             stage.renderer.FramebufferSize(cw, ch);
-            params.guiScale = ui::JavaGuiScale(cw, ch, replayStudio.GuiScaleOption(cw, ch));
+            params.guiScale =
+                std::max(1, static_cast<int>(std::ceil(
+                                ui::ResolveGuiScale(cw, ch, replayStudio.GuiScaleOption(cw, ch),
+                                                    options.guiScaleExact))));
         }
         const bool playerEffects = !f.live || f.live->Camera().PlayerEffectsEnabled();
         params.portalOverlay = playerEffects ? view.portalTime : 0.0f;

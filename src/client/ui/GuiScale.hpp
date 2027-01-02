@@ -2,12 +2,20 @@
 
 #include "client/systems/hud/HotbarScale.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace perlin::ui {
     constexpr int ScaledGuiExtent(int pixels, int scale) {
         const int divisor = std::max(1, scale);
         return pixels > 0 ? pixels / divisor + (pixels % divisor != 0) : 0;
     }
+
+    inline float ScaledGuiExtentF(int pixels, float scale) {
+        const float divisor = std::max(0.5f, scale);
+        return pixels > 0 ? std::ceil(static_cast<float>(pixels) / divisor) : 0.0f;
+    }
+
+    inline float ResolveGuiScale(int framebufferW, int framebufferH, int option, float exact = 0.0f);
 
     struct PaperDollPlacement {
         float centerX, feetY, pixelsPerBlock;
@@ -43,5 +51,11 @@ namespace perlin::ui {
                framebufferH / (scale + 1) >= 240)
             scale++;
         return std::max(1, scale);
+    }
+
+    inline float ResolveGuiScale(int framebufferW, int framebufferH, int option, float exact) {
+        if (exact > 0.0f)
+            return std::clamp(exact, 0.5f, 6.0f);
+        return static_cast<float>(JavaGuiScale(framebufferW, framebufferH, option));
     }
 }

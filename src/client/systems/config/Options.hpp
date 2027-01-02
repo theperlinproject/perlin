@@ -251,6 +251,7 @@ namespace perlin {
         HandSettings hand;
         ChatSettings chat;
         int guiScale = 0;
+        float guiScaleExact = 0.0f; // 0 = auto/use guiScale; otherwise 0.5..6.0
         SoundSettings sound;
         std::string dynamicLights = "off";
         int menuBlur = 5;

@@ -196,7 +196,26 @@ namespace perlin::mods {
         boolean("invertMouse", options.invertMouse);
         boolean("fancyGraphics", options.fancyGraphics);
         integer("cloudRange", options.cloudRange, 0, 512);
-        integer("guiScale", options.guiScale, 0, 6);
+        t.push_back({"guiScale",
+                     [&options] {
+                         if (options.guiScaleExact > 0.0f)
+                             return std::format("{:.2f}", options.guiScaleExact);
+                         return std::to_string(options.guiScale);
+                     },
+                     [&options](const std::string& v) {
+                         char* end = nullptr;
+                         const float f = std::strtof(v.c_str(), &end);
+                         if (end == v.c_str() || *end != '\0' || !std::isfinite(f))
+                             return false;
+                         if (f <= 0.0f) {
+                             options.guiScale = 0;
+                             options.guiScaleExact = 0.0f;
+                         } else {
+                             options.guiScaleExact = std::clamp(f, 0.5f, 6.0f);
+                             options.guiScale = std::clamp(static_cast<int>(std::lround(options.guiScaleExact)), 1, 6);
+                         }
+                         return true;
+                     }});
         boolean("shadows", options.shadows);
         boolean("fovEffects", options.fovEffects);
         real("motionBlur", options.motionBlur, 0.0f, 1.0f);

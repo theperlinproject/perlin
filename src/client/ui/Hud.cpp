@@ -507,7 +507,8 @@ namespace perlin::ui {
         return false;
     }
 
-    int Hud::Update(const HudState& incoming, int fbW, int fbH, int guiScaleOption) {
+    int Hud::Update(const HudState& incoming, int fbW, int fbH, int guiScaleOption,
+                    float exactScaleOption) {
         if (!backend.Ready())
             return 1;
         // Servers that write to the HUD all the time change it on every frame. A layout costs more than the
@@ -541,9 +542,10 @@ namespace perlin::ui {
             lastEmitDigest = 0;
         }
 
-        scale = JavaGuiScale(fbW, fbH, guiScaleOption);
-        const float newW = static_cast<float>(ScaledGuiExtent(fbW, scale));
-        const float newH = static_cast<float>(ScaledGuiExtent(fbH, scale));
+        exactScale = ResolveGuiScale(fbW, fbH, guiScaleOption, exactScaleOption);
+        scale = std::max(1, static_cast<int>(std::ceil(exactScale)));
+        const float newW = ScaledGuiExtentF(fbW, exactScale);
+        const float newH = ScaledGuiExtentF(fbH, exactScale);
         const bool resized = newW != guiW || newH != guiH || fbW != lastFbW || fbH != lastFbH;
         guiW = newW;
         guiH = newH;
@@ -731,11 +733,13 @@ namespace perlin::ui {
         RecordHudElementRect("cursor_renderer", {x - half, y - half, x + half, y + half});
     }
 
-    void Hud::UpdateOverlay(int fbW, int fbH, int guiScaleOption) {
+    void Hud::UpdateOverlay(int fbW, int fbH, int guiScaleOption, float exactScaleOption) {
         if (!backend.Ready())
             return;
-        scale = JavaGuiScale(fbW, fbH, guiScaleOption);
-        backend.Resize(ScaledGuiExtent(fbW, scale), ScaledGuiExtent(fbH, scale), scale);
+        exactScale = ResolveGuiScale(fbW, fbH, guiScaleOption, exactScaleOption);
+        scale = std::max(1, static_cast<int>(std::ceil(exactScale)));
+        backend.Resize(static_cast<int>(ScaledGuiExtentF(fbW, exactScale)),
+                       static_cast<int>(ScaledGuiExtentF(fbH, exactScale)), scale);
         backend.Update();
     }
 
