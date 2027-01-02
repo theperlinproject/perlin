@@ -48,6 +48,9 @@ namespace perlin::ui {
 
     int ItemRarity(const HudItem& item);
 
+    // The short texts that Bedrock writes right below the name: what an item is for, and its part in redstone.
+    inline constexpr uint32_t kRedstoneHint = 0x971607;
+    std::vector<TooltipLine> ItemHints(const HudItem& item);
     // How Bedrock names the trim of a piece, in the colour of its material.
     std::string TrimLine(const ArmorTrim& trim);
     std::string PrettyItemName(const std::string& id);

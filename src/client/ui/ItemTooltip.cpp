@@ -15,12 +15,14 @@
 #include "client/ui/UiPatches.hpp"
 #include "client/ui/draw/Color.hpp"
 #include "util/Strings.hpp"
+#include "world/item/Potions.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <ranges>
 #include <utility>
@@ -426,6 +428,60 @@ namespace perlin::ui {
         return text;
     }
 
+    std::vector<TooltipLine> ItemHints(const HudItem& item) {
+        constexpr uint32_t kGray = 0xAAAAAA;
+        constexpr std::pair<std::string_view, std::string_view> kSharedTexts[]{
+            {"chipped_anvil", "anvil"},
+            {"damaged_anvil", "anvil"},
+            {"barrel", "storage"},
+            {"chest", "storage"},
+            {"lodestone_compass", "lodestonecompass"},
+        };
+        constexpr std::pair<std::string_view, std::string_view> kRedstoneParts[]{
+            {"redstone_torch", "source"},    {"observer", "source"},     {"comparator", "source"},
+            {"daylight_detector", "source"}, {"redstone", "conductor"},  {"redstone_block", "conductor"},
+            {"repeater", "conductor"},       {"dropper", "powered"},     {"dispenser", "powered"},
+            {"crafter", "powered"},          {"piston", "powered"},      {"sticky_piston", "powered"},
+            {"redstone_lamp", "powered"},    {"golden_rail", "powered"},
+        };
+        const auto find = [](const auto& list, std::string_view name) {
+            for (const auto& [item, text] : list)
+                if (item == name)
+                    return text;
+            return std::string_view{};
+        };
+        constexpr std::string_view vanilla = "minecraft:";
+        std::string_view name = item.name;
+        if (name.starts_with(vanilla))
+            name.remove_prefix(vanilla.size());
+        if (const auto shared = find(kSharedTexts, name); !shared.empty())
+            name = shared;
+        else if (!name.contains(':')) {
+            if (name.ends_with("_hoe"))
+                name = "hoe";
+            else if (name.ends_with("copper_chest"))
+                name = "copper_chest";
+            else if (name.ends_with("_shulker_box"))
+                name = "storage";
+        }
+
+        std::vector<TooltipLine> lines;
+        const auto add = [&](const std::string& key, uint32_t color) {
+            if (const auto& lang = i18n::Lang::Get(); lang.Has(key))
+                lines.push_back({lang.Tr(key), color, false});
+        };
+        add("tile." + std::string(name) + ".tooltip", kGray);
+        if (const auto part = find(kRedstoneParts, name); !part.empty())
+            add("tile.redstone.tag." + std::string(part), kRedstoneHint);
+        if (name == "ominous_bottle")
+            add("item.ominous_bottle.tooltip", kGray);
+        else if (const auto* potion = items::potionItem(name, item.aux))
+            if (const auto kind = static_cast<size_t>(item.aux - potion->firstKind);
+                kind < std::size(items::kPotionKinds))
+                add("potion." + std::string(items::kPotionKinds[kind].name) + ".tooltip", kGray);
+        return lines;
+    }
+
     std::vector<TooltipLine> BuildItemTooltip(const HudItem& item, bool advanced,
                                               const std::string& nameOverride, bool javaEdition) {
         std::vector<TooltipLine> lines;
@@ -443,6 +499,8 @@ namespace perlin::ui {
         };
         lines.push_back({title, kRarityColor[ItemRarity(item)], custom && !explicitStyle(title)});
 
+        if (!javaEdition)
+            std::ranges::move(ItemHints(item), std::back_inserter(lines));
         // A Java preview can have no negotiated protocol yet. Its lore is already formatted.
         const auto javaProtocol = javaEdition ? std::optional{TooltipProtocol()} : std::nullopt;
         AddContents(lines, item.contents, javaProtocol.value_or(0));

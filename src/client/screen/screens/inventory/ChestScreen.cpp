@@ -98,7 +98,7 @@ namespace perlin::ui {
                             json::Value(v.window->EmptySlotHint(*v.window->PackSlot(collection, index), v)));
                     const auto name =
                         item->customName.empty() ? assets.ItemName(item->name, item->aux) : std::string{};
-                    return set(json::Value(InventoryHoverText(*item, name)));
+                    return set(json::Value(InventoryHoverText(*item, name, !v.javaTooltips)));
                 }
                 if (binding == "#item_id_aux" || binding == "#item_renderer_data")
                     return set(json::Value(empty ? 0.0 : 1.0));

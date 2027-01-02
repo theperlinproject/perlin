@@ -29,7 +29,8 @@ namespace perlin::ui {
     }
 
     // Packs of servers cut this text at fixed places, so the codes around the name have to be there.
-    inline std::string InventoryHoverText(const HudItem& item, std::string_view defaultName) {
+    inline std::string InventoryHoverText(const HudItem& item, std::string_view defaultName,
+                                          bool hints = true) {
         if (item.Empty())
             return {};
         constexpr std::array<std::string_view, 4> rarityColors{"§f", "§e", "§b", "§d"};
@@ -37,6 +38,9 @@ namespace perlin::ui {
         text += rarityColors[static_cast<size_t>(std::clamp(ItemRarity(item), 0, 3))];
         text += item.customName.empty() ? defaultName : std::string_view(item.customName);
         text += "§r";
+        if (hints)
+            for (const auto& line : ItemHints(item))
+                text += (line.color == kRedstoneHint ? "\n§m" : "\n§7") + line.text + "§r";
         for (const auto& [id, level] : item.enchants)
             if (const std::string label = EnchantmentLabel(id, level, false); !label.empty())
                 text += "\n§r§7" + label + "§r";

@@ -82,6 +82,40 @@ TEST(Lang, BedrockTooltipsTranslateRawLoreWithoutChangingJavaText) {
     EXPECT_EQ(java[1].text, item.lore[0]);
 }
 
+TEST(Lang, BedrockTellsWhatAnItemIsFor) {
+    Lang::Get().LoadFromText("tile.storage.tooltip=Storage\n"
+                             "tile.copper_chest.tooltip=Storage & sorting\n"
+                             "tile.piston.tooltip=Push blocks\n"
+                             "tile.redstone.tag.powered=Redstone powered\n"
+                             "tile.redstone.tag.conductor=Redstone conductor\n"
+                             "item.ominous_bottle.tooltip=Causes an event~LINEBREAK~near a village\n"
+                             "potion.infested.tooltip=Spawns silverfish\n");
+    const auto texts = [](std::string name, int aux = 0) {
+        std::vector<std::string> out;
+        for (const auto& line : perlin::ui::ItemHints({.name = std::move(name), .count = 1, .aux = aux}))
+            out.push_back(line.text);
+        return out;
+    };
+    using List = std::vector<std::string>;
+    EXPECT_EQ(texts("minecraft:chest"), List{"Storage"});
+    EXPECT_EQ(texts("minecraft:light_blue_shulker_box"), List{"Storage"});
+    EXPECT_EQ(texts("minecraft:waxed_oxidized_copper_chest"), List{"Storage & sorting"});
+    EXPECT_EQ(texts("minecraft:piston"), (List{"Push blocks", "Redstone powered"}));
+    EXPECT_EQ(texts("minecraft:redstone"), List{"Redstone conductor"}) << "a part without a text of its own";
+    EXPECT_EQ(texts("minecraft:ominous_bottle"), List{"Causes an event\nnear a village"});
+    EXPECT_EQ(texts("minecraft:potion", 46), List{"Spawns silverfish"});
+    EXPECT_TRUE(texts("minecraft:stone").empty());
+    EXPECT_TRUE(texts("server:chest").empty()) << "the chest of a server is not the one of the game";
+
+    const perlin::ui::HudItem piston{.name = "minecraft:piston", .count = 1};
+    const auto lines = perlin::ui::BuildItemTooltip(piston, false);
+    ASSERT_EQ(lines.size(), 3u);
+    EXPECT_EQ(lines[1].color, 0xAAAAAAu);
+    EXPECT_EQ(perlin::ui::BuildItemTooltip(piston, false, {}, true).size(), 1u) << "Java has no such text";
+    EXPECT_EQ(perlin::ui::InventoryHoverText(piston, "Piston"),
+              "§fPiston§r\n§7Push blocks§r\n§mRedstone powered§r");
+}
+
 TEST(Lang, InventoryHoverText) {
     Lang::Get().LoadFromText("name=Player\n");
     using perlin::ui::HudItem;
