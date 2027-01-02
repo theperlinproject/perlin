@@ -766,8 +766,22 @@ namespace perlin {
     }
 
     bool TexturePack::LayerLoad(size_t layer, const std::string& rel, Texture& out) const {
-        std::lock_guard lock(impl->mutex);
-        return layer < impl->layers.size() && LoadDirect(impl->layers[layer].get(), rel, out);
+        std::unique_lock lock(impl->mutex);
+        if (layer >= impl->layers.size())
+            return false;
+        Impl::Layer* from = impl->layers[layer].get();
+        if (from->beta || !from->runtimeOwner.empty() || !from->archive)
+            return LoadDirect(from, rel, out);
+        const auto it = from->index.find(str::Lower(rel));
+        if (it == from->index.end())
+            return LoadDirect(from, rel, out);
+        size_t size = 0;
+        const std::unique_ptr<void, decltype(&mz_free)> data(
+            mz_zip_reader_extract_to_heap(&from->archive->zip, it->second, &size, 0), mz_free);
+        // A large sky takes long to decode, and the render thread may need the pack meanwhile.
+        lock.unlock();
+        return data && LoadTextureMemory(static_cast<const unsigned char*>(data.get()), size, out) &&
+               out.width > 0 && out.height > 0;
     }
 
     std::vector<std::string> TexturePack::ReadTextLayers(const std::string& rel) const {

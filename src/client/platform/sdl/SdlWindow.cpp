@@ -122,7 +122,7 @@ void AppPlatform_SDL::SyncDesktopFullscreen() {
     desktopFullscreen.store((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0);
     const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
     const char* driver = SDL_GetCurrentVideoDriver();
-    const bool canSelectMode = driver && perlin::display::CanSelectNativeMode(driver);
+    const bool canSelectMode = driver && perlin::display::CanSelectMode(driver);
     const bool displayChanged = display != fullscreenDisplay;
     FullscreenRequest request;
     bool pending;

@@ -269,6 +269,14 @@ namespace perlin {
         static LightingAssets ReadLighting(const std::string& packDir, const std::string& blocksDir);
         void ConfigureLighting(LightingAssets assets);
         void LoadSkyTextures();
+        void FinishSkyTextures();
+        struct SkyLoad {
+            Texture sun, moon, clouds, endSky;
+            sky::Set custom;
+            bool complete = false, hasEndSky = false;
+            uint32_t epoch = 0;
+        };
+        static SkyLoad ReadSky(const std::string& root, const std::vector<std::string>& serverDirs);
 
         uint32_t urgentTick = 0;
         RenderContext& context;
@@ -397,6 +405,9 @@ namespace perlin {
         bool firstAtlas = true;
         bool deferVanilla = false;
         bool skyTexturesLoaded = false;
+        bool skyAwaitsJob = false; // the running job reads the packs from before a reload
+        std::future<SkyLoad> skyJob;
+        size_t skyUploaded = 0; // textures of customSky
         sky::Set customSky;
         std::optional<int64_t> betaTintSeed;
         bool texturePackResolved = false;

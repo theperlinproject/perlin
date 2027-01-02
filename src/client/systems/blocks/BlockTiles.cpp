@@ -352,7 +352,8 @@ namespace perlin {
             return 0;
         }
         if (cropped) {
-            const bool squareSheet = fetchingGeometry && crop[2] - crop[0] == crop[3] - crop[1];
+            const bool squareSheet =
+                fetchingGeometry && std::fabs((crop[2] - crop[0]) - (crop[3] - crop[1])) < 1e-6f;
             tex = CropBlockTexture(*source, crop, flipbook != nullptr, squareSheet);
             source = &tex;
         }

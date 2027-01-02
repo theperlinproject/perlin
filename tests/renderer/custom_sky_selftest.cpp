@@ -150,3 +150,19 @@ TEST(CustomSky, SunLayer) {
     EXPECT_EQ(sun.source, "optifine/sky/world0/sun.png");
     EXPECT_EQ(sun.blend, sky::Blend::Alpha);
 }
+
+TEST(CustomSky, LevelsKeepEveryFaceWhole) {
+    Texture sheet;
+    sheet.width = 48;
+    sheet.height = 32;
+    sheet.pixels.assign(48 * 32 * 4, 200);
+    const auto levels = sky::WithSmallerLevels(sheet);
+    // A face is 16 pixels wide, and the sheet has 3 by 2 of them.
+    ASSERT_EQ(levels.size(), 5u);
+    for (size_t i = 0; i < levels.size(); i++) {
+        EXPECT_EQ(levels[i].width, 48 >> i);
+        EXPECT_EQ(levels[i].height, 32 >> i);
+        EXPECT_EQ(levels[i].pixels.size(), static_cast<size_t>(levels[i].width) * levels[i].height * 4);
+        EXPECT_EQ(levels[i].pixels.front(), 200);
+    }
+}

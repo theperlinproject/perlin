@@ -8,6 +8,7 @@
 #include "client/systems/renderer/SoftwareRayVolume.hpp"
 #include "client/systems/blocks/RayMaterials.hpp"
 #include "client/systems/renderer/gpu/context/RenderContextRhi.hpp"
+#include "client/systems/renderer/gpu/passes/PixelPosition.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainPlan.hpp"
 #include "client/systems/diagnostics/ProfileSettings.hpp"
 #include "client/systems/diagnostics/FrameProfiler.hpp"
@@ -286,9 +287,13 @@ namespace perlin {
         state.layout = terrainLayout;
 
         SetMatrix(mvp);
-        if (!javaActive)
-            uni.Mat4("u_terrainClipFromRelative",
-                     glm::value_ptr(views[static_cast<size_t>(View::World)].proj));
+        if (!javaActive) {
+            const ViewData& world = views[static_cast<size_t>(View::World)];
+            uni.Mat4("u_terrainClipFromRelative", glm::value_ptr(world.proj));
+            if (packedTerrain && frame.dynMode)
+                uni.Mat4("u_terrainRelativeFromPixel",
+                         glm::value_ptr(gpu::RelativeFromPixel(world.proj, world.x, world.y, world.w, world.h)));
+        }
         BindAtlas();
         BindTexture("s_lightmap", lightmap.handle, gpu::SamplerKind::LinearClamp);
         if (cloudMapTex.used)
@@ -392,6 +397,12 @@ namespace perlin {
                 dc.indirectDraws = d.maxDraws;
                 dc.countBuffer = terrain.Counts();
                 dc.countOffset = d.countOffset;
+                if (terrain.SkippingHiddenFaces()) {
+                    dc.indices = terrain.Faces().Indices();
+                    dc.indexType = conduit::index_type::u32;
+                    dc.indirect = terrain.Faces().Commands();
+                    dc.countBuffer = {};
+                }
                 views[static_cast<size_t>(view)].draws.push_back(dc);
             }
         }
@@ -1515,6 +1526,10 @@ namespace perlin {
             in.faceCull = features.On(gpu::GpuFeatures::FaceCull);
             in.depthWidth = dw;
             in.depthHeight = dh;
+            static const bool skipHiddenFaces = PERLIN_ENV("PERLIN_SKIP_HIDDEN_FACES") != nullptr;
+            const ViewData& world = views[static_cast<size_t>(View::World)];
+            in.skipHiddenFaces = skipHiddenFaces && !capture && !pack && !packActive && !javaActive &&
+                                 !softwareRayTracing && !world.x && !world.y && world.w == dw && world.h == dh;
             gpuCullFrame = terrain.Prepare(in);
             if (gpuCullFrame && terrain.Occluding() && !capture && !SplitForOcclusion(View::World)) {
                 in.occlusion = false;

@@ -9,9 +9,9 @@
 #include <vector>
 
 namespace perlin::display {
-    // Wayland exposes emulated modes, not physical monitor mode switches.
-    constexpr bool CanSelectNativeMode(std::string_view driver) {
-        return !driver.empty() && driver != "wayland" && driver != "dummy" && driver != "offscreen";
+    // Wayland never switches the monitor. There the game draws fewer pixels and the desktop enlarges them.
+    constexpr bool CanSelectMode(std::string_view driver) {
+        return !driver.empty() && driver != "dummy" && driver != "offscreen";
     }
 
     // Pixel dimensions and refresh rate, not a monitor-specific enumeration index.

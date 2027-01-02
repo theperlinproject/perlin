@@ -137,18 +137,9 @@ namespace perlin {
         if (skyTexturesLoaded)
             return;
         const std::string root = options.bedrockSamplesDir + "/repo/resource_pack/";
-        Texture sun, moon, clouds;
         auto& pack = TexturePack::Instance();
         auto& serverPacks = ServerPacks::Instance();
 
-        auto load = [&](const char* file, Texture& out) {
-            for (const std::string& dir : serverPacks.Directories())
-                if (LoadTexture(dir + "/" + file, out) && out.width > 0)
-                    return true;
-            if (pack.Load(file, out))
-                return true;
-            return LoadTexture(root + file, out);
-        };
         if (!crosshairLoaded) {
             const auto loadOverride = [&](const char* file, Texture& out,
                                           TexturePack::Match* match = nullptr) {
@@ -181,22 +172,66 @@ namespace perlin {
             javaCrosshair = crossMatch.java;
             crosshairLoaded = true;
         }
-        if (!load("textures/environment/sun.png", sun) ||
-            !load("textures/environment/moon_phases.png", moon) ||
-            !load("textures/environment/clouds.png", clouds))
+        if (skyJob.valid()) {
+            skyAwaitsJob = true;
             return;
+        }
+        skyJob = std::async(std::launch::async, [root, dirs = serverPacks.Directories(), epoch = assetEpoch,
+                                                 prioritize = fastBuild] {
+            if (!prioritize)
+                LowerThreadPriority();
+            SkyLoad sky = ReadSky(root, dirs);
+            sky.epoch = epoch;
+            return sky;
+        });
+    }
 
+    LevelRenderer::SkyLoad LevelRenderer::ReadSky(const std::string& root,
+                                                  const std::vector<std::string>& serverDirs) {
+        const auto load = [&](const char* file, Texture& out) {
+            for (const std::string& dir : serverDirs)
+                if (LoadTexture(dir + "/" + file, out) && out.width > 0)
+                    return true;
+            if (TexturePack::Instance().Load(file, out))
+                return true;
+            return LoadTexture(root + file, out);
+        };
+        SkyLoad sky;
+        if (!load("textures/environment/sun.png", sky.sun) ||
+            !load("textures/environment/moon_phases.png", sky.moon) ||
+            !load("textures/environment/clouds.png", sky.clouds))
+            return sky;
         // Keep both masks for live style switches. Java samples alpha, Bedrock samples red.
-        ConvertCloudMasks(clouds.pixels);
+        ConvertCloudMasks(sky.clouds.pixels);
+        sky.custom = sky::Load(serverDirs);
+        sky.hasEndSky = load("end_sky.png", sky.endSky);
+        sky.complete = true;
+        return sky;
+    }
 
-        context.UploadSkyTextures(sun, moon, clouds);
-        customSky = sky::Load(serverPacks.Directories());
-        context.UploadCustomSkyTextures(customSky.textures);
-        for (Texture& t : customSky.textures)
-            t = Texture{};
-        Texture endSky;
-        if (load("end_sky.png", endSky))
-            context.UploadEndSkyTexture(endSky);
+    void LevelRenderer::FinishSkyTextures() {
+        // A large sky takes over 100 MB, so each frame sends one texture.
+        if (skyUploaded < customSky.textures.size()) {
+            context.UploadCustomSkyTexture(skyUploaded, customSky.textures[skyUploaded]);
+            customSky.textures[skyUploaded++] = {};
+            return;
+        }
+        if (!skyJob.valid() || skyJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        SkyLoad sky = skyJob.get();
+        if (sky.epoch != assetEpoch) {
+            if (std::exchange(skyAwaitsJob, false))
+                LoadSkyTextures();
+            return;
+        }
+        if (!sky.complete)
+            return;
+        context.UploadSkyTextures(sky.sun, sky.moon, sky.clouds);
+        customSky = std::move(sky.custom);
+        context.ResizeCustomSky(customSky.textures.size());
+        skyUploaded = 0;
+        if (sky.hasEndSky)
+            context.UploadEndSkyTexture(sky.endSky);
         skyTexturesLoaded = true;
     }
 
@@ -236,9 +271,11 @@ namespace perlin {
         lastAssetAttempt = {};
         crosshairLoaded = false;
         skyTexturesLoaded = false;
+        skyAwaitsJob = false;
     }
 
     void LevelRenderer::ReloadAssetsIfNeeded(bool worldRequested) {
+        FinishSkyTextures();
         auto& texturePack = TexturePack::Instance();
         const auto seed = options.BetaRendering() ? options.betaSeed : std::nullopt;
         if (seed != betaTintSeed) {

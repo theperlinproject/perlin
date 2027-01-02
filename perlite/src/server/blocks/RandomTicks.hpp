@@ -12,6 +12,7 @@ namespace perlin::server {
     class Dimensions;
     class GameRules;
     class PlayerList;
+    class Sponges;
     class Weather;
     struct WorldClock;
     struct ServerConfig;
@@ -22,7 +23,7 @@ namespace perlin::server {
     public:
         RandomTicks(const ServerConfig& config, const Dimensions& dimensions, const PlayerList& players,
                     LevelBlocks& blocks, const BlockRuleTable& table, const GameRules& rules,
-                    const Weather& weather, const WorldClock& clock, BlockDrops& drops);
+                    const Weather& weather, const WorldClock& clock, BlockDrops& drops, Sponges& sponges);
 
         void Tick();
         bool Till(const BlockPos& at, bool& wear);
@@ -71,6 +72,7 @@ namespace perlin::server {
         const Weather& weather;
         const WorldClock& clock;
         BlockDrops& drops;
+        Sponges& sponges;
         uint32_t betaState;
         std::mt19937 rng{std::random_device{}()};
     };

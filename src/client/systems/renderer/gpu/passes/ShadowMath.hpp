@@ -35,6 +35,18 @@ namespace perlin::gpu::shadow {
         bool finished = false;
     };
 
+    enum class Refresh : uint8_t { None, Blend, Replace };
+
+    struct RefreshInputs {
+        bool viewChanged = false;
+        bool blocksChanged = false;
+        bool periodic = false;
+        bool building = false;
+        bool fading = false;
+        double sinceBlocks = 0.0; // seconds since changed blocks last started a build
+    };
+
+    constexpr double kBlockRefreshSeconds = 0.25;
     constexpr float kMinLightHeight = 0.03f;
     constexpr float kFadeSeconds = 0.45f;
 
@@ -51,5 +63,6 @@ namespace perlin::gpu::shadow {
                        const glm::vec3& centre, const Volume& volume);
     void CasterPlanes(const Basis& basis, const glm::vec3& centre, const Volume& volume, float planes[6][4]);
     Fade AdvanceFade(float t, float dt);
+    Refresh NextRefresh(const RefreshInputs& in);
 
 }

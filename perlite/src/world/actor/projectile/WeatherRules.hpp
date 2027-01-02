@@ -81,6 +81,13 @@ namespace perlin::server::weather {
             }
         return false;
     }
+    // Deserts, savannas and badlands, where it never rains.
+    inline bool DryBiome(uint8_t id) {
+        for (const auto& c : kClimates)
+            if (c.id == id)
+                return c.downfall == 0 && c.temperature >= 1;
+        return false;
+    }
     template <class Covered> bool OpenSky(int y, int top, Covered covered) {
         for (int at = y + 1; at <= top; ++at)
             if (covered(at))

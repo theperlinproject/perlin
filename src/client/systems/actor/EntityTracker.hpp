@@ -593,4 +593,6 @@ namespace perlin::entity {
     };
 
     inline constexpr double kPlayerEye = 1.62001;
+    // Bedrock spawns a dropped item at its feet but moves it by its middle.
+    inline constexpr double kItemMiddle = 0.125;
 }

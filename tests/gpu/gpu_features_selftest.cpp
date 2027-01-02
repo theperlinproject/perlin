@@ -128,6 +128,25 @@ TEST(GpuFeatures, FollowTheAdapter) {
     EXPECT_FALSE(on[GpuFeatures::GpuUi]);
 
     p = Desktop();
+    p.type = conduit::adapter_type::integrated;
+    p.vendor = 0x106B;
+    p.api = conduit::api::vulkan;
+    p.name = "Apple M5 (G17G C0)";
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::GpuDrivenOcclusion)
+        << "apple's desktop chips cull the terrain";
+    EXPECT_TRUE(on[GpuFeatures::GpuCull]);
+    EXPECT_TRUE(on[GpuFeatures::FaceCull]);
+    EXPECT_TRUE(on[GpuFeatures::Occlusion]);
+    EXPECT_FALSE(on[GpuFeatures::ShadowCull]) << "only what was measured";
+    EXPECT_FALSE(on[GpuFeatures::EntityCull]);
+    EXPECT_FALSE(on[GpuFeatures::GpuUi]);
+    p.safeMode = 1;
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::Basic);
+    p.safeMode = 0;
+    p.api = conduit::api::metal;
+    EXPECT_EQ(GpuFeatures::Choose(p, on), GpuFeatures::Level::Basic) << "metal keeps its own path";
+
+    p = Desktop();
     p.type = conduit::adapter_type::cpu;
     p.name = "llvmpipe (LLVM 20.1.2, 256 bits)";
     GpuFeatures::Choose(p, on);

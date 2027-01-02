@@ -114,7 +114,8 @@ namespace perlin::entity {
             return;
         auto& world = actors->world;
         if (auto* item = world.try_get<DroppedItem>(actor)) {
-            receiveDroppedItem(world.get<Velocity>(actor), *item, pos, onGround);
+            receiveDroppedItem(world.get<Velocity>(actor), *item, {pos.x, pos.y - kItemMiddle, pos.z},
+                               onGround);
             actors->set<OnGround>(actor, onGround);
             return;
         }
@@ -304,7 +305,8 @@ namespace perlin::entity {
         if (auto* item = world.try_get<DroppedItem>(actor)) {
             const auto& pos = transform.pos;
             receiveDroppedItem(world.get<Velocity>(actor), *item,
-                               glm::dvec3(x ? *x : pos.x, y ? *y : pos.y, z ? *z : pos.z), onGround);
+                               glm::dvec3(x ? *x : pos.x, y ? *y - kItemMiddle : pos.y, z ? *z : pos.z),
+                               onGround);
             actors->set<OnGround>(actor, onGround);
             return;
         }

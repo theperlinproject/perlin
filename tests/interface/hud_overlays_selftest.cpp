@@ -262,3 +262,25 @@ TEST(HudSlotButtons, FollowTheButtonsOfThePack) {
     const std::vector<perlin::TouchSlotButton> expected{{10, 60, 50, 40, 3}};
     EXPECT_EQ(HudSlotButtons(*frame), expected);
 }
+
+TEST(HotbarSelection, ComesUnderTheItemsInAJavaPack) {
+    const auto layer = [](bool belowItems) {
+        HudState state;
+        state.guiW = 640;
+        state.guiH = 240;
+        state.selectionBelowItems = belowItems;
+        UiServices services;
+        SceneEmitter emitter;
+        RegisterHudRenderers(emitter, state, services);
+        LNode node;
+        node.type = "image";
+        node.id = "hotbar_slot_selected_image";
+        node.layer = 20;
+        node.w = node.h = 24;
+        node.p.Set("texture", perlin::json::Value(std::string("textures/ui/selected_hotbar_slot")));
+        const SceneDoc doc = emitter.Emit(node, state.guiW, state.guiH);
+        return doc.scene.nodes.empty() ? -1 : std::stoi(doc.scene.nodes.front().z);
+    };
+    // The slot is 7 layers below the selection and the item 5.
+    EXPECT_EQ(layer(false) - layer(true), 6);
+}

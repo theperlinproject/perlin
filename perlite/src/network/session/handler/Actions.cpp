@@ -51,6 +51,9 @@ namespace perlin::server::handler {
             digging.Stop(who);
             if (packet.blockAction) {
                 for (const auto& [action, at, face] : *packet.blockAction) {
+                    if (action == Action::StartBreak &&
+                        digging.Extinguish(who, {who.DimensionId(), at.x, at.y, at.z}, face))
+                        continue;
                     if ((action == Action::PredictBreak || action == Action::CreativePlayerDestroyBlock ||
                          (action == Action::StartBreak && who.Creative())) &&
                         who.HasSent(BlockPos{who.DimensionId(), at.x, at.y, at.z}.Chunk()))
@@ -70,6 +73,9 @@ namespace perlin::server::handler {
         };
         if (packet.blockAction) {
             for (const auto& [action, at, face] : *packet.blockAction) {
+                if (action == Action::StartBreak &&
+                    digging.Extinguish(who, {who.DimensionId(), at.x, at.y, at.z}, face))
+                    continue;
                 const bool ends = action == Action::PredictBreak ||
                                   action == Action::CreativePlayerDestroyBlock ||
                                   (action == Action::StartBreak && who.Creative());

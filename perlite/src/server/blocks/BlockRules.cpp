@@ -149,7 +149,8 @@ namespace perlin::server {
                 {"nether_wart", Growth::Wart},
                 {"cocoa", Growth::Cocoa},
                 {"budding_amethyst", Growth::Budding},
-                {"kelp", Growth::Kelp}};
+                {"kelp", Growth::Kelp},
+                {"wet_sponge", Growth::WetSponge}};
             for (const auto& [name, growth] : kByName)
                 if (n == name)
                     return growth;
@@ -328,6 +329,9 @@ namespace perlin::server {
             set(R::Soul, OneOf(n, {"soul_sand", "soul_soil"}));
             set(R::BurnsForever, OneOf(n, {"netherrack", "magma", "soul_sand", "soul_soil"}));
             set(R::Dirt, n == "dirt");
+            set(R::Sponge, n == "sponge");
+            set(R::Obsidian, n == "obsidian");
+            set(R::NetherPortal, n == "portal");
             set(R::StemGround,
                 OneOf(n, {"dirt", "grass_block", "farmland", "podzol", "coarse_dirt", "moss_block"}));
             set(R::TreeGround, n.contains("dirt") || OneOf(n, {"grass_block", "podzol", "moss_block", "mud",

@@ -32,6 +32,12 @@ namespace perlin::screen {
             live->Inventory().ClickSlot(address, secondary);
     }
 
+    SlotPress SlotPress::Of(std::string_view action, bool secondary, bool shift) {
+        if (action == "button.container_auto_place")
+            return {.quickMove = true};
+        return {.half = secondary || action == "button.container_take_half_place_one", .quickMove = shift};
+    }
+
     void SlotDrag::Start(bool secondary, ui::SlotRef slot) {
         button = secondary ? Button::Right : Button::Left;
         slots.assign(1, slot);

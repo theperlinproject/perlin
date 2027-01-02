@@ -217,7 +217,8 @@ namespace perlin {
         void DrawHudCursor(const ui::CursorLayers& layers) override;
         void UploadSkyTextures(const Texture& sun, const Texture& moon, const Texture& clouds) override;
         void UploadEndSkyTexture(const Texture& endSky) override;
-        void UploadCustomSkyTextures(const std::vector<Texture>& textures) override;
+        void ResizeCustomSky(size_t count) override;
+        void UploadCustomSkyTexture(size_t index, const std::vector<Texture>& levels) override;
         void DrawCustomSky(const glm::mat4& view, const glm::mat4& celestial, bool afterTerrain = false);
         void DrawEndSky(const glm::mat4& view);
         void UploadAtlas(const uint8_t* rgba, int tilePx, int tiles) override;
@@ -857,7 +858,7 @@ namespace perlin {
         };
         struct ShadowState {
             bool enabled = false, tintEnabled = false, active = false, entities = false, entityFailed = false;
-            bool building = false, fading = false, haveKey = false;
+            bool building = false, fading = false, haveKey = false, replaces = false;
             int size = 0;
             float distance = 80.0f;
             conduit::texture_handle buildDepth, entityColor, entityDepth;
@@ -866,7 +867,7 @@ namespace perlin {
             int64_t key[6] = {};
             int framesSince = 0;
             uint32_t entityDepthIdle = 0;
-            double lastTime = 0.0, lastBuildAt = -100.0;
+            double lastTime = 0.0, blocksBuiltAt = -100.0;
             float fadeT = 0.0f, fadeWeight = 0.0f;
             glm::vec3 buildRight{1, 0, 0}, buildUp{0, 1, 0}, buildFwd{0, 0, 1};
             float buildCx = 0, buildCy = 0, buildCz = 0;
@@ -906,7 +907,7 @@ namespace perlin {
             bool multi = false;
         };
         void StartShadowBuild(const glm::vec3& light, const glm::vec3& cam, const gpu::shadow::Volume& volume,
-                              float step, const std::array<int64_t, 6>& key, double nowSeconds);
+                              float step, const std::array<int64_t, 6>& key);
         void CollectShadowCasters(const gpu::shadow::Basis& basis, const glm::vec3& centre,
                                   const gpu::shadow::Volume& volume);
         bool PrimeShadowPass(int pass, const ShadowMap& map, DrawCall& templ, uint32_t page);
@@ -1185,6 +1186,7 @@ namespace perlin {
         uint64_t atlasShadowRevision = 0;
         uint64_t atlasCoverageRevision = 0;
         uint64_t surfaceAtlasRevision = 0;
+        bool packedTerrain = false;
         std::array<int, 3> terrainHardwareLodPrograms{-1, -1, -1};
         std::array<int, 3> terrainCellLodPrograms{-1, -1, -1};
         // For an atlas of several pages where one index per pixel is slow or not possible.

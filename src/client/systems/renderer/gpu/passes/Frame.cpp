@@ -749,8 +749,13 @@ namespace perlin {
         modScreen.format = gpu.TargetFormat();
         modGpu->Record(*list, gpu::ModStage::Pre, &modScreen);
         if (!asyncCull) {
-            if (gpuCullFrame)
+            if (gpuCullFrame) {
+                const float* eye = frame.cameraPosition;
+                const float* rest = frame.cameraRest;
+                terrain.SetFaceView(views[static_cast<size_t>(View::World)].proj, {eye[0], eye[1], eye[2]},
+                                    {rest[0], rest[1], rest[2]});
                 terrain.RecordEarly(*list);
+            }
             else if (fixedCullFrame)
                 fixedCull.Record(*list);
         }
@@ -1087,9 +1092,9 @@ namespace perlin {
         const bool directMetal =
             gpu.Api() == conduit::api::metal && !plan.active && frame.renderScale == 1.0f;
         const bool androidGl = CanFuseGlesScreen();
-        const bool postD3D12 = gpu.Api() == conduit::api::d3d12 && plan.active;
+        const bool afterPost = gpu::DrawsOverlayAfterPost(gpu.Api()) && plan.active;
         const bool fuseOverlay = !partCount && passFusion &&
-                                 (postD3D12 || ((directMetal || androidGl) && !offscreen)) && !editorFit &&
+                                 (afterPost || ((directMetal || androidGl) && !offscreen)) && !editorFit &&
                                  !frame.frameGenRequested && !generate && !shaderHold.requested &&
                                  !shaderHold.active && pendingSinks.empty() && pendingShots.empty() &&
                                  !diagnostics::Profile().enabled && !lastGpuWork.safeMode;
@@ -1132,7 +1137,8 @@ namespace perlin {
                     if (candidate.kind != Stage::Kind::Pass ||
                         std::ranges::any_of(candidate.views, [](View v) {
                             return v == View::Hand || v == View::Gui;
-                        }))
+                        }) ||
+                        (fuseOverlay && gpu::ScreenPostOutput(candidate)))
                         break;
                     ++end;
                 }

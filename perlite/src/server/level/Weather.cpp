@@ -58,6 +58,14 @@ namespace perlin::server {
         });
     }
 
+    bool Weather::DryAt(const BlockPos& at) const {
+        const auto* world = dimensions.Loaded(at.dimension);
+        const auto range = RangeOf(at.dimension);
+        const auto* column = world ? world->Column(at.x >> 4, at.z >> 4) : nullptr;
+        return at.dimension == kOverworld && column && at.y >= range.minY && at.y <= range.MaxY() &&
+               weather::DryBiome(column->BlockNetBiome(at.x & 15, at.y, at.z & 15));
+    }
+
     bool Weather::WetAt(int dimension, double x, double feet, double head, double z) const {
         const auto* world = dimensions.Loaded(dimension);
         const BlockPos low = BlockPos::Containing(dimension, x, feet, z);

@@ -1,4 +1,6 @@
 #pragma once
+#include "world/level/BlockPos.hpp"
+
 #include <cstdint>
 #include <random>
 
@@ -25,6 +27,8 @@ namespace perlin::server {
             return kind == Kind::Thunder;
         }
         bool RainAt(int dimension, double x, double y, double z) const;
+        // Whether the place is in an overworld biome that never sees rain.
+        bool DryAt(const BlockPos& at) const;
         // In water between feet and head, or rained on.
         bool WetAt(int dimension, double x, double feet, double head, double z) const;
 

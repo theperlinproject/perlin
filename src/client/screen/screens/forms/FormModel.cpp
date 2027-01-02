@@ -42,6 +42,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <unordered_set>
 #include "network/http/Http.hpp"
 #include "util/Log.hpp"
 #include "util/TaskGroup.hpp"
@@ -553,6 +554,7 @@ namespace perlin::ui {
         };
         out.focus = remap(model.focus);
         out.openDropdown = remap(model.openDropdown);
+        out.packDropdown = model.packDropdown;
         model = std::move(out);
         return true;
     }
@@ -852,7 +854,7 @@ namespace perlin::ui {
     }
 
     bool FormDismissDropdown(FormModel& form, const std::string& hoverId) {
-        if (form.openDropdown < 0 || hoverId.starts_with("r:") || hoverId.starts_with("d:"))
+        if (form.openDropdown < 0 || form.packDropdown || hoverId.starts_with("r:") || hoverId.starts_with("d:"))
             return false;
         form.openDropdown = -1;
         return hoverId != "submit";
@@ -909,7 +911,8 @@ namespace perlin::ui {
                 }
                 field.index = option;
             }
-            form.openDropdown = -1;
+            if (!form.packDropdown)
+                form.openDropdown = -1;
             return false;
         }
         if (index < 0 || static_cast<size_t>(index) >= form.elements.size())
@@ -923,6 +926,7 @@ namespace perlin::ui {
             e.flag = !e.flag;
         } else if (kind == 'd') {
             form.openDropdown = form.openDropdown == index ? -1 : index;
+            form.packDropdown = false;
         } else if (kind == 's') {
             const bool plus = colon != std::string::npos && rest[colon + 1] == '+';
             if (e.kind == FormElement::Kind::Slider)
@@ -961,6 +965,22 @@ namespace perlin::ui {
         TextLimits limits;
         limits.maxBytes = 500;
         return TextEdit::Focused().Apply(t, e.value, limits);
+    }
+
+    std::vector<std::string> PicturesOf(const SceneDoc& doc) {
+        std::vector<std::string> pictures;
+        std::unordered_set<std::string_view> known;
+        const auto walk = [&](const auto& self, const std::vector<SceneNode>& nodes) -> void {
+            for (const SceneNode& node : nodes) {
+                if (node.src.starts_with("textures/") && known.insert(node.src).second)
+                    pictures.push_back(node.src);
+                self(self, node.children);
+            }
+        };
+        walk(walk, doc.scene.nodes);
+        for (const auto& [name, nodes] : doc.scene.lists)
+            walk(walk, nodes);
+        return pictures;
     }
 
 }

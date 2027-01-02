@@ -155,7 +155,10 @@ namespace perlin {
             // The doll is drawn on the screen, which counts downwards.
             if (bedrockRendering && worldPass && dollClip)
                 n.y = -n.y;
-            const float lit = FaceLight(bedrockRendering ? FaceShading::Bedrock : FaceShading::Java, n);
+            const float lit =
+                worldPass && terrainFaces
+                    ? BedrockFaceDimming(n, *terrainFaces)
+                    : FaceLight(bedrockRendering ? FaceShading::Bedrock : FaceShading::Java, n);
             return PackColor(packLit ? glm::vec3(tint) : light * lit * glm::vec3(tint), tint.a);
         };
         const auto buildMesh = [&](const uint32_t* groupColors) {

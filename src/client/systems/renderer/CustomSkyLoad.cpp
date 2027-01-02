@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <utility>
 
@@ -100,13 +101,53 @@ namespace perlin::sky {
             t.height = h;
             t.pixels = std::move(out);
         }
+
+        Texture HalfSize(const Texture& in) {
+            Texture out;
+            out.width = std::max(1, in.width / 2);
+            out.height = std::max(1, in.height / 2);
+            out.pixels.resize(static_cast<size_t>(out.width) * out.height * 4);
+            const size_t stride = static_cast<size_t>(in.width) * 4;
+            const size_t right = in.width > 1 ? 4 : 0, below = in.height > 1 ? stride : 0;
+            constexpr uint32_t everySecond = 0x00FF00FFu, half = 0x00020002u;
+            for (int y = 0; y < out.height; y++) {
+                const unsigned char* from = in.pixels.data() + static_cast<size_t>(y) * 2 * stride;
+                unsigned char* to = out.pixels.data() + static_cast<size_t>(y) * out.width * 4;
+                for (int x = 0; x < out.width; x++) {
+                    uint32_t low = half, high = half;
+                    for (const size_t at : {size_t{0}, right, below, below + right}) {
+                        uint32_t pixel;
+                        std::memcpy(&pixel, from + static_cast<size_t>(x) * 8 + at, 4);
+                        low += pixel & everySecond;
+                        high += (pixel >> 8) & everySecond;
+                    }
+                    const uint32_t mean = ((low >> 2) & everySecond) | (((high >> 2) & everySecond) << 8);
+                    std::memcpy(to + static_cast<size_t>(x) * 4, &mean, 4);
+                }
+            }
+            return out;
+        }
+    }
+
+    std::vector<Texture> WithSmallerLevels(Texture texture) {
+        constexpr size_t maxLevels = 12;
+        std::vector<Texture> levels;
+        levels.push_back(std::move(texture));
+        while (levels.size() < maxLevels) {
+            const Texture& last = levels.back();
+            if ((last.width <= 1 && last.height <= 1) || (last.width / 3) % 2 != 0 ||
+                (last.height / 2) % 2 != 0)
+                break;
+            levels.push_back(HalfSize(last));
+        }
+        return levels;
     }
 
     Set Load(const std::vector<std::string>& serverPackDirs) {
         Set set;
         TexturePack& pack = TexturePack::Instance();
         const auto addTexture = [&](Texture&& t) {
-            set.textures.push_back(std::move(t));
+            set.textures.push_back(WithSmallerLevels(std::move(t)));
             return static_cast<int>(set.textures.size()) - 1;
         };
         const auto loadCubemap = [&](const std::function<bool(int, Texture&)>& face) {

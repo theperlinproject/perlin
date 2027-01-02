@@ -40,6 +40,7 @@ namespace perlin::gpu::terrain {
     static_assert(sizeof(HizPush) == 48);
 
     constexpr uint32_t kCommandBytes = 5 * sizeof(uint32_t);
+    conduit::shader_handle MakeCompute(Gpu& g, const char* name);
     conduit::buffer_handle MakeBuffer(Gpu& g, uint64_t bytes, conduit::buffer_usage usage, uint32_t stride,
                                       const char* name);
     void Drop(Gpu& g, conduit::buffer_handle& b);

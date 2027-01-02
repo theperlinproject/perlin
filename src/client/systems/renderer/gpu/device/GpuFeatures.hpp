@@ -79,6 +79,15 @@ namespace perlin::gpu {
         unsigned misses = 0;
     };
 
+    // Whether a pixel shader can read the three corners of its triangle. Older versions of Conduit do not say.
+    template<class Features>
+    bool ReadsTriangleCorners(const Features& features) {
+        if constexpr (requires { features.fragment_barycentric; })
+            return features.fragment_barycentric;
+        else
+            return false;
+    }
+
     class GpuFeatures {
     public:
         enum Feature : uint8_t { GpuCull, Occlusion, FaceCull, ShadowCull, EntityCull, GpuUi, kFeatureCount };

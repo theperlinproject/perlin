@@ -33,16 +33,54 @@ namespace perlin::server {
     bool Fire::Light(const BlockPos& at) {
         if (blocks.Read(at) != BlockRegistry::kAir)
             return false;
-        const uint16_t below = blocks.Read(at.Down()).value_or(BlockRegistry::kAir);
-        if (!BlockSolid(below) && Fuel(at) == 0)
-            return false;
-        const uint16_t fire = BlockCatalog::Instance().DefaultBlock(
-            table[below].Is(BlockRules::Soul) ? "minecraft:soul_fire" : "minecraft:fire");
+        const uint16_t fire = FireFor(at);
         if (fire == BlockRegistry::kAir)
             return false;
         blocks.Write(at, fire);
-        blocks.Schedule(BlockTick::Burn, at, 30 + static_cast<int>(rng() % 10));
         return true;
+    }
+
+    bool Fire::IsFire(const BlockPos& at) const {
+        const BlockRules& there = RulesAt(at);
+        return there.Is(BlockRules::Fire) || there.Is(BlockRules::SoulFire);
+    }
+
+    uint16_t Fire::FireFor(const BlockPos& at) const {
+        const uint16_t below = blocks.Read(at.Down()).value_or(BlockRegistry::kAir);
+        if (table[below].Is(BlockRules::Soul))
+            return BlockCatalog::Instance().DefaultBlock("minecraft:soul_fire");
+        if (!bedrock::Blocks::Get().Entry(below).topCentre && Fuel(at) == 0)
+            return BlockRegistry::kAir;
+        return BlockCatalog::Instance().DefaultBlock("minecraft:fire");
+    }
+
+    bool Fire::Extinguish(const BlockPos& at) {
+        if (!IsFire(at))
+            return false;
+        blocks.Write(at, BlockRegistry::kAir);
+        return true;
+    }
+
+    void Fire::Settle(const BlockPos& at) {
+        if (!IsFire(at))
+            return;
+        const bool soul = RulesAt(at).Is(BlockRules::SoulFire);
+        const uint16_t fits = FireFor(at);
+        if (fits == BlockRegistry::kAir || (soul && !table[fits].Is(BlockRules::SoulFire)))
+            blocks.Write(at, BlockRegistry::kAir);
+        else if (!soul && table[fits].Is(BlockRules::SoulFire))
+            blocks.Write(at, fits);
+    }
+
+    void Fire::OnBlockChanged(const BlockChange& change) {
+        const auto burning = [&](uint16_t block) {
+            return table[block].Is(BlockRules::Fire) || table[block].Is(BlockRules::SoulFire);
+        };
+        if (burning(change.after) && !burning(change.before))
+            blocks.Schedule(BlockTick::Burn, change.at, 30 + static_cast<int>(rng() % 10));
+        Settle(change.at);
+        for (int face = 0; face < 6; face++)
+            Settle(change.at.Beside(face));
     }
 
     void Fire::Tick() {
@@ -76,7 +114,8 @@ namespace perlin::server {
             blocks.Write(at, bedrock::Blocks::Get().With(fire, "age", static_cast<int32_t>(older)),
                          BlockWrite::Silent);
         if (!forever) {
-            const bool standing = BlockSolid(blocks.Read(at.Down()).value_or(BlockRegistry::kAir));
+            const bool standing =
+                bedrock::Blocks::Get().Entry(blocks.Read(at.Down()).value_or(BlockRegistry::kAir)).topCentre;
             const bool starved = Fuel(at) == 0 && (!standing || age > 3);
             if (starved || (age == 15 && Chance(4) && below.burnChance == 0)) {
                 blocks.Write(at, BlockRegistry::kAir);

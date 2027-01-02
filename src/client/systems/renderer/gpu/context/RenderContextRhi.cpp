@@ -682,6 +682,18 @@ namespace perlin {
                 }
             }
         }
+        // Packed corners need a GPU that hands all three of them to the pixel shader.
+        packedTerrain = gpu::ReadsTriangleCorners(gpu.Caps().features) && !packActive && !javaActive &&
+                        !PERLIN_ENV("PERLIN_NO_PACKED_TERRAIN") &&
+                        std::ranges::all_of(
+                            std::array{"terrain_solid_packed", "terrain_cutout_packed",
+                                       "terrain_translucent_packed"},
+                            [&](const char* name) {
+                                return gpu.GraphicsProgramAvailable(gpu.Program(name));
+                            });
+        const auto terrainProgram = [&](const char* layer, const char* variant) {
+            return std::string(layer) + (packedTerrain ? "_packed" : "") + variant;
+        };
         for (size_t i = 0; i < programIds.size(); i++) {
             const ProgramName& n = kPrograms[i];
 
@@ -700,7 +712,10 @@ namespace perlin {
                 else if (i == static_cast<size_t>(Program::ShadowGlass)) name = "pt_shadow_glass";
                 else name = n.builtin;
             }
-            programIds[i] = name ? gpu.Program(name) : -1;
+            if (packedTerrain && i <= static_cast<size_t>(Program::TerrainTranslucent))
+                programIds[i] = gpu.Program(terrainProgram(name, "").c_str());
+            else
+                programIds[i] = name ? gpu.Program(name) : -1;
             builtinPrograms[i] = name && name == n.builtin;
             programLayouts[i] = n.layout;
         }
@@ -730,25 +745,25 @@ namespace perlin {
             return gpu.Program(gradients);
         };
         terrainHardwareLodPrograms = {
-            nativeMipProgram("terrain_solid_hardware_lod", "terrain_solid_implicit_lod"),
-            nativeMipProgram("terrain_cutout_hardware_lod", "terrain_cutout_implicit_lod"),
-            nativeMipProgram("terrain_translucent_hardware_lod", "terrain_translucent_implicit_lod"),
+            nativeMipProgram(terrainProgram("terrain_solid", "_hardware_lod").c_str(), "terrain_solid_implicit_lod"),
+            nativeMipProgram(terrainProgram("terrain_cutout", "_hardware_lod").c_str(), "terrain_cutout_implicit_lod"),
+            nativeMipProgram(terrainProgram("terrain_translucent", "_hardware_lod").c_str(), "terrain_translucent_implicit_lod"),
         };
-        terrainCellLodPrograms = {gpu.Program("terrain_solid_hardware_lod_cells"),
-                                   gpu.Program("terrain_cutout_hardware_lod_cells"),
-                                   gpu.Program("terrain_translucent_hardware_lod_cells")};
+        terrainCellLodPrograms = {gpu.Program(terrainProgram("terrain_solid", "_hardware_lod_cells").c_str()),
+                                   gpu.Program(terrainProgram("terrain_cutout", "_hardware_lod_cells").c_str()),
+                                   gpu.Program(terrainProgram("terrain_translucent", "_hardware_lod_cells").c_str())};
         // Intel's compiler loops over the pixels of a group when each may pick its own texture.
         const auto& adapter = gpu.Caps().adapter;
-        const bool indexed = gpu.IndexedAtlasProgram(gpu.Program("terrain_solid")) >= 0;
+        const bool indexed = gpu.IndexedAtlasProgram(gpu.Program(terrainProgram("terrain_solid", "").c_str())) >= 0;
         const bool pages = PERLIN_ENV("PERLIN_ATLAS_PAGES") ||
                            (!PERLIN_ENV("PERLIN_ATLAS_INDEX") &&
                             (!indexed || (adapter.vendor_id == conduit::vendor_id::intel &&
                                           adapter.type == conduit::adapter_type::integrated)));
         terrainPagedLodPrograms.fill(-1);
         if (pages)
-            terrainPagedLodPrograms = {gpu.Program("terrain_solid_paged_lod"),
-                                       gpu.Program("terrain_cutout_paged_lod"),
-                                       gpu.Program("terrain_translucent_paged_lod")};
+            terrainPagedLodPrograms = {gpu.Program(terrainProgram("terrain_solid", "_paged_lod").c_str()),
+                                       gpu.Program(terrainProgram("terrain_cutout", "_paged_lod").c_str()),
+                                       gpu.Program(terrainProgram("terrain_translucent", "_paged_lod").c_str())};
         if (packActive && !javaActive) {
             for (Program required : {Program::TerrainSolid, Program::TerrainCutout, Program::TerrainTranslucent, Program::Sky}) {
                 if (!gpu.GraphicsProgramAvailable(programIds[static_cast<size_t>(required)])) {

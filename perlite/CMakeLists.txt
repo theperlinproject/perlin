@@ -128,6 +128,7 @@ set(PERLITE_SOURCES
     src/server/blocks/RandomTicks.cpp
     src/server/blocks/Redstone.cpp
     src/server/blocks/ScheduledTicks.cpp
+    src/server/blocks/Sponges.cpp
     src/server/blocks/Support.cpp
     src/server/level/ActorWorlds.cpp
     src/server/level/ChunkArrivals.cpp

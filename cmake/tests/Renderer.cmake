@@ -70,6 +70,7 @@ perlin_test_program(perlin_renderer_tests SOURCES
     tests/renderer/iris_pass_policy_selftest.cpp
     tests/renderer/pack_hand_selftest.cpp
     tests/renderer/pack_shadow_policy_selftest.cpp
+    tests/renderer/shadow_refresh_selftest.cpp
     tests/renderer/pack_target_policy_selftest.cpp
     tests/renderer/pack_mip_validity_selftest.cpp
     tests/renderer/pack_convert_selftest.cpp

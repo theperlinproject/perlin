@@ -177,6 +177,8 @@ namespace perlin::worldview {
         ein.bedrockAnimations = options.BedrockAnimations();
         ein.betaAnimations = options.BetaAnimations();
         ein.bedrockStyle = options.BedrockRendering();
+        if (UsesNetherLighting(stage.levelRenderer.Lighting()))
+            ein.terrainFaces = Dimension::Nether;
         ein.damageTint = options.entityDamageTint;
         ein.time = f.gameSeconds;
         ein.replay = replayCtl.Playing();
@@ -566,6 +568,18 @@ namespace perlin::worldview {
                         : 0;
             }
             return s == 1;
+        };
+        pw.inBlock = [&](const glm::dvec3& at) {
+            const glm::ivec3 cell(glm::floor(at));
+            const uint16_t id = collisionBlocks.Get(cell.x, cell.y, cell.z);
+            if (id == 0)
+                return false;
+            const glm::dvec3 in = at - glm::dvec3(cell);
+            const auto& boxes = LevelCollision::ShapeOf(id).boxes;
+            return std::any_of(boxes.begin(), boxes.end(), [&](const physics::Box& box) {
+                return in.x >= box.x0 && in.x < box.x1 && in.y >= box.y0 && in.y < box.y1 && in.z >= box.z0 &&
+                       in.z < box.z1;
+            });
         };
         pw.light = ein.light;
         if (stage.renderer.JavaPackDrawing())

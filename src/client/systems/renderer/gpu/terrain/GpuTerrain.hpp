@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/renderer/gpu/terrain/ShadowSlicePlan.hpp"
+#include "client/systems/renderer/gpu/terrain/TerrainFaces.hpp"
 #include "client/systems/renderer/gpu/terrain/TerrainWire.hpp"
 #include "client/systems/renderer/gpu/terrain/NearStreamGrid.hpp"
 #include "client/systems/gfx/Frustum.hpp"
@@ -53,6 +54,8 @@ namespace perlin::gpu {
             bool caveCulling = true;
             bool occlusion = false;
             bool faceCull = true;
+            // Draw only the faces that show. Needs occlusion.
+            bool skipHiddenFaces = false;
             // The depth given to RecordLate grows with the distance, as in shader packs.
             bool forwardDepth = false;
             bool adaptiveOcclusion = false;
@@ -105,6 +108,18 @@ namespace perlin::gpu {
             occlusionTuner.Observe(t);
         }
         void RecordEarly(conduit::command_list& list);
+        bool SkippingHiddenFaces() const {
+            return skippingFaces;
+        }
+        const TerrainFaces& Faces() const {
+            return faces;
+        }
+        // The exact transform of the terrain draws, before RecordEarly.
+        void SetFaceView(const glm::mat4& clipFromRelative, glm::vec3 camera, glm::vec3 cameraRest) {
+            faceView.clipFromRelative = clipFromRelative;
+            faceView.camera = camera;
+            faceView.cameraRest = cameraRest;
+        }
         bool TryRecordEarlyAsync();
         void CommitFrame();
         bool ReusedEarly() const {
@@ -135,6 +150,7 @@ namespace perlin::gpu {
             return static_cast<bool>(graphPipeline);
         }
 
+        // With SkippingHiddenFaces these are one draw each, out of Faces().
         void Draws(RenderLayer layer, bool late, std::vector<Draw>& out) const;
 
         void CullShadows(const float planes[6][4], uint32_t slice, uint32_t slices);
@@ -243,6 +259,7 @@ namespace perlin::gpu {
         void UploadCave();
         void FullResync();
         void CompactRecords();
+        bool PrepareFaces();
 
         Gpu* gpu = nullptr;
         ChunkMeshStore* meshes = nullptr;
@@ -304,6 +321,12 @@ namespace perlin::gpu {
         std::array<std::vector<uint32_t>, kLayers.size()> activeBuckets;
         bool layoutDirty = true;
 
+        TerrainFaces faces;
+        TerrainFaces::View faceView;
+        enum class FaceSetup { Untried, Ready, Failed };
+        FaceSetup faceSetup = FaceSetup::Untried;
+        bool skippingFaces = false, countFaces = true;
+        std::vector<uint32_t> bucketFaces;
         bool prepared = false, occluding = false, localIndices = false, nearFirst = false;
         bool occlusionActive = false, occlusionReported = false;
         bool heuristicOcclusion = false;

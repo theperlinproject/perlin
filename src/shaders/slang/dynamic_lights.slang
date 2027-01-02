@@ -1,17 +1,18 @@
 #pragma once
 // Fast sources are centered on cells by the CPU. One light level is
-// lost per grid step. Evaluate once per vertex, without square roots.
+// lost per grid step, so this needs no square root. Evaluate it for each
+// fragment: merged faces span a whole section, and their corners can all
+// be out of reach of a light in the middle.
 float fastBlockLevel(vec3 relative)
 {
     float best = 0.0;
     int count = clamp(int(u_dynParams.y), 0, 4);
     [loop] for (int i = 0; i < count; ++i)
     {
-        vec3 steps = abs(floor(relative - u_dynLights[i].xyz + vec3_splat(0.5001)));
-        steps *= u_dynColors[i].w;
+        vec3 steps = abs(relative - u_dynLights[i].xyz) * u_dynColors[i].w;
         best = max(best, u_dynLights[i].w - steps.x - steps.y - steps.z);
     }
-    return floor(best);
+    return min(best, 15.0);
 }
 
 // Fancy evaluates the continuous light field at the visible fragment.
@@ -33,9 +34,16 @@ float dynamicLevel(vec3 rel)
     return min(best, 15.0);
 }
 
-float fancyBlockLevel(vec3 relative, float baked)
+float dynamicBlockLevel(vec3 relative)
 {
-    [branch] if (u_dynParams.x > 1.5 && baked * 16.0 < u_dynParams.w)
-        return max(baked, dynamicLevel(relative));
+    [branch] if (u_dynParams.x > 1.5)
+        return dynamicLevel(relative);
+    return fastBlockLevel(relative);
+}
+
+float litBlockLevel(vec3 relative, float baked)
+{
+    [branch] if (u_dynParams.x > 0.5 && baked * 16.0 < u_dynParams.w)
+        return max(baked, dynamicBlockLevel(relative));
     return baked;
 }

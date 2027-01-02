@@ -510,6 +510,7 @@ namespace perlin::ui {
     void FormUi::Reset() {
         radioSelection.clear();
         cyclerPages.clear();
+        packTabs = false;
         SetWidgetInput({}, false);
         ClearWidgets();
         if (worker.joinable())
@@ -538,9 +539,63 @@ namespace perlin::ui {
         gImageVersion++;
     }
 
-    bool FormUi::PressWidget(std::string_view command) {
+    namespace {
+        // A toggle that the pack added to a settings form, such as the button that opens its own list.
+        bool PackToggle(const LNode& n, const UiData& data) {
+            const auto name = n.Str("toggle_name");
+            if (n.type != "toggle" || !n.src || name.starts_with("custom_"))
+                return false;
+            return std::ranges::none_of(n.src->bindings, [&](const json::Value& binding) {
+                const auto* from = binding.Find("binding_name");
+                const auto* target = binding.Find("binding_name_override");
+                if (!from || (target ? target : from)->StringOrEmpty() != "#toggle_state")
+                    return false;
+                const std::string source(from->StringOrEmpty());
+                json::Value value;
+                return data.Global(source, value) ||
+                       data.CollectionValue("custom_form", FormRow(n, "custom_form"), source, value);
+            });
+        }
+
+        // A text box that the pack added to a settings form, such as a search field.
+        bool PackTextBox(const LNode& n) {
+            return n.type == "edit_box" && n.Str("text_box_name") != "custom_input" &&
+                   !findNodeIf(n, [](const LNode& part) {
+                       return part.src && std::ranges::any_of(part.src->bindings, [](const auto& binding) {
+                                  const auto* from = binding.Find("binding_name");
+                                  return from && from->StringOrEmpty() == "#custom_input_text";
+                              });
+                   });
+        }
+
+        constexpr const char* kOptionGroup = "custom_dropdown_radio_toggle";
+
+        bool HasPackTabs(const LNode& root) {
+            return findNodeIf(root, [](const LNode& n) {
+                return n.type == "toggle" && n.Bool("radio_toggle_group", false) &&
+                       !n.Str("toggle_name").starts_with("custom_");
+            });
+        }
+    }
+
+    // The game fills one list of options at a time, so a second list closes the first.
+    void FormUi::OpenPackList(std::string_view command, FormModel& form) {
+        const LNode* toggle = PackWidgets::find(*evalCache.Tree(), command);
+        const int row = toggle && toggle->type == "toggle" ? toggle->CollectionIndex("custom_form") : -1;
+        if (row < 0 || static_cast<size_t>(row) >= form.elements.size() ||
+            form.elements[static_cast<size_t>(row)].options.empty())
+            return;
+        if (!packList.empty() && packList != command)
+            widgets.turnOff(packList);
+        form.packDropdown = widgets.isOn(command);
+        form.openDropdown = form.packDropdown ? row : -1;
+        packList = form.packDropdown ? command : std::string_view{};
+    }
+
+    bool FormUi::PressWidget(std::string_view command, FormModel& form) {
         if (!evalCache.Tree() || !widgets.press(*evalCache.Tree(), command))
             return false;
+        OpenPackList(command, form);
         ShowWidgets();
         return true;
     }
@@ -564,6 +619,7 @@ namespace perlin::ui {
 
     void FormUi::ClearWidgets() {
         widgets.clear();
+        packList.clear();
         if (std::exchange(services.controlOverrides, nullptr))
             evalCache.Reset();
     }
@@ -693,7 +749,12 @@ namespace perlin::ui {
             return false; // Built-in modal preserves both response buttons.
         }
         const Node& screen = wantModal ? *modalTree : *tree;
-        services.radioSelection = form.type == FormModel::Type::Simple ? &radioSelection : nullptr;
+        const bool packForm = form.type == FormModel::Type::Simple;
+        services.radioSelection = packForm || packTabs ? &radioSelection : nullptr;
+        // The options of a list are a radio group too, but the form knows which one is chosen.
+        if (const auto open = static_cast<size_t>(form.openDropdown);
+            packTabs && form.openDropdown >= 0 && open < form.elements.size())
+            radioSelection.insert_or_assign(kOptionGroup, form.elements[open].index);
         services.scrollOffset = scroll;
         services.contentGeneration = (i18n::Lang::Get().Version() << 32) ^ UiAssets::Instance().Generation() ^
                                      (uint64_t(McFont::Instance().Version()) + TenFont::Revision() +
@@ -708,6 +769,12 @@ namespace perlin::ui {
                                     static_cast<float>(guiH));
             };
             root = evaluate();
+            if (!packForm && !packTabs && root && HasPackTabs(*root)) {
+                packTabs = true;
+                services.radioSelection = &radioSelection;
+                evalCache.Reset();
+                root = evaluate();
+            }
             if (std::exchange(skipEntrance, false))
                 if (const double rest = anim.TransitionRemaining("screen.entrance_push"); rest > 0) {
                     animStart -= std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -750,11 +817,15 @@ namespace perlin::ui {
             lastBuildDigest = 0;
             pendingDigest = digest;
         }
-        const bool packWidgets = form.type == FormModel::Type::Simple;
-        emitter.SetWidgetNamer(packWidgets ? &PackWidgets::command : nullptr);
-        emitter.SetEditText([this, &form, packWidgets](const LNode& n, std::string& text,
-                                                       std::string& placeholder, bool& focused) {
-            if (packWidgets) {
+        if (packForm)
+            emitter.SetWidgetNamer(&PackWidgets::command);
+        else
+            emitter.SetWidgetNamer([&data](const LNode& n) {
+                return PackToggle(n, data) || PackTextBox(n) ? PackWidgets::command(n) : WidgetCommand(n);
+            });
+        emitter.SetEditText([this, &form, packForm](const LNode& n, std::string& text,
+                                                    std::string& placeholder, bool& focused) {
+            if (packForm || PackTextBox(n)) {
                 widgets.readText(n, text, focused);
                 return true;
             }

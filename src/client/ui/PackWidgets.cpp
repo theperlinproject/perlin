@@ -9,7 +9,7 @@ namespace perlin::ui {
         constexpr const char* toggleState = "#toggle_state";
         constexpr const char* defaultTextProperty = "#item_name";
 
-        bool isOn(const LNode& toggle) {
+        bool startsOn(const LNode& toggle) {
             const auto* state = toggle.bag.Find(toggleState);
             return state && state->IsBool() ? state->BoolOr() : toggle.Bool("toggle_default_state", false);
         }
@@ -35,19 +35,37 @@ namespace perlin::ui {
         return std::string(prefix) + node.instanceKey;
     }
 
-    bool PackWidgets::press(const LNode& screen, std::string_view command) {
+    const LNode* PackWidgets::find(const LNode& screen, std::string_view command) {
         if (!command.starts_with(prefix)) {
-            return false;
+            return nullptr;
         }
         command.remove_prefix(prefix.size());
-        const LNode* widget = findNodeIf(screen, [&](const LNode& node) {
+        return findNodeIf(screen, [&](const LNode& node) {
             return node.instanceKey == command;
         });
+    }
+
+    bool PackWidgets::isOn(std::string_view command) const {
+        const auto it = properties.find(command.substr(prefix.size()));
+        if (it == properties.end()) {
+            return false;
+        }
+        const auto state = it->second.find(toggleState);
+        return state != it->second.end() && state->second.BoolOr();
+    }
+
+    void PackWidgets::turnOff(std::string_view command) {
+        properties[std::string(command.substr(prefix.size()))].insert_or_assign(toggleState,
+                                                                               json::Value(false));
+    }
+
+    bool PackWidgets::press(const LNode& screen, std::string_view command) {
+        const LNode* widget = find(screen, command);
         if (!widget) {
             return false;
         }
         if (widget->type != "edit_box") {
-            properties[widget->instanceKey].insert_or_assign(toggleState, json::Value(!isOn(*widget)));
+            properties[widget->instanceKey].insert_or_assign(toggleState, json::Value(!startsOn(*widget)));
             return true;
         }
         const std::string text = widget->Str("text_control", "display_text");

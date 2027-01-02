@@ -415,8 +415,10 @@ namespace perlin::entity {
         item.blockRuntimeId = static_cast<uint32_t>(BlockPalette::Instance().RuntimeId(d.block));
         item.count = 1;
         SetPackLightAt(centre, in);
+        itemRenderer->SetTerrainFaces(in.terrainFaces);
         itemRenderer->DrawWorldBlock(item, glm::translate(glm::mat4(1.0f), glm::vec3(d.origin)),
                                      in.light ? in.light(centre) : glm::vec3(1.0f));
+        itemRenderer->SetTerrainFaces({});
         itemRenderer->SetPackLight(-1, -1);
     }
 

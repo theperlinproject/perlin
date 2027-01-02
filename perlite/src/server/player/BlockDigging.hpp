@@ -9,6 +9,7 @@ namespace perlin::server {
     }
     class BlockBreaking;
     class BlockTouches;
+    class Fire;
     class PlayerList;
     class Session;
 
@@ -16,8 +17,10 @@ namespace perlin::server {
     class BlockDigging {
     public:
         BlockDigging(const BlockWorld& blocks, const BlockTouches& touches, const PlayerList& players,
-                     BlockBreaking& breaking);
+                     BlockBreaking& breaking, Fire& fire);
 
+        // A hit on a block puts out the fire on that face and leaves the block. False without a fire.
+        bool Extinguish(Session& who, const BlockPos& at, int face);
         void Start(Session& who, const BlockPos& at, int face);
         void Stop(Session& who);
         void Finish(Session& who, const BlockPos& at);
@@ -33,5 +36,6 @@ namespace perlin::server {
         const BlockTouches& touches;
         const PlayerList& players;
         BlockBreaking& breaking;
+        Fire& fire;
     };
 }

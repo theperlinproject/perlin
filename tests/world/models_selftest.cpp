@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 namespace {
     bool CheckModel(const perlin::BlockModels& models, const perlin::ModelEntry* entry, size_t faceCount,
@@ -157,4 +159,77 @@ TEST_F(BlockModelsTest, EveryModelIsValid) {
                     ASSERT_FALSE(q.tex != 0xFFFF && q.tex >= m.Textures().size()) << "bad texture index";
                 }
     }
+}
+
+TEST_F(BlockModelsTest, WholeBlocksShowTheirFrontWhereTheyLook) {
+    struct FrontCase {
+        int32_t hash;
+        int face;
+        const char* texture;
+    };
+    // The states of a pumpkin, a loom, a crafter, a bookshelf and two pillars, from block_states.json.
+    const FrontCase cases[] = {
+        {-446180516, 3, "pumpkin_face_off"},
+        {795460305, 4, "pumpkin_face_off"},
+        {1890932090, 2, "pumpkin_face_off"},
+        {-1477635677, 5, "pumpkin_face_off"},
+        {-535508085, 3, "pumpkin_face_on"},
+        {-1834292192, 4, "pumpkin_face_on"},
+        {909155985, 2, "pumpkin_face_on"},
+        {107637426, 5, "pumpkin_face_on"},
+        {-674110593, 3, "loom_front"},
+        {-612635770, 4, "loom_front"},
+        {-551160947, 2, "loom_front"},
+        {-489686124, 5, "loom_front"},
+        {-340046385, 0, "crafter_north"},
+        {392290330, 0, "crafter_north"},
+        {-1001166384, 0, "crafter_north"},
+        {1018353841, 0, "crafter_north"},
+        {-2127543620, 1, "crafter_north"},
+        {-2020654617, 1, "crafter_north"},
+        {-1470166787, 1, "crafter_north"},
+        {-1359834706, 1, "crafter_north"},
+        {-966802658, 4, "crafter_north"},
+        {172699608, 5, "crafter_north"},
+        {-1992078145, 2, "crafter_north"},
+        {-133811595, 3, "crafter_north"},
+        {-1833473142, 3, "chiseled_bookshelf_empty"},
+        {-1894947965, 4, "chiseled_bookshelf_empty"},
+        {-1710523496, 2, "chiseled_bookshelf_empty"},
+        {-1771998319, 5, "chiseled_bookshelf_empty"},
+        {279386582, 0, "bone_block_top"},
+        {1334693153, 4, "bone_block_top"},
+        {-775919989, 2, "bone_block_top"},
+        {1025569707, 0, "huge_fungus/crimson_log_top"},
+        {-29736864, 4, "huge_fungus/crimson_log_top"},
+        {2080876278, 2, "huge_fungus/crimson_log_top"},
+    };
+    for (const auto& test : cases) {
+        SCOPED_TRACE(test.hash);
+        const auto* entry = m.Find(test.hash);
+        ASSERT_TRUE(entry);
+        bool front = false;
+        for (const auto& group : entry->groups)
+            for (const auto& q : m.Variant(group.front().variant)) {
+                EXPECT_EQ(q.cull, q.dir);
+                front |= q.dir == test.face &&
+                         m.Textures()[q.tex] == std::string("textures/blocks/") + test.texture;
+            }
+        EXPECT_TRUE(front);
+    }
+}
+
+TEST_F(BlockModelsTest, BookshelvesShowTheirBooks) {
+    // Looks east and has books in the first and the third slot.
+    const auto* shelf = m.Find(118965524);
+    ASSERT_TRUE(shelf);
+    std::vector<std::array<float, 2>> books;
+    for (const auto& group : shelf->groups)
+        for (const auto& q : m.Variant(group.front().variant))
+            if (m.Textures()[q.tex] == "textures/blocks/chiseled_bookshelf_occupied") {
+                EXPECT_EQ(q.dir, 5);
+                books.push_back({q.pos[0][1], q.pos[0][2]});
+            }
+    // The top left corners, for somebody who looks at the front.
+    EXPECT_EQ(books, (std::vector<std::array<float, 2>>{{1, 1}, {1, 5.0f / 16}}));
 }

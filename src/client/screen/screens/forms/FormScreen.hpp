@@ -5,6 +5,7 @@
 #include <optional>
 #include <chrono>
 #include <functional>
+#include <future>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -74,6 +75,8 @@ namespace perlin::ui {
         int slotRows = 0;
         int focus = -1;
         int openDropdown = -1;
+        // A switch of the pack shows that list, and only the same switch hides it.
+        bool packDropdown = false;
     };
 
     inline constexpr const char* kFormCloseId = "close";
@@ -185,7 +188,7 @@ namespace perlin::ui {
             return SelectRadio(command, radioSelection);
         }
         // Flips a toggle of the pack or starts typing in one of its text boxes.
-        bool PressWidget(std::string_view command);
+        bool PressWidget(std::string_view command, FormModel& form);
         // Types into the pack's text box. False when none has the keyboard.
         bool Type(const InputManager::Typed& typed);
         bool Editing() const {
@@ -209,6 +212,7 @@ namespace perlin::ui {
             skipEntrance = replaces;
             radioSelection.clear();
             cyclerPages.clear();
+            packTabs = false;
             lastBuildDigest = 0;
             emitter.ClearScrollIndex();
             SetWidgetInput({}, false);
@@ -232,6 +236,7 @@ namespace perlin::ui {
         }
 
     private:
+        void OpenPackList(std::string_view command, FormModel& form);
         void ShowWidgets();
         void ClearWidgets();
 
@@ -246,6 +251,8 @@ namespace perlin::ui {
         std::unordered_map<std::string, int> radioSelection;
         CyclerPages cyclerPages;
         PackWidgets widgets;
+        std::string packList; // the switch that shows the options of a setting
+        bool packTabs = false; // the settings form has radio groups of the pack
         const FormModel* shown = nullptr; // during Build and ScrollOnly
         std::string hoveredWidget;
         Vars widgetInput;
@@ -270,6 +277,8 @@ namespace perlin::ui {
     SceneDoc BuildFormScene(const FormModel& form, int guiW, int guiH, float scroll, float& contentHeight,
                             float& viewHeight);
     bool FormClick(FormModel& form, const std::string& id, std::string& response);
+    // The texture files that a scene shows, each once.
+    std::vector<std::string> PicturesOf(const SceneDoc& doc);
     // The number of an item when the whole text of a button picture is one.
     std::optional<int> PackedNumber(std::string_view text);
     void NameFormItems(FormModel& form, const std::function<std::string(int id)>& nameOf);
@@ -325,6 +334,9 @@ namespace perlin::screen {
         void Respond(GameSession* live, const std::string* response);
         void UpdateForm(ui::Hud& hud, GameSession* live, int fbW, int fbH);
         bool UpdateBook(ui::Hud& hud, GameSession* live, int fbW, int fbH);
+        // A new form waits here while a worker decodes its pictures.
+        std::optional<ui::SceneDoc> waitingDoc;
+        std::future<void> pictures;
         const Host& host;
     };
 }

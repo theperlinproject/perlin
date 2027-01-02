@@ -31,6 +31,8 @@ namespace perlin::gpu {
     using namespace terrain;
     namespace {
         constexpr uint32_t kOtherGroup = 3;
+    }
+    namespace terrain {
         conduit::shader_handle MakeCompute(Gpu& g, const char* name) {
             const conduit::shader_library& library = g.Library();
             const conduit::program_info* info = library.find(name);
@@ -48,8 +50,7 @@ namespace perlin::gpu {
             sd.name = name;
             return g.Dev().create_shader(sd);
         }
-    }
-    namespace terrain {
+
         conduit::buffer_handle MakeBuffer(Gpu& g, uint64_t bytes, conduit::buffer_usage usage,
                                           uint32_t stride, const char* name) {
             conduit::buffer_desc b;
@@ -338,6 +339,7 @@ namespace perlin::gpu {
             meshes->TrackChanges(false);
         if (gpu) {
             conduit::device& dev = gpu->Dev();
+            faces.Shutdown();
             ReleaseHizGroup();
             for (conduit::bind_group_handle h : groups)
                 dev.destroy(h);

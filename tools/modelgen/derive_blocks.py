@@ -64,9 +64,10 @@ class Models:
             self.variants.append(quads)
         return self.variant_ids[quads]
 
-    def changed(self, entry_id, change):
+    def changed(self, entry_id, change, flags=None):
         """The entry with every quad changed."""
-        flags, groups = self.entries[entry_id]
+        old_flags, groups = self.entries[entry_id]
+        flags = old_flags if flags is None else flags
         entry = flags, [[(self.variant(b"".join(QUAD.pack(*change(i, list(q)))
                                                 for i, q in enumerate(QUAD.iter_unpack(self.variants[v])))), w)
                          for v, w in group] for group in groups]
@@ -171,6 +172,99 @@ def light_wall_torches(models, registry):
         models.states[torches[side]] = models.changed(models.states[torches[side]], change)
 
 
+SIDES = ("north", "east", "south", "west")  # in the order of the quarter turns that Java gives a model
+LEGACY_SIDES = ("south", "west", "north", "east")  # by the number of "direction"
+FULL_CUBE = 0x80
+PILLARS = {"y": (None, 0), "x": (True, 1), "z": (True, 0)}
+CRAFTER = {  # front_top: whether the front is turned down (True) or up (False) first, and the turns to the right
+    "north_up": (None, 0), "east_up": (None, 1), "south_up": (None, 2), "west_up": (None, 3),
+    "down_north": (True, 0), "down_east": (True, 1), "down_south": (True, 2), "down_west": (True, 3),
+    "up_south": (False, 0), "up_west": (False, 1), "up_north": (False, 2), "up_east": (False, 3),
+}
+
+
+def turned_quad(quad, tip, turns):
+    """The quad after its model is tipped over (north to down, or north to up if False) and turned to the right."""
+    tips = {True: ({2: 0, 0: 3, 3: 1, 1: 2}, lambda x, y, z: (x, z, 1 - y)),
+            False: ({2: 1, 1: 3, 3: 0, 0: 2}, lambda x, y, z: (x, 1 - z, y))}
+    steps = ([tips[tip]] if tip is not None else []) + [(TURNED, lambda x, y, z: (1 - z, y, x))] * turns
+    faces, (tint, shade, light, texture) = list(quad[:3]), quad[3:7]
+    corners = [tuple(quad[i:i + 3]) for i in range(7, UV, 3)]
+    uv = [tuple(quad[i:i + 2]) for i in range(UV, len(quad), 2)]
+    for face_after, corner_after in steps:
+        faces = [face_after.get(face, face) for face in faces]
+        corners = [corner_after(*corner) for corner in corners]
+    # The first corner of a face stays in the same place, as if the texture had been turned.
+    wanted = CORNERS[faces[0]][0]
+    first = min(range(4), key=lambda i: sum(abs(a - b) for a, b in zip(corners[i], wanted)))
+    order = [(first + i) % 4 for i in range(4)]
+    return [*faces, tint, shade, light, texture,
+            *(at for i in order for at in corners[i]), *(at for i in order for at in uv[i])]
+
+
+def turned(models, entry_id, tip=None, turns=0, textures=None, flags=None):
+    def change(_, quad):
+        if textures:
+            path = models.textures[quad[TEXTURE]].decode()
+            quad[TEXTURE] = models.texture(textures.get(path, path))
+        return turned_quad(quad, tip, turns)
+    return models.changed(entry_id, change, flags)
+
+
+def turn_cubes(models, registry):
+    """Whole blocks with a direction. Their inventory model looks north, or south if it is glazed terracotta."""
+    def place(name, turn, item=None):
+        for state, h in registry[name].items():
+            models.states[h] = turned(models, models.items[item or name], *turn(dict(state)), flags=FULL_CUBE)
+
+    for name, states in registry.items():
+        if name in models.items and "pillar_axis" in dict(next(iter(states))) and \
+                not any(h in models.states for h in states.values()):
+            place(name, lambda state: PILLARS[state["pillar_axis"]])
+        elif name.endswith("_glazed_terracotta"):
+            place(name, lambda state: (None, {3: 0, 4: 1, 5: 3}.get(state["facing_direction"], 2)),
+                  name.replace("silver", "light_gray"))
+    for name, item in (("carved_pumpkin", None), ("lit_pumpkin", "jack_o_lantern")):
+        place(name, lambda state: (None, SIDES.index(state["minecraft:cardinal_direction"])), item)
+    place("loom", lambda state: (None, SIDES.index(LEGACY_SIDES[state["direction"]])))
+
+
+def turn_crafter(models, registry):
+    for state, h in registry["crafter"].items():
+        state = dict(state)
+        looks = {}
+        for bit, look, faces in (("triggered_bit", "triggered", ("top", "east", "west", "south")),
+                                 ("crafting", "crafting", ("top", "east", "west", "north"))):
+            if state[bit]:
+                looks.update({f"textures/blocks/crafter_{face}": f"textures/blocks/crafter_{face}_{look}"
+                              for face in faces})
+        models.states[h] = turned(models, models.items["crafter"], *CRAFTER[state["orientation"]], looks,
+                                  FULL_CUBE)
+
+
+def turn_stonecutter(models, registry):
+    states = {dict(state)["minecraft:cardinal_direction"]: h for state, h in registry["stonecutter_block"].items()}
+    north = models.states[states["north"]]
+    for turns, side in enumerate(SIDES):
+        models.states[states[side]] = turned(models, north, None, turns)
+
+
+def fill_bookshelves(models, registry):
+    empty, full = (models.texture(f"textures/blocks/chiseled_bookshelf_{look}") for look in ("empty", "occupied"))
+    states = registry["chiseled_bookshelf"]
+    north = models.states[states[(("books_stored", 0), ("direction", LEGACY_SIDES.index("north")))]]
+    for state, h in states.items():
+        state = dict(state)
+        slots = iter(range(6))
+
+        def change(_, quad):
+            # The slots come from the left to the right, the upper row first.
+            if quad[TEXTURE] == empty and state["books_stored"] >> next(slots) & 1:
+                quad[TEXTURE] = full
+            return turned_quad(quad, None, SIDES.index(LEGACY_SIDES[state["direction"]]))
+        models.states[h] = models.changed(north, change)
+
+
 def main(folder, display_path, pack_path=None):
     registry = {}
     for h, name, state, *_ in json.loads((folder / "block_states.json").read_text()):
@@ -181,6 +275,10 @@ def main(folder, display_path, pack_path=None):
     document = json.loads(display_path.read_text())
     derive(models, registry, document["items"])
     light_wall_torches(models, registry)
+    turn_cubes(models, registry)
+    turn_crafter(models, registry)
+    turn_stonecutter(models, registry)
+    fill_bookshelves(models, registry)
     if pack_path:
         add_straw_bed(models, registry, document["items"], pack_path)
     document["items"] = dict(sorted(document["items"].items()))

@@ -437,6 +437,10 @@ namespace perlin::screen {
         s.tipText = std::move(text.tip);
         s.tipSerial = text.tipSerial;
         s.tipAge = s.tipVisible ? TitleTextState::Elapsed(text.tipAt, now) / 20.0 : 0.0;
+        s.jukeboxVisible = text.JukeboxRemaining(now) > 0;
+        s.jukeboxText = std::move(text.jukebox);
+        s.jukeboxSerial = text.jukeboxSerial;
+        s.jukeboxAge = s.jukeboxVisible ? TitleTextState::Elapsed(text.jukeboxAt, now) / 20.0 : 0.0;
         s.title = titleTicks > 0 ? std::move(text.title) : std::string{};
         s.recentTitles = std::move(text.recentTitles);
         const auto phase = text.ShownPhase();
@@ -647,6 +651,7 @@ namespace perlin::screen {
         const bool smooth = active && effects.hotbar && !hudState.hotbarSelection.enabled;
         const float slot = selection.Sample(hudState.selectedSlot, nowMs, effects, smooth);
         hudState.selectionOffset = slot - hudState.selectedSlot;
+        hudState.selectionBelowItems = uiAssets.FromJavaPack("textures/ui/selected_hotbar_slot");
         hudState.itemSlideY = itemSlide.Sample(hudState.itemNameSerial, nowMs, hudState.itemNameAlpha,
                                                effects, active && effects.item && !hudState.itemName.empty());
         hudState.actionSlideY =

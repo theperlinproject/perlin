@@ -14,8 +14,9 @@ namespace perlin {
     struct TitleTextState {
         using Clock = std::chrono::steady_clock;
         using Time = Clock::time_point;
-        // Tips keep their last text after they fade: resource packs read it through #tip_text.
-        std::string title, subtitle, actionBar, tip;
+        // Tips and jukebox popups keep their last text after they fade: resource packs read it through
+        // #tip_text and #jukebox_text.
+        std::string title, subtitle, actionBar, tip, jukebox;
         // Java shows a subtitle for as long as any title is up. Bedrock servers also send titles that
         // only carry data for their pack, many a second, and those must not keep it on screen.
         enum class SubtitleTime { WithTitle, Own };
@@ -31,9 +32,9 @@ namespace perlin {
         // Snapshots share the bounded window until the next incoming title.
         using Titles = std::vector<std::string>;
         std::shared_ptr<const Titles> recentTitles;
-        Time titleAt{}, actionAt{}, tipAt{};
+        Time titleAt{}, actionAt{}, tipAt{}, jukeboxAt{};
         int fadeIn = 10, stay = 70, fadeOut = 20;
-        uint32_t serial = 0, titleSerial = 0, actionSerial = 0, tipSerial = 0;
+        uint32_t serial = 0, titleSerial = 0, actionSerial = 0, tipSerial = 0, jukeboxSerial = 0;
         // Counts the action bars that are news. Servers keep one on screen by sending it again and again,
         // and that must not play its entrance each time.
         uint32_t actionEntrance = 0;
@@ -44,7 +45,7 @@ namespace perlin {
         std::vector<SeenAction> seenActions;
         // The title a subtitle with its own time first appeared with.
         std::optional<Phase> subtitleShown;
-        bool titleActive = false, actionActive = false, tipActive = false;
+        bool titleActive = false, actionActive = false, tipActive = false, jukeboxActive = false;
         static constexpr int ActionTicks = 60;
         // The vanilla tip fades out over 2 seconds, then the control is destroyed.
         static constexpr int TipTicks = 40;
@@ -71,6 +72,9 @@ namespace perlin {
         double TipRemaining(Time now) const {
             return tipActive ? std::max(0.0, TipTicks - Elapsed(tipAt, now)) : 0.0;
         }
+        double JukeboxRemaining(Time now) const {
+            return jukeboxActive ? std::max(0.0, ActionTicks - Elapsed(jukeboxAt, now)) : 0.0;
+        }
         void Expire(Time now) {
             if (titleActive && TitleRemaining(now) <= 0) {
                 titleActive = false;
@@ -89,6 +93,8 @@ namespace perlin {
             }
             if (tipActive && TipRemaining(now) <= 0)
                 tipActive = false;
+            if (jukeboxActive && JukeboxRemaining(now) <= 0)
+                jukeboxActive = false;
         }
         void SetTitle(std::string value, Time now, SubtitleTime time = SubtitleTime::WithTitle) {
             Expire(now);
@@ -157,6 +163,14 @@ namespace perlin {
             tipActive = !tip.empty();
             ++serial;
             ++tipSerial;
+        }
+        void SetJukebox(std::string value, Time now) {
+            Expire(now);
+            jukebox = std::move(value);
+            jukeboxAt = now;
+            jukeboxActive = !jukebox.empty();
+            ++serial;
+            ++jukeboxSerial;
         }
         void Clear(Time now) {
             recentTitles.reset();

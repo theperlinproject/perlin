@@ -285,8 +285,8 @@ fragment float4 overlayDepthFragment() {
             metal && stageIndex && stages[stageIndex - 1].kind == Stage::Kind::Occlusion;
         const bool postOutput =
             !metal && base.useScreenDepth && base.clearDepth && gpu::ScreenPostOutput(base);
-        // Only a planned output pass can provide a fresh hand depth buffer on D3D12.
-        if (api == conduit::api::d3d12 && !postOutput)
+        // Only a planned output pass can provide a fresh hand depth buffer on D3D12 and Vulkan.
+        if (gpu::DrawsOverlayAfterPost(api) && !postOutput)
             return 0;
         if (base.target.depth != screenDepth ||
             (!postOutput && !gpu::DirectScreenWorld(base, afterOcclusion)))

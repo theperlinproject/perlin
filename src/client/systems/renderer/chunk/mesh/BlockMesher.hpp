@@ -1,5 +1,6 @@
 #pragma once
 #include "client/systems/renderer/chunk/mesh/BedrockPlants.hpp"
+#include "client/systems/renderer/chunk/mesh/HangingVines.hpp"
 #include <unordered_set>
 #include <mutex>
 #include "client/systems/renderer/chunk/ChunkMesher.hpp"
@@ -89,6 +90,8 @@ namespace perlin::mesh_detail {
         bool fireConnKnown = false;
         uint8_t fireConn = 0;
         bool kelp = false;
+        VineFamily vine = VineFamily::None;
+        bool vineTextures = false; // drawn from blocks.json, not from a bundled model
         bool flammable = false;
         bool grass = false;
         bool grassPlant = false;

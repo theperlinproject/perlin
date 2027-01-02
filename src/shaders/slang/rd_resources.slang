@@ -4,6 +4,7 @@
 UNIFORMS_BEGIN
     mat4 u_mvp;
     mat4 u_terrainClipFromRelative;
+    mat4 u_terrainRelativeFromPixel; // divide by w
     vec4 u_camera;
     vec4 u_cameraRest; // what the coordinates of the camera lose as floats
     vec4 u_fogColor;

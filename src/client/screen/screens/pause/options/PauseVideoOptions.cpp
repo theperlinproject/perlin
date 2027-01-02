@@ -364,6 +364,8 @@ namespace perlin::screen {
                 m.rows.emplace_back("Fullscreen Resolution", label, -1.f, nullptr);
                 auto& row = m.rows.back();
                 row.choice = true;
+                row.description =
+                    "A lower resolution gives more FPS and a softer picture. It applies in fullscreen.";
                 row.items.push_back(display::SelectionLabel(modes, {}));
                 for (auto mode : modes.modes)
                     row.items.push_back(display::ModeLabel(mode));

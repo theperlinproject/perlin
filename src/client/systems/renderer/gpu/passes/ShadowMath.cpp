@@ -121,4 +121,13 @@ namespace perlin::gpu::shadow {
         return fade;
     }
 
+    Refresh NextRefresh(const RefreshInputs& in) {
+        if (in.building)
+            return Refresh::None;
+        // The sun moves often enough to keep a fade running most of the day, so blocks can't wait for it.
+        if (in.blocksChanged)
+            return in.sinceBlocks >= kBlockRefreshSeconds ? Refresh::Replace : Refresh::None;
+        return !in.fading && (in.viewChanged || in.periodic) ? Refresh::Blend : Refresh::None;
+    }
+
 }

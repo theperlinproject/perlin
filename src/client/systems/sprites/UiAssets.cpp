@@ -336,6 +336,28 @@ namespace perlin::ui {
         return out.width > 0;
     }
 
+    bool UiAssets::FromJavaPack(const std::string& rel) {
+        if (const uint64_t generation = TextureGeneration(); generation != javaImagesGeneration) {
+            javaImages.clear();
+            javaImagesGeneration = generation;
+        }
+        const auto [known, added] = javaImages.try_emplace(rel, false);
+        if (!added)
+            return known->second;
+        const auto candidates = UiImageCandidates(rel);
+        std::lock_guard lock(mutex);
+        int w = 0, h = 0;
+        for (const auto& dir : ImageRoots())
+            for (const auto& name : candidates)
+                if (MayHaveAsset(dir, name) && ProbeTextureSize(dir.path + "/" + name, w, h))
+                    return false;
+        Texture image;
+        TexturePack::Match match;
+        if (texturePack.Active() && texturePack.LoadCandidates(candidates, image, &match))
+            known->second = match.java;
+        return known->second;
+    }
+
     bool UiAssets::FindImageSize(const std::string& rel, int& w, int& h) const {
         const auto candidates = UiImageCandidates(rel);
         const auto& dirs = ImageRoots();

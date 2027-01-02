@@ -10,13 +10,13 @@ TEST(FullscreenResolution, Defaults) {
     EXPECT_FALSE(defaults.jumpTilt);
     EXPECT_EQ(defaults.fullscreenMode, FullscreenMode{});
     EXPECT_EQ(defaults.renderResolution, 100);
-    EXPECT_TRUE(CanSelectNativeMode("windows"));
-    EXPECT_TRUE(CanSelectNativeMode("x11"));
-    EXPECT_TRUE(CanSelectNativeMode("cocoa"));
-    EXPECT_FALSE(CanSelectNativeMode("wayland"));
-    EXPECT_FALSE(CanSelectNativeMode("dummy"));
-    EXPECT_FALSE(CanSelectNativeMode("offscreen"));
-    EXPECT_FALSE(CanSelectNativeMode(""));
+    EXPECT_TRUE(CanSelectMode("windows"));
+    EXPECT_TRUE(CanSelectMode("x11"));
+    EXPECT_TRUE(CanSelectMode("cocoa"));
+    EXPECT_TRUE(CanSelectMode("wayland"));
+    EXPECT_FALSE(CanSelectMode("dummy"));
+    EXPECT_FALSE(CanSelectMode("offscreen"));
+    EXPECT_FALSE(CanSelectMode(""));
 }
 
 TEST(FullscreenResolution, ConvertsDisplayModes) {

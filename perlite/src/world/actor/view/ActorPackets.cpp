@@ -296,6 +296,9 @@ namespace perlin::server::actor {
         packet.runtimeEntityId = world->get<ActorId>(actor).value;
         packet.flags = world->all_of<OnGround>(actor) ? 1 : 0;
         packet.position = vector(world->get<Position>(actor));
+        // A dropped item spawns at its feet but moves by its middle.
+        if (world->all_of<DroppedItem>(actor))
+            packet.position.y += 0.125f;
         if (const auto* rotation = world->try_get<Rotation>(actor)) {
             packet.rotation.pitch = angle(rotation->pitch);
             packet.rotation.yaw = angle(rotation->yaw);

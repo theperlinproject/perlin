@@ -63,6 +63,8 @@ namespace perlin::particle {
 
     struct WorldAccess {
         std::function<bool(int, int, int)> solid;
+        // Whether a place is inside the collision shape of a block, which may be smaller than its cell.
+        std::function<bool(const glm::dvec3&)> inBlock;
         const Level* level = nullptr;
         std::function<glm::vec3(const glm::dvec3&)> light;
         std::function<std::string(uint16_t)> blockName;

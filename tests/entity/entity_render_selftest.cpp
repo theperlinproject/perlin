@@ -94,6 +94,35 @@ TEST(EntityRender, BlockDebris) {
     EXPECT_EQ(particles.Count(), 64) << "Java style retains its existing grid";
 }
 
+TEST(EntityRender, BlockDebrisLandsOnTheShapeOfABlock) {
+    using namespace particle;
+    ParticleSystem particles;
+    WorldAccess world;
+    // A slab fills the lower half of its cell.
+    world.inBlock = [](const glm::dvec3& at) {
+        return at.y >= 2.0 && at.y < 2.5;
+    };
+    particles.tileFor = [](uint16_t, int, int, int, int, TileChoice& choice) {
+        choice.bedrock = true;
+        choice.hi.y = 0.5;
+        return true;
+    };
+    for (int i = 0; i < 100; ++i)
+        particles.Crack(1, 2, 3, 1, 1);
+    std::vector<Quad> quads;
+    bool rested = false;
+    for (int frame = 0; frame < 60; ++frame) {
+        particles.UpdateDebris(0.02f, world);
+        quads.clear();
+        particles.Collect(0, world, quads);
+        for (const Quad& q : quads) {
+            ASSERT_GE(q.centre.y, 2.5) << "debris fell into the slab";
+            rested = rested || q.centre.y < 2.65;
+        }
+    }
+    EXPECT_TRUE(rested) << "debris hovers over the slab";
+}
+
 TEST(EntityRender, FireworksBurstInTheirColours) {
     using namespace particle;
     auto explosion = nbt::Value::Make(nbt::Compound);

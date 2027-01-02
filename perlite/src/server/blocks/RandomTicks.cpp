@@ -8,6 +8,7 @@
 #include "network/session/Session.hpp"
 #include "server/Config.hpp"
 #include "server/blocks/BlockDrops.hpp"
+#include "server/blocks/Sponges.hpp"
 #include "server/level/Dimensions.hpp"
 #include "server/level/GameRules.hpp"
 #include "server/level/Weather.hpp"
@@ -129,9 +130,11 @@ namespace perlin::server {
 
     RandomTicks::RandomTicks(const ServerConfig& config, const Dimensions& dimensions,
                              const PlayerList& players, LevelBlocks& blocks, const BlockRuleTable& table,
-                             const GameRules& rules, const Weather& weather, const WorldClock& clock, BlockDrops& drops)
+                             const GameRules& rules, const Weather& weather, const WorldClock& clock,
+                             BlockDrops& drops, Sponges& sponges)
         : config(config), dimensions(dimensions), players(players), blocks(blocks), table(table),
-          rules(rules), weather(weather), clock(clock), drops(drops), betaState(static_cast<uint32_t>(config.seed)) {}
+          rules(rules), weather(weather), clock(clock), drops(drops), sponges(sponges),
+          betaState(static_cast<uint32_t>(config.seed)) {}
 
     bool RandomTicks::Chance(int oneIn) {
         return oneIn <= 1 || rng() % static_cast<uint32_t>(oneIn) == 0;
@@ -234,6 +237,8 @@ namespace perlin::server {
             return AgeCopper(at, block);
         case Growth::Budding:
             return GrowAmethyst(at);
+        case Growth::WetSponge:
+            return sponges.DryInHeat(at);
         }
     }
 

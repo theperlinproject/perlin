@@ -98,14 +98,15 @@ namespace perlin::dynlight {
         return 0;
     }
 
-    void Collect(const entity::Entity& e, std::vector<Light>& out, double partialTick) {
-        int level = EntityLevel(e);
+    int ActorLevel(const entity::Entity& e) {
+        const int level = EntityLevel(e);
         if (e.isItem)
-            level = std::max(level, ItemLevel(e.itemName));
-        else {
-            level = std::max(level, ItemLevel(e.mainHand));
-            level = std::max(level, ItemLevel(e.offHand));
-        }
+            return std::max(level, ItemLevel(e.itemName));
+        return std::max({level, ItemLevel(e.mainHand), ItemLevel(e.offHand)});
+    }
+
+    void Collect(const entity::Entity& e, std::vector<Light>& out, double partialTick) {
+        const int level = ActorLevel(e);
         if (level <= 0)
             return;
         const double height = e.isItem ? 0.25 : 1.0;

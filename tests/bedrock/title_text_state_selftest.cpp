@@ -122,3 +122,15 @@ TEST(TitleTextState, AnActionBarSentAgainKeepsItsEntrance) {
     s.SetAction("PvP\nKills: 2\nPing: 25", t + 23s);
     EXPECT_EQ(s.actionEntrance, data + 1);
 }
+
+TEST(TitleTextState, JukeboxPopupsLeaveTheActionBarAlone) {
+    TitleTextState s;
+    const auto t = TitleTextState::Time{} + 10s;
+    s.SetAction("coins", t);
+    s.SetJukebox("icon\ttitle", t);
+    EXPECT_EQ(s.actionBar, "coins");
+    EXPECT_GT(s.JukeboxRemaining(t + 1s), 0);
+    const auto later = s.Snapshot(t + 5s);
+    EXPECT_FALSE(later.jukeboxActive);
+    EXPECT_EQ(later.jukebox, "icon\ttitle") << "packs still read it";
+}

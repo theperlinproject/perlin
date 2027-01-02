@@ -37,15 +37,17 @@ namespace {
         EXPECT_FALSE(AndroidScreenPasses(Os::Android, api::gles, format::rgba8_unorm, false, true));
     }
 
-    TEST(PostEffects, D3D12PostOverlayRequiresHardwareAndStandardColor) {
+    TEST(PostEffects, PostOverlayRequiresHardwareAndStandardColor) {
         using conduit::api;
         using conduit::format;
-        EXPECT_TRUE(D3D12PostOverlay(api::d3d12, format::rgba8_unorm, false, false));
-        EXPECT_TRUE(D3D12PostOverlay(api::d3d12, format::bgra8_unorm, false, false));
-        EXPECT_FALSE(D3D12PostOverlay(api::d3d12, format::rgba16_float, false, false));
-        EXPECT_FALSE(D3D12PostOverlay(api::d3d12, format::rgba8_unorm, true, false));
-        EXPECT_FALSE(D3D12PostOverlay(api::d3d12, format::rgba8_unorm, false, true));
-        EXPECT_FALSE(D3D12PostOverlay(api::d3d11, format::bgra8_unorm, false, false));
+        EXPECT_TRUE(PostOverlay(api::d3d12, format::rgba8_unorm, false, false));
+        EXPECT_TRUE(PostOverlay(api::d3d12, format::bgra8_unorm, false, false));
+        EXPECT_FALSE(PostOverlay(api::d3d12, format::rgba16_float, false, false));
+        EXPECT_FALSE(PostOverlay(api::d3d12, format::rgba8_unorm, true, false));
+        EXPECT_FALSE(PostOverlay(api::d3d12, format::rgba8_unorm, false, true));
+        EXPECT_TRUE(PostOverlay(api::vulkan, format::bgra8_unorm, false, false));
+        EXPECT_FALSE(PostOverlay(api::vulkan, format::bgra8_unorm, true, false));
+        EXPECT_FALSE(PostOverlay(api::d3d11, format::bgra8_unorm, false, false));
     }
 
     TEST(PostEffects, OnlyFinalColorOverwritesCanShareTheHandClear) {
@@ -124,7 +126,8 @@ namespace {
         EXPECT_EQ(count({hand, hud, top}, api::gles), 1u);
         EXPECT_EQ(count({hand, hud, top}, api::d3d12), 1u);
         EXPECT_EQ(count({hud, top}, api::d3d12), 0u);
-        EXPECT_EQ(count({hand, hud, top}, api::vulkan), 0u);
+        EXPECT_EQ(count({hand, hud, top}, api::vulkan), 1u);
+        EXPECT_EQ(count({hand, hud, top}, api::d3d11), 0u);
         for (auto kind :
              {ScreenStage::Kind::Copy, ScreenStage::Kind::Occlusion, ScreenStage::Kind::ReadVisibility}) {
             auto barrier = hud;

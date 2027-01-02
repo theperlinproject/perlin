@@ -76,14 +76,23 @@ namespace perlin::gpu {
         return p.vendor == 0x8086 && p.type == conduit::adapter_type::integrated;
     }
 
+    static bool AppleVulkan(const GpuFeatures::Profile& p) {
+        return p.vendor == 0x106B && p.api == conduit::api::vulkan;
+    }
+
     GpuFeatures::Level GpuFeatures::Choose(const Profile& p, std::array<bool, kFeatureCount>& out) {
         out.fill(false);
         const bool tileBased = TileBased(p);
         const bool software = Software(p);
-        if (tileBased && !software) {
-            return Level::Basic;
-        }
         const bool driven = p.gpuDriven && p.compute && p.multiDraw && p.safeMode == 0;
+        // Hidden pixels are free on a tile-based GPU, hidden corners are not. On Apple's desktop chips
+        // culling the terrain first takes a third off its pass at 16 chunks (measured on an M5).
+        if (AppleVulkan(p) && driven && !software) {
+            out[GpuCull] = out[FaceCull] = out[Occlusion] = true;
+            return Level::GpuDrivenOcclusion;
+        }
+        if (tileBased && !software)
+            return Level::Basic;
         out[GpuUi] =
             p.multiDraw && p.firstInstance && p.safeMode < 2 && !ConservativeD3D12(p.api, p.safeMode);
         if (!driven)

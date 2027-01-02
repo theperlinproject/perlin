@@ -18,10 +18,18 @@ namespace perlin::server {
 
         // Sets fire to an air block that has something to burn or stand on.
         bool Light(const BlockPos& at);
+        // Puts out the fire there. False when there is none.
+        bool Extinguish(const BlockPos& at);
+        // New fire starts to burn, and fire goes out with what it stood on or fed from.
+        void OnBlockChanged(const BlockChange& change);
         void Tick();
 
     private:
         bool Chance(int oneIn);
+        bool IsFire(const BlockPos& at) const;
+        // The fire that can be there, air when none can.
+        uint16_t FireFor(const BlockPos& at) const;
+        void Settle(const BlockPos& at);
         const BlockRules& RulesAt(const BlockPos& at) const;
         // The most a block beside `at` spreads fire.
         int Fuel(const BlockPos& at) const;

@@ -458,11 +458,12 @@ namespace perlin {
             PlanOutputStage();
         // The final color pass neither tests nor writes depth. Share its color attachment
         // with the hand and clear D32 once at the beginning of the combined pass.
-        const bool dx12Post = !params.modPost.enabled &&
-                              gpu::D3D12PostOverlay(gpu.Api(), gpu.TargetFormat(),
-                                                    gpu.Caps().adapter.type == conduit::adapter_type::cpu,
-                                                    gpu::SafeModeLevel().load() != 0);
-        if ((CanFuseGlesScreen() || dx12Post) && !params.frameGenRequested && AllowPassFusion() &&
+        const bool postOverlay =
+            !params.modPost.enabled &&
+            gpu::PostOverlay(gpu.Api(), gpu.TargetFormat(),
+                             gpu.Caps().adapter.type == conduit::adapter_type::cpu,
+                             gpu::SafeModeLevel().load() != 0);
+        if ((CanFuseGlesScreen() || postOverlay) && !params.frameGenRequested && AllowPassFusion() &&
             screenDepth && gpu::ScreenPostOutput(stages.back())) {
             Stage& output = stages.back();
             output.useScreenDepth = output.clearDepth = true;

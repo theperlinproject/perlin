@@ -1,4 +1,5 @@
 #pragma once
+#include "server/blocks/BlockRules.hpp"
 #include "server/blocks/LevelBlocks.hpp"
 
 #include <optional>
@@ -17,13 +18,14 @@ namespace perlin::server {
     // Nether and end portals: lighting them, and the trips through them.
     class Portals {
     public:
-        Portals(LevelBlocks& blocks, Dimensions& dimensions, const PlayerList& players,
-                const GameRules& rules, const WorldSpawn& spawn, DragonFight& fight, Presence& presence);
+        Portals(LevelBlocks& blocks, const BlockRuleTable& table, Dimensions& dimensions,
+                const PlayerList& players, const GameRules& rules, const WorldSpawn& spawn,
+                DragonFight& fight, Presence& presence);
 
         // Fills a nether portal frame around the block. False when there is none.
         bool Light(const BlockPos& at);
-        // Portals whose frame or surface was broken go out.
-        void OnBroken(const BlockPos& at, uint16_t block);
+        // Fire inside a frame lights it, and a portal goes out when its frame or surface is broken.
+        void OnBlockChanged(const BlockChange& change);
         void Tick();
 
         // The portals of a world are kept in portals.txt, so that a trip finds the portal it made.
@@ -42,6 +44,9 @@ namespace perlin::server {
         };
 
         bool IsPortal(const BlockPos& at) const;
+        // Whether the portal around the block still fills a whole frame.
+        bool Stands(const BlockPos& inside) const;
+        void Collapse(const BlockPos& inside);
         std::optional<Frame> Measure(const BlockPos& inside, int axis) const;
         void Fill(const Frame& frame);
         std::optional<Frame> Known(const BlockPos& nearby, int reach);
@@ -55,6 +60,7 @@ namespace perlin::server {
         void Stand(Session& who);
 
         LevelBlocks& blocks;
+        const BlockRuleTable& table;
         Dimensions& dimensions;
         const PlayerList& players;
         const GameRules& rules;
@@ -62,5 +68,6 @@ namespace perlin::server {
         DragonFight& fight;
         Presence& presence;
         std::vector<Frame> frames;
+        bool changing = false; // a portal is being filled or is going out
     };
 }

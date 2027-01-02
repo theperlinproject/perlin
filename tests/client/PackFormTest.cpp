@@ -18,7 +18,9 @@ namespace {
             "control_ids": {"long_form": "@server_form.menu"}}}]},
         "custom_form": {"type": "panel", "controls": [
             {"fields": {"type": "stack_panel", "size": [100, "100%c"], "collection_name": "custom_form",
-                "factory": {"name": "buttons", "control_ids": {"toggle": "@server_form.field"}}}},
+                "factory": {"name": "buttons", "control_ids": {"toggle": "@server_form.field",
+                    "dropdown": "@server_form.picker", "label": "@server_form.notes",
+                    "input": "@server_form.answer", "step_slider": "@server_form.choice"}}}},
             {"submit": {"type": "button", "size": [100, 20], "button_mappings": [
                 {"to_button_id": "button.submit_custom_form", "mapping_type": "pressed"}]}}]},
         "field": {"type": "stack_panel", "size": [100, "100%c"], "collection_name": "artwork",
@@ -27,6 +29,38 @@ namespace {
         "switch": {"type": "toggle", "size": [30, 18], "toggle_name": "custom_toggle",
             "bindings": [{"binding_type": "collection", "binding_collection_name": "custom_form",
                 "binding_name": "#custom_toggle_state", "binding_name_override": "#toggle_state"}]},
+        "picker": {"type": "stack_panel", "size": [100, "100%c"], "controls": [
+            {"open": {"type": "toggle", "size": [30, 18], "toggle_name": "pack_list"}},
+            {"list": {"type": "label", "text": "Pick a player", "localize": false, "bindings": [
+                {"binding_type": "view", "source_control_name": "open", "resolve_sibling_scope": true,
+                 "source_property_name": "#toggle_state", "target_property_name": "#visible"}]}},
+            {"options": {"type": "stack_panel", "size": [100, "100%c"], "collection_name": "custom_dropdown",
+                "factory": {"name": "buttons", "control_name": "server_form.option"},
+                "bindings": [{"binding_type": "collection", "binding_collection_name": "custom_form",
+                    "binding_name": "#custom_dropdown_length",
+                    "binding_name_override": "#collection_length"}]}}]},
+        "option": {"type": "toggle", "size": [100, 16], "toggle_name": "custom_dropdown_radio_toggle",
+            "radio_toggle_group": true, "checked_control": "chosen", "controls": [
+                {"chosen": {"type": "image", "texture": "textures/chosen", "size": [4, 4]}},
+                {"name": {"type": "label", "text": "#custom_radio_text", "localize": false, "bindings": [
+                    {"binding_type": "collection", "binding_collection_name": "custom_dropdown",
+                     "binding_name": "#custom_radio_text"}]}}],
+            "bindings": [{"binding_type": "collection", "binding_collection_name": "custom_dropdown",
+                "binding_name": "#custom_radio_toggled", "binding_name_override": "#toggle_state"}]},
+        "tab": {"type": "toggle", "size": [30, 18], "toggle_name": "pack_tabs", "radio_toggle_group": true,
+            "checked_control": "on", "controls": [
+                {"on": {"type": "image", "texture": "$shown", "size": [4, 4]}}]},
+        "notes": {"type": "stack_panel", "size": [100, "100%c"], "controls": [
+            {"first@server_form.tab": {"$shown": "textures/first"}},
+            {"second@server_form.tab": {"$shown": "textures/second"}},
+            {"search": {"type": "edit_box", "size": [100, 20], "text_box_name": "pack_search",
+                "text_control": "typed", "controls": [{"typed": {"type": "label", "text": "#item_name",
+                    "localize": false, "property_bag": {"#property_field": "#item_name"}}}]}}]},
+        "answer": {"type": "edit_box", "size": [100, 20], "text_box_name": "custom_input",
+            "text_control": "typed", "controls": [{"typed": {"type": "label", "text": "#item_name",
+                "localize": false}}]},
+        "choice": {"type": "dropdown", "size": [30, 18], "toggle_name": "pack_choice",
+            "dropdown_name": "pack_choice"},
         "menu": {"type": "panel", "controls": [
             {"close": {"type": "button", "size": [10, 10], "anchor_from": "top_right", "anchor_to": "top_right",
                 "button_mappings": [{"to_button_id": "button.menu_exit", "mapping_type": "pressed"}]}},
@@ -238,13 +272,121 @@ TEST(ServerForm, SocialSettingsAndStoreChoicesReachTheWire) {
     EXPECT_EQ(replies[3].cancelReason, proto::ModalFormResponsePacketCancelReason::Closed);
 }
 
+TEST_F(PackForm, OpensTheListOfAPackInASettingsForm) {
+    ASSERT_TRUE(ui::ParseForm(19, R"({"type":"custom_form","title":"Invite","content":[
+        {"type":"dropdown","text":"Someone online","options":["-","Alex"],"default":1},
+        {"type":"toggle","text":"Public","default":false}]})",
+                              form));
+    ui.BeginForm();
+    const auto shown = [&] {
+        return ui::DumpScene(scene).contains("Pick a player");
+    };
+    ASSERT_TRUE(Build()) << ui.Problem();
+    EXPECT_FALSE(shown());
+    EXPECT_TRUE(ui::SceneHasId(scene, "t:1")) << "the game keeps the settings it knows";
+    const std::string open = WidgetIn(scene.scene.nodes);
+    ASSERT_TRUE(ui.PressWidget(open, form));
+    ASSERT_TRUE(Build());
+    EXPECT_TRUE(shown());
+    ASSERT_TRUE(ui.PressWidget(open, form));
+    ASSERT_TRUE(Build());
+    EXPECT_FALSE(shown());
+    std::string answer;
+    ASSERT_TRUE(ui::FormClick(form, "submit", answer));
+    EXPECT_EQ(answer, "[1,false]") << "the pack's own switch is no answer";
+}
+
+TEST_F(PackForm, ThePackListOffersTheOptionsOfItsRow) {
+    ASSERT_TRUE(ui::ParseForm(20, R"({"type":"custom_form","title":"Invite","content":[
+        {"type":"dropdown","text":"Someone online","options":["-","Alex","Noor"],"default":0},
+        {"type":"dropdown","text":"Map","options":["Castle","Harbour"],"default":1}]})",
+                              form));
+    ui.BeginForm();
+    ASSERT_TRUE(Build()) << ui.Problem();
+    EXPECT_FALSE(ui::SceneHasId(scene, "r:", true));
+    std::vector<std::string> lists;
+    const auto collect = [&](const auto& self, const std::vector<ui::SceneNode>& nodes) -> void {
+        for (const auto& node : nodes) {
+            if (node.id.starts_with("widget:"))
+                lists.push_back(node.id);
+            self(self, node.children);
+        }
+    };
+    collect(collect, scene.scene.nodes);
+    ASSERT_EQ(lists.size(), 2u);
+
+    std::string answer;
+    ASSERT_TRUE(ui.PressWidget(lists[0], form));
+    ASSERT_TRUE(Build());
+    EXPECT_TRUE(ui::SceneHasText(scene, "Noor"));
+    EXPECT_FALSE(ui::SceneHasText(scene, "Harbour"));
+    EXPECT_FALSE(ui::FormDismissDropdown(form, "")) << "a click elsewhere leaves the pack's list open";
+    EXPECT_FALSE(ui::FormClick(form, "r:2", answer));
+    ASSERT_TRUE(Build());
+    EXPECT_TRUE(ui::SceneHasText(scene, "Alex")) << "choosing leaves the pack's list open";
+
+    ASSERT_TRUE(ui.PressWidget(lists[1], form));
+    ASSERT_TRUE(Build());
+    EXPECT_TRUE(ui::SceneHasText(scene, "Harbour"));
+    EXPECT_FALSE(ui::SceneHasText(scene, "Alex"));
+    EXPECT_FALSE(ui::FormClick(form, "r:0", answer));
+    ASSERT_TRUE(ui.PressWidget(lists[1], form));
+    ASSERT_TRUE(Build());
+    EXPECT_FALSE(ui::SceneHasId(scene, "r:", true));
+    ASSERT_TRUE(ui::FormClick(form, "submit", answer));
+    EXPECT_EQ(answer, "[2,0]");
+}
+
+TEST_F(PackForm, TabsAndSearchOfThePackAreNoSettings) {
+    ASSERT_TRUE(ui::ParseForm(21, R"({"type":"custom_form","title":"Invite","content":[
+        {"type":"label","text":"Players"},
+        {"type":"input","text":"Name","placeholder":"","default":"Alex"},
+        {"type":"dropdown","text":"Map","options":["Castle","Harbour"],"default":1}]})",
+                              form));
+    ui.BeginForm();
+    const auto draws = [&](const char* texture) {
+        return ui::DumpScene(scene).contains(texture);
+    };
+    ASSERT_TRUE(Build()) << ui.Problem();
+    EXPECT_TRUE(draws("textures/first"));
+    EXPECT_FALSE(draws("textures/second"));
+    ASSERT_TRUE(ui.SelectTab("radio:1:pack_tabs"));
+    ASSERT_TRUE(Build());
+    EXPECT_FALSE(draws("textures/first"));
+    EXPECT_TRUE(draws("textures/second"));
+
+    EXPECT_TRUE(ui::SceneHasId(scene, "i:1")) << "the game keeps the text box of its setting";
+    const std::string search = WidgetIn(scene.scene.nodes);
+    ASSERT_TRUE(search.contains("/search")) << search;
+    ASSERT_TRUE(ui.PressWidget(search, form));
+    EXPECT_TRUE(ui.Type({.character = true, .key = 'N'}));
+    ASSERT_TRUE(Build());
+    EXPECT_TRUE(ui::DumpScene(scene).contains("N_"));
+    std::string answer;
+    ASSERT_TRUE(ui::FormClick(form, "submit", answer));
+    EXPECT_EQ(answer, R"([null,"Alex",1])");
+}
+
+TEST_F(PackForm, AListUnderAnotherNameStillOpens) {
+    ASSERT_TRUE(ui::ParseForm(22, R"({"type":"custom_form","title":"Map","content":[
+        {"type":"step_slider","text":"Map","steps":["Castle","Harbour"],"default":1}]})",
+                              form));
+    ui.BeginForm();
+    ASSERT_TRUE(Build()) << ui.Problem();
+    EXPECT_TRUE(ui::SceneHasId(scene, "d:0"));
+    std::string answer;
+    EXPECT_FALSE(ui::FormClick(form, "d:0", answer));
+    EXPECT_EQ(form.openDropdown, 0);
+    EXPECT_TRUE(ui::FormDismissDropdown(form, ""));
+}
+
 TEST_F(PackForm, FiltersItsRowsWithTheTypedText) {
     Open("Friends", {{"Alex"}, {"Noor"}});
     ASSERT_TRUE(Build()) << ui.Problem();
     EXPECT_TRUE(ui::SceneHasId(scene, "fb:0"));
     EXPECT_TRUE(ui::SceneHasId(scene, "fb:1"));
 
-    ASSERT_TRUE(ui.PressWidget(WidgetIn(scene.scene.nodes)));
+    ASSERT_TRUE(ui.PressWidget(WidgetIn(scene.scene.nodes), form));
     for (const char c : {'N', 'o', 'o', 'r', 'x'}) {
         InputManager::Typed typed;
         typed.character = true;
@@ -282,6 +424,19 @@ TEST(DataDrivenForm, ReadsButtonsThatCountTheirClicks) {
     EXPECT_EQ(model.elements[1].wirePath, "layout[1].layout[0].onClick");
     EXPECT_TRUE(model.elements[2].disabled);
     EXPECT_EQ(model.elements[3].text, "Close");
+}
+
+TEST(FormPictures, ListsEachTextureFileOnce) {
+    ui::SceneDoc doc;
+    ui::SceneNode panel, title, head;
+    panel.src = "textures/ui/background";
+    title.src = "textures/ui/title";
+    head.src = "mchead:player";
+    panel.children = {title, head, title};
+    doc.scene.nodes = {panel};
+    doc.scene.lists["rows"] = {title, head};
+    EXPECT_EQ(ui::PicturesOf(doc),
+              (std::vector<std::string>{"textures/ui/background", "textures/ui/title"}));
 }
 
 TEST(FormNumbers, SliderLabelsPrintThePlainNumber) {

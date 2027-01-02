@@ -101,11 +101,9 @@ namespace perlin::particle {
                     const double next = pos[axis] + vel[axis] * step;
                     auto probe = pos;
                     probe[axis] = next + std::copysign(0.1, vel[axis]);
-                    const glm::ivec3 cell(glm::floor(probe));
                     // A remote destruction can arrive before the block update.
-                    // Only collide with a face when entering another cell.
-                    if (world.solid && cell[axis] != std::floor(pos[axis]) &&
-                        world.solid(cell.x, cell.y, cell.z)) {
+                    // Only collide with a face when entering a block.
+                    if (world.inBlock && world.inBlock(probe) && !world.inBlock(pos)) {
                         vel[axis] *= -0.1;
                         for (int other = 0; other < 3; ++other)
                             if (other != axis)
