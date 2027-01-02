@@ -45,22 +45,26 @@ namespace perlin {
             std::unique_lock lock(mutex);
             if (closed)
                 return false;
-#if defined(__cpp_lib_move_only_function)
-            pending.emplace_back([owned = Task(std::forward<Fn>(task)), token = StopToken(stop)]() mutable {
-                if constexpr (std::is_invocable_v<Task&, StopToken>)
-                    owned(token);
-                else
-                    owned();
-            });
-#else
-            auto owned = std::make_shared<Task>(std::forward<Fn>(task));
-            pending.emplace_back([owned = std::move(owned), token = StopToken(stop)]() mutable {
-                if constexpr (std::is_invocable_v<Task&, StopToken>)
-                    (*owned)(token);
-                else
-                    (*owned)();
-            });
-#endif
+            // std::function requires a copyable target. Only allocate shared
+            // storage for tasks whose captures cannot be copied.
+            if constexpr (std::is_copy_constructible_v<Task> && std::is_move_constructible_v<Task>) {
+                if constexpr (std::is_invocable_v<Task&, StopToken>) {
+                    pending.emplace_back(
+                        [owned = Task(std::forward<Fn>(task)), token = StopToken(stop)]() mutable {
+                            owned(token);
+                        });
+                } else {
+                    pending.emplace_back(std::forward<Fn>(task));
+                }
+            } else {
+                auto owned = std::make_shared<Task>(std::forward<Fn>(task));
+                pending.emplace_back([owned = std::move(owned), token = StopToken(stop)]() mutable {
+                    if constexpr (std::is_invocable_v<Task&, StopToken>)
+                        (*owned)(token);
+                    else
+                        (*owned)();
+                });
+            }
             if (workers.size() < limit && pending.size() > workers.size() - running) {
                 try {
                     workers.emplace_back([this] {
@@ -151,11 +155,7 @@ namespace perlin {
         mutable std::mutex mutex;
         std::mutex shutdownMutex;
         std::condition_variable ready, idle;
-#if defined(__cpp_lib_move_only_function)
-        using Work = std::move_only_function<void()>;
-#else
         using Work = std::function<void()>;
-#endif
         std::deque<Work> pending;
         std::atomic<size_t> active{0};
         std::vector<std::thread> workers;
