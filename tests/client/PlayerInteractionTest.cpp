@@ -318,6 +318,28 @@ namespace perlin::test {
         EXPECT_EQ(level.GetLiquid(2, 64, 3), 0) << "a refused web takes its water along";
     }
 
+    TEST(PlayerInteraction, ARecordingHoldsThePlacedBlock) {
+        LoadBlockData();
+        bedrock::GameSession session;
+        session.BeginReplayMode("recorded-place", 7, kBedrockProtocol);
+        MovementProtocolTestAccess::Initialize(session);
+        session.NetLevel().EnsureChunk(0, 0);
+        const uint16_t stone = G().blockRegistry.Intern("minecraft:stone");
+        std::vector<proto::UpdateBlockPacket> recorded;
+        session.Observers().SetRecordTap([&](int source, uint32_t id, const std::vector<uint8_t>& body) {
+            EXPECT_EQ(source, recording::Injected);
+            ASSERT_EQ(id, proto::UpdateBlockPacket::kId);
+            net::ReadStream stream(body.data(), body.size());
+            EXPECT_TRUE(proto::Read(stream, recorded.emplace_back()));
+        });
+        EXPECT_TRUE(
+            session.bedrockPlayer.PredictPlacement({.cell = {2, 64, 3}, .blocks = {{{2, 64, 3}, stone}}}));
+        session.Observers().SetRecordTap({});
+        ASSERT_EQ(recorded.size(), 1u) << "before any answer of the server";
+        EXPECT_EQ(recorded[0].position.x, 2);
+        EXPECT_EQ(static_cast<int32_t>(recorded[0].blockRuntimeId), session.Palette().RuntimeId(stone));
+    }
+
     // Servers may tell only what became of the block. Water that stays in its own layer is a ghost later.
     TEST(PlayerInteraction, WaterFollowsTheBlockOfItsCell) {
         LoadBlockData();

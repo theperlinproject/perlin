@@ -879,6 +879,23 @@ namespace perlin {
                               level.IngestGeneration());
     }
 
+    // A replay shows a predicted block when the player saw it, not when the server answered.
+    void bedrock::Interactions::RecordPrediction(int x, int y, int z, uint16_t id) {
+        auto& observers = game.Observers();
+        if (!observers.tapActive.load(std::memory_order_acquire))
+            return;
+        proto::UpdateBlockPacket packet;
+        packet.position = {x, y, z};
+        packet.blockRuntimeId = static_cast<uint32_t>(game.Palette().RuntimeId(id));
+        const net::context::ScopedSettings codecScope(game.PacketCodecSettings());
+        std::vector<uint8_t> body;
+        if (!net::EncodeChecked(packet, body))
+            return;
+        std::lock_guard lock(observers.tapMutex);
+        if (observers.recordTap)
+            observers.recordTap(recording::Injected, packet.kId, body);
+    }
+
     // The caller holds the chunk commit lock.
     bool bedrock::Interactions::ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous,
                                                uint64_t generation) {
@@ -904,6 +921,7 @@ namespace perlin {
         changes.predictedPlaces.push_back(
             {x, y, z, id, previous, liquid, std::chrono::steady_clock::now(), generation});
         predicting = true;
+        RecordPrediction(x, y, z, id);
         return true;
     }
 
@@ -974,6 +992,7 @@ namespace perlin {
             if (level.GetBlock(p.x, p.y, p.z, loaded) == p.id && loaded) {
                 level.SetBlock(p.x, p.y, p.z, p.previous);
                 level.SetLiquid(p.x, p.y, p.z, p.liquid);
+                RecordPrediction(p.x, p.y, p.z, p.previous);
                 Log("place", "the server never confirmed the block at ({},{},{}); reverted", p.x, p.y, p.z);
             }
         }

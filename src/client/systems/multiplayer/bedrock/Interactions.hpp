@@ -96,6 +96,7 @@ namespace perlin::bedrock {
         void NoteUse(int slot);
         bool SendEquipment(const proto::ItemV4& item, uint8_t slot, uint8_t selected, proto::WindowID window);
         bool ShowPrediction(int x, int y, int z, uint16_t id, uint16_t previous, uint64_t generation);
+        void RecordPrediction(int x, int y, int z, uint16_t id);
         void TickPredictionSync();
         int SwingTicks() const;
         bool Swing(std::string_view source, bool offhand);
