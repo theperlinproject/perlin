@@ -537,8 +537,8 @@ namespace perlin::screen {
             s.itemNameAlpha = 0;
         }
         FillHudTitleText(s, *live);
-        s.paperDoll =
-            !s.betaWorld && options.paperDoll && (PaperDollActive(*live) || options.paperDollAlways);
+        s.paperDoll = !s.betaWorld && !replayCtl.Playing() && options.paperDoll &&
+                      (PaperDollActive(*live) || options.paperDollAlways);
     }
 
     void HudScreen::TickHud() {
