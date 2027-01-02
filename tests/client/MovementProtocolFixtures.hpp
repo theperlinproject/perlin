@@ -85,6 +85,10 @@ namespace perlin {
         static auto SpawnTime(const GameSession& session) {
             return session.Loading().spawnAt;
         }
+        static void ReceiveMotion(LocalPlayer& player, GameSession& session, Camera& camera,
+                                  const session::ServerMotion& motion) {
+            player.ReceiveBedrockMotion(session, camera, motion);
+        }
         static void Place(LocalPlayer& player, const physics::State& state) {
             movement::resetBody(player.actors, player.self);
             player.state = state;

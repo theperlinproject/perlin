@@ -31,7 +31,7 @@ namespace perlin::jshader {
         }
 
         glm::dvec3 CameraOf(const FrameParams& params) {
-            return {params.cameraPosition[0], params.cameraPosition[1], params.cameraPosition[2]};
+            return {params.CameraAxis(0), params.CameraAxis(1), params.CameraAxis(2)};
         }
 
         float RainFactor(const FrameParams& params) {
@@ -71,9 +71,13 @@ namespace perlin::jshader {
     }
 
     void FrameTracker::TrackCamera(const FrameParams& params, FrameState& s) {
-        const glm::dmat4 relative =
-            glm::dmat4(ToMat(params.view)) * glm::translate(glm::dmat4(1.0), glm::dvec3(CameraOf(params)));
-        FromMat(glm::mat4(relative), s.modelView);
+        const auto eye = CameraOf(params);
+        if (params.hasRelativeViewProjection) {
+            std::memcpy(s.modelView, params.relativeView, sizeof(s.modelView));
+        } else {
+            const auto relative = glm::dmat4(ToMat(params.view)) * glm::translate(glm::dmat4(1.0), eye);
+            FromMat(glm::mat4(relative), s.modelView);
+        }
         ToGlDepth(params.projection, s.projection);
         if (havePrev && !params.teleported) {
             std::memcpy(s.prevModelView, prevModelView, sizeof(prevModelView));
@@ -83,13 +87,13 @@ namespace perlin::jshader {
             std::memcpy(s.prevModelView, s.modelView, sizeof(s.modelView));
             std::memcpy(s.prevProjection, s.projection, sizeof(s.projection));
             for (int i = 0; i < 3; i++)
-                s.previousCameraPosition[i] = params.cameraPosition[i];
+                s.previousCameraPosition[i] = eye[i];
         }
         std::memcpy(prevModelView, s.modelView, sizeof(prevModelView));
         std::memcpy(prevProjection, s.projection, sizeof(prevProjection));
         for (int i = 0; i < 3; i++) {
-            s.cameraPosition[i] = params.cameraPosition[i];
-            prevCamera[i] = params.cameraPosition[i];
+            s.cameraPosition[i] = eye[i];
+            prevCamera[i] = eye[i];
         }
         havePrev = true;
     }
@@ -250,9 +254,9 @@ namespace perlin::jshader {
         const float interval = config.shadowIntervalSize;
         if (std::fabs(interval) > 0.0f) {
             const float half = interval / 2.0f;
-            offset = glm::vec3(std::fmod(static_cast<float>(camera.x), interval) - half,
-                               std::fmod(static_cast<float>(camera.y), interval) - half,
-                               std::fmod(static_cast<float>(camera.z), interval) - half);
+            offset = glm::vec3(static_cast<float>(std::fmod(camera.x, double(interval))) - half,
+                               static_cast<float>(std::fmod(camera.y, double(interval))) - half,
+                               static_cast<float>(std::fmod(camera.z, double(interval))) - half);
         }
         const glm::mat4 modelView = glm::translate(rotation, offset);
         FromMat(modelView, out.view);

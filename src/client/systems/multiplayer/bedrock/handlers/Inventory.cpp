@@ -668,15 +668,29 @@ namespace perlin {
                 items.chestSlotType = has("shulker_box") ? ContainerSlotType::Shulker
                                       : has("barrel")    ? ContainerSlotType::Barrel
                                                          : ContainerSlotType::Container;
-                slots.chestTitle = has("ender_chest")   ? "container.enderchest"
-                                   : has("shulker_box") ? "container.shulkerbox"
-                                   : has("barrel")      ? "container.barrel"
-                                                        : "container.chest";
-                if (wt == WindowType::Container)
-                    contents.type = has("ender_chest")   ? "ender_chest"
-                                    : has("shulker_box") ? "shulker_box"
-                                    : has("barrel")      ? "barrel"
-                                                         : "chest";
+                if (wt == WindowType::Container) {
+                    if (has("ender_chest"))
+                        contents.type = "ender_chest";
+                    else if (has("shulker_box"))
+                        contents.type = "shulker_box";
+                    else if (has("barrel"))
+                        contents.type = "barrel";
+                    else if (has("hopper"))
+                        contents.type = "hopper";
+                    else if (has("dropper"))
+                        contents.type = "dropper";
+                    else if (has("dispenser"))
+                        contents.type = "dispenser";
+                }
+                const auto& type = contents.type;
+                if (type == "hopper" || type == "dropper" || type == "dispenser" || type == "barrel")
+                    slots.chestTitle = "container." + type;
+                else if (type == "ender_chest")
+                    slots.chestTitle = "container.enderchest";
+                else if (type == "shulker_box")
+                    slots.chestTitle = "container.shulkerbox";
+                else
+                    slots.chestTitle = "container.chest";
                 if (!actorOwned && wt != WindowType::MinecartChest && wt != WindowType::ChestBoat)
                     contents.block = {p.coordinates.x, p.coordinates.y, p.coordinates.z};
                 slots.chestFitRows = actorOwned;

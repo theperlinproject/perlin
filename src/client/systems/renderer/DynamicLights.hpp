@@ -31,7 +31,7 @@ namespace perlin {
                 return radius > 0 ? level / radius : 1.0f;
             }
         };
-        void Collect(const entity::Entity& e, std::vector<Light>& out);
+        void Collect(const entity::Entity& e, std::vector<Light>& out, double partialTick = 1.0);
         void Select(std::vector<Light>& lights, const glm::dvec3& camera, size_t max);
         float LevelAt(const std::vector<Light>& lights, const glm::dvec3& p);
         // The colour that the lights have together at this point, white where none of them reaches.

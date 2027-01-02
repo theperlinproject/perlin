@@ -229,7 +229,9 @@ namespace perlin {
             }
         }
         if (motion.hasRotation) {
-            camera.yaw = CameraYaw(motion.yaw);
+            // OnlyHeadRot carries the last tick's body yaw, which can predate this frame's mouse input.
+            if (motion.poseChanged)
+                camera.yaw = CameraYaw(motion.yaw);
             camera.pitch = std::clamp(BedrockPitch(motion.pitch), -Camera::kPitchLimit, Camera::kPitchLimit);
         }
     }

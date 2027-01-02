@@ -25,6 +25,19 @@ namespace perlin::test {
         }
     }
 
+    TEST(InputReporting, RenderMotionSamplesLocalPositionAndVelocityTogether) {
+        physics::State start, end;
+        start.x = 16777216.0;
+        end.x = start.x + 0.5;
+        start.vz = -0.25;
+        end.vz = 0.75;
+        const auto sample = RenderMotion::Sample(start, end, physics::kTickSeconds / 4);
+        EXPECT_DOUBLE_EQ(sample.feet[0], start.x + 0.125);
+        EXPECT_DOUBLE_EQ(sample.velocity[2], 0);
+        EXPECT_DOUBLE_EQ(RenderMotion::Sample(start, end, -1).feet[0], start.x);
+        EXPECT_DOUBLE_EQ(RenderMotion::Sample(start, end, 1).feet[0], end.x);
+    }
+
     TEST(InputReporting, ZoomKeepsFractionalTurns) {
         LocalPlayer player;
         Camera camera;
@@ -39,31 +52,43 @@ namespace perlin::test {
 
     TEST(InputReporting, OrdinaryMouseInputKeepsWholeSteps) {
         constexpr float step = 0.15f;
-        ZoomSettings settings;
-        settings.cinematic = true;
-        settings.smoothing = 9;
-        settings.level = 0.25f;
-        Zoom zoom(settings);
         LocalPlayer player;
         Camera camera;
-        const float yaw = camera.yaw, pitch = camera.pitch;
-        double wantedYaw = 0, wantedPitch = 0;
-        int turns = 0;
         for (int frame = 0; frame < 900; ++frame) {
-            const bool zoomed = frame >= 100 && frame < 600;
-            const bool moves = frame < 500;
-            const float right = moves ? static_cast<float>(frame % 9 - 2) : 0.0f;
-            const float up = moves ? static_cast<float>(frame % 5 - 2) : 0.0f;
-            const auto turn = zoom.Update(1.0f / 144.0f, zoomed, 0, {right * step, up * step});
-            wantedYaw += turn.yaw;
-            wantedPitch += turn.pitch;
-            const auto steps = StepsOf(player, camera, turn, step);
+            const float right = static_cast<float>(frame % 7 - 3);
+            const float up = static_cast<float>(frame % 5 - 2);
+            const auto steps = StepsOf(player, camera, {right * step, up * step}, step);
             ExpectWhole(steps);
-            turns += steps.yaw != 0;
+            EXPECT_NEAR(steps.yaw, right, 2e-3f);
+            EXPECT_NEAR(steps.pitch, up, 2e-3f);
         }
-        EXPECT_GT(turns, 100);
-        EXPECT_NEAR(camera.yaw - yaw, wantedYaw, 1.1f * step) << "no motion is lost";
-        EXPECT_NEAR(camera.pitch - pitch, wantedPitch, 1.1f * step);
+    }
+
+    TEST(InputReporting, SmallTurnsSurviveLongSessionsAndCameraChanges) {
+        LocalPlayer player;
+        Camera camera;
+        constexpr float step = 0.125f;
+        for (int frame = 0; frame < 100000; ++frame)
+            player.Look(camera, {1.0f, 0}, step);
+        EXPECT_NEAR(std::remainder(camera.yaw - 99910.0, 360.0), 0, 1e-5);
+        camera.yaw = 170;
+        camera.pitch = -42;
+        for (int frame = 0; frame < 16; ++frame) {
+            const auto steps = StepsOf(player, camera, {step / 16, -step / 16}, step);
+            EXPECT_FLOAT_EQ(steps.yaw, 0.0625f);
+            EXPECT_FLOAT_EQ(steps.pitch, -0.0625f);
+        }
+        EXPECT_FLOAT_EQ(camera.yaw, 170 + step);
+        EXPECT_FLOAT_EQ(camera.pitch, -42 - step);
+    }
+
+    TEST(InputReporting, JavaFractionalInputMovesImmediately) {
+        LocalPlayer player;
+        Camera camera;
+        camera.yaw = 90;
+        player.JavaLook(camera, 0.0375f, -0.0375f, 0.15f);
+        EXPECT_NEAR(player.JavaYaw(), 0.0375, 1e-6);
+        EXPECT_NEAR(player.JavaPitch(), 0.0375, 1e-6);
     }
 
     TEST(InputReporting, ThePitchStopsStraightUpAndDown) {
@@ -103,6 +128,20 @@ namespace perlin::test {
         EXPECT_NEAR(look::StickSpeed(options.PadSlider()), 170.0f, 0.01f);
         options.SetPadSlider(0.5f);
         EXPECT_NEAR(options.PadSlider(), 0.5f, 1e-4f);
+    }
+
+    TEST(InputReporting, SubpixelMouseDeltasSurviveCancellation) {
+        Input input;
+        input.OnMouseDelta(4096, -4096);
+        input.OnMouseDelta(0.0001f, -0.0001f);
+        input.OnMouseDelta(-4096, 4096);
+        float dx = 0, dy = 0;
+        input.TakeLook(dx, dy);
+        EXPECT_FLOAT_EQ(dx, 0.0001f);
+        EXPECT_FLOAT_EQ(dy, -0.0001f);
+        input.TakeLook(dx, dy);
+        EXPECT_EQ(dx, 0);
+        EXPECT_EQ(dy, 0);
     }
 
     TEST(InputReporting, MouseCountsFollowTheWindowOnlyInBedrock) {

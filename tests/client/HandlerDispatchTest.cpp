@@ -2188,6 +2188,23 @@ namespace perlin::test {
         EXPECT_EQ(view.hotbar[0].count, 3);
     }
 
+    TEST(HandlerDispatch, StorageTitlesFollowTheWindowEvenWithoutLoadedBlocks) {
+        const auto check = [](proto::WindowType type, const char* expected) {
+            InventoryRig rig;
+            proto::ContainerOpenPacket open;
+            open.windowId = static_cast<proto::WindowID>(1);
+            open.windowType = type;
+            open.coordinates = {3, 70, -5};
+            open.runtimeEntityId = -1;
+            Inject(rig.session, open);
+            EXPECT_EQ(rig.session.Carried().inventory.chestTitle, expected);
+        };
+        check(proto::WindowType::Hopper, "container.hopper");
+        check(proto::WindowType::Dropper, "container.dropper");
+        check(proto::WindowType::Dispenser, "container.dispenser");
+        check(proto::WindowType::Container, "container.chest");
+    }
+
     TEST(HandlerDispatch, ChestKeepsItsCustomTitle) {
         InventoryRig rig;
         json::Value nbt;

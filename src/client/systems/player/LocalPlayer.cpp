@@ -85,6 +85,7 @@ namespace perlin {
         history.ticks.clear();
         upcoming = {};
         SteerVehicle(session.Entities(), nullptr, {});
+        turnSteps = {};
         drawnLook.reset();
         accumulator = 0.0;
         tickTravelDistance = 0.0;
@@ -202,17 +203,22 @@ namespace perlin {
     }
 
     void LocalPlayer::Look(Camera& camera, LookDelta turn, float step, bool continuous) {
-        const auto count = turnSteps.take(turn, step, continuous);
-        camera.Rotate(static_cast<float>(count.yaw * step), static_cast<float>(count.pitch * step));
+        if (continuous) {
+            camera.Rotate(turn.yaw, turn.pitch);
+            turnSteps = {};
+            return;
+        }
+        if (!(step > 0.0f) || (turn.yaw == 0 && turn.pitch == 0))
+            return;
+        const auto result = turnSteps.apply({camera.yaw, camera.pitch}, turn, Camera::kPitchLimit);
+        camera.yaw = result.yaw;
+        camera.pitch = result.pitch;
     }
 
     void LocalPlayer::PlaceCamera(const session::VersionRules& rules, Camera& camera) {
-        const double t = std::clamp(accumulator / physics::kTickSeconds, 0.0, 1.0);
-        const glm::dvec3 offset = correctionOffset.Sample(t);
-        eyeOffset = rules.standingEye - eyeLevel.Drop(static_cast<float>(t));
-        camera.Place({previous.x + (state.x - previous.x) * t + offset.x,
-                      previous.y + (state.y - previous.y) * t + offset.y + eyeOffset,
-                      previous.z + (state.z - previous.z) * t + offset.z});
+        const auto sample = RenderedMotion();
+        eyeOffset = rules.standingEye - eyeLevel.Drop(static_cast<float>(sample.alpha));
+        camera.Place({sample.feet[0], sample.feet[1] + eyeOffset, sample.feet[2]});
     }
 
     void LocalPlayer::WatchPlacement(const session::ServerMotion& motion) {

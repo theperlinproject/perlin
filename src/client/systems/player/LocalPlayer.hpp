@@ -4,6 +4,7 @@
 #include "client/systems/hand/HandRenderer.hpp"
 #include "client/systems/input/InputManager.hpp"
 #include "client/systems/input/TurnSteps.hpp"
+#include "client/systems/player/RenderMotion.hpp"
 #include "client/systems/player/Equipment.hpp"
 #include "client/systems/multiplayer/GameSession.hpp"
 #include "world/movement/PlayerPhysics.hpp"
@@ -56,6 +57,13 @@ namespace perlin {
 
         const physics::State& State() const {
             return state;
+        }
+        RenderMotion RenderedMotion() const {
+            auto sample = RenderMotion::Sample(previous, state, accumulator);
+            const auto offset = correctionOffset.Sample(sample.alpha);
+            for (int i = 0; i < 3; ++i)
+                sample.feet[i] += offset[i];
+            return sample;
         }
         glm::dvec3 AimEye() const {
             const double t = PartialTick();
@@ -248,12 +256,10 @@ namespace perlin {
         float EyeOffset() const {
             return eyeOffset;
         }
-        // Bedrock mouse look. The camera stops at the last whole step before the pitch limit.
+        // Bedrock mouse look keeps fractional turns until the camera is published.
         void Look(Camera& camera, LookDelta turn, float step, bool continuous = false);
-        // Java 1.8.9 mouse look: EntityRenderer.updateCameraAndRender turns integer mouse
-        // counts into rotation with Entity.setAngles, so every yaw and pitch step is a
-        // multiple of f1 * 0.15 for the sensitivity slider. degreesPerCount is Perlin's
-        // mouse sensitivity, which equals f1 * 0.15 at the vanilla default.
+        // Java 1.8.9 uses Entity.setAngles with a sensitivity scale of f1 * 0.15.
+        // Preserve fractional input from platforms that report it.
         void JavaLook(Camera& camera, float yawDegrees, float pitchDegrees, float degreesPerCount, bool continuous = false);
         // EntityPlayer.attackTargetEntityWithCurrentItem on a target whose client-side
         // attackEntityFrom succeeds: knockback slows the attacker and ends sprinting.

@@ -153,6 +153,7 @@ namespace perlin {
     struct FrameParams {
         float viewProjection[16];
         float skyViewProjection[16];
+        float relativeView[16]{};
         float relativeViewProjection[16]{};
         bool hasRelativeViewProjection = false;
         bool measureFrameStages = false;
@@ -160,6 +161,9 @@ namespace perlin {
         float cameraPosition[3];
         // What the floats above lose of the real position.
         float cameraRest[3]{};
+        double CameraAxis(int axis) const {
+            return static_cast<double>(cameraPosition[axis]) + cameraRest[axis];
+        }
         float fogColor[4];
         float environmentalFogStart;
         float environmentalFogEnd;

@@ -78,8 +78,8 @@ namespace perlin {
                       std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
             std::lock_guard lock(lookMutex);
             const auto touch = touchLook.take(now);
-            dx = std::exchange(lookX, 0.0f) + touch.x;
-            dy = std::exchange(lookY, 0.0f) + touch.y;
+            dx = static_cast<float>(std::exchange(lookX, 0.0) + touch.x);
+            dy = static_cast<float>(std::exchange(lookY, 0.0) + touch.y);
         }
         void DropLook() {
             std::lock_guard lock(lookMutex);
@@ -433,7 +433,7 @@ namespace perlin {
         std::atomic<float> mouseX{0}, mouseY{0};
         // One mouse event moves both axes; the mutex keeps them in the same frame.
         std::mutex lookMutex;
-        float lookX = 0, lookY = 0;
+        double lookX = 0, lookY = 0;
         TouchLook touchLook;
         std::atomic<float> mouseWheel{0}, otherWheel{0}, sideWheel{0};
         std::atomic<bool> captured{false};

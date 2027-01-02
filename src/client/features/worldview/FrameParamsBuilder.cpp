@@ -384,7 +384,8 @@ namespace perlin::worldview {
         return fog;
     }
 
-    void FrameParamsBuilder::CollectDynamicLights(FrameContext& f, const Stage& stage) {
+    void FrameParamsBuilder::CollectDynamicLights(FrameContext& f, const Stage& stage,
+                                                   const RenderMotion& motion) {
         auto& live = f.live;
         auto& dyn = f.dyn;
         auto& dynMode = f.dynMode;
@@ -394,15 +395,16 @@ namespace perlin::worldview {
         dynMode = options.dynamicLights == "fancy" ? 2 : options.dynamicLights == "fast" ? 1 : 0;
         if (dynMode && (live || previewLevel)) {
             const std::vector<entity::Entity>& lightEntities = frameEntities;
+            const double partial = replayCtl.Playing() ? replayStudio.ActorPartialTick() : motion.alpha;
             for (const entity::Entity& le : lightEntities)
                 if (!le.isSelf || replayCtl.Playing())
-                    dynlight::Collect(le, dyn);
+                    dynlight::Collect(le, dyn, partial);
             if (!replayCtl.Playing() && interaction::SessionGameMode(live) != ui::GameMode::Spectator) {
                 const int own = std::max(dynlight::ItemLevel(player.Equipped().held().name),
                                          dynlight::ItemLevel(player.Equipped().offhand.name));
                 if (own > 0) {
-                    const auto& p = player.State();
-                    const glm::dvec3 origin = live ? glm::dvec3(p.x, p.y + 1.25, p.z)
+                    const auto& feet = motion.feet;
+                    const glm::dvec3 origin = live ? glm::dvec3(feet[0], feet[1] + 1.25, feet[2])
                                                    : glm::dvec3(camera.x, camera.y - 0.25, camera.z);
                     dyn.push_back({origin, static_cast<float>(own)});
                 }
@@ -422,15 +424,18 @@ namespace perlin::worldview {
                     light.blockAligned = true;
                 }
             }
-            dynlight::Select(dyn, glm::dvec3(camera.x, camera.y, camera.z), dynMode == 1 ? 4 : 8);
+            dynlight::Select(dyn, camera.ExactEye(), dynMode == 1 ? 4 : 8);
         }
     }
 
     void FrameParamsBuilder::BuildFrameParams(FrameContext& f, const Stage& stage,
                                               const ScreenState& screen) {
         const FogState fog = ComputeFrameFog(f, stage);
-        CollectDynamicLights(f, stage);
+        const auto motion = player.RenderedMotion();
+        CollectDynamicLights(f, stage, motion);
         FillSettingsParams(f, stage, screen);
+        for (int axis = 0; axis < 3; ++axis)
+            f.params.playerVelocity[axis] = static_cast<float>(motion.velocity[axis]);
         FillPackAndLightParams(f);
         FillCameraParams(f, fog);
         FillUpscaleParams(f, stage, screen);
@@ -523,9 +528,6 @@ namespace perlin::worldview {
         params.playerLook[0] = look.x;
         params.playerLook[1] = look.y;
         params.playerLook[2] = look.z;
-        params.playerVelocity[0] = static_cast<float>(player.State().vx);
-        params.playerVelocity[1] = static_cast<float>(player.State().vy);
-        params.playerVelocity[2] = static_cast<float>(player.State().vz);
     }
 
     void FrameParamsBuilder::FillPackAndLightParams(FrameContext& f) {
@@ -548,9 +550,9 @@ namespace perlin::worldview {
             return light.color != glm::vec3(1.0f);
         });
         for (size_t i = 0; i < dyn.size(); i++) {
-            params.dynLights[i][0] = static_cast<float>(dyn[i].pos.x - camera.x);
-            params.dynLights[i][1] = static_cast<float>(dyn[i].pos.y - camera.y);
-            params.dynLights[i][2] = static_cast<float>(dyn[i].pos.z - camera.z);
+            params.dynLights[i][0] = static_cast<float>(dyn[i].pos.x - f.eye.x);
+            params.dynLights[i][1] = static_cast<float>(dyn[i].pos.y - f.eye.y);
+            params.dynLights[i][2] = static_cast<float>(dyn[i].pos.z - f.eye.z);
             params.dynLights[i][3] = dyn[i].level;
             std::copy_n(glm::value_ptr(dyn[i].color), 3, params.dynColors[i]);
             params.dynColors[i][3] = dyn[i].Slope();
@@ -564,10 +566,14 @@ namespace perlin::worldview {
         auto& params = f.params;
         std::copy_n(glm::value_ptr(viewProjection), 16, params.viewProjection);
         std::copy_n(glm::value_ptr(camera.SkyViewProjection()), 16, params.skyViewProjection);
-        std::copy_n(glm::value_ptr(camera.RelativeViewProjection()), 16, params.relativeViewProjection);
+        const auto now = camera.ExactEye();
+        const auto relative = camera.RelativeView();
+        const auto projection = camera.Projection();
+        std::copy_n(glm::value_ptr(relative), 16, params.relativeView);
+        std::copy_n(glm::value_ptr(projection * relative), 16, params.relativeViewProjection);
         params.hasRelativeViewProjection = true;
         std::copy_n(glm::value_ptr(eye), 3, params.cameraPosition);
-        std::copy_n(glm::value_ptr(glm::vec3(camera.ExactEye() - glm::dvec3(eye))), 3, params.cameraRest);
+        std::copy_n(glm::value_ptr(glm::vec3(now - glm::dvec3(eye))), 3, params.cameraRest);
         std::copy_n(glm::value_ptr(fog.color), 4, params.fogColor);
         params.environmentalFogStart = fog.environmentalStart;
         params.environmentalFogEnd = fog.environmentalEnd;
@@ -577,19 +583,11 @@ namespace perlin::worldview {
         params.cloudFogEnd = fog.cloudEnd;
         params.rgss = graphics.rgss;
         params.antiAliasing = options.antiAliasing;
-        {
-            glm::mat4 viewMatrix, projectionMatrix;
-            camera.Matrices(viewMatrix, projectionMatrix);
-            std::copy_n(glm::value_ptr(viewMatrix), 16, params.view);
-            std::copy_n(glm::value_ptr(projectionMatrix), 16, params.projection);
-            const glm::vec3 now(camera.x, camera.y, camera.z);
-            if (!haveLastCamera) {
-                lastCamera = now;
-                haveLastCamera = true;
-            }
-            params.teleported = glm::distance(now, lastCamera) > 6.0f;
-            lastCamera = now;
-        }
+        std::copy_n(glm::value_ptr(glm::translate(relative, -eye)), 16, params.view);
+        std::copy_n(glm::value_ptr(projection), 16, params.projection);
+        params.teleported = haveLastCamera && glm::distance(now, lastCamera) > 6.0;
+        lastCamera = now;
+        haveLastCamera = true;
     }
 
     void FrameParamsBuilder::FillUpscaleParams(FrameContext& f, const Stage& stage,

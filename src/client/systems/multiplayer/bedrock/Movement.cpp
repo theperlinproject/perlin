@@ -119,14 +119,15 @@ namespace perlin {
         motion.authTick = packet.tick;
         motion.armSwing.tick(SwingTicks());
         // A mod may queue more input while it looks at this packet.
-        const size_t sentFlags = motion.pendingInputFlags.size();
+        auto sentFlags = std::exchange(motion.pendingInputFlags, {});
         const bool sentTeleport = std::exchange(motion.pendingTeleportAck, false);
         if (!game.bedrockSession.Transmit(PlayerAuthInputPacket::kId, body)) {
+            auto added = std::exchange(motion.pendingInputFlags, std::move(sentFlags));
+            for (uint32_t flag : added)
+                motion.QueueInputFlag(flag);
             motion.pendingTeleportAck |= sentTeleport;
             return false;
         }
-        motion.pendingInputFlags.erase(motion.pendingInputFlags.begin(),
-                                       motion.pendingInputFlags.begin() + sentFlags);
         for (size_t i = 0; i < pendingActionCount; ++i)
             motion.pendingBlockActions.pop_front();
         std::copy(std::begin(input.position), std::end(input.position), std::begin(motion.lastAuthPos));

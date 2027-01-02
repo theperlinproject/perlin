@@ -1,4 +1,5 @@
 #include "client/systems/multiplayer/session/MovementState.hpp"
+#include "client/systems/player/component/shared/TickHistory.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
 
@@ -36,8 +37,7 @@ namespace perlin::session {
     }
 
     bool MovementState::ForgetsTick(uint64_t tick) const {
-        constexpr int32_t kLongest = 1000;
-        return tick + static_cast<uint64_t>(std::clamp(rewindHistorySize, 1, kLongest)) <= authTick;
+        return movement::expiredPrediction(tick, LastAuthTick(), rewindHistorySize);
     }
 
     uint64_t MovementState::CorrectionCount() const {
@@ -103,6 +103,10 @@ namespace perlin::session {
         pendingInputFlags.clear();
         pendingBlockActions.clear();
         pendingTeleportAck = false;
+        serverMotions.clear();
+        vehicleCorrections.clear();
+        lastPlayerCorrection = 0;
+        correctionsReceived = 0;
         authTick = 0;
         haveLastAuthPos = false;
         walking = false;
@@ -117,6 +121,7 @@ namespace perlin::session {
     }
 
     void MovementState::QueueInputFlag(uint32_t flag) {
-        pendingInputFlags.push_back(flag);
+        if (flag <= 65 && !std::ranges::contains(pendingInputFlags, flag))
+            pendingInputFlags.push_back(flag);
     }
 }

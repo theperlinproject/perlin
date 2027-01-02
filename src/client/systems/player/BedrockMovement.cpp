@@ -49,9 +49,12 @@
 #include "protocol/Packets.hpp"
 #include "network/bedrock/PlayerConstants.hpp"
 #include "util/Env.hpp"
+#include "util/Log.hpp"
+#include "util/SystemInfo.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <string_view>
 #include <utility>
 #include "util/Log.hpp"
@@ -383,10 +386,9 @@ namespace perlin {
         }
         rec.orders = movement::Orders(actors, self);
         rec.attributePresence = session.Player().MovementAttributePresence();
-        rec.attributeUpdates = upcoming.attributes;
+        const size_t attributeCount = upcoming.attributes.size();
+        const size_t effectCount = upcoming.effects.size();
         rec.effects = effects;
-        for (const auto& update : upcoming.effects)
-            rec.effectUpdates.push_back(movement::aged(update, nextTick - 1));
         rec.yaw = state.yaw;
         rec.before = movement::Body(actors, self);
         rec.freeze = freezeStrength;
@@ -466,7 +468,21 @@ namespace perlin {
             packet.predictedVehicle = driven->uniqueId;
         }
         if (session.Actions().SendMove(packet)) {
-            upcoming.forget(rec);
+            upcoming.failedFrames = 0;
+            // Retain events across short gaps. A send callback can append events for the next tick.
+            const auto consume = [](auto& pending, size_t count, auto& recorded) {
+                if (pending.size() == count) {
+                    recorded.swap(pending);
+                    return;
+                }
+                const auto end = pending.begin() + std::min(count, pending.size());
+                std::move(pending.begin(), end, std::back_inserter(recorded));
+                pending.erase(pending.begin(), end);
+            };
+            consume(upcoming.attributes, attributeCount, rec.attributeUpdates);
+            consume(upcoming.effects, effectCount, rec.effectUpdates);
+            for (auto& update : rec.effectUpdates)
+                update = movement::aged(update, nextTick - 1);
             movement::vehicle::stamp(vehicles, session.Movement().LastAuthTick());
             rec.tick = session.Movement().LastAuthTick();
             rec.after = movement::Body(actors, self);
@@ -474,6 +490,24 @@ namespace perlin {
                 tickObserver(Trace(rec.tick));
             if (savePrediction)
                 history.record(std::move(rec));
+        } else if (++upcoming.failedFrames >= movement::PredictedTicks::kLimit) {
+            // No retained tick can bridge this gap. The live state already has these changes.
+            history.ticks.clear();
+            upcoming.failedFrames = 0;
+            upcoming.attributes.clear();
+            upcoming.effects.clear();
+        }
+        if (PERLIN_ENV("PERLIN_MOVEMENT_STATS") && tickCounter % 1200 == 0) {
+            const auto& motion = session.Movement();
+            Log("move",
+                "rss_mib={} tick={} sent={} history={} corrections={} replays={} motions={} vehicle={} "
+                "flags={} actions={} attributes={} effects={} impulses={} teleports={} movement_effects={} "
+                "failed_frames={}",
+                sysinfo::ProcessMemory() >> 20, motion.LastAuthTick(), motion.movePacketsSent,
+                history.ticks.size(), motion.CorrectionCount(), correctionReplays, motion.serverMotions.size(),
+                motion.vehicleCorrections.size(), motion.pendingInputFlags.size(), motion.pendingBlockActions.size(),
+                upcoming.attributes.size(), upcoming.effects.size(), upcoming.motion.size(),
+                upcoming.teleports.size(), upcoming.movementEffects.size(), upcoming.failedFrames);
         }
         session.TickLids();
     }

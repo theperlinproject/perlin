@@ -65,7 +65,7 @@ namespace perlin::worldview {
     private:
         FogState ComputeFrameFog(FrameContext& f, const Stage& stage);
         EffectFog SightEffects(const FrameContext& f, const Stage& stage) const;
-        void CollectDynamicLights(FrameContext& f, const Stage& stage);
+        void CollectDynamicLights(FrameContext& f, const Stage& stage, const RenderMotion& motion);
         void FillSettingsParams(FrameContext& f, const Stage& stage, const ScreenState& screen);
         void FillPackAndLightParams(FrameContext& f);
         void FillCameraParams(FrameContext& f, const FogState& fog);
@@ -100,7 +100,7 @@ namespace perlin::worldview {
         float fogTransition = 0.0f;
         std::string fogRoot;
         std::chrono::steady_clock::time_point fogCheck = std::chrono::steady_clock::time_point{};
-        glm::vec3 lastCamera{0.0f};
+        glm::dvec3 lastCamera{0.0f};
         bool haveLastCamera = false;
 #ifdef __ANDROID__
         platform::AndroidFrameBudget androidBudget;

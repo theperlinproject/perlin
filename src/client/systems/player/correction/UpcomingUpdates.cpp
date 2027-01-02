@@ -4,13 +4,6 @@
 #include <utility>
 
 namespace perlin::movement {
-    namespace {
-        template <class Update> void dropFirst(std::vector<Update>& updates, size_t count) {
-            const auto end = std::min(count, updates.size());
-            updates.erase(updates.begin(), updates.begin() + static_cast<std::ptrdiff_t>(end));
-        }
-    }
-
     std::optional<session::ServerMotion> UpcomingUpdates::takeTeleport(uint64_t tick) {
         std::optional<session::ServerMotion> due;
         std::erase_if(teleports, [&](const auto& teleport) {
@@ -26,10 +19,5 @@ namespace perlin::movement {
     std::optional<std::array<double, 3>> UpcomingUpdates::takeMotion() {
         const auto due = std::exchange(motion, {});
         return due.empty() ? std::nullopt : std::optional(due.back().velocity);
-    }
-
-    void UpcomingUpdates::forget(const PredictedTick& sent) {
-        dropFirst(attributes, sent.attributeUpdates.size());
-        dropFirst(effects, sent.effectUpdates.size());
     }
 }

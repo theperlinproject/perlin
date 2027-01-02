@@ -346,15 +346,12 @@ namespace perlin {
                         rz[c][2] = cam.proj[c][3] - cam.proj[c][2];
                     cam.proj = rz;
                 }
-                cam.eye =
-                    glm::dvec3(params.cameraPosition[0], params.cameraPosition[1], params.cameraPosition[2]);
+                cam.eye = {params.CameraAxis(0), params.CameraAxis(1), params.CameraAxis(2)};
                 cam.firstPerson = params.firstPerson;
-                if (params.frameGenRequested && params.hasRelativeViewProjection) {
-                    glm::dmat4 rel = widen(params.relativeViewProjection);
-                    for (int c = 0; c < 4; ++c)
-                        rel[c][2] = rel[c][3] - rel[c][2];
-                    cam.relativeView = glm::inverse(cam.proj) * rel;
-                } else if (params.frameGenRequested) {
+                if (params.hasRelativeViewProjection) {
+                    cam.relativeView = widen(params.relativeView);
+                    cam.view = glm::translate(cam.relativeView, -cam.eye);
+                } else {
                     cam.relativeView = cam.view * glm::translate(glm::dmat4(1.0), cam.eye);
                 }
                 cam.prevTime = cam.time;

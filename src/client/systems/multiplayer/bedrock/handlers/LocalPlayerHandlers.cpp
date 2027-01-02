@@ -146,6 +146,15 @@ namespace perlin {
             }
             if (p.predictionType != CorrectPlayerMovePredictionPacketPredictionType::Player)
                 return;
+            auto& movement = game.Movement();
+            // Before our first input the server can supply an initial pose. Once ticking,
+            // only an outstanding input can be corrected, and each tick is consumed once.
+            const auto sent = movement.LastAuthTick();
+            if (sent != 0) {
+                if (p.tick > sent || p.tick <= movement.lastPlayerCorrection)
+                    return;
+                movement.lastPlayerCorrection = p.tick;
+            }
             game.Loading().spawnPoseConfirmed = true;
             game.Movement().pose.x = p.position.x;
             game.Movement().pose.y = p.position.y - kPlayerEyeHeight;

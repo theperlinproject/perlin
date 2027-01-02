@@ -283,8 +283,7 @@ namespace perlin {
         glm::mat4 proj = glm::make_mat4(params.projection);
         if (plan.temporal)
             gpu::ApplyJitter(glm::value_ptr(proj), plan.jitter[0], plan.jitter[1]);
-        glm::mat4 playerView = view;
-        playerView[3] = glm::vec4(0, 0, 0, 1);
+        const glm::mat4 playerView = ToFloat(cam.relativeView);
         glm::mat4 glProj = proj;
         for (int c = 0; c < 4; ++c)
             glProj[c][2] = 2.0f * proj[c][2] - proj[c][3];
@@ -294,8 +293,7 @@ namespace perlin {
         uni.Mat4("u_jgbufferModelViewInverse", glm::value_ptr(viewInv));
         uni.Mat4("u_jgbufferProjection", glm::value_ptr(glProj));
         uni.Mat4("u_jgbufferProjectionInverse", glm::value_ptr(projInv));
-        glm::mat4 prevView = cam.havePrev ? ToFloat(cam.prevView) : playerView;
-        prevView[3] = glm::vec4(0, 0, 0, 1);
+        const glm::mat4 prevView = cam.havePrev ? ToFloat(cam.prevRelativeView) : playerView;
         glm::mat4 prevProj = cam.havePrev ? ToFloat(cam.prevProj) : proj;
         for (int c = 0; c < 4; ++c)
             prevProj[c][2] = 2.0f * prevProj[c][2] - prevProj[c][3];
@@ -336,22 +334,18 @@ namespace perlin {
         const float eyeY[1] = {params.cameraPosition[1]};
         uni.Set("u_jeyeAltitude", eyeY, 1);
         uni.Set("u_jeyePosition", params.cameraPosition, 3);
-        const float prevEye[3] = {
-            static_cast<float>(cam.havePrev ? cam.prevEye.x : params.cameraPosition[0]),
-            static_cast<float>(cam.havePrev ? cam.prevEye.y : params.cameraPosition[1]),
-            static_cast<float>(cam.havePrev ? cam.prevEye.z : params.cameraPosition[2])};
-        uni.Set("u_jpreviousCameraPosition", prevEye, 3);
-        const auto splitPos = [&](const char* iname, const char* fname, const float* p) {
-            const int32_t ip[3] = {static_cast<int32_t>(std::floor(p[0])),
-                                   static_cast<int32_t>(std::floor(p[1])),
-                                   static_cast<int32_t>(std::floor(p[2]))};
-            uni.SetI(iname, ip, 3);
-            const float fp[3] = {p[0] - static_cast<float>(ip[0]), p[1] - static_cast<float>(ip[1]),
-                                 p[2] - static_cast<float>(ip[2])};
-            uni.Set(fname, fp, 3);
+        const auto& previous = cam.havePrev ? cam.prevEye : cam.eye;
+        const glm::vec3 prevEye(previous);
+        uni.Set("u_jpreviousCameraPosition", glm::value_ptr(prevEye), 3);
+        const auto splitPos = [&](const char* iname, const char* fname, const glm::dvec3& position) {
+            const glm::dvec3 whole = glm::floor(position);
+            const glm::ivec3 blocks(whole);
+            const glm::vec3 fraction(position - whole);
+            uni.SetI(iname, glm::value_ptr(blocks), 3);
+            uni.Set(fname, glm::value_ptr(fraction), 3);
         };
-        splitPos("u_jcameraPositionInt", "u_jcameraPositionFract", params.cameraPosition);
-        splitPos("u_jpreviousCameraPositionInt", "u_jpreviousCameraPositionFract", prevEye);
+        splitPos("u_jcameraPositionInt", "u_jcameraPositionFract", cam.eye);
+        splitPos("u_jpreviousCameraPositionInt", "u_jpreviousCameraPositionFract", previous);
 
         uni.SetI("u_jframeCounter", static_cast<int32_t>(params.frameIndex));
         const float dt =

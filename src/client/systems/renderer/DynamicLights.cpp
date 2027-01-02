@@ -98,7 +98,7 @@ namespace perlin::dynlight {
         return 0;
     }
 
-    void Collect(const entity::Entity& e, std::vector<Light>& out) {
+    void Collect(const entity::Entity& e, std::vector<Light>& out, double partialTick) {
         int level = EntityLevel(e);
         if (e.isItem)
             level = std::max(level, ItemLevel(e.itemName));
@@ -109,7 +109,8 @@ namespace perlin::dynlight {
         if (level <= 0)
             return;
         const double height = e.isItem ? 0.25 : 1.0;
-        out.push_back({e.pos + glm::dvec3(0.0, height, 0.0), static_cast<float>(level)});
+        out.push_back({e.InterpolatedPosition(partialTick) + glm::dvec3(0.0, height, 0.0),
+                       static_cast<float>(level)});
     }
 
     void Select(std::vector<Light>& lights, const glm::dvec3& camera, size_t max) {

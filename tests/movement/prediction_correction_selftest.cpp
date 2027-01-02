@@ -128,6 +128,24 @@ namespace {
         EXPECT_FALSE(fall.upcoming.takeTeleport(12)) << "a teleport is taken once";
     }
 
+    TEST(PredictionCorrection, MissingStampsLeaveTheRetainedWindowIntact) {
+        struct Sample {
+            uint64_t tick;
+        };
+        TickHistory<Sample> history;
+        for (uint64_t tick = 1; tick <= 1000000; ++tick)
+            history.record({tick * 2});
+        ASSERT_EQ(history.ticks.size(), 200u);
+        EXPECT_EQ(history.rewind(1999999), nullptr);
+        EXPECT_EQ(history.rewind(2000001), nullptr);
+        ASSERT_EQ(history.ticks.size(), 200u);
+        EXPECT_EQ(history.ticks.front().tick, 1999602u);
+        ASSERT_NE(history.rewind(1999998), nullptr);
+        EXPECT_EQ(history.ticks.size(), 2u);
+        EXPECT_FALSE(expiredPrediction(UINT64_MAX - 1, UINT64_MAX, 40));
+        EXPECT_TRUE(expiredPrediction(100, 300, 1000));
+    }
+
     TEST(PredictionCorrection, CorrectionForgetsOlderTicks) {
         Fall fall;
         session::ServerMotion server{.correction = true, .tick = 4};

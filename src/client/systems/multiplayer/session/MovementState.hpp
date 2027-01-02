@@ -56,6 +56,7 @@ namespace perlin::session {
 
         uint64_t movePacketsSent = 0;
         uint64_t correctionsReceived = 0;
+        uint64_t lastPlayerCorrection = 0;
         int predictionSyncCountdown = -1;
 
         int64_t ridingUid = 0;

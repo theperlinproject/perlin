@@ -481,6 +481,65 @@ namespace perlin::test {
         }
     }
 
+    TEST(MovementProtocol, FailedSendsRetainEffectsOnlyWithinThePredictionWindow) {
+        Rig rig;
+        rig.session.NetLevel().EnsureChunk(0, 0);
+        MovementProtocolTestAccess::SettleColumn(rig.session, 0, 0);
+        LevelCollision world(rig.session.NetLevel(), nullptr);
+        Input input;
+        Options options;
+        InputManager controls(input, options);
+        LocalPlayer player;
+        Camera camera;
+        physics::State state;
+        state.x = state.z = 8;
+        state.y = 64;
+        MovementProtocolTestAccess::Place(player, state);
+        MovementProtocolTestAccess::ReplayTransport(rig.session, false);
+        constexpr size_t limit = movement::PredictedTicks::kLimit;
+        for (size_t tick = 0; tick < limit; ++tick) {
+            rig.session.Player().pendingEffectUpdates.push_back({.id = 1, .active = true, .duration = 40});
+            MovementProtocolTestAccess::Effects(player, rig.session);
+            ASSERT_EQ(MovementProtocolTestAccess::PendingEffects(player), tick + 1);
+            MovementProtocolTestAccess::Tick(player, rig.session, controls, camera, world);
+        }
+        EXPECT_EQ(MovementProtocolTestAccess::PendingEffects(player), 0u);
+        EXPECT_EQ(rig.attempts.size(), limit);
+    }
+
+    TEST(MovementProtocol, HeadRotationKeepsThisFramesMouseYaw) {
+        Rig rig;
+        LocalPlayer player;
+        Camera camera;
+        camera.yaw = 107.25f;
+        session::ServerMotion head;
+        head.hasRotation = true;
+        head.pitch = 17;
+        MovementProtocolTestAccess::ReceiveMotion(player, rig.session, camera, head);
+        EXPECT_FLOAT_EQ(camera.yaw, 107.25f);
+        EXPECT_FLOAT_EQ(camera.pitch, -17);
+    }
+
+    TEST(MovementProtocol, RepeatedFlagsStayBoundedAcrossFailedAndReentrantSends) {
+        Rig rig;
+        auto& movement = rig.session.Movement();
+        for (int i = 0; i < 100000; ++i)
+            movement.QueueInputFlag(InputFlag::MissedSwing);
+        ASSERT_EQ(movement.pendingInputFlags.size(), 1u);
+        MovementProtocolTestAccess::ReplayTransport(rig.session, false);
+        rig.afterAttempt = [&] { movement.QueueInputFlag(InputFlag::MissedSwing); };
+        EXPECT_FALSE(rig.session.Actions().SendMove(rig.move));
+        EXPECT_EQ(movement.pendingInputFlags.size(), 1u);
+        MovementProtocolTestAccess::ReplayTransport(rig.session, true);
+        rig.afterAttempt = [&] { movement.QueueInputFlag(InputFlag::MissedSwing); };
+        ASSERT_TRUE(rig.session.Actions().SendMove(rig.move));
+        ASSERT_TRUE(rig.session.Actions().SendMove(rig.move));
+        ASSERT_EQ(rig.attempts.size(), 3u);
+        EXPECT_TRUE(Has(rig.attempts[1], proto::InputData::MissedSwing));
+        EXPECT_TRUE(Has(rig.attempts[2], proto::InputData::MissedSwing));
+        EXPECT_TRUE(movement.pendingInputFlags.empty());
+    }
+
     TEST(MovementProtocol, StateQueuedDuringASend) {
         Rig rig;
         rig.Teleport(1);
@@ -749,6 +808,32 @@ namespace perlin::test {
             << "vehicle correction queue drains once";
     }
 
+    TEST(MovementProtocol, StaleAndFutureCorrectionsCannotOverwriteThePose) {
+        Rig rig;
+        auto& state = rig.session.Movement();
+        state.authTick = 300;
+        state.rewindHistorySize = 1000;
+        proto::CorrectPlayerMovePredictionPacket correction;
+        correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Player;
+        correction.position = {4, 64, 3};
+        correction.tick = 299;
+        Inject(rig.session, correction);
+        ASSERT_EQ(state.Pose().x, 4);
+        correction.position.x = 90;
+        for (uint64_t tick : {299, 298, 301, 100}) {
+            correction.tick = tick;
+            Inject(rig.session, correction);
+        }
+        EXPECT_EQ(state.Pose().x, 4);
+        EXPECT_EQ(state.CorrectionCount(), 1u);
+        EXPECT_EQ(state.serverMotions.size(), 1u);
+        state.vehicleCorrections.emplace_back();
+        state.ResetProtocol();
+        EXPECT_TRUE(state.serverMotions.empty());
+        EXPECT_TRUE(state.vehicleCorrections.empty());
+        EXPECT_EQ(state.lastPlayerCorrection, 0u);
+    }
+
     TEST(MovementProtocol, LateCorrectionsAreIgnored) {
         Rig rig;
         proto::CorrectPlayerMovePredictionPacket correction;
@@ -768,9 +853,11 @@ namespace perlin::test {
         EXPECT_EQ(rig.session.Movement().Pose().y, height) << "an ignored correction does not move us";
         EXPECT_FALSE(taken(0, 209)) << "without a history only the newest tick can be corrected";
         EXPECT_TRUE(taken(0, 208));
+        rig.session.Movement().ResetProtocol();
         EXPECT_TRUE(taken(40, 247)) << "the oldest tick of the window";
         EXPECT_FALSE(taken(40, 248));
-        EXPECT_FALSE(taken(5000, 1208)) << "no history is longer than 1000 ticks";
+        rig.session.Movement().ResetProtocol();
+        EXPECT_FALSE(taken(5000, 408)) << "the local history only retains 200 ticks";
         correction.predictionType = proto::CorrectPlayerMovePredictionPacketPredictionType::Vehicle;
         taken(0, 212);
         session::VehicleCorrection vehicle;

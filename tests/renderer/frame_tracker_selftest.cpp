@@ -61,6 +61,31 @@ namespace {
         EXPECT_EQ(b.previousCameraPosition[0], 1001) << "aborted frame history is not reused";
     }
 
+    TEST(FrameTracker, RenderEyeIncludesFractionalMotionBetweenTicks) {
+        FrameTracker tracker;
+        PipelineConfig cfg;
+        FrameTracker::Scene scene;
+        FrameState frame;
+        auto params = Params(1, 16777216, 64, -16777216);
+        params.hasRelativeViewProjection = true;
+        for (int i = 0; i < 4; ++i)
+            params.relativeView[i * 5] = 1;
+        params.relativeView[12] = 0.125f;
+        params.cameraRest[0] = 0.25f;
+        params.cameraRest[2] = -0.25f;
+        tracker.Update(params, cfg, scene, frame);
+        EXPECT_DOUBLE_EQ(frame.cameraPosition[0], 16777216.25);
+        EXPECT_DOUBLE_EQ(frame.cameraPosition[2], -16777216.25);
+        EXPECT_FLOAT_EQ(frame.modelView[12], 0.125f);
+        params.cameraRest[0] = 0.375f;
+        tracker.Update(params, cfg, scene, frame);
+        EXPECT_DOUBLE_EQ(frame.previousCameraPosition[0], 16777216.25);
+        EXPECT_DOUBLE_EQ(frame.cameraPosition[0], 16777216.375);
+        params.teleported = true;
+        tracker.Update(params, cfg, scene, frame);
+        EXPECT_DOUBLE_EQ(frame.previousCameraPosition[0], frame.cameraPosition[0]);
+    }
+
     TEST(FrameTracker, Smoothing) {
         FrameTracker tracker;
         PipelineConfig cfg;
