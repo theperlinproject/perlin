@@ -30,17 +30,17 @@ namespace perlin::screen {
             m.Group(settings::Page::Video, "World & Camera");
             if (m.panel) {
                 m.Slider("GUI Scale",
-                         options.guiScale ? std::to_string(options.guiScale)
+                         options.guiScale ? options.GuiScaleText()
                                           : i18n::TrOr("options.guiScale.auto", "Auto"),
                          options.guiScale / 4.f, [&options](float f) {
-                             options.guiScale = static_cast<int>(std::lround(f * 4));
+                             options.SetGuiScale(std::round(f * 4));
                          });
                 m.rows.back().stops = 5;
                 m.rows.back().numericInput = false;
             } else
                 m.rows.push_back({std::string("GUI Scale"),
                                   options.guiScale == 0 ? i18n::TrOr("options.guiScale.auto", "Auto")
-                                                        : std::to_string(options.guiScale),
+                                                        : options.GuiScaleText(),
                                   -1.0f, [&options](float, bool click) {
                                       if (!click)
                                           return;
@@ -48,7 +48,8 @@ namespace perlin::screen {
                                       for (size_t i = 0; i < std::size(kGuiScales); i++)
                                           if (kGuiScales[i] == options.guiScale)
                                               at = i;
-                                      options.guiScale = kGuiScales[(at + 1) % std::size(kGuiScales)];
+                                      options.SetGuiScale(
+                                          static_cast<float>(kGuiScales[(at + 1) % std::size(kGuiScales)]));
                                   }});
             m.Slider(i18n::TrOr("options.gamma", "Brightness"),
                      options.gamma <= 0.01f   ? i18n::TrOr("options.gamma.min", "Moody")

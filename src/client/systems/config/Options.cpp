@@ -16,6 +16,7 @@
 #include <fstream>
 #include "util/Json.hpp"
 #include "util/FileIo.hpp"
+#include "util/Strings.hpp"
 
 #include <map>
 #include <mutex>
@@ -313,6 +314,27 @@ namespace perlin {
         constexpr float kPadDegreesPerSecond = 170.0f;
     }
 
+    void Options::SetGuiScale(float scale) {
+        guiScaleExact = 0.0f;
+        guiScale = 0;
+        if (!(scale > 0.0f))
+            return;
+        scale = std::clamp(scale, kMinGuiScale, kMaxGuiScale);
+        guiScale = std::max(1, static_cast<int>(std::lround(scale)));
+        if (scale != std::round(scale))
+            guiScaleExact = scale;
+    }
+
+    std::string Options::GuiScaleText() const {
+        if (guiScaleExact <= 0.0f)
+            return std::to_string(guiScale);
+        const auto hundredths = std::lround(guiScaleExact * 100.0f);
+        std::string text = str::Cat(hundredths / 100, ".", hundredths / 10 % 10, hundredths % 10);
+        if (text.back() == '0')
+            text.pop_back();
+        return text;
+    }
+
     float Options::MouseSlider(float windowWidth) const {
         if (mouseLookFor > 0.0f && std::fabs(mouseLookFor - mouseSensitivity) < 1e-5f)
             return mouseLook;
@@ -552,9 +574,8 @@ namespace perlin {
         o.hand.armScale = std::clamp(o.hand.armScale, 0.1f, 4.0f);
         o.hand.itemScale = std::clamp(o.hand.itemScale, 0.1f, 4.0f);
         o.guiScale = std::clamp(stored.guiScale, 0, 16);
-        o.guiScaleExact = (std::isfinite(stored.guiScaleExact) && stored.guiScaleExact > 0.0f)
-                              ? std::clamp(stored.guiScaleExact, 0.5f, 6.0f)
-                              : 0.0f;
+        if (std::isfinite(stored.guiScaleExact) && stored.guiScaleExact > 0.0f)
+            o.SetGuiScale(stored.guiScaleExact);
         o.sound = stored.sound;
         o.menuBlur = std::clamp(stored.menuBlur, 0, 10);
         o.developer = stored.developer;

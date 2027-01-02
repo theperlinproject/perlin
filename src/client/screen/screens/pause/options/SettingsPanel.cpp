@@ -48,7 +48,7 @@ namespace perlin::screen {
         optionsUi.rightDown = right;
         if (!down) {
             if (panel.scalePreview >= 0) {
-                services.options.guiScale = static_cast<int>(std::lround(panel.scalePreview * 4));
+                services.options.SetGuiScale(std::round(panel.scalePreview * 4));
                 panel.scalePreview = -1;
             }
             optionsUi.drag = -1;

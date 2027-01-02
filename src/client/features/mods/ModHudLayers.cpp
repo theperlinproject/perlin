@@ -776,7 +776,7 @@ namespace perlin {
                 return run.font.empty();
             }))
             return;
-        const auto unit = static_cast<float>(overlay->GuiScale());
+        const float unit = overlay->Unit();
         std::map<uint32_t, std::pair<std::vector<UiVertex>, std::vector<uint32_t>>> meshes; // by texture
         {
             std::lock_guard lock(mutex);

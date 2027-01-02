@@ -235,8 +235,8 @@ namespace perlin {
             layout[button].r = topRadius * scale;
         }
 
-        const float guiScale = state.hudScale > 0 ? static_cast<float>(state.hudScale)
-                                                  : std::max(1.0f, std::floor(shortAxis / 240.0f));
+        const float guiScale =
+            state.hudScale > 0 ? state.hudScale : std::max(1.0f, std::floor(shortAxis / 240.0f));
         const float scale = guiScale * ui::HotbarScale(std::ceil(screenWidth / guiScale), state.hotbarScale);
         hotbarW = kHotbarWidth * scale;
         hotbarH = kHotbarHeight * scale;
@@ -332,8 +332,8 @@ namespace perlin {
     bool TouchControls::OnSlotButton(float x, float y, int& slot) const {
         if (state.hudScale <= 0 || state.cameraOnly)
             return false;
-        const float guiX = x / static_cast<float>(state.hudScale);
-        const float guiY = y / static_cast<float>(state.hudScale);
+        const float guiX = x / state.hudScale;
+        const float guiY = y / state.hudScale;
         // The last one is drawn on top.
         for (const TouchSlotButton& button : state.slotButtons | std::views::reverse)
             if (guiX >= button.x && guiX < button.x + button.w && guiY >= button.y &&

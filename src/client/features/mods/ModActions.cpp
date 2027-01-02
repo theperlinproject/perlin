@@ -40,7 +40,7 @@ namespace perlin {
         };
 
         scope.Register(Op::MousePosition, [this](CallContext&, abi::Reader&, abi::Writer& w) {
-            const float scale = static_cast<float>(modHud ? std::max(1, modHud->Scale()) : 1);
+            const float scale = modHud ? modHud->Unit() : 1.0f;
             w.put(deps.input.MouseX() / scale)
                 .put(deps.input.MouseY() / scale)
                 .boolean(deps.input.Captured());

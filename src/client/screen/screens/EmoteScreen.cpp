@@ -255,8 +255,9 @@ namespace perlin::screen {
             const auto preview = wheel.Preview(i, menu.browsing, menu.scroll);
             if (preview.w <= 0)
                 continue; // scrolled out of the list
-            const int size = preview.w * scale;
-            int clip[4] = {preview.x * scale, preview.y * scale, size, size};
+            const int size = static_cast<int>(std::lround(preview.w * scale));
+            int clip[4] = {static_cast<int>(std::lround(preview.x * scale)),
+                           static_cast<int>(std::lround(preview.y * scale)), size, size};
             float cx = clip[0] + size * .5f, feet = clip[1] + size * .96f, units = size * .37f;
             pose.Transform(cx, feet, units, clip);
             // Renderer views belong to visible cells, not to the hundreds of possible clips.

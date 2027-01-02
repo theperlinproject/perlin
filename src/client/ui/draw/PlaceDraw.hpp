@@ -4,9 +4,8 @@
 #include "client/ui/draw/SceneView.hpp"
 
 namespace perlin::ui::draw {
-    // Applies a transform in framebuffer pixels to a draw and to its scissor.
-    inline void PlaceDraw(UiDraw& draw, const Affine& transform) {
-        (transform * Affine::Load(draw.model)).Store(draw.model);
+    // Applies a transform in framebuffer pixels to the scissor of a draw, or to the draw and its scissor.
+    inline void PlaceScissor(UiDraw& draw, const Affine& transform) {
         if (!draw.scissor)
             return;
         const auto* r = draw.scissorRect;
@@ -17,6 +16,11 @@ namespace perlin::ui::draw {
                   bottom = static_cast<int>(std::ceil(at.bottom));
         const int next[4] = {left, top, std::max(0, right - left), std::max(0, bottom - top)};
         std::copy(next, next + 4, draw.scissorRect);
+    }
+
+    inline void PlaceDraw(UiDraw& draw, const Affine& transform) {
+        (transform * Affine::Load(draw.model)).Store(draw.model);
+        PlaceScissor(draw, transform);
     }
 
     // The same for a transform in GUI pixels.

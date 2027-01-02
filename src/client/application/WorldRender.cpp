@@ -74,6 +74,7 @@ namespace perlin {
         if (hud) {
             int fbW = 0, fbH = 0;
             renderer->FramebufferSize(fbW, fbH);
+            hud->SetExactScale(replayStudio.ExactGuiScale());
             frame::ProfileScope hudScope(frame::Profiler::Hud);
             const bool pointerUi = !input.Captured() || input.TextMode() || input.FreeCursor() || !live ||
                                    screens.AnyCoveringOpen();
@@ -247,7 +248,7 @@ namespace perlin {
         touchState.riding = live && live->Movement().RidingUid() != 0;
         touchState.editing = pause.optionsUi.touchEditing;
         touchState.hotbarScale = options.hotbarScale;
-        touchState.hudScale = hud ? hud->Scale() : 0;
+        touchState.hudScale = hud ? hud->Unit() : 0;
         if (hud)
             touchState.slotButtons = hud->SlotButtons();
         touchState.scale = options.touchScale;

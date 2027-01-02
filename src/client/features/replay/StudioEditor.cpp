@@ -80,7 +80,7 @@ namespace perlin::replay {
     }
 
     std::pair<ui::EditorLayout, ui::TouchFit> Studio::EditorPlace(int guiW, int guiH, int scale) const {
-        ui::TouchFit room = TouchRoom(scale);
+        ui::TouchFit room = TouchRoom(static_cast<float>(scale));
         for (float* edge : {&room.left, &room.right, &room.bottom})
             *edge = room.on ? std::ceil(*edge) : 0;
         auto prefs = editorUi.layout;

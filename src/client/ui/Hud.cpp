@@ -507,8 +507,7 @@ namespace perlin::ui {
         return false;
     }
 
-    int Hud::Update(const HudState& incoming, int fbW, int fbH, int guiScaleOption,
-                    float exactScaleOption) {
+    int Hud::Update(const HudState& incoming, int fbW, int fbH, int guiScaleOption) {
         if (!backend.Ready())
             return 1;
         // Servers that write to the HUD all the time change it on every frame. A layout costs more than the
@@ -542,10 +541,11 @@ namespace perlin::ui {
             lastEmitDigest = 0;
         }
 
-        exactScale = ResolveGuiScale(fbW, fbH, guiScaleOption, exactScaleOption);
-        scale = std::max(1, static_cast<int>(std::ceil(exactScale)));
-        const float newW = ScaledGuiExtentF(fbW, exactScale);
-        const float newH = ScaledGuiExtentF(fbH, exactScale);
+        const GuiScaling scaling = ResolveGuiScale(fbW, fbH, guiScaleOption, exactScale);
+        scale = scaling.raster;
+        unit = scaling.unit;
+        const float newW = static_cast<float>(GuiExtent(fbW, unit));
+        const float newH = static_cast<float>(GuiExtent(fbH, unit));
         const bool resized = newW != guiW || newH != guiH || fbW != lastFbW || fbH != lastFbH;
         guiW = newW;
         guiH = newH;
@@ -555,7 +555,7 @@ namespace perlin::ui {
             lastIncoming = {};
         lastFbW = fbW;
         lastFbH = fbH;
-        backend.Resize(static_cast<int>(guiW), static_cast<int>(guiH), scale);
+        backend.Resize(static_cast<int>(guiW), static_cast<int>(guiH), scale, unit);
 
         const double now = Now();
         bool rebuilt = false;
@@ -733,13 +733,13 @@ namespace perlin::ui {
         RecordHudElementRect("cursor_renderer", {x - half, y - half, x + half, y + half});
     }
 
-    void Hud::UpdateOverlay(int fbW, int fbH, int guiScaleOption, float exactScaleOption) {
+    void Hud::UpdateOverlay(int fbW, int fbH, int guiScaleOption) {
         if (!backend.Ready())
             return;
-        exactScale = ResolveGuiScale(fbW, fbH, guiScaleOption, exactScaleOption);
-        scale = std::max(1, static_cast<int>(std::ceil(exactScale)));
-        backend.Resize(static_cast<int>(ScaledGuiExtentF(fbW, exactScale)),
-                       static_cast<int>(ScaledGuiExtentF(fbH, exactScale)), scale);
+        const GuiScaling scaling = ResolveGuiScale(fbW, fbH, guiScaleOption, exactScale);
+        scale = scaling.raster;
+        unit = scaling.unit;
+        backend.Resize(GuiExtent(fbW, unit), GuiExtent(fbH, unit), scale, unit);
         backend.Update();
     }
 

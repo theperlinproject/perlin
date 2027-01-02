@@ -178,9 +178,9 @@ namespace perlin::replay {
         SetStatus("The pause button brings the controls back");
     }
 
-    ui::TouchFit Studio::TouchRoom(int scale) const {
+    ui::TouchFit Studio::TouchRoom(float scale) const {
         const auto edges = input.SafeInsets();
-        const float size = static_cast<float>(std::max(1, scale));
+        const float size = std::max(0.5f, scale);
         return {Touching(), edges.left / size, edges.top / size, edges.right / size, edges.bottom / size};
     }
 
@@ -462,7 +462,7 @@ namespace perlin::replay {
         }
     }
 
-    ui::WatchModel Studio::DescribeWatch(const std::string& hover, int scale) const {
+    ui::WatchModel Studio::DescribeWatch(const std::string& hover, float scale) const {
         ui::WatchModel model;
         model.touch = TouchRoom(scale);
         model.shown = replayUi.menuOpen;
@@ -497,8 +497,7 @@ namespace perlin::replay {
         constexpr auto tapTime = std::chrono::milliseconds(600);
         const auto now = Clock::now();
         const auto [scale, guiW, guiH] = ui::OverlayViewport(h, fbW, fbH);
-        const float mx = input.MouseX() / static_cast<float>(scale),
-                    my = input.MouseY() / static_cast<float>(scale);
+        const float mx = input.MouseX() / scale, my = input.MouseY() / scale;
         const bool down = input.IsMouseDown(Mouse::Left);
         const bool wasShown = replayUi.menuOpen;
         if (!WatchKeys(h, now) || editorUi.open)

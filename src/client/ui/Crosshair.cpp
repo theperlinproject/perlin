@@ -39,12 +39,12 @@ namespace perlin::ui {
         }
     }
 
-    CursorLayers BedrockCursorLayers(float centerX, float centerY, int scale) {
+    CursorLayers BedrockCursorLayers(float centerX, float centerY, float unit) {
         constexpr float half = kBedrockCrosshairSize / 2.f;
-        const float size = kBedrockCrosshairSize * scale;
+        const float size = kBedrockCrosshairSize * unit;
         CursorLayers result;
-        result.quads[result.count++] = {std::trunc(centerX - half) * scale,
-                                        std::trunc(centerY - half) * scale,
+        result.quads[result.count++] = {std::trunc(centerX - half) * unit,
+                                        std::trunc(centerY - half) * unit,
                                         size,
                                         size,
                                         1.f,

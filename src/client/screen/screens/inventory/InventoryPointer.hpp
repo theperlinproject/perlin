@@ -22,7 +22,9 @@ namespace perlin::screen {
         const Host& host;
         ui::Hud& hud;
         GameSession* live;
-        int fbW, fbH, scale, guiW, guiH;
+        int fbW, fbH;
+        float scale; // framebuffer pixels per GUI unit
+        int guiW, guiH;
         glm::vec2 pointer;
         Button left, right, middle;
         bool shift = false;

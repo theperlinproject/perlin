@@ -54,6 +54,7 @@ namespace perlin::ui {
         RenderContext* renderer = nullptr;
         UiAssets& uiAssets = UiAssets::Instance();
         int guiW = 0, guiH = 0, scale = 1;
+        float unit = 1; // framebuffer pixels per GUI unit, at most the scale
         struct Doc {
             SceneDoc document;
             std::unique_ptr<Scene> unmodified;
@@ -152,8 +153,8 @@ namespace perlin::ui {
                 return {};
             displayed = transition.Sample(motion::Transition::Clock::now());
             auto pose = displayed;
-            pose.x = scale * (pose.x + guiW * .5f * (1 - pose.scale));
-            pose.y = scale * (pose.y + guiH * .5f * (1 - pose.scale));
+            pose.x = unit * (pose.x + guiW * .5f * (1 - pose.scale));
+            pose.y = unit * (pose.y + guiH * .5f * (1 - pose.scale));
             return pose;
         }
         std::unordered_map<std::string, draw::TexInfo> textures;
@@ -835,7 +836,7 @@ namespace perlin::ui {
             draw::ShiftState state;
             state.transform = place.Transform(static_cast<float>(guiW), static_cast<float>(guiH));
             state.alpha = place.alpha;
-            draw::PlaceDraw(draw, state, static_cast<float>(scale));
+            draw::PlaceDraw(draw, state, unit);
             return true;
         }
 
@@ -883,14 +884,15 @@ namespace perlin::ui {
                                x + look.scrollX - x * look.scale,
                                y + look.scrollY - y * look.scale};
             state.alpha = look.alpha;
-            draw::PlaceDraw(draw, state, static_cast<float>(scale));
+            draw::PlaceDraw(draw, state, unit);
         }
 
         void Submit(Doc& d, motion::Pose pose = {}, bool animated = false,
                     const ScreenPlace* place = nullptr) {
             const double seconds =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - d.start).count();
-            const float s = static_cast<float>(scale);
+            const float s = unit;
+            const float placed = unit / static_cast<float>(scale);
             std::string_view blurred;
             for (const draw::Batch& b : d.rendered.batches) {
                 if (!b.mesh && !b.volume)
@@ -928,6 +930,8 @@ namespace perlin::ui {
                 draw.scissor = b.scissor;
                 for (int i = 0; i < 4; i++)
                     draw.scissorRect[i] = b.rect[i];
+                if (placed != 1)
+                    draw::PlaceScissor(draw, draw::Affine::Scale(placed, placed));
                 draw.premultiplied = true;
                 if (b.shift >= 0)
                     if (const auto view = draw::ViewOfShift(d.rendered, b.shift); view.viewed)
@@ -1227,14 +1231,15 @@ namespace perlin::ui {
         ready = false;
     }
 
-    void UiBackend::Resize(int w, int h, int s) {
+    void UiBackend::Resize(int w, int h, int s, float unit) {
         if (!impl)
             return;
-        if (impl->guiW != w || impl->guiH != h || impl->scale != std::max(1, s))
+        if (impl->guiW != w || impl->guiH != h || impl->scale != std::max(1, s) || impl->unit != unit)
             impl->settled = false;
         impl->guiW = w;
         impl->guiH = h;
         impl->scale = std::max(1, s);
+        impl->unit = unit;
     }
 
     const SceneDoc& UiBackend::Document() const {
@@ -1331,7 +1336,7 @@ namespace perlin::ui {
         // Models stand on the panel, so they follow its motion and then the placement of plugins.
         const auto& p = impl->pixels;
         const auto at = PlacedTransform();
-        const auto unit = static_cast<float>(impl->scale);
+        const float unit = impl->unit;
         return {p.scale * at.a, p.x * at.a + at.e * unit, p.y * at.a + at.f * unit, p.alpha * place.alpha,
                 p.dim};
     }
@@ -1339,8 +1344,8 @@ namespace perlin::ui {
         if (!impl || !impl->Fading(kSlotOverlay))
             return;
         const auto& p = impl->pixels;
-        x = (x - p.x / impl->scale) / p.scale;
-        y = (y - p.y / impl->scale) / p.scale;
+        x = (x - p.x / impl->unit) / p.scale;
+        y = (y - p.y / impl->unit) / p.scale;
     }
     bool UiBackend::DetachOverlay(std::chrono::steady_clock::time_point deadline) {
         if (!HasOverlay())
@@ -1425,7 +1430,7 @@ namespace perlin::ui {
         if (!impl || !impl->Fading(kSlotOverlay))
             return placed;
         const auto& p = impl->pixels;
-        const auto unit = static_cast<float>(impl->scale);
+        const float unit = impl->unit;
         return placed * draw::Affine{p.scale, 0, 0, p.scale, p.x / unit, p.y / unit};
     }
 
@@ -1681,7 +1686,7 @@ namespace perlin::ui {
             doc.rendered.fontStamp = draw::FontStamp();
         }
         ui.UploadDoc(doc);
-        const float scale = static_cast<float>(ui.scale);
+        const float scale = ui.unit;
         const float x = std::round((ui.guiW - (card.size.width + 6) * (1.f - frame.offset)) * scale);
         const float y = (ui.guiH - card.size.height - bottom) * scale;
         auto target = card.size.DismissTarget(frame.card->serial, x, y, scale);
@@ -1743,8 +1748,8 @@ namespace perlin::ui {
         }
     }
 
-    int UiBackend::GuiScale() const {
-        return impl ? impl->scale : 1;
+    float UiBackend::Unit() const {
+        return impl ? impl->unit : 1;
     }
 
     void UiBackend::UnloadDocuments() {

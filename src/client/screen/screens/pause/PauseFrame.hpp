@@ -13,7 +13,8 @@ namespace perlin::screen {
         int fbW, fbH;
         std::chrono::steady_clock::time_point now;
         bool preview;
-        int scale, guiW, guiH;
+        float scale; // framebuffer pixels per GUI unit
+        int guiW, guiH;
         float mx, my;
         bool down, clickReady;
     };

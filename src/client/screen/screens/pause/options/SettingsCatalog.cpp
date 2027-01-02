@@ -704,6 +704,7 @@ namespace perlin::screen {
             o.borderlessFullscreen = saved.borderlessFullscreen;
             panel.pendingLimits = {saved.vsync, saved.maxFps, saved.backgroundFps};
             o.guiScale = saved.guiScale;
+            o.guiScaleExact = saved.guiScaleExact;
             o.gamma = saved.gamma;
             o.fov = saved.fov;
             panel.pendingRenderDistance = saved.renderDistance;

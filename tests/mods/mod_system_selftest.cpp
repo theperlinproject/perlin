@@ -135,6 +135,25 @@ TEST(ModSystem, EveryOptionGoesBackExactly) {
     EXPECT_GT(changed, 100);
 }
 
+TEST(ModSystem, GuiScaleTakesStepsInBetween) {
+    Options options;
+    auto table = mods::OptionTable(options, "guiScale");
+    const auto entry = std::ranges::find(table, "guiScale", &mods::OptionAccess::key);
+    ASSERT_NE(entry, table.end());
+    EXPECT_TRUE(entry->set("2.5"));
+    EXPECT_FLOAT_EQ(options.guiScaleExact, 2.5f);
+    EXPECT_EQ(entry->get(), "2.5");
+    EXPECT_TRUE(entry->set("3"));
+    EXPECT_EQ(options.guiScale, 3);
+    EXPECT_FLOAT_EQ(options.guiScaleExact, 0) << "a whole scale needs no second value";
+    EXPECT_EQ(entry->get(), "3");
+    EXPECT_TRUE(entry->set("0"));
+    EXPECT_EQ(options.guiScale, 0);
+    EXPECT_TRUE(entry->set("0.25"));
+    EXPECT_EQ(entry->get(), "0.5");
+    EXPECT_FALSE(entry->set("big"));
+}
+
 TEST(ModSystem, OptionLabels) {
     EXPECT_EQ(mods::OptionLabel("sound.muteUnfocused"), "Mute Unfocused");
     EXPECT_EQ(mods::OptionLabel("fov"), "Fov");

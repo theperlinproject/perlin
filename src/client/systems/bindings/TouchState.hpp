@@ -28,7 +28,7 @@ namespace perlin {
         bool editing = false;
         // Only what moves a free camera, and the button that ends its flight.
         bool cameraOnly = false;
-        int hudScale = 0;
+        float hudScale = 0;
         float hotbarScale = 1.f;
         float scale = 1.0f;
         float opacity = 0.85f;

@@ -28,7 +28,7 @@ namespace perlin::ui {
 
     Texture CursorAtlas(const Texture& cursor, const Texture& track, const Texture& fill,
                         const Texture& ready, const Texture& bedrock);
-    CursorLayers BedrockCursorLayers(float centerX, float centerY, int scale);
+    CursorLayers BedrockCursorLayers(float centerX, float centerY, float unit);
     int AttackIndicator(float strength, bool slowAttack, bool livingTarget);
     CursorLayers BuildCursorLayers(float x, float y, float w, float h, int attack, float attackX,
                                    float attackY);
@@ -37,14 +37,13 @@ namespace perlin::ui {
         float x, y, size;
     };
 
-    inline CrosshairBounds AttackIndicatorRect(float centerX, float centerY, int scale) {
-        return {(std::trunc(centerX) - 8) * scale, (std::trunc(centerY) + 9) * scale,
-                static_cast<float>(kAttackSize * scale)};
+    inline CrosshairBounds AttackIndicatorRect(float centerX, float centerY, float unit) {
+        return {(std::trunc(centerX) - 8) * unit, (std::trunc(centerY) + 9) * unit, kAttackSize * unit};
     }
 
-    inline CrosshairBounds CrosshairRect(float centerX, float centerY, int scale) {
+    inline CrosshairBounds CrosshairRect(float centerX, float centerY, float unit) {
         constexpr float halfSize = kCrosshairSize * 0.5f;
-        return {std::trunc(centerX - halfSize) * scale, std::trunc(centerY - halfSize) * scale,
-                static_cast<float>(kCrosshairSize * scale)};
+        return {std::trunc(centerX - halfSize) * unit, std::trunc(centerY - halfSize) * unit,
+                kCrosshairSize * unit};
     }
 }

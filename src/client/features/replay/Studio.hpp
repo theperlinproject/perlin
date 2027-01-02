@@ -148,11 +148,16 @@ namespace perlin::replay {
         bool Watching() const {
             return replayCtl.Playing() && !editorUi.open && !exportUi.open && !exportJob.active;
         }
-        int GuiScaleOption(int w, int h) const {
+        bool EditorScales() const {
             return replayCtl.Playing() && (exportUi.open || EditorVisible()) && !exportJob.active &&
-                           !host.PauseOpen() && host.LoadingDone()
-                       ? ui::ReplayEditorScale(w, h, options.guiScale)
-                       : options.guiScale;
+                   !host.PauseOpen() && host.LoadingDone();
+        }
+        int GuiScaleOption(int w, int h) const {
+            return EditorScales() ? ui::ReplayEditorScale(w, h, options.guiScale) : options.guiScale;
+        }
+        // The editor places its panels on whole steps only.
+        float ExactGuiScale() const {
+            return EditorScales() ? 0.0f : options.guiScaleExact;
         }
         bool HidesHud() const {
             return replayCtl.Playing() && (Watching() ? watchUi.hideHud : replayUi.hideHud);
@@ -295,12 +300,12 @@ namespace perlin::replay {
         bool PressedBack();
         // On a touch screen the controls make room for the sticks of the game until Pause is pressed.
         void StartFlying();
-        ui::TouchFit TouchRoom(int scale) const;
+        ui::TouchFit TouchRoom(float scale) const;
         void OpenWatch();
         void OpenEditor();
         void ShowControls(TimePoint now);
         bool UpdateWatch(ui::Hud& hud, int fbW, int fbH);
-        ui::WatchModel DescribeWatch(const std::string& hover, int scale) const;
+        ui::WatchModel DescribeWatch(const std::string& hover, float scale) const;
         bool WatchKeys(ui::Hud& hud, TimePoint now);
         bool WatchHit(ui::Hud& hud, const std::string& id);
         void WatchDrag(double pointedMs, TimePoint now, bool down);

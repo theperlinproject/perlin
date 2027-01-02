@@ -10,12 +10,10 @@ namespace perlin::ui {
         return pixels > 0 ? pixels / divisor + (pixels % divisor != 0) : 0;
     }
 
-    inline float ScaledGuiExtentF(int pixels, float scale) {
-        const float divisor = std::max(0.5f, scale);
-        return pixels > 0 ? std::ceil(static_cast<float>(pixels) / divisor) : 0.0f;
+    // GUI units that cover this many pixels. The slack keeps 1280 / 2.5 at 512.
+    inline int GuiExtent(int pixels, float unit) {
+        return std::max(0, static_cast<int>(std::ceil(static_cast<float>(pixels) / unit - 1e-3f)));
     }
-
-    inline float ResolveGuiScale(int framebufferW, int framebufferH, int option, float exact = 0.0f);
 
     struct PaperDollPlacement {
         float centerX, feetY, pixelsPerBlock;
@@ -23,9 +21,8 @@ namespace perlin::ui {
 
     // Anchor the feet in framebuffer space. Changing pose or arm span must
     // never reposition the HUD preview. Inventory models use their own layout.
-    inline PaperDollPlacement PlacePaperDoll(int guiW, int guiH, int guiScale, float option, float x = 0.f,
+    inline PaperDollPlacement PlacePaperDoll(int guiW, int guiH, float scale, float option, float x = 0.f,
                                              float y = 0.f) {
-        const float scale = static_cast<float>(std::max(guiScale, 1));
         const float width = std::max(0, guiW) * scale;
         const float height = std::max(0, guiH) * scale;
         const float pad = std::min({3.f * scale, width * .1f, height * .1f});
@@ -53,9 +50,20 @@ namespace perlin::ui {
         return std::max(1, scale);
     }
 
-    inline float ResolveGuiScale(int framebufferW, int framebufferH, int option, float exact) {
-        if (exact > 0.0f)
-            return std::clamp(exact, 0.5f, 6.0f);
-        return static_cast<float>(JavaGuiScale(framebufferW, framebufferH, option));
+    struct GuiScaling {
+        int raster = 1;    // the whole scale that text and pictures are laid out for
+        float unit = 1.0f; // framebuffer pixels per GUI unit
+    };
+
+    // An exact scale goes between the whole steps. It stops where the smallest menu would no longer fit.
+    inline GuiScaling ResolveGuiScale(int framebufferW, int framebufferH, int option, float exact) {
+        if (!(exact > 0.0f)) {
+            const int scale = JavaGuiScale(framebufferW, framebufferH, option);
+            return {scale, static_cast<float>(scale)};
+        }
+        const float room = std::max(1.0f, std::min(static_cast<float>(framebufferW) / 320.0f,
+                                                   static_cast<float>(framebufferH) / 240.0f));
+        const float unit = std::min(std::max(exact, 0.5f), room);
+        return {std::max(1, static_cast<int>(std::ceil(unit))), unit};
     }
 }

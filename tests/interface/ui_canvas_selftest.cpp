@@ -398,3 +398,20 @@ TEST(UiCanvas, HotbarScaleFitsSmallScreens) {
     EXPECT_FLOAT_EQ(HotbarScale(640, 2), 2);
     EXPECT_FLOAT_EQ(HotbarScale(640, .2f), .5f);
 }
+
+TEST(UiCanvas, ExactScalesGoBetweenTheWholeSteps) {
+    const auto whole = ResolveGuiScale(1280, 720, 2, 0.0f);
+    EXPECT_EQ(whole.raster, 2);
+    EXPECT_FLOAT_EQ(whole.unit, 2);
+    const auto exact = ResolveGuiScale(1280, 720, 2, 2.5f);
+    EXPECT_EQ(exact.raster, 3) << "text is laid out sharper than it is shown";
+    EXPECT_FLOAT_EQ(exact.unit, 2.5f);
+    EXPECT_EQ(GuiExtent(1280, exact.unit), 512);
+    EXPECT_EQ(GuiExtent(720, exact.unit), 288);
+    EXPECT_FLOAT_EQ(ResolveGuiScale(1280, 720, 6, 5.5f).unit, 3) << "the smallest menu has to fit";
+    EXPECT_FLOAT_EQ(ResolveGuiScale(200, 100, 1, 1.5f).unit, 1);
+    EXPECT_EQ(ResolveGuiScale(1280, 720, 1, 0.5f).raster, 1);
+    for (int scale = 1; scale <= 8; ++scale)
+        for (const int pixels : {0, 1, 719, 720, 721, 1281, 2560, 3841, 7680})
+            EXPECT_EQ(GuiExtent(pixels, static_cast<float>(scale)), ScaledGuiExtent(pixels, scale));
+}

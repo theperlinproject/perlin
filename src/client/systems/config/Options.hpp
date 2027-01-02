@@ -155,6 +155,10 @@ namespace perlin {
         // since, or there is none yet, the slider is the one that turns as fast.
         float mouseLook = 0.0f;
         float mouseLookFor = 0.0f;
+        static constexpr float kMinGuiScale = 0.5f, kMaxGuiScale = 6.0f;
+        // 0 is automatic. Whole scales stay whole; anything between them is kept exactly.
+        void SetGuiScale(float scale);
+        std::string GuiScaleText() const;
         float MouseSlider(float windowWidth) const;
         void SetMouseSlider(float slider);
         bool invertMouse = false;
@@ -251,7 +255,7 @@ namespace perlin {
         HandSettings hand;
         ChatSettings chat;
         int guiScale = 0;
-        float guiScaleExact = 0.0f; // 0 = auto/use guiScale; otherwise 0.5..6.0
+        float guiScaleExact = 0.0f; // a scale between the whole steps, 0 for guiScale alone
         SoundSettings sound;
         std::string dynamicLights = "off";
         int menuBlur = 5;

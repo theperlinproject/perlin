@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <tuple>
+#include <utility>
 
 namespace perlin::mods {
     std::vector<OptionAccess> OptionTable(Options& options, std::string_view requested) {
@@ -198,24 +200,24 @@ namespace perlin::mods {
         integer("cloudRange", options.cloudRange, 0, 512);
         t.push_back({"guiScale",
                      [&options] {
-                         if (options.guiScaleExact > 0.0f)
-                             return std::format("{:.2f}", options.guiScaleExact);
-                         return std::to_string(options.guiScale);
+                         return options.GuiScaleText();
                      },
                      [&options](const std::string& v) {
                          char* end = nullptr;
-                         const float f = std::strtof(v.c_str(), &end);
-                         if (end == v.c_str() || *end != '\0' || !std::isfinite(f))
+                         const float scale = std::strtof(v.c_str(), &end);
+                         if (end != v.data() + v.size() || v.empty() || !std::isfinite(scale))
                              return false;
-                         if (f <= 0.0f) {
-                             options.guiScale = 0;
-                             options.guiScaleExact = 0.0f;
-                         } else {
-                             options.guiScaleExact = std::clamp(f, 0.5f, 6.0f);
-                             options.guiScale = std::clamp(static_cast<int>(std::lround(options.guiScaleExact)), 1, 6);
-                         }
+                         options.SetGuiScale(scale);
                          return true;
                      }});
+        t.back().Range(abi::SettingKind::Number, 0, Options::kMaxGuiScale, 0.0);
+        t.back().own = [&options] {
+            return std::any(std::pair(options.guiScale, options.guiScaleExact));
+        };
+        t.back().put = [&options](const std::any& value) {
+            std::tie(options.guiScale, options.guiScaleExact) =
+                std::any_cast<const std::pair<int, float>&>(value);
+        };
         boolean("shadows", options.shadows);
         boolean("fovEffects", options.fovEffects);
         real("motionBlur", options.motionBlur, 0.0f, 1.0f);

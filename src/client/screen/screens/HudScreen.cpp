@@ -203,11 +203,9 @@ namespace perlin::screen {
             chat.SetChatPresentation(hud->ChatVisibilityExpressions(), hud->ChatRows(chat.IsOpen()));
         else
             chat.SetChatPresentation({});
-        const bool mobileTouchChat =
-            perlin::platform::kMobile && inputManager.Device() == InputDevice::Touch;
-        const float keyboardInset = (chat.IsOpen() && mobileTouchChat)
-                                        ? std::clamp(inputManager.KeyboardInset(), 0.0f, 0.9f)
-                                        : 0.0f;
+        const bool mobileTouchChat = perlin::platform::kMobile && inputManager.Device() == InputDevice::Touch;
+        const float keyboardInset =
+            (chat.IsOpen() && mobileTouchChat) ? std::clamp(inputManager.KeyboardInset(), 0.0f, 0.9f) : 0.0f;
         s.chatKeyboardLift =
             (lastGuiH > 0.0f && keyboardInset > 0.0f) ? std::round(lastGuiH * keyboardInset) : 0.0f;
         if (s.chatKeyboardLift > 0.0f) {
@@ -765,9 +763,8 @@ namespace perlin::screen {
         const entity::Entity& doll = *dollSelf;
         const auto din = dollFrame(f, doll.pos);
         const int clip[4] = {0, 0, fbW, fbH};
-        const float unit = static_cast<float>(scale);
-        entityRenderer.RenderDoll(doll, din, placement.centerX + tune.dx * unit,
-                                  placement.feetY + tune.dy * unit, placement.pixelsPerBlock * tune.scale,
+        entityRenderer.RenderDoll(doll, din, placement.centerX + tune.dx * scale,
+                                  placement.feetY + tune.dy * scale, placement.pixelsPerBlock * tune.scale,
                                   clip, 22.5f + tune.yaw, entity::EntityRenderer::DollTarget::PaperDoll);
     }
 
@@ -789,7 +786,7 @@ namespace perlin::screen {
             return;
         const auto [scale, guiW, guiH] = ui::OverlayViewport(*hud, fbW, fbH);
         const auto pixels = [scale](float units) {
-            return static_cast<int>(std::lround(units * static_cast<float>(scale)));
+            return static_cast<int>(std::lround(units * scale));
         };
         const auto clipRect = [&](const ui::UiBackend::ModelPreview& model) {
             return std::array{pixels(model.clipLeft), pixels(model.clipTop),
@@ -1029,9 +1026,8 @@ namespace perlin::screen {
             !ui::FlatScreenAnimation(screenAnimation.effect == session::ScreenAnimation::kTotem,
                                      options.BedrockAnimations())) {
             const auto gui = ui::OverlayViewport(*hud, fbW, fbH);
-            drawActivatedItem(activation.item,
-                              glm::scale(glm::mat4(1.0f), glm::vec3(static_cast<float>(gui.scale))) *
-                                  ui::JavaActivationPose(t, gui.w, gui.h, activation.drift));
+            drawActivatedItem(activation.item, glm::scale(glm::mat4(1.0f), glm::vec3(gui.scale)) *
+                                                   ui::JavaActivationPose(t, gui.w, gui.h, activation.drift));
             return;
         }
         const auto pose = ui::BedrockActivation(t, static_cast<float>(fbW), static_cast<float>(fbH));
@@ -1147,7 +1143,8 @@ namespace perlin::screen {
             const float dollScale = creativeDoll ? 20.0f : 30.0f;
             const std::array clip = {static_cast<int>((creativeDoll ? px + 73 : px + 26) * scale),
                                      static_cast<int>((creativeDoll ? py + 6 : py + 8) * scale),
-                                     (creativeDoll ? 32 : 49) * scale, (creativeDoll ? 43 : 70) * scale};
+                                     static_cast<int>((creativeDoll ? 32 : 49) * scale),
+                                     static_cast<int>((creativeDoll ? 43 : 70) * scale)};
             DrawScreenDoll(din, doll, (creativeDoll ? px + 89.0f : px + 50.5f) * scale,
                            (centerY + (1.8f / 2.0f + 0.0625f) * dollScale - dollLift(doll)) * scale,
                            dollScale * scale, clip);
@@ -1173,7 +1170,8 @@ namespace perlin::screen {
                 doll.pitch = -g * 20.0f;
                 doll.moveSerial = 1;
                 const std::array clip = {static_cast<int>((px + 26) * scale),
-                                         static_cast<int>((py + 17) * scale), 52 * scale, 53 * scale};
+                                         static_cast<int>((py + 17) * scale), static_cast<int>(52 * scale),
+                                         static_cast<int>(53 * scale)};
                 DrawScreenDoll(din, doll, (px + 52.0f) * scale, (py + 65.0f) * scale, 22.0f * scale, clip);
             }
         }
@@ -1183,7 +1181,8 @@ namespace perlin::screen {
                         py = static_cast<float>((guiH - ui::kInvPanelH) / 2);
             constexpr float pixelsPerBlock = 25.0f, turn = 30.0f;
             const std::array clip = {static_cast<int>((px + 115) * scale),
-                                     static_cast<int>((py + 14) * scale), 54 * scale, 66 * scale};
+                                     static_cast<int>((py + 14) * scale), static_cast<int>(54 * scale),
+                                     static_cast<int>(66 * scale)};
             DrawScreenDoll(dollFrame(f, {0, 0, 0}), StandWearing(*shown, turn), (px + 141.0f) * scale,
                            (py + 75.0f) * scale, pixelsPerBlock * scale, clip);
         }

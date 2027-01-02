@@ -35,7 +35,11 @@ namespace perlin::ui {
         using ImageSource = std::function<bool(const std::string& url, Texture& image)>;
         void SetImageSource(ImageSource source);
 
-        void Resize(int guiW, int guiH, int scale);
+        // Text and pictures are laid out for the whole scale and drawn with unit pixels per GUI unit.
+        void Resize(int guiW, int guiH, int scale, float unit);
+        void Resize(int guiW, int guiH, int scale) {
+            Resize(guiW, guiH, scale, static_cast<float>(scale));
+        }
         const SceneDoc& Document() const;
         const SceneDoc& OverlayDocument() const;
         bool SetDocument(const Scene& scene, std::string& error);
@@ -82,7 +86,7 @@ namespace perlin::ui {
         void DrawHosted(const std::string& key, const std::string& layer, uint64_t version,
                         const std::function<void(SceneBuilder&)>& build, UiLayer band);
         void DropHosted(const std::string& key);
-        int GuiScale() const;
+        float Unit() const; // framebuffer pixels per GUI unit
         void SetPrimaryDown(bool down);
         bool HasPluginLayer() const;
         bool HasOverlay() const;

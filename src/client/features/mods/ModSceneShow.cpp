@@ -197,7 +197,7 @@ namespace perlin {
         const glm::mat4 view = host.deps.camera.RelativeView();
         const glm::vec3 right(view[0][0], view[1][0], view[2][0]), up(view[0][1], view[1][1], view[2][1]),
             front(-view[0][2], -view[1][2], -view[2][2]);
-        const float guiScale = static_cast<float>(host.modHud ? std::max(1, host.modHud->Scale()) : 1);
+        const float guiScale = host.modHud ? host.modHud->Unit() : 1.0f;
         waypoints.Each([&](const std::string&, const std::string&, const abi::WorldWaypoint& point) {
             const glm::dvec3 way = glm::dvec3(point.x, point.y, point.z) - in.camera;
             const double distance = glm::length(way);

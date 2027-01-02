@@ -1,3 +1,4 @@
+#include "client/ui/draw/PlaceDraw.hpp"
 #include "TestEnvironment.hpp"
 #include "ScreenFixture.hpp"
 #include "client/ui/HudData.hpp"
@@ -172,6 +173,40 @@ TEST(HudModels, ActorPreviewUsesTheHudDocumentAndItsClip) {
     scene.nodes.clear();
     ASSERT_TRUE(backend.SetDocument(scene, error)) << error;
     EXPECT_TRUE(backend.HudModels().empty());
+}
+
+TEST(HudModels, AnExactScaleCoversTheWholeScreen) {
+    struct Renderer : test::UiRenderer {
+        std::vector<UiDraw> drawn;
+        void UiSubmit(UiLayer, const UiDraw& draw) override {
+            drawn.push_back(draw);
+        }
+    } renderer;
+    ui::UiBackend backend;
+    ASSERT_TRUE(backend.Initialize(renderer));
+    backend.Resize(512, 288, 3, 2.5f);
+    EXPECT_FLOAT_EQ(backend.Unit(), 2.5f);
+    ui::Scene scene;
+    scene.theme = ui::Theme::Hud;
+    ui::SceneBuilder nodes(scene.nodes);
+    ui::kit::Rect(nodes, 0, 0, 512, 288, "#ff0000ff");
+    std::string error;
+    ASSERT_TRUE(backend.SetDocument(scene, error)) << error;
+    backend.Render();
+    ASSERT_FALSE(renderer.drawn.empty());
+    EXPECT_FLOAT_EQ(renderer.drawn[0].model[0], 2.5f);
+    EXPECT_FLOAT_EQ(renderer.drawn[0].model[5], 2.5f);
+
+    UiDraw clipped;
+    clipped.scissor = true;
+    const int atThree[4] = {300, 120, 600, 300}; // 100, 40, 200 and 100 units at the whole scale
+    std::ranges::copy(atThree, clipped.scissorRect);
+    const float placed = 2.5f / 3.0f;
+    ui::draw::PlaceScissor(clipped, ui::draw::Affine::Scale(placed, placed));
+    EXPECT_NEAR(clipped.scissorRect[0], 250, 1);
+    EXPECT_NEAR(clipped.scissorRect[1], 100, 1);
+    EXPECT_NEAR(clipped.scissorRect[2], 500, 2);
+    EXPECT_NEAR(clipped.scissorRect[3], 250, 2);
 }
 
 TEST(HudTextures, RecoversTextAndImagesAfterAFailedUpload) {

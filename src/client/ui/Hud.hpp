@@ -48,8 +48,7 @@ namespace perlin::ui {
         void Shutdown();
         bool UnloadLevelUi(bool keepVanilla = false);
 
-        int Update(const HudState& state, int framebufferW, int framebufferH, int guiScaleOption,
-                   float exactScaleOption = 0.0f);
+        int Update(const HudState& state, int framebufferW, int framebufferH, int guiScaleOption);
         void Render();
 
         bool Cursor(bool java, int attack, CursorLayers& layers) const {
@@ -59,12 +58,12 @@ namespace perlin::ui {
                 !FilterHudElement("cursor_renderer", dx, dy))
                 return false;
             if (!java) {
-                layers = BedrockCursorLayers(center->x + dx, center->y + dy, scale);
+                layers = BedrockCursorLayers(center->x + dx, center->y + dy, unit);
                 return true;
             }
             const float centerX = guiW * 0.5f + dx, centerY = guiH * 0.5f + dy;
-            const auto rect = CrosshairRect(centerX, centerY, scale);
-            const auto indicator = AttackIndicatorRect(centerX, centerY, scale);
+            const auto rect = CrosshairRect(centerX, centerY, unit);
+            const auto indicator = AttackIndicatorRect(centerX, centerY, unit);
             layers =
                 BuildCursorLayers(rect.x, rect.y, rect.size, rect.size, attack, indicator.x, indicator.y);
             return true;
@@ -75,8 +74,7 @@ namespace perlin::ui {
         UiBackend& Overlay() {
             return backend;
         }
-        void UpdateOverlay(int framebufferW, int framebufferH, int guiScaleOption,
-                           float exactScaleOption = 0.0f);
+        void UpdateOverlay(int framebufferW, int framebufferH, int guiScaleOption);
         void FireUiEvent(const std::string& name) {
             animHost.Fire(name);
             animHost.animating = true;
@@ -94,8 +92,13 @@ namespace perlin::ui {
         int Scale() const {
             return scale;
         }
-        float ExactScale() const {
-            return exactScale;
+        // Framebuffer pixels per GUI unit; Scale() is the whole number above it.
+        float Unit() const {
+            return unit;
+        }
+        // A scale between the whole steps for the next updates, 0 for none.
+        void SetExactScale(float exact) {
+            exactScale = exact;
         }
         const std::vector<TouchSlotButton>& SlotButtons() const {
             return slotButtons;
@@ -179,7 +182,7 @@ namespace perlin::ui {
         HudSignatures lastIncoming;
         uint32_t lastItemNameSerial = 0;
         int scale = 1;
-        float exactScale = 1.0f;
+        float unit = 1.0f, exactScale = 0.0f;
         float guiW = 0, guiH = 0;
         int lastFbW = 0, lastFbH = 0;
         double sinceCheck = 0;
