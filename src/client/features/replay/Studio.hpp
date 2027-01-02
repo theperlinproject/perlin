@@ -157,6 +157,8 @@ namespace perlin::replay {
         }
         // The editor places its panels on whole steps only.
         float ExactGuiScale() const {
+            if (exportJob.active)
+                return exportJob.guiScale;
             return EditorScales() ? 0.0f : options.guiScaleExact;
         }
         bool HidesHud() const {
@@ -486,6 +488,7 @@ namespace perlin::replay {
             std::unique_ptr<replay::ffmpeg::Encoder> encoder;
             std::string outPath, name;
             int renderW = 0, renderH = 0, outW = 0, outH = 0;
+            float guiScale = 1;
             double startMs = 0, endMs = 0, targetMs = 0, stepMs = 0;
             long long frame = 0, total = 0;
             enum class Phase {

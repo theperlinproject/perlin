@@ -263,6 +263,11 @@ namespace perlin::replay {
         j.outH = outH;
         j.renderW = renderW;
         j.renderH = renderH;
+        int windowW = 0, windowH = 0;
+        host.FramebufferSize(windowW, windowH);
+        // The HUD keeps the share of the picture that it has on the screen.
+        j.guiScale = ui::ResolveGuiScale(windowW, windowH, options.guiScale, options.guiScaleExact).unit *
+                     static_cast<float>(renderH) / static_cast<float>(std::max(1, windowH));
         j.name = replay::ExpandNameTemplate(cfg.nameTemplate, replayName, outW, outH, cfg.fps, cfg.container);
         const std::string dir = replay::ExportDirectory(cfg);
         std::error_code ec;
