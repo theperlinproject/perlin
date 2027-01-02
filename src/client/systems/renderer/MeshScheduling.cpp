@@ -37,9 +37,12 @@ namespace perlin {
             const bool visible =
                 frustum.Visible(x0, static_cast<float>(Chunk::MIN_Y), z0, x0 + 16.0f,
                                 static_cast<float>(Chunk::MIN_Y + Chunk::HEIGHT), z0 + 16.0f);
-            const float priority = !localEdits.empty() && localEdits.contains(pos) ? -1.0f
-                                   : visible                                       ? d
-                                                                                   : d + 1e9f;
+            // Bound the off-screen penalty. Nearby ground behind the camera
+            // must not wait for the entire visible horizon to finish loading.
+            const bool edit = localEdits.contains(pos);
+            const bool urgent = d <= 40.0f * 40.0f;
+            const float priority = edit ? -1.0f : urgent ? d :
+                d + (visible ? 0.0f : 96.0f * 96.0f) + (shown.contains(pos) ? 1024.0f : 0.0f);
             queue.push_back({priority, d, pos, request.key});
         }
         // An in-flight column cannot be submitted again until its result
@@ -51,7 +54,11 @@ namespace perlin {
         // wastes CPU and can push visible chunks out of the retained window.
         const size_t queueLimit = std::max<size_t>(128, maxInFlight * 16);
         SelectMeshQueue(queue, queueLimit, [](const Pending& a, const Pending& b) {
-            return a.distance < b.distance;
+            if (a.distance != b.distance)
+                return a.distance < b.distance;
+            if (a.raw != b.raw)
+                return a.raw < b.raw;
+            return a.pos.z != b.pos.z ? a.pos.z < b.pos.z : a.pos.x < b.pos.x;
         });
         queueBuilt = t0;
         queueForce = false;
@@ -132,7 +139,7 @@ namespace perlin {
                 const Pending job = queue[queueHead++];
                 const auto w = wantKey.find(job.pos);
                 if (w == wantKey.end() || w->second.key != job.key || !w->second.Ready(nowMs) ||
-                    !demandView.Contains(job.pos.x, job.pos.z))
+                    inFlight.contains(job.pos) || !demandView.Contains(job.pos.x, job.pos.z))
                     continue;
                 taken++;
                 meshKey[job.pos] = job.key;
@@ -197,7 +204,7 @@ namespace perlin {
             if (admitted && RemainingMs() <= 0)
                 break;
             const Pending job = queue[queueHead];
-            if (urgentOnly && job.raw > urgentDistanceSquared) {
+            if (urgentOnly && job.distance > urgentDistanceSquared) {
                 break;
             }
             queueHead++;
@@ -228,9 +235,8 @@ namespace perlin {
                             return true;
                         if (!cancelled->load(std::memory_order_relaxed))
                             return false;
-                        std::lock_guard lock(doneMutex);
                         if (!obsolete())
-                            done.push_back({job.pos, job.key, gen, {}, {}});
+                            PublishMesh({job.pos, job.key, gen, {}, {}});
                         return true;
                     };
                     if (cancel())
@@ -271,12 +277,11 @@ namespace perlin {
                     if (mesh && ms > 60 && diagnostics::Profile().enabled)
                         std::printf("[perf] slow chunk mesh (%d,%d): %lld ms, %zu vertices\n", job.pos.x,
                                     job.pos.z, ms, mesh->Vertices().size());
-                    std::lock_guard lock(doneMutex);
-                    if (generation.load() == gen && !stopping)
-                        done.push_back({job.pos, job.key, gen, std::move(mesh), upload,
+                    if (!obsolete())
+                        PublishMesh({job.pos, job.key, gen, std::move(mesh), upload,
                                         static_cast<float>(us) / 1000.0f});
                 },
-                job.raw <= urgentDistanceSquared};
+                job.distance <= urgentDistanceSquared};
             if (batchCount == batch.size() && !submit())
                 return;
         }

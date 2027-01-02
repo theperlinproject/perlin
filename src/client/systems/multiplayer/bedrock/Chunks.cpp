@@ -113,6 +113,22 @@ namespace perlin {
                 if (!ChunkContextCurrent(context, false))
                     return;
             } else {
+                // A repeated header before the first section arrives carries
+                // no block data. Keep the original target and its blob tickets.
+                if (requestMode && !pkt.cacheEnabled) {
+                    const auto target = level.CaptureChunkWriteTarget(pkt.x, pkt.z);
+                    if (target.incarnation) {
+                        std::lock_guard lock(requestMutex);
+                        const auto it = columns.find({pkt.x, pkt.z});
+                        if (it != columns.end() && colPending.contains({pkt.x, pkt.z})) {
+                            const auto& c = it->second;
+                            if (c.incarnation == target.incarnation && !c.installed &&
+                                c.dim == pkt.dimension && c.biomes == pkt.payload &&
+                                c.slots == RequestSlots(pkt, ChunkCodec::Dimension(pkt.dimension).SectionCount()))
+                                return;
+                        }
+                    }
+                }
                 game.World().NoteModChunk(true, pkt.x, pkt.z);
                 if (level.HasChunk(pkt.x, pkt.z)) {
                     level.RemoveChunk(pkt.x, pkt.z);
@@ -448,7 +464,7 @@ namespace perlin {
             loadOrder.RecordSectionWrite(body.context.order, result.chunk.absY);
             if (!body.allAir)
                 subChunksApplied++;
-            CompleteRequest(body.key, false);
+            CompleteRequest(body.key, false, body.context.target.incarnation, result.chunk.absY);
             const auto& bytes = body.Bytes();
             if (!body.allAir && result.consumed < bytes.size())
                 ParseBlockEntities(bytes.data() + result.consumed, bytes.size() - result.consumed, false,

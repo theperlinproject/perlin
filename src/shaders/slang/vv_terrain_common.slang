@@ -201,6 +201,8 @@ vec3 vvFogColor(vec4 haze)
 
 vec3 vvFog(vec3 color, vec2 fogDistance, vec4 haze, vec3 relative)
 {
+    if (u_fogEnv.x >= 100000.0)
+        return color;
     color = mix(color, haze.rgb, haze.a);
     VV_BRANCH if (vvUnderwater() > 0.5)
     {

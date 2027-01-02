@@ -181,8 +181,13 @@ namespace perlin {
         if (!replayCtl.Playing()) {
             frame::ProfileScope movement(frame::Profiler::PlayerMovement);
             player.SetFovEffects(options.fovEffects);
-            player.Update(*live, inputManager, camera, levelRenderer->Blocks(),
-                          live->Rules().catchesUpLongFrames ? f.javaSimulationDt : dt, [&] {
+            // Keep the fractional tick after a slow frame. Rendering replaces
+            // long deltas with 16 ms, which would stall the physics clock.
+            const float elapsed = f.javaSimulationDt > 0.0f && std::isfinite(f.javaSimulationDt)
+                                      ? f.javaSimulationDt : dt;
+            const float simulationDt = live->Rules().catchesUpLongFrames
+                                           ? elapsed : std::min(elapsed, frame::kMaxFrameDelta);
+            player.Update(*live, inputManager, camera, levelRenderer->Blocks(), simulationDt, [&] {
                               interaction.TickHeldAttack(*live);
                           });
         }

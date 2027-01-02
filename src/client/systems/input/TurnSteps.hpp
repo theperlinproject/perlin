@@ -11,7 +11,10 @@ namespace perlin {
             double yaw = 0, pitch = 0;
         };
 
-        Count take(LookDelta turn, double step) {
+        Count take(LookDelta turn, double step, bool continuous = false) {
+            // Zoom already provides angular motion. Preserve sub-count turns on each frame.
+            if (continuous)
+                return {turn.yaw / step, turn.pitch / step};
             return {whole(restYaw, turn.yaw / step), whole(restPitch, turn.pitch / step)};
         }
 

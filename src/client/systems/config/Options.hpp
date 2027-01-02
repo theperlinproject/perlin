@@ -172,6 +172,7 @@ namespace perlin {
         std::string resourcePackDir;
         std::string bedrockSamplesDir;
         bool fancyGraphics = true;
+        bool fog = true;
         bool clouds = true;
         int cloudRange = 128;
         bool rgss = false; // legacy texture-filter option

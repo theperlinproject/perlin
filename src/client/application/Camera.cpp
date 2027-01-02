@@ -58,8 +58,10 @@ namespace perlin {
         }
         GameSession* live = OwnedSession();
         inputManager.SetServerLocks(live && live->Connection().InGame() ? live->Player().InputLocks() : 0u);
+        const bool wasZoomed = zoom.Active();
         const LookDelta look =
             zoom.Update(dt, inputManager.IsDown(Action::Zoom), inputManager.Scroll(), inputManager.Look());
+        const bool continuous = wasZoomed || zoom.Active();
         {
             auto& lookMods = mods::ModManager::Instance();
             bool lookTaken = false;
@@ -118,13 +120,13 @@ namespace perlin {
                     modHost.DetachLook(look.yaw, look.pitch);
                 else if (!(live && live->Camera().ApplyLook(look.yaw, look.pitch))) {
                     if (live && live->Rules().turnsInDouble) {
-                        player.JavaLook(camera, look.yaw, look.pitch, options.mouseSensitivity);
+                        player.JavaLook(camera, look.yaw, look.pitch, options.mouseSensitivity, continuous);
                         java::Of(*live).javaPlayer.SetRotation(player.JavaYaw(), player.JavaPitch());
                     } else {
                         const float scope = player.ScopeLook();
                         const LookDelta turn{look.yaw * scope, look.pitch * scope};
                         if (inputManager.Device() == InputDevice::Mouse)
-                            player.Look(camera, turn, inputManager.MouseStep() * scope);
+                            player.Look(camera, turn, inputManager.MouseStep() * scope, continuous);
                         else
                             camera.Rotate(turn.yaw, turn.pitch);
                     }

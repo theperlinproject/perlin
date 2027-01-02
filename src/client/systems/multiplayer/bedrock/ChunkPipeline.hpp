@@ -131,6 +131,12 @@ namespace perlin::bedrock {
         struct ColumnInfo {
             int dim = 0, firstSubY = 0, slots = 0;
             std::vector<uint8_t> biomes;
+            uint64_t installed = 0;
+            uint64_t incarnation = 0;
+            uint64_t Bit(int y) const {
+                const auto offset = int64_t(y) - firstSubY;
+                return offset >= 0 && offset < 64 ? uint64_t{1} << offset : 0;
+            }
         };
         std::unordered_map<ChunkPos, ColumnInfo, ChunkPosHash> columns;
         ChunkBounds columnBounds;
@@ -209,7 +215,8 @@ namespace perlin::bedrock {
         void ResetTracking();
         void ForgetColumnRequestsIf(const std::function<bool(const ChunkPos&)>& discard,
                                     bool forgetLoadOrder = true);
-        void CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry);
+        void CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry,
+                             uint64_t installedIn = 0, int section = 0);
         void DropSlot(const bedrock::SubChunkQueue::Key& key, std::vector<std::pair<int, int>>& completed);
         void FinishColumns(const std::vector<std::pair<int, int>>& columns);
         void LogChunkStats();

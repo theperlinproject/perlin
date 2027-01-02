@@ -59,11 +59,7 @@ namespace perlin {
         }
         if (!probe.settledMs && ms - probe.lastLogMs >= 500.0) {
             probe.lastLogMs = ms;
-            size_t finished = 0;
-            {
-                std::lock_guard lock(doneMutex);
-                finished = done.size() + pendingUploads.size();
-            }
+            const size_t finished = completedMeshes.size_approx() + pendingUploads.size();
             const uint64_t jobs = probeJobs.load();
             int unknown = 0, streaming = 0, gapWait = 0, nbrStreaming = 0;
             const uint64_t nowMs = Level::NowMs();

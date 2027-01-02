@@ -27,17 +27,15 @@ namespace perlin {
         constexpr double unattendedUploadShare = 8.0;
         // Only transfer newly completed results, never shift the entire deferred
         // queue back into the worker queue every frame.
-        {
-            std::unique_lock lock(doneMutex, std::try_to_lock);
-            if (lock.owns_lock() && !done.empty())
-                drainedDone.swap(done);
-        }
-        for (auto& result : drainedDone) {
+        const uint32_t current = generation.load();
+        MeshResult result{};
+        while (TakeMesh(result)) {
+            if (result.generation != current)
+                continue;
             if (result.ms > 0.0f)
                 meshJobMs = meshJobMs > 0.0 ? meshJobMs * 0.95 + result.ms * 0.05 : result.ms;
             pendingUploads.push_back(std::move(result));
         }
-        drainedDone.clear();
         // The column of a block that the player broke or placed should get the first upload budget,
         // including when the previous mesh was already waiting for upload.
         if (!localEdits.empty()) {
@@ -52,7 +50,6 @@ namespace perlin {
             std::ranges::stable_partition(pendingUploads, [&](const MeshResult& result) {
                 return BesidePlayer(result.pos);
             });
-        const uint32_t current = generation.load();
         const auto uploadStart = std::chrono::steady_clock::now();
         size_t& uploaded = frameUploads;
         uint64_t& bytes = frameUploadBytes;

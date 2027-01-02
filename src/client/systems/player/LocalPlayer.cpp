@@ -201,8 +201,8 @@ namespace perlin {
         drawnLook = {camera.yaw, camera.pitch};
     }
 
-    void LocalPlayer::Look(Camera& camera, LookDelta turn, float step) {
-        const auto count = turnSteps.take(turn, step);
+    void LocalPlayer::Look(Camera& camera, LookDelta turn, float step, bool continuous) {
+        const auto count = turnSteps.take(turn, step, continuous);
         camera.Rotate(static_cast<float>(count.yaw * step), static_cast<float>(count.pitch * step));
     }
 

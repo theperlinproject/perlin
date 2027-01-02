@@ -258,7 +258,8 @@ namespace perlin::gpu {
         std::vector<std::array<uint32_t, 12>> previousTiles, previousChunks;
 
         conduit::buffer_handle recordBuffer, visibility, bucketBuffer, caveBuffer, commandsEarly,
-            commandsLate, counts, hiz, commandsShadow, orderBuffer;
+            commandsLate, counts, hiz, commandsShadow, orderBuffer, lateDispatch;
+        bool compactLate = false, dispatchInitialized = false, hasWorklist = false;
         bool shadowPending = false;
         float shadowPlanes[6][4] = {};
         uint32_t shadowFirst = 0, shadowEnd = 0;

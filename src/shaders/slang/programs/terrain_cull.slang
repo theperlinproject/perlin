@@ -549,6 +549,57 @@ void csMain(uint3 id : SV_DispatchThreadID)
     }
     if (i >= params.recordCount)
         return;
+    // The four words after the draw counters are survivor count and dispatch XYZ.
+    // Each record is visited once, including previously invisible terrain.
+    if (push.pad1 != 0u)
+    {
+        uint base = push.bucketCount * 4u;
+        if (push.mode == 1u)
+        {
+            if (i == 0u)
+            {
+                counts[base + 2u].add(1u);
+                counts[base + 3u].add(1u);
+            }
+            if ((params.options & kOptOrdered) != 0u)
+                i = recordOrder[i];
+            if ((params.options & 64u) != 0u)
+            {
+                TileBounds bounds = selectTile(i);
+                if (!bounds.live || (bounds.bounded && !insideBounds(bounds.lo, bounds.hi)))
+                {
+                    if (visibility[i] != 0u)
+                        visibility[i] = 0u;
+                    return;
+                }
+            }
+            SectionRecord candidate = unpackSection(records[i]);
+            if (!survivesCoarse(candidate))
+            {
+                if (visibility[i] != 0u)
+                    visibility[i] = 0u;
+                return;
+            }
+            uint slot = counts[base].add(1u);
+            visibility[push.pad1 + slot] = i;
+            if ((slot & 63u) == 0u)
+                counts[base + 1u].add(1u);
+            if (visibility[i] != 0u)
+                emit(candidate, false);
+            return;
+        }
+        if (i >= counts[base].load())
+            return;
+        i = visibility[push.pad1 + i];
+        SectionRecord candidate = unpackSection(records[i]);
+        uint prior = visibility[i];
+        uint nextVisible = ((params.options & kOptHiz) == 0u || push.hizValid == 0u || !occluded(candidate)) ? 1u : 0u;
+        if (prior != nextVisible)
+            visibility[i] = nextVisible;
+        if (nextVisible != 0u && prior == 0u)
+            emit(candidate, true);
+        return;
+    }
     if ((params.options & kOptOrdered) != 0u)
         i = recordOrder[i];
     // The early occlusion pass only emits previously visible sections.

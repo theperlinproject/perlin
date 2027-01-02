@@ -49,6 +49,14 @@ namespace perlin::server::handler {
     void digByInput(const proto::PlayerAuthInputPacket& packet, Session& who, BlockDigging& digging) {
         if (!who.CanBuild()) {
             digging.Stop(who);
+            if (packet.blockAction) {
+                for (const auto& [action, at, face] : *packet.blockAction) {
+                    if ((action == Action::PredictBreak || action == Action::CreativePlayerDestroyBlock ||
+                         (action == Action::StartBreak && who.Creative())) &&
+                        who.HasSent(BlockPos{who.DimensionId(), at.x, at.y, at.z}.Chunk()))
+                        who.CorrectBlock(at.x, at.y, at.z);
+                }
+            }
             return;
         }
         // A click in the same packet may break the same block. It knows the tool, so it goes first.

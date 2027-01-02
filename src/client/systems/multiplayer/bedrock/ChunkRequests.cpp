@@ -14,10 +14,19 @@ namespace perlin {
     using proto::SubchunkRequestPacket;
     void bedrock::ChunkPipeline::QueueSubChunkRequests(int dim, int cx, int cz, int firstSubY, int count,
                                                        bool distant) {
+        const auto target = game.NetLevel().CaptureChunkWriteTarget(cx, cz);
         bool idle = false;
         {
             std::lock_guard<std::mutex> lk(requestMutex);
+            auto column = columns.find({cx, cz});
+            auto* info = column == columns.end() ? nullptr : &column->second;
+            if (info && info->incarnation != target.incarnation) {
+                info->installed = 0;
+                info->incarnation = target.incarnation;
+            }
             for (int i = 0; i < count; i++) {
+                if (info && info->dim == dim && (info->installed & info->Bit(firstSubY + i)))
+                    continue;
                 auto key = bedrock::SubChunkQueue::Key{dim, cx, firstSubY + i, cz};
                 if (!requestedSlots.insert(key).second)
                     continue;
@@ -41,6 +50,8 @@ namespace perlin {
                 cols.emplace_back(
                     pos, bedrock::ChunkPipeline::ColumnInfo{info.dim, info.firstSubY, info.slots, {}});
             ClearRequests();
+            for (auto& entry : columns)
+                entry.second.installed = 0;
         }
         for (const auto& [pos, info] : cols) {
             if (info.dim != game.World().dimensionId)
@@ -75,10 +86,17 @@ namespace perlin {
             game.NetLevel().MarkComplete(column.first, column.second);
     }
 
-    void bedrock::ChunkPipeline::CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry) {
+    void bedrock::ChunkPipeline::CompleteRequest(const bedrock::SubChunkQueue::Key& key, bool retry,
+                                                  uint64_t installedIn, int section) {
         std::vector<std::pair<int, int>> completed;
         {
             std::lock_guard<std::mutex> lk(requestMutex);
+            if (installedIn) {
+                const auto it = columns.find({key.x, key.z});
+                if (it != columns.end() && it->second.dim == key.dimension &&
+                    it->second.incarnation == installedIn)
+                    it->second.installed |= it->second.Bit(section);
+            }
             inflight.erase(key);
             if (retry && requestedSlots.contains(key) &&
                 ++retries[key] <= bedrock::ChunkPipeline::kMaxSubChunkRetries) {
@@ -286,7 +304,7 @@ namespace perlin {
                 reqQueue.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
                 reqQueueFar.setCenter(game.Loading().viewCenterChunk[0], game.Loading().viewCenterChunk[1]);
                 const auto discardStale = [&](bedrock::ChunkPipeline::NearestQueue& q) {
-                    while (!q.empty() && !requestedSlots.contains(q.front()))
+                    while (!q.empty() && (!requestedSlots.contains(q.front()) || inflight.contains(q.front())))
                         q.pop();
                 };
                 discardStale(reqQueue);
@@ -305,7 +323,7 @@ namespace perlin {
                     if (k.dimension != dimension || k.x != cx || k.z != cz || k.y != int64_t(firstY) + count)
                         break;
                     queue.pop();
-                    if (!requestedSlots.contains(k))
+                    if (!requestedSlots.contains(k) || inflight.contains(k))
                         break;
                     inflight[k] = now;
                     ++count;

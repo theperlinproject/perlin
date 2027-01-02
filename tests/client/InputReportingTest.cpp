@@ -25,7 +25,19 @@ namespace perlin::test {
         }
     }
 
-    TEST(InputReporting, ASmoothZoomTurnsByWholeSteps) {
+    TEST(InputReporting, ZoomKeepsFractionalTurns) {
+        LocalPlayer player;
+        Camera camera;
+        const float yaw = camera.yaw;
+        for (int i = 0; i < 16; ++i) {
+            const float before = camera.yaw;
+            player.Look(camera, {0.009375f, 0}, 0.15f, true);
+            EXPECT_GT(camera.yaw, before);
+        }
+        EXPECT_NEAR(camera.yaw - yaw, 0.15f, 0.0001f);
+    }
+
+    TEST(InputReporting, OrdinaryMouseInputKeepsWholeSteps) {
         constexpr float step = 0.15f;
         ZoomSettings settings;
         settings.cinematic = true;

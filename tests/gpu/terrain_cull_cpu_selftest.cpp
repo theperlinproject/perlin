@@ -72,13 +72,18 @@ namespace {
         if (b.cave.empty())
             b.cave.push_back(~0u);
         g.caveBits_0 = {b.cave.data(), b.cave.size()};
-        b.visibility.resize(terrain.RecordCount(), 0);
+        const bool indirect = coarseReuse == 2;
+        b.visibility.resize(size_t{terrain.RecordCount()} * (indirect ? 2u : 1u), 0);
         g.visibility_0 = {b.visibility.data(), b.visibility.size()};
         b.early.resize(size_t{d.commandCapacity} * 10);
         b.late.resize(size_t{d.commandCapacity} * 5);
         g.commandsEarly_0 = {b.early.data(), b.early.size()};
         g.commandsLate_0 = {b.late.data(), b.late.size()};
-        b.counts.assign(size_t{d.bucketCount} * 4, 0u);
+        const size_t base = size_t{d.bucketCount} * 4;
+        if (indirect && mode == 2)
+            std::fill_n(b.counts.begin(), base, 0u);
+        else
+            b.counts.assign(base + (indirect ? 4 : 0), 0u);
         b.shadow.resize(size_t{d.commandCapacity} * 5);
         g.commandsShadow_0 = {b.shadow.data(), b.shadow.size()};
         g.counts_0 = {b.counts.data(), b.counts.size()};
@@ -97,6 +102,7 @@ namespace {
         push.bucketCount_0 = d.bucketCount;
         push.hizValid_0 = hizValid;
         push.pad0_0 = d.commandCapacity;
+        push.pad1_0 = indirect ? terrain.RecordCount() : 0u;
         push.sliceFirst_0 = b.sliceFirst;
         push.sliceEnd_0 = b.sliceEnd;
         for (int i = 0; i < 6; i++)
@@ -106,7 +112,15 @@ namespace {
         ComputeVaryingInput vi{};
         vi.startGroupID = {0, 0, 0};
         vi.endGroupID = {(terrain.RecordCount() + 63) / 64, 1, 1};
+        if (indirect && mode == 2)
+            vi.endGroupID = {b.counts[base + 1], b.counts[base + 2], b.counts[base + 3]};
         csMain(&vi, nullptr, &g);
+        if (indirect && mode == 1 && terrain.RecordCount()) {
+            ASSERT_LE(b.counts[base], terrain.RecordCount());
+            EXPECT_EQ(b.counts[base + 1], (b.counts[base] + 63) / 64);
+            EXPECT_EQ(b.counts[base + 2], 1u);
+            EXPECT_EQ(b.counts[base + 3], 1u);
+        }
     }
 
     struct Tally {
@@ -369,15 +383,23 @@ TEST(TerrainCullCpu, ShaderMatchesTheReference) {
             for (auto& history : baseline.visibility)
                 history = trial == 0 ? 1u : trial == 1 ? 0u : rng() % 2u;
             Buffers optimized = baseline;
+            Buffers compact = baseline;
+            Cull(terrain, compact, 1, 0, 2);
             Cull(terrain, baseline, 1, 0, 0);
             Cull(terrain, optimized, 1, 0, 1);
             EXPECT_EQ(baseline.early, optimized.early);
+            EXPECT_EQ(baseline.early, compact.early);
+            EXPECT_TRUE(std::equal(baseline.counts.begin(), baseline.counts.end(), compact.counts.begin()));
             EXPECT_EQ(baseline.counts, optimized.counts);
             Cull(terrain, baseline, 2, trial % 2, 0);
             Cull(terrain, optimized, 2, trial % 2, 1);
             EXPECT_EQ(baseline.late, optimized.late);
             EXPECT_EQ(baseline.counts, optimized.counts);
             EXPECT_EQ(baseline.visibility, optimized.visibility);
+            Cull(terrain, compact, 2, trial % 2, 2);
+            EXPECT_EQ(baseline.late, compact.late);
+            EXPECT_TRUE(std::equal(baseline.counts.begin(), baseline.counts.end(), compact.counts.begin()));
+            EXPECT_TRUE(std::equal(baseline.visibility.begin(), baseline.visibility.end(), compact.visibility.begin()));
         }
     }
 

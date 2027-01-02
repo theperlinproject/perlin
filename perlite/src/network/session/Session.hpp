@@ -82,6 +82,7 @@ namespace perlin::server {
         }
         // False for an input that is older than the last one.
         bool TakeInputTick(uint64_t tick);
+        bool AcceptMovement(double x, double y, double z, bool teleportAck);
         bool InReach(int x, int y, int z) const;
         bool CanAct() const {
             return !Dead() && !Visitor() && !Spectator() && !ChangingDimension();
@@ -215,6 +216,7 @@ namespace perlin::server {
         uint64_t inputTick = 0;
         // The last input tick above zero. Old test clients send zero.
         uint64_t lastInputTick = 0;
+        Clock::time_point teleportDeadline{};
         bool awaitingDimensionAck = false;
         Clock::time_point dimensionChangedAt;
 

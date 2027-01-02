@@ -44,6 +44,18 @@ namespace perlin::server {
         return true;
     }
 
+    bool Session::AcceptMovement(double x, double y, double z, bool teleportAck) {
+        if (teleportDeadline == Clock::time_point{})
+            return true;
+        // Packets already in transit at teleport time describe the old world
+        // position. Old clients can also confirm by reaching the destination.
+        const double dx = x - posX, dy = y - posY, dz = z - posZ;
+        if (!teleportAck && dx * dx + dy * dy + dz * dz > 4.0 && Clock::now() < teleportDeadline)
+            return false;
+        teleportDeadline = {};
+        return true;
+    }
+
     bool Session::MovedSinceReport() {
         if (std::abs(posX - reportedX) + std::abs(posY - reportedY) + std::abs(posZ - reportedZ) <= 0.1)
             return false;
@@ -80,6 +92,8 @@ namespace perlin::server {
         m.headYaw = yaw;
         m.mode = proto::MovePlayerPacketMode::Teleport;
         m.teleport = proto::MovePlayerPacketTeleport{};
+        if (lastInputTick)
+            teleportDeadline = Clock::now() + std::chrono::milliseconds(750);
         Send(m);
         PublishCenter(false);
     }

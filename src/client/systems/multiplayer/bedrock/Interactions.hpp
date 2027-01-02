@@ -97,7 +97,7 @@ namespace perlin::bedrock {
         void TickPredictionSync();
         int SwingTicks() const;
         bool Swing(std::string_view source, bool offhand);
-        void SendBreakTransaction(int x, int y, int z, int face);
+        bool SendBreakTransaction(int x, int y, int z, int face);
         GameSession& game;
         Pointed pointed;
         Reports reported;

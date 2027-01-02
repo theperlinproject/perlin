@@ -323,6 +323,33 @@ namespace perlin::worldview {
                 fog.renderDistanceStart = fog.renderDistanceEnd * 0.25f;
             }
         }
+        const bool trackFog = live && options.fog && !eyeInLava &&
+                              f.fogType != FogType::PowderSnow && !f.worldCapture && !replayCtl.Playing();
+        const uint64_t world = live ? live->World().Serial() : 0;
+        if (!trackFog || !fogHistory || world != fogWorld || f.dimension != fogDimension)
+            fogTransition = 0.0f;
+        else if (previousWater != underwater)
+            fogTransition = 0.14f;
+        if (fogTransition > 0.0f) {
+            // Start reversals at the last displayed density and colour.
+            const float t = std::clamp(f.dt / fogTransition, 0.0f, 1.0f);
+            fog.color = glm::mix(previousFog.color, fog.color, t);
+            fog.environmentalStart = std::lerp(previousFog.environmentalStart, fog.environmentalStart, t);
+            fog.environmentalEnd = std::lerp(previousFog.environmentalEnd, fog.environmentalEnd, t);
+            fog.skyEnd = std::lerp(previousFog.skyEnd, fog.skyEnd, t);
+            fog.cloudEnd = std::lerp(previousFog.cloudEnd, fog.cloudEnd, t);
+            fogTransition = std::max(0.0f, fogTransition - f.dt);
+        }
+        fogHistory = trackFog;
+        previousFog = fog;
+        fogWorld = world;
+        fogDimension = f.dimension;
+        previousWater = underwater;
+        if (!options.fog && !eyeInLava && f.fogType != FogType::PowderSnow) {
+            // Disable world and distance fog before gameplay effects and explicit scene overrides.
+            fog.environmentalStart = fog.renderDistanceStart = 100000.0f;
+            fog.environmentalEnd = fog.renderDistanceEnd = fog.skyEnd = fog.cloudEnd = 100001.0f;
+        }
         if (!eyeInLava && f.fogType != FogType::PowderSnow)
             ApplyEffectFog(fog, SightEffects(f, stage),
                            static_cast<float>(fogInput.renderDistanceChunks * 16));

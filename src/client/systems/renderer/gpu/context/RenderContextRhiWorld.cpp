@@ -267,6 +267,9 @@ namespace perlin {
                  !PackRunning() && !softwareRayTracing && gpu::SafeModeLevel().load() == 0);
             const float* faceCamera =
                 !ordered && filterFaces && gpu::GpuTerrain::Handles(layer) ? frame.cameraPosition : nullptr;
+            if (layer == RenderLayer::TranslucentCull && !javaActive && !packActive && !PackRunning() &&
+                !softwareRayTracing && !disableFaces && cullMode == conduit::cull_mode::back)
+                faceCamera = frame.cameraPosition;
             runs = meshes.CollectRunsView(layer, ordered, runScratch, faceCamera);
         }
         const bool traceJava = javaActive && PERLIN_ENV("PERLIN_JAVA_DBG");

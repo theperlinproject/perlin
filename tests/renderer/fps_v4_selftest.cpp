@@ -1,3 +1,5 @@
+#include "client/features/worldview/Waterline.hpp"
+#include "client/systems/renderer/gpu/terrain/FlatSurface.hpp"
 #include "client/systems/renderer/chunk/MeshDemandView.hpp"
 #include "client/systems/renderer/gpu/terrain/RecordCompaction.hpp"
 #include "client/systems/renderer/gpu/pack/FeedbackPoolPlan.hpp"
@@ -10,6 +12,20 @@
 
 using namespace perlin;
 using namespace perlin::gpu;
+
+TEST(CameraMedium, WaterlineHysteresis) {
+    EXPECT_FALSE(BelowWaterline(0.01f, false));
+    EXPECT_TRUE(BelowWaterline(-0.01f, true));
+    EXPECT_TRUE(BelowWaterline(0.05f, false));
+    EXPECT_FALSE(BelowWaterline(-0.05f, true));
+}
+
+TEST(TerrainBlend, FlatWaterRetainsBothSidesNearAndUnderwater) {
+    EXPECT_FALSE(SkipUnderside(383 * 383, 65, 63));
+    EXPECT_FALSE(SkipUnderside(512 * 512, 62, 63));
+    EXPECT_TRUE(SkipUnderside(384 * 384, 65, 63));
+}
+
 namespace {
     using Pos = std::pair<int, int>;
     std::set<Pos> Brute(const MeshDemandView& v, const MeshDemandView& old) {

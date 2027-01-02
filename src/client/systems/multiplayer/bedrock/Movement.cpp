@@ -212,11 +212,12 @@ namespace perlin {
             actionPacket.face = face;
             const bool ok = game.Send(actionPacket);
             if (action == 2)
-                SendBreakTransaction(bx, by, bz, face);
+                return SendBreakTransaction(bx, by, bz, face);
             return ok;
         }
-        if (motion.pendingBlockActions.size() < 64)
-            motion.pendingBlockActions.push_back({action, bx, by, bz, face});
+        if (motion.pendingBlockActions.size() >= 64)
+            return false;
+        motion.pendingBlockActions.push_back({action, bx, by, bz, face});
         return true;
     }
 
@@ -240,7 +241,7 @@ namespace perlin {
         return game.Send(packet);
     }
 
-    void bedrock::Interactions::SendBreakTransaction(int bx, int by, int bz, int face) {
+    bool bedrock::Interactions::SendBreakTransaction(int bx, int by, int bz, int face) {
         auto& motion = game.Movement();
 
         proto::InventoryTransactionPacket packet;
@@ -262,7 +263,7 @@ namespace perlin {
         use.blockRuntimeId = loaded ? static_cast<uint32_t>(game.Palette().RuntimeId(id)) : 0;
         use.clientPrediction = proto::TransactionUseItemClientPrediction::Success;
         packet.transaction.transactionData = use;
-        game.Send(packet);
+        return game.Send(packet);
     }
 
     bool bedrock::Interactions::StopSleeping() {

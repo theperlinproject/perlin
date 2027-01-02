@@ -424,6 +424,8 @@ namespace perlin::gpu {
         // Only regular compute guarantees that every previously visible record
         // has a fresh coarse result for the late pass.
         const bool reuseCoarse = occluding && !graphPipeline && !PERLIN_ENV("PERLIN_NO_CULL_COARSE_REUSE");
+        compactLate = reuseCoarse && hasWorklist && lateDispatch && highWater >= 8192 &&
+                      highWater <= 64u * 65535u;
         static const bool refineEdges = !PERLIN_ENV("PERLIN_NO_HIZ_EDGE_REFINEMENT");
         const bool refine = occluding && policy.fuse_depth && highWater >= policy.tile_records && refineEdges;
         p.options = (in.faceCull ? kOptFaces : 0u) | (in.caveCulling ? kOptCave : 0u) |
@@ -531,8 +533,8 @@ namespace perlin::gpu {
         };
         list.barrier({}, toClear);
         // Clear through the highest counter stream consumed by this frame.
-        const uint64_t streams = nearFirst ? 4u : shadowPending ? 3u : occluding ? 2u : 1u;
-        list.fill_buffer(counts, 0, uint64_t{bucketCount} * streams * sizeof(uint32_t), 0);
+        const uint64_t streams = compactLate || nearFirst ? 4u : shadowPending ? 3u : occluding ? 2u : 1u;
+        list.fill_buffer(counts, 0, (uint64_t{bucketCount} * streams + (compactLate ? 4u : 0u)) * sizeof(uint32_t), 0);
         const conduit::buffer_barrier toWrite[] = {
             {counts, conduit::state::copy_dst, conduit::state::shader_write},
         };
@@ -543,6 +545,7 @@ namespace perlin::gpu {
             list.uav_barrier(visibility);
         CullPush push{occluding ? 1u : 0u, bucketCount, 0u, chunkRows};
         push.pad0 = commandCapacity;
+        push.pad1 = compactLate ? recordCapacity : 0u;
         const bool usedGraph = graphPipeline && chunkRows;
         if (usedGraph) {
             struct {
@@ -572,13 +575,30 @@ namespace perlin::gpu {
             list.push_constants(&shadowPush, sizeof shadowPush);
             list.dispatch((shadowEnd - shadowFirst + 63) / 64, 1, 1);
         }
+        if (compactLate) {
+            // Copy just XYZ. The counter buffer must remain a UAV in the late
+            // shader, so it cannot itself serve as the DX12 indirect argument.
+            using enum conduit::state;
+            const conduit::buffer_barrier copyArgs[] = {
+                {counts, shader_write, copy_src},
+                {lateDispatch, dispatchInitialized ? indirect_argument : undefined, copy_dst},
+            };
+            list.barrier({}, copyArgs);
+            list.copy_buffer(lateDispatch, 0, counts, uint64_t{bucketCount} * 16 + 4,
+                             sizeof(conduit::dispatch_indirect_command));
+            dispatchInitialized = true;
+        }
         const conduit::buffer_barrier toDraw[] = {
-            {counts, conduit::state::shader_write, conduit::state::indirect_argument},
+            {counts, compactLate ? conduit::state::copy_src : conduit::state::shader_write,
+             conduit::state::indirect_argument},
             {commandsEarly, conduit::state::shader_write, conduit::state::indirect_argument},
             {commandsShadow, conduit::state::shader_write, conduit::state::indirect_argument},
             {commandsLate, conduit::state::shader_write, conduit::state::indirect_argument},
         };
         list.barrier({}, std::span(toDraw, occluding ? 3u : 4u));
+        if (compactLate)
+            list.barrier(conduit::buffer_barrier{lateDispatch, conduit::state::copy_dst,
+                                                 conduit::state::indirect_argument});
         list.end_debug_label();
     }
 
@@ -919,9 +939,13 @@ namespace perlin::gpu {
             list.uav_barrier(visibility);
         list.set_pipeline(cullPipeline);
         list.set_bind_group(0, groups[frameSlot]);
-        const CullPush push{2u, bucketCount, built ? 1u : 0u, chunkRows};
+        CullPush push{2u, bucketCount, built ? 1u : 0u, chunkRows};
+        push.pad1 = compactLate ? recordCapacity : 0u;
         list.push_constants(&push, sizeof push);
-        list.dispatch((highWater + 63) / 64, 1, 1);
+        if (compactLate)
+            list.dispatch_indirect(lateDispatch, 0);
+        else
+            list.dispatch((highWater + 63) / 64, 1, 1);
         const conduit::buffer_barrier toDraw[] = {
             {counts, conduit::state::shader_write, conduit::state::indirect_argument},
             {commandsLate, conduit::state::shader_write, conduit::state::indirect_argument},

@@ -54,6 +54,9 @@ namespace perlin::server {
                             .silkTouch = held.Enchant(16)});
         }
         blocks.Write(at, BlockRegistry::kAir);
+        // Confirm the final state of both layers to the predicting player
+        // even when the next bulk update is deferred or the column is resending.
+        by.CorrectBlock(at.x, at.y, at.z);
         // The one who breaks it hears it already, except in creative.
         const int32_t hash = BlockRegistry::Instance().Hash(*block);
         for (Session* s : players.In(at.dimension)) {

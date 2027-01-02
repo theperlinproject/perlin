@@ -84,6 +84,7 @@ namespace perlin::screen {
             m.Group(settings::Page::Quality, "Terrain");
             m.Toggle("Reduce distance under memory pressure", options.streamingMemoryGuard);
             m.Toggle(i18n::TrOr("options.graphics.fancy", "Fancy Graphics"), options.fancyGraphics);
+            m.Toggle(i18n::TrOr("options.video.fog", "Fog"), options.fog);
             m.Toggle("Better Grass", options.ActiveBetterGrass());
             m.Toggle("Cull Inner Leaves", options.cullInnerLeaves);
             m.Toggle(i18n::TrOr("perlin.options.customSkies", "Custom Skies"), options.customSkies);

@@ -343,7 +343,7 @@ namespace perlin::gpu {
                 dev.destroy(h);
             dev.destroy(graphPipeline);
             for (conduit::buffer_handle b :
-                 {recordBuffer, visibility, bucketBuffer, caveBuffer, commandsEarly, commandsLate, counts,
+                 {recordBuffer, visibility, bucketBuffer, caveBuffer, commandsEarly, commandsLate, counts, lateDispatch,
                   hiz, chunkTable, commandsShadow, orderBuffer, probeReadback, probeCells, probeIdReadback,
                   probeMaskBuffer, probeMaskReadback})
                 if (b) {
@@ -380,7 +380,18 @@ namespace perlin::gpu {
         const auto storage = conduit::buffer_usage::storage | conduit::buffer_usage::copy_dst;
         auto nextRecords =
             MakeBuffer(*gpu, uint64_t{size} * sizeof(TerrainWire), storage, sizeof(TerrainWire), "terrain records");
-        auto nextVisibility = MakeBuffer(*gpu, uint64_t{size} * 4, storage, 4, "terrain visibility");
+        // Keep the candidate list beyond capacity, never beyond highWater:
+        // increasing the live range must not expose candidate IDs as history.
+        const bool nativeIndirect = gpu->Api() == conduit::api::vulkan || gpu->Api() == conduit::api::d3d12;
+        const auto& adapter = gpu->Caps().adapter;
+        const bool worklist = nativeIndirect && !PERLIN_ENV("PERLIN_NO_INDIRECT_CULL") &&
+            (PERLIN_ENV("PERLIN_FORCE_INDIRECT_CULL") ||
+             (adapter.type == conduit::adapter_type::discrete && adapter.dedicated_vram >= (4ull << 30)));
+        auto nextVisibility = MakeBuffer(*gpu, uint64_t{size} * (worklist ? 8 : 4), storage, 4,
+                                         "terrain visibility");
+        const bool allocatedList = worklist && nextVisibility;
+        if (!nextVisibility && worklist)
+            nextVisibility = MakeBuffer(*gpu, uint64_t{size} * 4, storage, 4, "terrain visibility");
         auto nextOrder = MakeBuffer(*gpu, uint64_t{size} * 4, storage, 4, "terrain record order");
         if (!nextRecords || !nextVisibility || !nextOrder) {
             Drop(*gpu, nextRecords);
@@ -400,6 +411,11 @@ namespace perlin::gpu {
         Drop(*gpu, orderBuffer);
         recordBuffer = nextRecords;
         visibility = nextVisibility;
+        hasWorklist = allocatedList;
+        if (hasWorklist && !lateDispatch)
+            lateDispatch = MakeBuffer(*gpu, sizeof(conduit::dispatch_indirect_command),
+                                      conduit::buffer_usage::indirect | conduit::buffer_usage::copy_dst,
+                                      4, "terrain late dispatch");
         orderBuffer = nextOrder;
         recordOrder.Clear();
         recordCapacity = size;
@@ -425,9 +441,9 @@ namespace perlin::gpu {
             bucketBuffer = MakeBuffer(*gpu, uint64_t{size} * 8,
                                       conduit::buffer_usage::storage | conduit::buffer_usage::copy_dst, 8,
                                       "terrain buckets");
-            counts = MakeBuffer(*gpu, uint64_t{size} * 4 * 4,
+            counts = MakeBuffer(*gpu, uint64_t{size} * 16 + 16,
                                 conduit::buffer_usage::storage | conduit::buffer_usage::indirect |
-                                    conduit::buffer_usage::copy_dst,
+                                    conduit::buffer_usage::copy_dst | conduit::buffer_usage::copy_src,
                                 4, "terrain draw counts");
             if (!bucketBuffer || !counts)
                 return false;

@@ -412,7 +412,11 @@ namespace perlin {
                             return true;
                         if (b.cell != glm::ivec3(x, y, z))
                             return false;
-                        if (id != 0)
+                        // Removing a waterlogged block can promote its liquid
+                        // into layer zero. This is a successful break.
+                        const auto& name = palette.Registry().Name(id);
+                        if (id != 0 && name != "minecraft:water" && name != "minecraft:flowing_water" &&
+                            name != "minecraft:lava" && name != "minecraft:flowing_lava")
                             for (const auto& [at, old] : b.gone) {
                                 bool loaded = false;
                                 if (game.NetLevel().GetBlock(at.x, at.y, at.z, loaded) == 0 && loaded) {

@@ -249,12 +249,12 @@ namespace perlin {
             return eyeOffset;
         }
         // Bedrock mouse look. The camera stops at the last whole step before the pitch limit.
-        void Look(Camera& camera, LookDelta turn, float step);
+        void Look(Camera& camera, LookDelta turn, float step, bool continuous = false);
         // Java 1.8.9 mouse look: EntityRenderer.updateCameraAndRender turns integer mouse
         // counts into rotation with Entity.setAngles, so every yaw and pitch step is a
         // multiple of f1 * 0.15 for the sensitivity slider. degreesPerCount is Perlin's
         // mouse sensitivity, which equals f1 * 0.15 at the vanilla default.
-        void JavaLook(Camera& camera, float yawDegrees, float pitchDegrees, float degreesPerCount);
+        void JavaLook(Camera& camera, float yawDegrees, float pitchDegrees, float degreesPerCount, bool continuous = false);
         // EntityPlayer.attackTargetEntityWithCurrentItem on a target whose client-side
         // attackEntityFrom succeeds: knockback slows the attacker and ends sprinting.
         void JavaAttackKnockback(java::GameSession& session);

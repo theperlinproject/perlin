@@ -10,10 +10,7 @@ namespace perlin {
         gpuMeshRadius = std::numeric_limits<int>::max();
         meshUploadRetryAt = {};
         DropReuse(nullptr);
-        {
-            std::lock_guard lock(doneMutex);
-            done.clear();
-        }
+        DiscardMeshes();
         pendingUploads.clear();
         info.clear();
         specials.clear();
@@ -178,6 +175,10 @@ namespace perlin {
                     meshKey.erase(d.pos);
                 auto [it, added] = info.try_emplace(d.pos);
                 auto& old = it->second;
+                if (!added && !d.localEdit && old.version == d.version &&
+                    old.borderVersion == d.borderVersion && old.streaming == d.streaming &&
+                    old.firstSeen == d.firstSeen && old.readyAt == d.readyAt)
+                    continue;
                 // A column depends only on its neighbors' border versions and
                 // streaming state. Interior edits invalidate its own mesh alone,
                 // until lighting reports that they changed the border's light.

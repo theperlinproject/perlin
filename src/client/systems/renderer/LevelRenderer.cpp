@@ -56,8 +56,7 @@ namespace perlin {
         meshThreads = threads;
         maxInFlight = MeshJobsInFlight(threads, 0.0, 0.0, platform::kMobile);
         const size_t mostInFlight = MeshJobsInFlight(threads, 1000.0, 1.0, platform::kMobile);
-        done.reserve(mostInFlight + 3);
-        drainedDone.reserve(mostInFlight + 3);
+        overflow.reserve(mostInFlight + 3);
         // Retain more reusable working memory on large machines, not more
         // simultaneously executing jobs. Low-end/mobile devices keep a small cap.
         const unsigned cores = HardwareThreads();
@@ -208,10 +207,7 @@ namespace perlin {
         inFlight.clear();
         generation++;
         DropReuse(nullptr);
-        {
-            std::lock_guard lock(doneMutex);
-            done.clear();
-        }
+        DiscardMeshes();
         pendingUploads.clear();
         if (!keepVisible) {
             context.ClearChunkMeshes();

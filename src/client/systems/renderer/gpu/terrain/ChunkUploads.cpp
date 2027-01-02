@@ -1,3 +1,4 @@
+#include "client/systems/renderer/gpu/terrain/FlatSurface.hpp"
 #include "client/systems/renderer/gpu/terrain/SectionUpload.hpp"
 #include "world/level/chunk/ViewDistance.hpp"
 #include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
@@ -244,7 +245,13 @@ namespace perlin::gpu {
                         sc.centers[center++] = x * 0.25f;
                 }
             }
-            if (sortKnown)
+            if (!lod && !extBytes && sc.layerQuads[1] && sc.ranges.size() == 1 && !sc.layerQuads[0] &&
+                sc.ranges.front().quads == sc.layerQuads[1] &&
+                SplitFlatSurface(verts, layerIndices(kSortLayers[1]), sc.order, 0, sc.surfaceY)) {
+                sc.flatSurface = true;
+                sc.ranges.clear();
+                initialChanges[1].Include({0, sc.layerQuads[1]}, size_t{stride} * 4);
+            } else if (sortKnown)
                 initialChanges = SortQuads(sc, sortX, sortY, sortZ);
         }
         // Do not write translucent geometry twice into write-combined staging.
@@ -506,7 +513,7 @@ namespace perlin::gpu {
             if (d2 > kRadius * kRadius)
                 return;
             const Chunk* c = bounds.chunk;
-            if (!c->sort || c->page < 0)
+            if (!c->sort || c->sort->flatSurface || c->page < 0)
                 return;
             const SortCache& sc = *c->sort;
             const float mx = sc.x - x, my = sc.y - y, mz = sc.z - z;

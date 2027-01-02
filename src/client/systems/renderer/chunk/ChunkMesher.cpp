@@ -195,13 +195,16 @@ namespace perlin {
                 }
             }
         }
-        const int faceLo = std::max(yLo, lowAir - 1);
+        // Outside the world is air too. Always mesh the exposed floor,
+        // even when the entire padded neighbourhood above it is solid.
+        const int firstExposed = std::max(yLo, lowAir - 1);
+        const int faceLo = yLo == Chunk::MIN_Y ? yLo : firstExposed;
         const uint64_t t1 = NowUs();
         for (int sy = yLo >> 4; sy <= (yHi >> 4); sy++)
             tess.AddVisibility(sy, SectionConnectivity(cache, sy));
         const uint64_t t2 = NowUs();
         static thread_local ChunkLighting::Result lighting;
-        LightStore::ExtractMesh(level, lights, pos, std::max(cache.yBase, lowAir - 3),
+        LightStore::ExtractMesh(level, lights, pos, std::max(cache.yBase, faceLo - 2),
                                 cache.yBase + cache.yRows - 1, lighting);
         const uint64_t t3 = NowUs();
         static thread_local std::vector<uint8_t> keep;
@@ -308,7 +311,11 @@ namespace perlin {
         }();
         int rebuiltSections = 0, copiedSections = 0;
         for (int y = faceLo; y <= yHi; y++) {
-            if ((y == faceLo || (y & 15) == 0)) {
+            if (y > faceLo && y < firstExposed && (y | 15) < firstExposed) {
+                y |= 15;
+                continue;
+            }
+            if (y == faceLo || (y & 15) == 0) {
                 const int sy = y >> 4;
                 if (partial && keep[sy - sectionBase]) {
                     tess.AppendSection(*reuse->mesh, sy);
@@ -318,6 +325,8 @@ namespace perlin {
                 }
                 rebuiltSections++;
             }
+            if (y != faceLo && y < firstExposed)
+                continue;
             tess.EnterSection(y >> 4);
             const bool interior = y > cache.yBase && y < cache.yBase + cache.yRows - 1;
             VisibleLayer visible;

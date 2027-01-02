@@ -64,7 +64,7 @@ namespace perlin {
         }
     }
 
-    void LocalPlayer::JavaLook(Camera& camera, float yawDegrees, float pitchDegrees, float degreesPerCount) {
+    void LocalPlayer::JavaLook(Camera& camera, float yawDegrees, float pitchDegrees, float degreesPerCount, bool continuous) {
         SyncJavaRotation(camera);
         // Recover the GameSettings slider value: degreesPerCount = (s*0.6+0.2)^3*8*0.15.
         const double wanted = std::clamp(static_cast<double>(degreesPerCount) / 0.15 / 8.0, 1e-9, 1e9);
@@ -72,7 +72,7 @@ namespace perlin {
         const float f = slider * 0.6f + 0.2f;
         const float f1 = f * f * f * 8.0f;
         const double step = static_cast<double>(f1) * 0.15;
-        const auto count = turnSteps.take({yawDegrees, pitchDegrees}, step);
+        const auto count = turnSteps.take({yawDegrees, pitchDegrees}, step, continuous);
         if (count.yaw == 0.0 && count.pitch == 0.0)
             return;
         const float f2 = static_cast<float>(count.yaw) * f1;

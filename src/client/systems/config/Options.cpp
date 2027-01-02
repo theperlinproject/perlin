@@ -94,6 +94,7 @@ namespace perlin {
         };
         // The same object in the file. One struct can have no more than 128 members for Glaze.
         struct StoredExtra {
+            bool fog = true;
             bool borderlessFullscreen = false;
             bool backgroundMusic = false;
             bool providerElytra = true;
@@ -482,6 +483,7 @@ namespace perlin {
         o.resourcePackDir = stored.resourcePackDir;
         o.bedrockSamplesDir = stored.bedrockSamplesDir;
 #endif
+        o.fog = extra.fog;
         o.fancyGraphics = stored.graphics != "fast";
         o.cloudRange = std::clamp(stored.cloudRange, 2, 128);
         o.rgss = false; // migrate the old supersampling toggle to independent edge AA
@@ -853,6 +855,7 @@ namespace perlin {
         stored.padVibration = padVibration;
         stored.padHideCursor = padHideCursor;
         StoredExtra extra;
+        extra.fog = fog;
         extra.mouseLook = mouseLook;
         extra.mouseLookFor = mouseLookFor;
         extra.touchSensitivity = touchSensitivity;

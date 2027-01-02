@@ -93,6 +93,11 @@ namespace perlin::worldview {
         ShaderPackCache& shaderPackCache;
         replay::ReplayController& replayCtl;
 
+        FogState previousFog{};
+        uint64_t fogWorld = 0;
+        Dimension fogDimension = Dimension::Overworld;
+        bool fogHistory = false, previousWater = false;
+        float fogTransition = 0.0f;
         std::string fogRoot;
         std::chrono::steady_clock::time_point fogCheck = std::chrono::steady_clock::time_point{};
         glm::vec3 lastCamera{0.0f};

@@ -1,3 +1,4 @@
+#include "client/systems/renderer/gpu/terrain/FlatSurface.hpp"
 #include "client/systems/renderer/gpu/terrain/ChunkMeshStore.hpp"
 
 #include "client/systems/renderer/gpu/terrain/TerrainDistanceSort.hpp"
@@ -662,7 +663,10 @@ namespace perlin::gpu {
                                               g.sort->boundsOrderReliable && !g.sort->quadBounds.empty()
                                           ? g.sort.get()
                                           : nullptr;
-            if (item.whole && !depthGrid && !rasterCoverage && !blendBounds && (!faceCamera || split < 0) &&
+            const bool skipBack = faceCamera && farToNear && layer == RenderLayer::TranslucentCull &&
+                                  g.sort && g.sort->flatSurface &&
+                                  SkipUnderside(item.distance, faceCamera[1], g.sort->surfaceY);
+            if (!skipBack && item.whole && !depthGrid && !rasterCoverage && !blendBounds && (!faceCamera || split < 0) &&
                 g.contiguous[slot]) {
                 push(static_cast<uint32_t>(g.page), g.iOff[slot], g.layerCount[slot]);
                 return;
@@ -750,7 +754,7 @@ namespace perlin::gpu {
                     }
                     return;
                 }
-                pushVisible(first, sec.count[slot]);
+                pushVisible(first, skipBack ? sec.count[slot] / 2 : sec.count[slot]);
             };
             if (item.whole) {
                 for (const auto& section : g.sections)

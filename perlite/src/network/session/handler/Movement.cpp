@@ -73,6 +73,8 @@ namespace perlin::server::handler {
         if (!possible || !who.TakeInputTick(packet.tick)) {
             return false;
         }
+        if (!who.AcceptMovement(at.x, at.y, at.z, has(packet, Input::HandledTeleport)))
+            return false;
         auto& stride = who.Get<player::Stride>();
         stride.drop = who.Y();
         if (packet.predictedVehicle && packet.vehicleRotation) {
@@ -189,7 +191,8 @@ namespace perlin::server::handler {
     }
 
     void moveWithoutInput(const proto::MovePlayerPacket& packet, Session& who) {
-        who.SetPosition(packet.position.x, packet.position.y, packet.position.z, packet.pitch, packet.yaw);
+        if (who.AcceptMovement(packet.position.x, packet.position.y, packet.position.z, false))
+            who.SetPosition(packet.position.x, packet.position.y, packet.position.z, packet.pitch, packet.yaw);
     }
 
     void respawn(const proto::RespawnPacket&, Session& who, PlayerDeath& death) {

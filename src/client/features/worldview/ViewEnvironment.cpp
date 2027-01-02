@@ -1,3 +1,4 @@
+#include "client/features/worldview/Waterline.hpp"
 #include "client/features/worldview/ViewEnvironment.hpp"
 #include "client/systems/multiplayer/SessionPolicy.hpp"
 #include "client/systems/blocks/BlockCollision.hpp"
@@ -192,6 +193,7 @@ namespace perlin::worldview {
         auto& handBlock = stage.loop.handBlock;
         const bool beta = live && live->World().betaWorld;
         bool inPortalNow = false;
+        underwater = eyeInLava = false;
         const Level* eyeLevel = live ? &live->NetLevel() : (samplePreview ? previewLevel.get() : nullptr);
         if (eyeLevel) {
             const glm::vec3 e = camera.EyePosition();
@@ -201,13 +203,15 @@ namespace perlin::worldview {
             const physics::BlockShape cell = col.Query(bx, by, bz);
             f.eyeInPowderSnow = cell.powderSnow;
             if (cell.fluid == 1) {
-                const float top = col.Query(bx, by + 1, bz).fluid == 1 ? 1.0f : cell.fluidLevel;
-                underwater = e.y < static_cast<float>(by) + top;
-                int k = 0;
-                while (k < 64 && col.Query(bx, by + k + 1, bz).fluid == 1)
-                    k++;
-                const physics::BlockShape topCell = col.Query(bx, by + k, bz);
-                waterSurfaceAbove = static_cast<float>(by + k) + (k == 0 ? top : topCell.fluidLevel) - e.y;
+                float surface = static_cast<float>(by) + cell.fluidLevel;
+                for (int k = 1; k <= 64; ++k) {
+                    const auto above = col.QueryTerrain(bx, by + k, bz);
+                    if (above.fluid != 1)
+                        break;
+                    surface = static_cast<float>(by + k) + above.fluidLevel;
+                }
+                underwater = BelowWaterline(surface - e.y, headUnderwater);
+                waterSurfaceAbove = std::max(0.0f, surface - e.y);
             }
             if (cell.fluid == 2) {
                 const float top = col.Query(bx, by + 1, bz).fluid == 2 ? 1.0f : cell.fluidLevel;

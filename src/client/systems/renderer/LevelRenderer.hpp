@@ -26,6 +26,8 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <concurrentqueue.h>
+#include <utility>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -307,8 +309,35 @@ namespace perlin {
         std::atomic<bool> stopping{false};
         std::atomic<uint32_t> generation{0};
 
-        std::mutex doneMutex;
-        std::vector<MeshResult> done, drainedDone;
+        // One outstanding job per position per generation. Producers need no
+        // cross-column ordering. Only the render thread commits or invalidates.
+        moodycamel::ConcurrentQueue<MeshResult> completedMeshes{256};
+        void PublishMesh(MeshResult result) {
+            if (completedMeshes.enqueue(std::move(result)))
+                return;
+            // An implicit producer may fail to allocate its first queue block.
+            std::lock_guard lock(overflowMutex);
+            overflow.push_back(std::move(result));
+            hasOverflow.store(true, std::memory_order_release);
+        }
+        std::atomic_bool hasOverflow{false};
+        std::mutex overflowMutex;
+        std::vector<MeshResult> overflow;
+        bool TakeMesh(MeshResult& result) {
+            if (completedMeshes.try_dequeue(result))
+                return true;
+            if (!hasOverflow.load(std::memory_order_acquire))
+                return false;
+            std::lock_guard lock(overflowMutex);
+            result = std::move(overflow.back());
+            overflow.pop_back();
+            hasOverflow.store(!overflow.empty(), std::memory_order_release);
+            return true;
+        }
+        void DiscardMeshes() {
+            MeshResult result{};
+            while (TakeMesh(result)) {}
+        }
         std::deque<MeshResult> pendingUploads;
 
         size_t reuseColumns = 16;

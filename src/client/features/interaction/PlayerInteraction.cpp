@@ -446,15 +446,17 @@ namespace perlin::interaction {
             return false;
         if (ExtinguishTargetFire(live, x, y, z, face))
             return true;
-        live.Actions().SendBreakAction(static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock), x, y,
-                                       z, face);
+        bool sent = live.Actions().SendBreakAction(
+            static_cast<uint32_t>(proto::Action::CreativePlayerDestroyBlock), x, y, z, face);
         live.Actions().SendBreakAction(0, x, y, z, face);
         if (live.ServerAuthoritativeBlockBreaking()) {
             live.Actions().SendBreakAction(27, x, y, z, face);
-            live.Actions().SendBreakAction(26, x, y, z, face);
+            sent |= live.Actions().SendBreakAction(26, x, y, z, face);
         } else {
-            live.Actions().SendBreakAction(2, x, y, z, face);
+            sent |= live.Actions().SendBreakAction(2, x, y, z, face);
         }
+        if (!sent)
+            return false;
         FinishBlockBreak(live, x, y, z, blockPalette.Registry().Name(id));
         SwingAtBlock(live);
         return true;
@@ -818,7 +820,7 @@ namespace perlin::interaction {
         const bool authoritative = live.ServerAuthoritativeBlockBreaking();
         const std::string name = blockPalette.Registry().Name(block);
         const auto report = [&](proto::Action action) {
-            live.Actions().SendBreakAction(static_cast<uint32_t>(action), cell.x, cell.y, cell.z, face);
+            return live.Actions().SendBreakAction(static_cast<uint32_t>(action), cell.x, cell.y, cell.z, face);
         };
         if (!authoritative)
             report(proto::Action::CrackBreak);
@@ -829,8 +831,8 @@ namespace perlin::interaction {
             // Servers count a continued break as a click, so it is sent once, at the end.
             if (authoritative && hits > 1)
                 report(proto::Action::ContinueBreak);
-            report(authoritative ? proto::Action::PredictBreak : proto::Action::StopBreak);
-            FinishBlockBreak(live, cell.x, cell.y, cell.z, name);
+            if (report(authoritative ? proto::Action::PredictBreak : proto::Action::StopBreak))
+                FinishBlockBreak(live, cell.x, cell.y, cell.z, name);
             live.BlockChanges().ClearCrack(cell.x, cell.y, cell.z);
             if (!live.World().betaWorld)
                 SwingAtBlock(live);

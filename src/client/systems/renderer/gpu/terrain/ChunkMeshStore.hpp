@@ -63,6 +63,8 @@ namespace perlin::gpu {
             };
             std::vector<Bounds> quadBounds;
             bool boundsOrderReliable = true;
+            bool flatSurface = false;
+            float surfaceY = 0;
             std::array<uint32_t, 2> layerQuads{};
             std::array<uint32_t, 2> firstVertex{};
             float x = 1e30f, y = 1e30f, z = 1e30f;
