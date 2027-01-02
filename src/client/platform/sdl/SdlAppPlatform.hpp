@@ -107,6 +107,9 @@ private:
     void SetClipboard(const std::string& text) override;
     std::string GetClipboard() override;
     double DisplayRefreshHz() override;
+    bool OnExternalScreen() const override {
+        return externalScreen;
+    }
     bool WindowFocused() const override;
     void Vibrate(int milliseconds) override;
     bool WindowMinimized() const override;
@@ -216,6 +219,7 @@ private:
         return perlin::display::Unpack(framebuffer.load(std::memory_order_acquire));
     }
     std::atomic<double> refreshHz{0.0};
+    std::atomic<bool> externalScreen{false};
     std::chrono::steady_clock::time_point refreshChecked{};
     void SyncDisplayRefresh();
 #ifdef __ANDROID__

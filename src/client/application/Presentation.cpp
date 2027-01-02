@@ -248,8 +248,9 @@ namespace perlin {
             const bool windowFullscreen = platform->IsFullscreen();
             const auto fsNow = Clock::now();
             // An empty SDL display mode keeps the desktop resolution and refresh rate.
-            const auto selectedMode = options.borderlessFullscreen ? display::FullscreenMode{}
-                                                                   : display::Normalize(options.fullscreenMode);
+            const auto selectedMode = options.borderlessFullscreen
+                                          ? display::FullscreenMode{}
+                                          : display::Normalize(options.fullscreenMode);
             const bool fullscreenChanged =
                 appliedFullscreen < 0 || static_cast<bool>(appliedFullscreen) != options.fullscreen;
             const bool modeChanged = frameLocals.appliedFullscreenMode != selectedMode;
@@ -268,7 +269,9 @@ namespace perlin {
                 options.Save();
             }
         }
-        const bool wantVsync = !args.headless && options.vsync && !replayStudio.Exporting();
+        // Android shows few of the frames that reach a monitor faster than it can draw them.
+        const bool external = platform && platform->OnExternalScreen();
+        const bool wantVsync = !args.headless && (options.vsync || external) && !replayStudio.Exporting();
         if (appliedVsync != wantVsync) {
             appliedVsync = wantVsync;
             renderer->SetVsync(appliedVsync);
@@ -314,7 +317,9 @@ namespace perlin {
         const int fpsCap = effectiveFrameLimit();
 #ifdef __ANDROID__
         static thread_local platform::AndroidFramePacer displayPacer;
-        if (displayPacer.Wait(wantVsync && !loop->frameStatsAway && f.params.frameGen <= 1, fpsCap)) {
+        // Its pulses are those of the built-in screen.
+        if (displayPacer.Wait(wantVsync && !external && !loop->frameStatsAway && f.params.frameGen <= 1,
+                              fpsCap)) {
             loop->paceDeadline = {};
             return;
         }

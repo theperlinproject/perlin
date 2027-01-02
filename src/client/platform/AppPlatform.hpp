@@ -77,6 +77,10 @@ public:
     virtual double DisplayRefreshHz() {
         return 0.0;
     }
+    // A phone that shows the game on a monitor.
+    virtual bool OnExternalScreen() const {
+        return false;
+    }
     virtual bool WindowFocused() const {
         return true;
     }

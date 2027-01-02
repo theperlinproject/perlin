@@ -237,6 +237,7 @@ void AppPlatform_SDL::SyncDisplayRefresh() {
     if (const std::string report = ScreenRateReport(); !report.empty()) {
         if (const double now = std::strtod(report.c_str(), nullptr); now > 0)
             hz = now;
+        externalScreen = std::string_view(report).substr(0, report.find('|')).ends_with(" external");
         // Screens that adapt their rate change it all the time.
         constexpr int kMostReports = 12;
         if (const size_t text = report.find('|');

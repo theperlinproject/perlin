@@ -94,7 +94,8 @@ final class ScreenRate {
         }
     }
 
-    // "60.0|screen runs at 60 Hz, ..." for the log. The game asks every two seconds.
+    // "60.0|screen runs at 60 Hz, ..." for the log, with "60.0 external|" on another screen than the
+    // one of the phone. The game asks every two seconds.
     String report(View view, Surface surface) {
         Display display = display();
         Display.Mode current = display.getMode(), best = fastest(display);
@@ -106,8 +107,9 @@ final class ScreenRate {
                     askAgain(view, surface);
             });
         StringBuilder text = new StringBuilder();
-        text.append(String.format(Locale.ROOT, "%.1f|screen runs at %.0f Hz in mode %dx%d@%.0f, asked for %.0f Hz; modes:",
-                now, now, current.getPhysicalWidth(), current.getPhysicalHeight(), current.getRefreshRate(),
+        text.append(String.format(Locale.ROOT, "%.1f%s|screen %d runs at %.0f Hz in mode %dx%d@%.0f, asked for %.0f Hz; modes:",
+                now, display.getDisplayId() == Display.DEFAULT_DISPLAY ? "" : " external", display.getDisplayId(),
+                now, current.getPhysicalWidth(), current.getPhysicalHeight(), current.getRefreshRate(),
                 best.getRefreshRate()));
         for (Display.Mode mode : display.getSupportedModes())
             text.append(String.format(Locale.ROOT, " %dx%d@%.0f", mode.getPhysicalWidth(), mode.getPhysicalHeight(),
