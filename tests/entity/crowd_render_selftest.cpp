@@ -62,6 +62,7 @@ TEST(CrowdRender, ExpensivePosesAreSharedInSmallGroups) {
     EXPECT_EQ(PoseHelpers(3, 200), 2u);
     EXPECT_EQ(PoseHelpers(5, 90), 2u);
     EXPECT_EQ(PoseHelpers(12, 0), 3u) << "as without a measurement";
+    EXPECT_EQ(PoseHelpers(60, 90), 2u) << "many cheap poses wake no crowd of threads";
     perlin::ThreadPool workers(3);
     std::vector<size_t> jobs{0, 1, 2, 3};
     std::vector<std::atomic<unsigned>> builds(4);

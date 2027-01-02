@@ -109,6 +109,29 @@ TEST(RenderWorkers, LoopsVisitEveryItemOnce) {
     }
 }
 
+TEST(RenderWorkers, HelpersWakeEachOtherUntilAllWork) {
+    using namespace perlin;
+    for (size_t threads : {1u, 2u, 3u, 7u}) {
+        ThreadPool pool(threads);
+        for (int repeat = 0; repeat < 20; ++repeat) {
+            std::atomic<size_t> present{0};
+            std::atomic<bool> late{false};
+            // Each item waits for all threads, so nobody can do the work of another one.
+            pool.ParallelFor(threads + 1, [&](size_t) {
+                ++present;
+                const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+                while (present < threads + 1 && !late)
+                    if (std::chrono::steady_clock::now() > limit)
+                        late = true;
+                    else
+                        std::this_thread::yield();
+            });
+            ASSERT_FALSE(late) << threads << " helpers, only " << present << " came";
+            pool.WaitIdle();
+        }
+    }
+}
+
 TEST(RenderWorkers, ReadersAndWritersTakeTurns) {
     using namespace perlin;
     FairSharedMutex level;

@@ -278,38 +278,9 @@ namespace perlin {
                     body(i);
                 return;
             }
-            struct Shared {
-                const std::function<void(size_t)>* body = nullptr;
-                size_t count = 0, grain = 0, ranges = 0;
-                std::atomic<size_t> next{0};
-                std::atomic<bool> cancelled{false};
-                size_t active = 0;
-                bool closed = false;
-                std::exception_ptr error;
-                std::mutex m;
-                std::condition_variable cv;
-
-                void Drain() {
-                    try {
-                        while (!cancelled.load(std::memory_order_relaxed)) {
-                            const size_t n = next.fetch_add(1, std::memory_order_relaxed);
-                            if (n >= ranges)
-                                break;
-                            const size_t first = n * grain;
-                            const size_t end = first + std::min(grain, count - first);
-                            for (size_t i = first; i < end; ++i)
-                                (*body)(i);
-                        }
-                    } catch (...) {
-                        cancelled.store(true, std::memory_order_relaxed);
-                        std::lock_guard lock(m);
-                        if (!error)
-                            error = std::current_exception();
-                    }
-                }
-            };
             const size_t helpers = std::min({workerCount, count - 1, maxHelpers});
-            auto shared = std::make_shared<Shared>();
+            auto shared = std::make_shared<Loop>();
+            shared->pool = this;
             shared->body = &body;
             shared->count = count;
             shared->grain = ParallelWorkGrain(count, helpers + 1);
@@ -317,35 +288,16 @@ namespace perlin {
             // Frame work expires as soon as the caller drains the ranges.
             // Never queue stale helpers behind unrelated work or wait for
             // the queue mutex when this thread can make progress itself.
-            // One pointer fits into the job without another allocation.
-            const auto help = [shared] {
-                {
-                    std::lock_guard lock(shared->m);
-                    if (shared->closed || shared->next.load(std::memory_order_relaxed) >= shared->ranges)
-                        return;
-                    ++shared->active;
-                }
-                shared->Drain();
-                std::lock_guard lock(shared->m);
-                if (--shared->active == 0 && shared->closed)
-                    shared->cv.notify_one();
-            };
-            size_t wake = 0;
+            bool wake = false;
             {
                 std::unique_lock lock(mutex, std::try_to_lock);
                 if (lock.owns_lock() && !stopping && PendingLocked() == 0 && running < workerCount) {
-                    wake = std::min({helpers, workerCount - running, capacity});
-                    try {
-                        for (size_t i = 0; i < wake; ++i)
-                            jobs.emplace_back(help);
-                    } catch (...) {
-                        // Workers cannot pop any of this batch while we hold the lock.
-                        jobs.clear();
-                        throw;
-                    }
+                    shared->toWake = std::min({helpers, workerCount - running, capacity}) - 1;
+                    jobs.emplace_back(Helper{shared});
+                    wake = true;
                 }
             }
-            for (size_t i = 0; i < wake; ++i)
+            if (wake)
                 cv.notify_one();
             shared->Drain();
             // The caller can finish even while unrelated work occupies every
@@ -376,6 +328,80 @@ namespace perlin {
         }
 
     private:
+        struct Loop {
+            ThreadPool* pool = nullptr;
+            size_t toWake = 0; // helpers that may still join, under the mutex of the pool
+            const std::function<void(size_t)>* body = nullptr;
+            size_t count = 0, grain = 0, ranges = 0;
+            std::atomic<size_t> next{0};
+            std::atomic<bool> cancelled{false};
+            size_t active = 0;
+            bool closed = false;
+            std::exception_ptr error;
+            std::mutex m;
+            std::condition_variable cv;
+
+            bool Done() const {
+                return next.load(std::memory_order_relaxed) >= ranges;
+            }
+            void Drain() {
+                try {
+                    while (!cancelled.load(std::memory_order_relaxed)) {
+                        const size_t n = next.fetch_add(1, std::memory_order_relaxed);
+                        if (n >= ranges)
+                            break;
+                        const size_t first = n * grain;
+                        const size_t end = first + std::min(grain, count - first);
+                        for (size_t i = first; i < end; ++i)
+                            (*body)(i);
+                    }
+                } catch (...) {
+                    cancelled.store(true, std::memory_order_relaxed);
+                    std::lock_guard lock(m);
+                    if (!error)
+                        error = std::current_exception();
+                }
+            }
+        };
+        // Waking a thread costs the one that wakes it. The caller of a loop wakes one helper and starts
+        // to work; each helper wakes up to two more while ranges are left. One pointer fits into the job
+        // without another allocation.
+        struct Helper {
+            std::shared_ptr<Loop> loop;
+
+            void operator()() const {
+                if (loop->Done())
+                    return;
+                loop->pool->WakeMore(*this);
+                {
+                    std::lock_guard lock(loop->m);
+                    if (loop->closed || loop->Done())
+                        return;
+                    ++loop->active;
+                }
+                loop->Drain();
+                std::lock_guard lock(loop->m);
+                if (--loop->active == 0 && loop->closed)
+                    loop->cv.notify_one();
+            }
+        };
+        void WakeMore(const Helper& helper) {
+            size_t wake = 0;
+            {
+                std::lock_guard lock(mutex);
+                const size_t taken = running + PendingLocked();
+                if (stopping || taken >= workerCount || PendingLocked() >= capacity)
+                    return;
+                wake = std::min(
+                    {helper.loop->toWake, workerCount - taken, capacity - PendingLocked(), size_t{2}});
+                for (size_t i = 0; i < wake; ++i) {
+                    jobs.push_back(helper);
+                    --helper.loop->toWake;
+                }
+            }
+            for (size_t i = 0; i < wake; ++i)
+                cv.notify_one();
+        }
         size_t PendingLocked() const {
             return jobs.size() + urgentJobs.size();
         }

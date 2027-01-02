@@ -10,13 +10,14 @@ namespace perlin::entity {
     inline constexpr size_t kPosesPerHelper = 4;
     // Waking a helper takes a few microseconds. This much work makes it worth it.
     inline constexpr float kHelperMicroseconds = 40.0f;
+    inline constexpr float kTrackingMicroseconds = 1.0f; // to follow an actor whose pose stays
 
     inline size_t PoseHelpers(size_t count, float microseconds) {
         if (count < 2)
             return 0;
-        const size_t byCost =
-            microseconds > 0.0f ? static_cast<size_t>(microseconds / kHelperMicroseconds) : 0;
-        return std::min(count - 1, std::max(count / kPosesPerHelper, byCost));
+        const size_t wanted = microseconds > 0.0f ? static_cast<size_t>(microseconds / kHelperMicroseconds)
+                                                  : count / kPosesPerHelper;
+        return std::min(count - 1, wanted);
     }
 
     // Each index owns a distinct view. Advancing it decides whether this frame needs
@@ -30,13 +31,17 @@ namespace perlin::entity {
         // it in the same dispatch as the poses, without a second worker barrier.
         constexpr size_t parallelTracking = 32;
         if (jobs.size() >= parallelTracking) {
+            // The poses may still be good, but then the helpers only look at them.
+            float microseconds = 0.0f;
+            for (size_t i : jobs)
+                microseconds += kTrackingMicroseconds + cost(i);
             workers.ParallelFor(
                 jobs.size(),
                 [&](size_t i) {
                     if (advance(jobs[i]))
                         build(jobs[i]);
                 },
-                jobs.size() / kPosesPerHelper);
+                std::min(jobs.size() / kPosesPerHelper, PoseHelpers(jobs.size(), microseconds)));
             return;
         }
 
