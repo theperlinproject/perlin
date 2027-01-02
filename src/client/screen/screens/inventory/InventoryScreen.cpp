@@ -544,9 +544,11 @@ namespace perlin::screen {
         };
         const auto pointed = ui::SlotOf(hit.target);
         const auto slot = pointed && TakesClicks(*pointed, view) ? pointed : std::nullopt;
+        const std::string_view action =
+            jsonPanel ? chestUi.PointerAction(hit, secondary) : std::string_view{};
         // A menu can answer clicks with a drop, on the stacks of the player too. Only a press on a cell
         // that the pack mapped to it does that.
-        if (jsonPanel && chestUi.PointerAction(hit, secondary) == "button.drop_all" && slot) {
+        if (action == "button.drop_all" && slot) {
             if (!host.dispatchSlotClick(address(*slot), secondary, event.shift))
                 actions.DropSlot(address(*slot), true);
             return;
@@ -567,11 +569,13 @@ namespace perlin::screen {
         if (slot) {
             if (jsonPanel && !chestUi.AllowsSlotTransfer(hit))
                 return;
+            const auto press = SlotPress::Of(action, secondary, event.shift);
             // A held stack can start to be spread, which is decided on release.
-            if (!frame.live->Carried().inventory.cursor.Empty() && !event.shift)
+            if (!frame.live->Carried().inventory.cursor.Empty() && !press.quickMove &&
+                press.half == secondary)
                 pointer.drag.Start(secondary, *slot);
             else
-                frame.ClickSlot(*slot, secondary, event.shift);
+                frame.ClickSlot(*slot, press.half, press.quickMove);
         } else if (!pointed && OutsidePanel(at, view, frame)) {
             actions.DropCursor(!secondary);
         }

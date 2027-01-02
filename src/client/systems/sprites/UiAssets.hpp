@@ -10,6 +10,7 @@
 #include "client/systems/resources/TextureLoader.hpp"
 #include "client/systems/hud/HudState.hpp"
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -80,6 +81,8 @@ namespace perlin::ui {
         // into the data folder (the bed sheets).
         bool ModelTexture(const std::string& rel, Texture& out);
         bool ImageSize(const std::string& rel, int& w, int& h);
+        // Whether the image is cut from the sheets of a Java resource pack. For the render thread.
+        bool FromJavaPack(const std::string& rel);
         TextureSidecar Sidecar(const std::string& rel);
 
         const ItemSprite* Item(const std::string& key);
@@ -116,6 +119,8 @@ namespace perlin::ui {
         // Protected by the asset mutex, or private to the HUD preparation worker.
         mutable ServerPacks::LookupSnapshot packRoots;
         mutable PackFileLookup packFiles;
+        std::map<std::string, bool> javaImages;
+        uint64_t javaImagesGeneration = ~0ull;
         const std::vector<ServerPacks::LookupRoot>& ImageRoots() const;
         bool MayHaveAsset(const ServerPacks::LookupRoot& dir, const std::string& name) const;
         bool ReadFile(const std::string& rel, std::string& out) const;

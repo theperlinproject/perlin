@@ -104,6 +104,7 @@ namespace perlin::screen {
         book.reset();
         ddui.reset();
         closing = false;
+        waitingDoc.reset();
         dragSlider = -1;
         scrollDrag = {};
     }
@@ -324,6 +325,7 @@ namespace perlin::screen {
                 // Warm is asynchronous; never block the game thread on pack compilation.
             }
             closing = false;
+            waitingDoc.reset();
             ui.BeginForm(replaces);
             animDelay = std::chrono::milliseconds(33);
             lastAnim = now;
@@ -457,6 +459,19 @@ namespace perlin::screen {
             this->signature.clear();
             lastAnim = now;
         }
+        if (waitingDoc) {
+            if (pictures.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return;
+            pictures.get();
+            std::string error;
+            if (!hud.Overlay().SetOverlay(std::move(*waitingDoc), error)) {
+                Log("form", "{}", error);
+                engineFailed = engineFailed || engine;
+                engine = false;
+                signature.clear();
+            }
+            waitingDoc.reset();
+        }
         const auto layoutAt = opening ? std::chrono::steady_clock::now() : now;
         const bool same = !signature.empty() && stamp == lastFormStamp && hud.Overlay().HasOverlay();
         if (!same || scroll != presentedScroll) {
@@ -492,6 +507,17 @@ namespace perlin::screen {
 
             if (PERLIN_ENV("PERLIN_UI_DUMP") || PERLIN_ENV("PERLIN_PREVIEW_FORM"))
                 DumpGenerated("last_form.txt", ui::DumpScene(doc));
+            if (auto paths = opening && !pictures.valid() ? ui::PicturesOf(doc) : std::vector<std::string>();
+                !paths.empty()) {
+                waitingDoc = std::move(doc);
+                auto& assets = ui::UiAssets::Instance();
+                pictures = std::async(
+                    std::launch::async, [&assets, vanilla = assets.VanillaRoot(), paths = std::move(paths)] {
+                        constexpr auto patience = std::chrono::milliseconds(80);
+                        assets.PrepareImages(vanilla, paths, std::chrono::steady_clock::now() + patience);
+                    });
+                return;
+            }
             if (engine && ui.LastBuildUnchanged() && hud.Overlay().HasOverlay()) {
                 // Nothing visible changed: the uploaded overlay is still exact.
             } else if (!hud.Overlay().SetOverlay(std::move(doc), error)) {
@@ -550,7 +576,7 @@ namespace perlin::screen {
                 this->signature.clear();
                 ui.StopEditing();
                 const bool localSelection =
-                    engine && (ui.SelectTab(hover) || ui.TurnPages(hover) || ui.PressWidget(hover));
+                    engine && (ui.SelectTab(hover) || ui.TurnPages(hover) || ui.PressWidget(hover, model));
                 if (!localSelection && ui::FormClick(model, hover, response))
                     return respondAndClose(&response);
             }

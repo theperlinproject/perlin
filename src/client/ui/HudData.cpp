@@ -469,6 +469,8 @@ namespace perlin::ui {
             return set(json::Value(s.actionBar));
         if (name == "#tip_text"sv)
             return set(json::Value(s.tipText));
+        if (name == "#jukebox_text"sv)
+            return set(json::Value(s.jukeboxText));
         if (const bool prefix = name.starts_with(kTitlePrefix); prefix || name.starts_with(kTitleChannel)) {
             const auto marker =
                 std::string_view(name).substr(prefix ? kTitlePrefix.size() : kTitleChannel.size());
@@ -659,6 +661,12 @@ namespace perlin::ui {
         } else if (name == "item_text_factory") {
             if (s.visible && !s.itemName.empty() && s.itemNameAlpha > 0.0f && s.Shows(HudElement::ItemText))
                 items.push_back({"item_text", {{"$show_text_background", B(false)}}, {}, -1, {}, 0});
+            if (s.visible && s.jukeboxVisible && s.Shows(HudElement::ItemText)) {
+                FactoryItem f{"jukebox_text", {}, {}, -1, {}, 0};
+                f.identity = "jukebox:" + std::to_string(s.jukeboxSerial);
+                f.age = s.jukeboxAge;
+                items.push_back(std::move(f));
+            }
         } else if (name == "hud_actionbar_text_factory") {
             if (s.visible && !s.actionBar.empty() && s.actionBarAlpha > 0.0f) {
                 FactoryItem f{"hud_actionbar_text", {}, {}, -1, {}, 0};
@@ -803,6 +811,9 @@ namespace perlin::ui {
         mixs(s.tipText);
         mix(s.tipVisible);
         mix(s.tipSerial);
+        mixs(s.jukeboxText);
+        mix(s.jukeboxVisible);
+        mix(s.jukeboxSerial);
         mark(HudPart::Tip);
         mixs(s.title);
         mixs(s.subtitle);
@@ -906,6 +917,7 @@ namespace perlin::ui {
         mix(static_cast<uint64_t>(s.armor));
         mixf(s.hotbarScale);
         mixf(s.selectionOffset);
+        mix(s.selectionBelowItems);
         mixf(s.itemSlideY);
         mixf(s.actionSlideY);
         mix(s.hotbarSelection.enabled);

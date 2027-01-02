@@ -30,6 +30,10 @@ namespace perlin::ui {
 
         // Flips a toggle or starts typing in a text box. False when the screen has no such widget.
         bool press(const LNode& screen, std::string_view command);
+        static const LNode* find(const LNode& screen, std::string_view command);
+        // Whether a toggle was last pressed on.
+        bool isOn(std::string_view command) const;
+        void turnOff(std::string_view command);
         bool stopEditing();
         bool editing() const {
             return !box.empty();

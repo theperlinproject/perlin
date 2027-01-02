@@ -417,6 +417,53 @@ namespace perlin::test {
         EXPECT_FALSE(ui::SceneHasId(r.scene, "tip")) << "an empty computed caption hides the tooltip";
     }
 
+    TEST(ContainerScreen, APackButtonTakesItsStackTheWayItIsMapped) {
+        TempDataDir data;
+        const auto pack = data.Path() / "menu";
+        std::filesystem::create_directories(pack / "ui");
+        std::ofstream(pack / "ui" / "chest_screen.json") << R"json({
+            "namespace":"chest",
+            "small_chest_screen":{"type":"panel","collection_name":"container_items","controls":[
+                {"tab":{"type":"button","size":[20,20],"collection_index":1,"button_mappings":[
+                    {"ignored":"$touch","from_button_id":"button.menu_select",
+                        "to_button_id":"button.container_take_half_place_one","mapping_type":"pressed"},
+                    {"ignored":"(not $touch)","from_button_id":"button.menu_select",
+                        "to_button_id":"button.container_auto_place","mapping_type":"pressed"}]}},
+                {"quick":{"type":"button","size":[20,20],"collection_index":2,"button_mappings":[
+                    {"from_button_id":"button.menu_select","to_button_id":"button.container_auto_place",
+                        "mapping_type":"pressed"}]}},
+                {"other":{"type":"button","size":[20,20],"collection_index":3,"button_mappings":[
+                    {"from_button_id":"button.menu_auto_place","to_button_id":"button.container_auto_place",
+                        "mapping_type":"pressed"}]}}
+            ]},
+            "large_chest_screen@chest.small_chest_screen":{}
+        })json";
+        Rig r(pack);
+        r.view.window = &ui::chestWindow;
+        r.view.chestRows = 3;
+        r.view.chestItems.resize(27);
+        ASSERT_TRUE(r.Build("small_chest_screen")) << r.chest.Problem();
+        const auto slot = [](int index) {
+            return ui::SceneHit{{}, ui::SlotRef{ui::SlotPart::Container, index}};
+        };
+        EXPECT_TRUE(ui::SceneHasTarget(r.scene, slot(1).target));
+        EXPECT_TRUE(ui::SceneHasTarget(r.scene, slot(2).target));
+        EXPECT_FALSE(ui::SceneHasTarget(r.scene, slot(3).target)) << "only a quick move presses this one";
+        EXPECT_TRUE(r.chest.AllowsSlotTransfer(slot(1)));
+
+        const auto tab = screen::SlotPress::Of(r.chest.PointerAction(slot(1), false), false, false);
+        EXPECT_TRUE(tab.half);
+        EXPECT_FALSE(tab.quickMove);
+        EXPECT_TRUE(screen::SlotPress::Of(r.chest.PointerAction(slot(2), false), false, false).quickMove);
+    }
+
+    TEST(ContainerScreen, AnOrdinaryPressFollowsTheMouseButton) {
+        constexpr auto all = "button.container_take_all_place_all";
+        EXPECT_FALSE(screen::SlotPress::Of(all, false, false).half);
+        EXPECT_TRUE(screen::SlotPress::Of({}, true, false).half);
+        EXPECT_TRUE(screen::SlotPress::Of(all, false, true).quickMove);
+    }
+
     TEST(ContainerScreen, PackInventoryBuilds) {
         TempDataDir data;
         const auto pack = data.Path() / "container_pack";

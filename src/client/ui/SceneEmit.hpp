@@ -152,6 +152,9 @@ namespace perlin::ui {
 
     enum class EmitLayout { Hud, Screen, Chest };
 
+    // The scene id of a control that edits a row of a settings form, or nothing for another control.
+    std::string WidgetCommand(const LNode& node);
+
     // Validate a form independently of transient visibility during its entrance.
     // Pending does not create hitboxes, nor does it change scene rendering.
     enum class FormContentState { Missing, Pending, Present };

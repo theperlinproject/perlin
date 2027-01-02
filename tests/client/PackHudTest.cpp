@@ -6,6 +6,7 @@
 #include "client/ui/UiBackend.hpp"
 #include "util/FileIo.hpp"
 
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <filesystem>
 
@@ -22,6 +23,8 @@ namespace {
                 {"binding_type": "view", "target_property_name": "#visible", "source_property_name":
                  "((not (#hud_title_text_string = #kept)) and ('%.5s' * #hud_title_text_string = 'mode;'))"}]}},
             {"mode_text@hud.kept": {"$source": "mode"}},
+            {"notices": {"type": "stack_panel", "size": [100, "100%c"], "factory": {"name": "chat_item_factory",
+                "control_ids": {"chat_item": "@hud.notice"}}}},
             {"feed": {"type": "stack_panel", "size": [100, "100%c"], "factory": {"name": "chat_item_factory",
                 "max_children_size": 2, "control_ids": {"chat_item": "@hud.line"}}}},
             {"bar": {"type": "panel", "size": [0, 0], "factory": {"name": "hud_actionbar_text_factory",
@@ -35,6 +38,17 @@ namespace {
         "line": {"type": "label", "text": "#text", "localize": false, "bindings": [{"binding_type": "collection",
             "binding_collection_name": "chat_text_grid", "binding_name": "#chat_text",
             "binding_name_override": "#text"}]},
+        "notice": {"type": "panel", "size": ["100%", 10], "$flag": "§m§a", "bindings": [
+                {"binding_name": "#jukebox_text", "binding_condition": "once"},
+                {"binding_type": "collection", "binding_collection_name": "chat_text_grid",
+                 "binding_name": "#chat_text", "binding_name_override": "#text", "binding_condition": "once"},
+                {"binding_type": "view", "target_property_name": "#visible", "binding_condition": "once",
+                 "source_property_name":
+"((not ((#text - $flag) = #text)) and (not ((#jukebox_text - '\t') = #jukebox_text)))"}],
+            "controls": [{"body": {"type": "label", "text": "#body", "localize": false, "bindings": [
+                {"binding_name": "#jukebox_text", "binding_condition": "once"},
+                {"binding_type": "view", "target_property_name": "#body", "binding_condition": "once",
+                 "source_property_name": "(#jukebox_text - ('%.5s' * #jukebox_text))"}]}}]},
         "kept": {"type": "label", "text": "#text", "localize": false, "bindings": [{"binding_type": "view",
             "source_control_name": "$source", "source_property_name": "#kept", "target_property_name": "#text"}]},
         "channel": {"type": "panel", "$id|default": "", "$marker": "('%' + $id + '%')", "$zone": "('box_' + $id)",
@@ -84,7 +98,9 @@ namespace {
 
     private:
         void Collect(const ui::LNode& node) {
-            if (node.type == "label" && node.visible)
+            if (!node.visible)
+                return;
+            if (node.type == "label")
                 texts.push_back(node.text);
             for (const auto& kid : node.kids)
                 Collect(*kid);
@@ -122,6 +138,27 @@ TEST_F(PackHud, ChoosesControlsByTheActionBar) {
     EXPECT_EQ(shown("Hello"), std::vector<std::string>{"Hello"});
     EXPECT_EQ(shown("(1 + 1)"), std::vector<std::string>{"(1 + 1)"}) << "a text is not an expression";
     EXPECT_EQ(shown("alert:Duel request"), std::vector<std::string>{"Duel request"});
+}
+
+// The Hive marks a chat line and sends its text beside it, as a jukebox popup.
+TEST_F(PackHud, ShowsNoticesFromTheJukeboxPopup) {
+    const auto chat = [&](const char* text) {
+        auto& message = *state.rawChat.emplace(state.rawChat.begin());
+        message.text = text;
+        message.id = state.rawChat.size();
+    };
+    const auto shows = [&](const char* text) {
+        return std::ranges::contains(Texts(), text);
+    };
+    state.jukeboxText = "icon\tQuest done";
+    chat("hello");
+    EXPECT_FALSE(shows("Quest done")) << "an ordinary line is no notice";
+    chat("§m§a");
+    EXPECT_TRUE(shows("Quest done"));
+    state.jukeboxText = "icon\tLevel up";
+    chat("§m§a");
+    EXPECT_TRUE(shows("Quest done")) << "a notice keeps its text when the next one arrives";
+    EXPECT_TRUE(shows("Level up"));
 }
 
 TEST_F(PackHud, ListsMessagesFromOldToNew) {

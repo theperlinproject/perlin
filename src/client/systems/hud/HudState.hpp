@@ -179,6 +179,8 @@ namespace perlin::ui {
 
         int selectedSlot = 0;
         float selectionOffset = 0, itemSlideY = 0, actionSlideY = 0;
+        // A Java pack draws the selection for a place below the items, a Bedrock one for a place above them.
+        bool selectionBelowItems = false;
         struct HotbarSelectionOverride {
             bool enabled = false;
             float slotPos = -1.0f;
@@ -210,6 +212,10 @@ namespace perlin::ui {
         bool tipVisible = false;
         uint32_t tipSerial = 0;
         double tipAge = 0.0;
+        std::string jukeboxText; // the last jukebox popup, kept after it fades
+        bool jukeboxVisible = false;
+        uint32_t jukeboxSerial = 0;
+        double jukeboxAge = 0.0;
         std::string title;
         std::string subtitle;
         float titleAlpha = 0.0f;

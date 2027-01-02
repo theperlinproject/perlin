@@ -492,7 +492,9 @@ namespace perlin::ui {
             const float sx = x + hdx + (width - nw) * 0.5f;
             const float sy = y + hdy + (height - nh) * 0.5f;
             RecordHudElementRect("hotbar_selection_renderer", {sx, sy, sx + nw, sy + nh});
-            out.Image(sx, sy, nw, nh, n.layer, std::move(texture), st);
+            // hud_screen.json puts the selection 8 layers above its slot, the item 3 and the slot itself 1.
+            const int layer = n.layer - (hudState && hudState->selectionBelowItems ? 6 : 0);
+            out.Image(sx, sy, nw, nh, layer, std::move(texture), st);
             return;
         }
         out.Image(n.ax, n.ay, n.w, n.h, n.layer, std::move(texture), st);
@@ -626,6 +628,16 @@ namespace perlin::ui {
                     from->StringOrEmpty() == "button.menu_secondary_select");
         }
 
+        // A pack can give the plain press of a button one of the other ways to take a stack. Ordinary
+        // slots have them on the secondary press and on the quick move.
+        bool TakesOnPress(const json::Value& mapping) {
+            const auto* from = mapping.Find("from_button_id");
+            const auto source = from ? from->StringOrEmpty() : std::string_view{};
+            const auto event = mapping.Find("to_button_id")->StringOrEmpty();
+            return (source.empty() || source == "button.menu_select" || source == "button.menu_ok") &&
+                   (event == "button.container_take_half_place_one" || event == "button.container_auto_place");
+        }
+
         int FormButtonIndex(const LNode& n) {
             // A view binding can redirect a button to another option after layout, e.g. a store
             // card and its wishlist icon share the card's row but answer different options.
@@ -689,7 +701,8 @@ namespace perlin::ui {
                 const bool autoPlace = to->StringOrEmpty() == "button.container_auto_place_one";
                 if (to->StringOrEmpty() == "button.drop_all" && ChestDropPress(n, m, slot))
                     return {{}, *StackOf(n)};
-                if (!autoPlace && to->StringOrEmpty() != "button.container_take_all_place_all")
+                if (!autoPlace && to->StringOrEmpty() != "button.container_take_all_place_all" &&
+                    !TakesOnPress(m))
                     continue;
                 if (!autoPlace && slot)
                     return {{}, *slot};
@@ -1106,32 +1119,32 @@ namespace perlin::ui {
         out.EndBox();
     }
 
-    namespace {
-        std::string WidgetCommand(const LNode& n) {
-            if (!n.enabled)
-                return {};
-            const auto name = n.Str("toggle_name");
-            const bool radio = name == "custom_dropdown_radio_toggle";
-            const bool checkbox = name == "custom_multiselect_checkbox";
-            const int index = FormRow(n, radio      ? "custom_dropdown"
-                                         : checkbox ? "custom_multiselect"
-                                                    : "custom_form");
-            if (index < 0)
-                return {};
-            const std::string row = std::to_string(index);
-            if (radio || checkbox)
-                return "r:" + row;
-            if (n.type == "dropdown" || name == "custom_dropdown" || name == "custom_multiselect")
-                return "d:" + row;
-            if (n.type == "toggle")
-                return "t:" + row;
-            if (n.type == "slider")
-                return "k:" + row;
-            if (n.type == "edit_box")
-                return "i:" + row;
+    std::string WidgetCommand(const LNode& n) {
+        if (!n.enabled)
             return {};
-        }
+        const auto name = n.Str("toggle_name");
+        const bool radio = name == "custom_dropdown_radio_toggle";
+        const bool checkbox = name == "custom_multiselect_checkbox";
+        const int index = FormRow(n, radio      ? "custom_dropdown"
+                                     : checkbox ? "custom_multiselect"
+                                                : "custom_form");
+        if (index < 0)
+            return {};
+        const std::string row = std::to_string(index);
+        if (radio || checkbox)
+            return "r:" + row;
+        if (n.type == "dropdown" || name == "custom_dropdown" || name == "custom_multiselect")
+            return "d:" + row;
+        if (n.type == "toggle")
+            return "t:" + row;
+        if (n.type == "slider")
+            return "k:" + row;
+        if (n.type == "edit_box")
+            return "i:" + row;
+        return {};
+    }
 
+    namespace {
         void Shift(const LNode& n, float dx) {
             LNode& m = const_cast<LNode&>(n);
             m.ax += dx;

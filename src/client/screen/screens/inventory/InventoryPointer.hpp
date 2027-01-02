@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace perlin {
@@ -35,6 +36,13 @@ namespace perlin::screen {
         void FollowPointer() const;
         // Clicks a slot unless a mod takes the click.
         void ClickSlot(ui::SlotRef slot, bool secondary, bool quickMove) const;
+    };
+
+    // How a press moves the stack of a slot.
+    struct SlotPress {
+        bool half = false, quickMove = false;
+        // `action` is the event that the pack gave to the press, if any.
+        static SlotPress Of(std::string_view action, bool secondary, bool shift);
     };
 
     // A held stack that is spread over the slots the pointer visits.
