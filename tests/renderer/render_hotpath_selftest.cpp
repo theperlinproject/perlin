@@ -129,15 +129,15 @@ TEST(RenderHotpath, SquaresOfColumnsDecideLikeTheColumns) {
         for (int x = cx - radius - 12; x <= cx + radius + 12; ++x)
             for (int z = cz - radius - 12; z <= cz + radius + 12; ++z) {
                 const float lo = -64 + float(rng() % 100), hi = 320 - float(rng() % 200);
-                const bool near = InJavaViewDistance(cx, cz, x, z, radius);
+                const bool inRange = InJavaViewDistance(cx, cz, x, z, radius);
                 const uint8_t mask = batch.Mask(x * 16.0f, lo, z * 16.0f, x * 16.0f + 16, hi, z * 16.0f + 16);
                 const auto kind = regions.Of(x, z);
                 if (kind == gpu::RegionMasks::Kind::Outside)
-                    ASSERT_TRUE(!near || mask == kFrustumOutside) << x << "," << z;
+                    ASSERT_TRUE(!inRange || mask == kFrustumOutside) << x << "," << z;
                 if (kind == gpu::RegionMasks::Kind::Inside)
-                    ASSERT_TRUE(near && mask == 0) << x << "," << z;
-                decided += near && kind != gpu::RegionMasks::Kind::Test;
-                asked += near;
+                    ASSERT_TRUE(inRange && mask == 0) << x << "," << z;
+                decided += inRange && kind != gpu::RegionMasks::Kind::Test;
+                asked += inRange;
             }
     }
     EXPECT_GT(decided * 2, asked) << "most columns need no test of their own";
