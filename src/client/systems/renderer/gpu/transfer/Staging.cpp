@@ -242,8 +242,8 @@ namespace perlin::gpu {
         // Encode only large streaming batches. Preserve the ring fast path
         // for edits and for drivers without raw storage buffer support.
         if (!buffer || bytes < (128u << 10) || bytes > (64u << 20) ||
-            (stride != 20 && stride != 24 && stride != 28 && stride != 48) ||
-            bytes % (4 * stride) || !PrepareQuadExpansion())
+            (stride != 20 && stride != 24 && stride != 28 && stride != 48) || bytes % (4 * stride) ||
+            !PrepareQuadExpansion())
             return StageBuffer(arena, offset, bytes);
         const uint64_t at = AlignUp(pendingBytes.size(), 16);
         pendingBytes.resize(at + bytes);
@@ -348,6 +348,7 @@ namespace perlin::gpu {
         // staging for potential dedicated-queue work (do not read back WC memory).
         const bool mayAsync =
             settings.asyncLiveUploads && liveUploadWindow && !td->cross_queue &&
+            CopyQueueTakesTextures(Api() == api::d3d12 && Caps().adapter.type == adapter_type::integrated) &&
             has(td->usage, texture_usage::sampled) && !has(td->usage, texture_usage::storage) &&
             !has(td->usage, texture_usage::color_target) && !has(td->usage, texture_usage::depth_target);
         for (uint32_t first = 0; first < blockRows;) {

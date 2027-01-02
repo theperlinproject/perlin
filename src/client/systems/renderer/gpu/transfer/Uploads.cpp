@@ -141,10 +141,10 @@ namespace perlin::gpu {
             for (size_t i = first; valid && i < end; ++i) {
                 const auto& x = *bOrder[i];
                 uint64_t at = 0;
-                if (x.quadStride || x.zero || x.staged || !x.bytes || ((x.offset | x.bytes) & 3) || x.state != w.state ||
-                    x.offset < previousEnd || x.offset > desc->size || x.bytes > desc->size - x.offset ||
-                    x.source > pendingBytes.size() || x.bytes > pendingBytes.size() - x.source ||
-                    !reserve(x.bytes, 4, at)) {
+                if (x.quadStride || x.zero || x.staged || !x.bytes || ((x.offset | x.bytes) & 3) ||
+                    x.state != w.state || x.offset < previousEnd || x.offset > desc->size ||
+                    x.bytes > desc->size - x.offset || x.source > pendingBytes.size() ||
+                    x.bytes > pendingBytes.size() - x.source || !reserve(x.bytes, 4, at)) {
                     valid = false;
                     break;
                 }
@@ -165,8 +165,10 @@ namespace perlin::gpu {
             }
             first = end;
         }
-        for (const auto& w : imageWrites)
-            iOrder.push_back(&w);
+        const bool sharedD3D = Api() == api::d3d12 && Caps().adapter.type == adapter_type::integrated;
+        if (upload::CopyQueueTakesTextures(sharedD3D))
+            for (const auto& w : imageWrites)
+                iOrder.push_back(&w);
         if (!std::is_sorted(iOrder.begin(), iOrder.end(), TextureWriteLess))
             std::sort(iOrder.begin(), iOrder.end(), TextureWriteLess);
         const auto& gran = Caps().limits.copy_image_granularity;
@@ -247,7 +249,6 @@ namespace perlin::gpu {
         if (next - start < kMinAsyncBytes)
             return;
         const bool release = !bRelease.empty() || !iRelease.empty();
-        const bool sharedD3D = Api() == api::d3d12 && Caps().adapter.type == adapter_type::integrated;
         if (InlineLiveBatch(sharedD3D, release, next - start))
             return;
         if (next > slot.size) {
@@ -488,13 +489,13 @@ namespace perlin::gpu {
             return expand.supported == 1;
         expand.supported = 0;
         if (!device || (Api() != api::vulkan && Api() != api::d3d12) || settings.validation ||
-            settings.offscreen || gfxdebug::Attached() || SafeModeLevel().load() != 0 ||
-            !ringStorage || !Caps().features.compute_dispatch || Caps().limits.max_push_constant_bytes < 16)
+            settings.offscreen || gfxdebug::Attached() || SafeModeLevel().load() != 0 || !ringStorage ||
+            !Caps().features.compute_dispatch || Caps().limits.max_push_constant_bytes < 16)
             return false;
         const auto& card = Caps().adapter;
         const char* mode = std::getenv("PERLIN_QUAD_COMPRESSION");
-        if (mode ? std::string_view(mode) != "1" :
-            card.type != adapter_type::discrete || card.dedicated_vram < (4ull << 30))
+        if (mode ? std::string_view(mode) != "1"
+                 : card.type != adapter_type::discrete || card.dedicated_vram < (4ull << 30))
             return false;
         const auto* program = library.find("terrain_expand");
         if (!program)
@@ -502,8 +503,9 @@ namespace perlin::gpu {
         const auto code = library.code(*program, shader_stage::compute, target);
         if (code.empty())
             return false;
-        expand.shader = device->create_shader({shader_stage::compute, shader_library::format_for(target), code,
-            shader_library::entry_for(shader_stage::compute, target), "terrain vertex expansion"});
+        expand.shader = device->create_shader({shader_stage::compute, shader_library::format_for(target),
+                                               code, shader_library::entry_for(shader_stage::compute, target),
+                                               "terrain vertex expansion"});
         const bind_layout_entry bindings[] = {{0, binding_type::storage_buffer, shader_stage::compute},
                                               {1, binding_type::storage_buffer_rw, shader_stage::compute}};
         expand.bindLayout = device->create_bind_layout({bindings});
@@ -512,7 +514,8 @@ namespace perlin::gpu {
         expand.layout = device->create_pipeline_layout({{expand.bindLayout}, 16, shader_stage::compute});
         if (!expand.layout)
             return false;
-        expand.pipeline = device->create_compute_pipeline({expand.shader, expand.layout, "terrain vertex expansion"});
+        expand.pipeline =
+            device->create_compute_pipeline({expand.shader, expand.layout, "terrain vertex expansion"});
         expand.supported = expand.pipeline ? 1 : 0;
         return expand.supported == 1;
     }
@@ -520,7 +523,9 @@ namespace perlin::gpu {
     void Gpu::RecordQuadExpansion(command_list& list) {
         if (expand.supported != 1 || !frameOpen || !ringStorage || list.queue() != queue_type::graphics ||
             device->get_pipeline_status(expand.pipeline) != pipeline_status::ready ||
-            std::ranges::none_of(bufferWrites, [](const BufferWrite& w) { return w.quadStride != 0; }))
+            std::ranges::none_of(bufferWrites, [](const BufferWrite& w) {
+                return w.quadStride != 0;
+            }))
             return;
         // Check overlap against all writes, including ordinary copies and
         // later translucent sorts. Overlaps retain their original FIFO path.
@@ -562,7 +567,8 @@ namespace perlin::gpu {
                 if (!w.quadStride || w.staged || w.source > pendingBytes.size() ||
                     w.bytes > pendingBytes.size() - w.source || w.bytes / w.quadStride > 65535u * 64u)
                     continue;
-                if (!CompressQuads({reinterpret_cast<const uint8_t*>(pendingBytes.data() + w.source), static_cast<size_t>(w.bytes)},
+                if (!CompressQuads({reinterpret_cast<const uint8_t*>(pendingBytes.data() + w.source),
+                                    static_cast<size_t>(w.bytes)},
                                    w.quadStride, packed))
                     continue;
                 const uint64_t bytes = packed.size() * 4;
@@ -574,7 +580,8 @@ namespace perlin::gpu {
                 entries[0].buffer = {slice.buffer, slice.offset, bytes};
                 entries[1].binding = 1;
                 entries[1].buffer = {dst, base, w.offset - base + w.bytes};
-                const auto group = device->create_bind_group({expand.bindLayout, entries, true, "quad decode"});
+                const auto group =
+                    device->create_bind_group({expand.bindLayout, entries, true, "quad decode"});
                 if (!group)
                     continue;
                 std::memcpy(slice.data, packed.data(), bytes);
@@ -607,7 +614,9 @@ namespace perlin::gpu {
             }
             list.barrier({}, release);
         }
-        std::erase_if(bufferWrites, [](const BufferWrite& w) { return !w.bytes; });
+        std::erase_if(bufferWrites, [](const BufferWrite& w) {
+            return !w.bytes;
+        });
         if (packed.capacity() > (2u << 20))
             std::vector<uint32_t>().swap(packed);
     }
@@ -827,7 +836,8 @@ namespace perlin::gpu {
             uint64_t at = w.source;
             if (!w.zero && !from && !stagingFor(w.source, from, at))
                 return;
-            const bool ordered = !orderedBuffers.empty() &&
+            const bool ordered =
+                !orderedBuffers.empty() &&
                 std::binary_search(orderedBuffers.begin(), orderedBuffers.end(), w.buffer.value);
             if (ordered || w.zero) {
                 batch.flush();

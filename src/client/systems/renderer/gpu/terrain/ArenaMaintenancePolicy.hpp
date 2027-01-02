@@ -67,6 +67,11 @@ namespace perlin::gpu::upload {
         return sharedD3D && release && bytes < (2ull << 20);
     }
 
+    // New textures that the copy queue of an Intel chip filled showed as flat colours.
+    constexpr bool CopyQueueTakesTextures(bool sharedD3D) {
+        return !sharedD3D;
+    }
+
     // Both copy paths use the same fenced slot. Grow in steps during
     // streaming, bounding spare memory to 4 MiB per slot.
     constexpr uint64_t TransferCapacity(uint64_t needed, uint64_t previous, uint64_t limit) {

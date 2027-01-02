@@ -23,6 +23,8 @@ TEST(StreamingWork, AlignmentAndBatches) {
     static_assert(!upload::InlineLiveBatch(true, true, 2 * mib));
     static_assert(!upload::InlineLiveBatch(false, true, mib));
     static_assert(!upload::InlineLiveBatch(true, false, mib));
+    static_assert(!upload::CopyQueueTakesTextures(true));
+    static_assert(upload::CopyQueueTakesTextures(false));
     for (uint64_t limit : {mib / 2, 3 * mib, 16 * mib, 64 * mib}) {
         uint64_t previous = 0;
         unsigned allocations = 0;
