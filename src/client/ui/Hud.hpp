@@ -54,7 +54,8 @@ namespace perlin::ui {
         bool Cursor(bool java, int attack, CursorLayers& layers) const {
             float dx = 0, dy = 0;
             const auto& center = hudCursor ? hudCursor : screenCursor;
-            if (!center || !FilterHudElement("cursor_renderer", dx, dy))
+            if (!center || !state.Shows(HudElement::Crosshair) ||
+                !FilterHudElement("cursor_renderer", dx, dy))
                 return false;
             if (!java) {
                 layers = BedrockCursorLayers(center->x + dx, center->y + dy, scale);

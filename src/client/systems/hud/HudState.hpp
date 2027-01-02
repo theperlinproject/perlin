@@ -112,6 +112,23 @@ namespace perlin::ui {
         uint32_t barColor = 0xFF55FF55u;
     };
 
+    // Numbered as in the packet.
+    enum class HudElement : uint32_t {
+        PaperDoll,
+        Armor,
+        Tooltips,
+        TouchControls,
+        Crosshair,
+        Hotbar,
+        Health,
+        ProgressBar,
+        Hunger,
+        AirBubbles,
+        HorseHealth,
+        StatusEffects,
+        ItemText
+    };
+
     struct HudState {
         HudStyle style = HudStyle::Bedrock;
         int fpsCounter = 0, hudOpacity = 100, hudTextBackground = 0;
@@ -131,6 +148,11 @@ namespace perlin::ui {
         bool locatorActive = false;
         std::vector<LocatorMarker> locator;
         bool visible = true;
+        // The parts that the server hides, one bit for each HudElement.
+        uint32_t hiddenParts = 0;
+        bool Shows(HudElement part) const {
+            return !(hiddenParts >> static_cast<uint32_t>(part) & 1u);
+        }
         GameMode mode = GameMode::Survival;
 
         float health = 20.0f;

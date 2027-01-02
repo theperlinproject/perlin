@@ -516,6 +516,7 @@ namespace perlin::screen {
             s.locatorActive = false;
             s.inWater = s.air < s.maxAir;
         }
+        s.hiddenParts = live->ServerUi().HiddenHud();
         FillHudTabList(s, *live);
         FillHudHeldName(s);
         FillHudPickNotice(s, *live);

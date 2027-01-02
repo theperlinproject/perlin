@@ -1174,16 +1174,19 @@ namespace perlin::ui {
             });
         };
         Reg("heart_renderer", [s](const LNode& n, SceneWriter& w) {
-            Hearts(*s, n, w);
+            if (s->Shows(HudElement::Health))
+                Hearts(*s, n, w);
         });
         Reg("armor_renderer", [s](const LNode& n, SceneWriter& w) {
             Armor(*s, n, w);
         });
         Reg("hunger_renderer", [s](const LNode& n, SceneWriter& w) {
-            Hunger(*s, n, w);
+            if (s->Shows(HudElement::Hunger))
+                Hunger(*s, n, w);
         });
         Reg("bubbles_renderer", [s](const LNode& n, SceneWriter& w) {
-            Bubbles(*s, n, w);
+            if (s->Shows(HudElement::AirBubbles))
+                Bubbles(*s, n, w);
         });
         Reg("hotbar_renderer", [s](const LNode& n, SceneWriter& w) {
             Hotbar(*s, n, w);
@@ -1214,10 +1217,12 @@ namespace perlin::ui {
         });
         emitter.Register("fire_renderer", [](const LNode&, SceneWriter&) {});
         Reg("progress_bar_renderer", [s](const LNode& n, SceneWriter& w) {
-            ProgressBar(*s, n, w);
+            if (s->Shows(HudElement::ProgressBar))
+                ProgressBar(*s, n, w);
         });
         Reg("locator_bar", [s](const LNode& n, SceneWriter& w) {
-            LocatorBar(*s, n, w);
+            if (s->Shows(HudElement::ProgressBar))
+                LocatorBar(*s, n, w);
         });
         Reg("mob_effects_renderer", [s](const LNode& n, SceneWriter& w) {
             MobEffects(*s, n, w);

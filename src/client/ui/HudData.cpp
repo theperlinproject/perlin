@@ -400,7 +400,7 @@ namespace perlin::ui {
         if (name == "#hud_propagate_alpha"sv)
             return set(B(false));
         if (name == "#hotbar_visible"sv)
-            return set(B(hud));
+            return set(B(hud && s.Shows(HudElement::Hotbar)));
         if (name == "#hotbar_with_xp_bar"sv)
             return set(B(hud && survival && !s.betaWorld && !s.locatorActive));
         if (name == "#hotbar_no_xp_bar"sv)
@@ -410,7 +410,7 @@ namespace perlin::ui {
         if (name == "#show_survival_ui"sv)
             return set(B(hud && survival));
         if (name == "#is_armor_visible"sv)
-            return set(B(hud && survival && s.armor > 0));
+            return set(B(hud && survival && s.armor > 0 && s.Shows(HudElement::Armor)));
         if (name == "#is_not_riding_bubbles"sv)
             return set(B(true));
         if (name == "#is_riding_bubbles"sv || name == "#survival_horse_hearts"sv ||
@@ -419,14 +419,14 @@ namespace perlin::ui {
         if (name == "#is_spectator_mode"sv)
             return set(B(spectator));
         if (name == "#paper_doll_visible"sv)
-            return set(B(hud && s.paperDoll));
+            return set(B(hud && s.paperDoll && s.Shows(HudElement::PaperDoll)));
         // HUD images use this value as the fraction removed from the XP bar.
         if (name == "#exp_progress"sv)
             return set(N(1.0f - std::clamp(s.xpProgress, 0.0f, 1.0f)));
         if (name == "#level_number"sv)
             return set(json::Value(std::to_string(s.xpLevel)));
         if (name == "#level_number_visible"sv)
-            return set(B(survival && !s.betaWorld && s.xpLevel > 0));
+            return set(B(survival && !s.betaWorld && s.xpLevel > 0 && s.Shows(HudElement::ProgressBar)));
         if (name == "#boss_hud_padding"sv || name == "#boss_hud_touch_padding"sv ||
             name == "#on_new_death_screen"sv)
             return set(B(false));
@@ -487,9 +487,9 @@ namespace perlin::ui {
         if (name == "#hud_subtitle_text_string"sv)
             return set(json::Value(s.subtitle));
         if (name == "#tooltip_visible"sv)
-            return set(B(!s.itemName.empty()));
+            return set(B(!s.itemName.empty() && s.Shows(HudElement::Tooltips)));
         if (name == "#status_effects_visible"sv)
-            return set(B(hud && !s.effects.empty()));
+            return set(B(hud && !s.effects.empty() && s.Shows(HudElement::StatusEffects)));
         if (name == "#scoreboard_sidebar_visible"sv)
             return set(B(hud && s.sidebarVisible && s.style == HudStyle::Bedrock));
         if (name == "#objective_sidebar_name"sv) {
@@ -605,7 +605,7 @@ namespace perlin::ui {
         if (binding == "#slot_selected"sv)
             return set(B(index == s.selectedSlot));
         if (binding == "#hotbar_visible"sv)
-            return set(B(s.visible));
+            return set(B(s.visible && s.Shows(HudElement::Hotbar)));
         if (binding == "#item_id_aux"sv)
             return set(N(item.Empty() ? 0 : 1));
         if (binding == "#show_item"sv)
@@ -657,7 +657,7 @@ namespace perlin::ui {
                                  {},
                                  0});
         } else if (name == "item_text_factory") {
-            if (s.visible && !s.itemName.empty() && s.itemNameAlpha > 0.0f)
+            if (s.visible && !s.itemName.empty() && s.itemNameAlpha > 0.0f && s.Shows(HudElement::ItemText))
                 items.push_back({"item_text", {{"$show_text_background", B(false)}}, {}, -1, {}, 0});
         } else if (name == "hud_actionbar_text_factory") {
             if (s.visible && !s.actionBar.empty() && s.actionBarAlpha > 0.0f) {
@@ -673,6 +673,9 @@ namespace perlin::ui {
         } else if (name == "hud_tip_text_factory") {
             if (s.visible && s.tipVisible && !s.tipText.empty()) {
                 FactoryItem f{"hud_tip_text", {}, {}, -1, {}, 0};
+                // The fade of the background starts at a variable of the control, which the animation does not see.
+                if (tipBackground)
+                    f.vars[std::string(kTipBackground)] = N(*tipBackground);
                 f.identity = "tip:" + std::to_string(s.tipSerial);
                 f.age = s.tipAge;
                 items.push_back(std::move(f));
@@ -702,6 +705,18 @@ namespace perlin::ui {
             }
         }
         return items;
+    }
+
+    std::optional<double> TipBackground(UiLibrary& library) {
+        const auto* tip = library.Find("hud", "hud_tip_text");
+        const auto* control = !tip ? nullptr : tip->resolvedJson ? tip->resolvedJson : tip->json;
+        if (!control)
+            return std::nullopt;
+        const std::string name(HudData::kTipBackground);
+        for (const auto& key : {name, name + "|default"})
+            if (const auto* value = control->Find(key); value && value->IsNumber())
+                return value->NumberOr();
+        return std::nullopt;
     }
 
     std::string_view HudPartName(HudPart part) {
@@ -756,6 +771,7 @@ namespace perlin::ui {
         mix(s.sidebar.size());
         mix(s.rawChat.size());
         mix(s.visible);
+        mix(s.hiddenParts);
         mix(static_cast<uint64_t>(s.mode));
         mix(std::bit_cast<uint32_t>(s.xpProgress));
         mix(s.locatorActive);
