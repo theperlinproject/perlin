@@ -139,13 +139,17 @@ namespace perlin::ui {
         static std::shared_ptr<const std::vector<HexGlyph>> ReadUnihex(const std::string& path);
         const HexGlyph* FindHex(uint32_t cp) const;
         std::string hexPath;
-        std::unordered_map<uint32_t, Glyph> mapped;
+        mutable std::unordered_map<uint32_t, Glyph> mapped;
         mutable std::unordered_map<uint32_t, Glyph> dyn;
         // Fixed cells grow down from the base sheet. Resource-pack pages grow up from the bottom.
         void ResetDynamicAtlas();
+        void ClearDynamicAtlas() const;
+        // A full picture grows, and one that cannot grow starts again with the letters still in use.
+        void MakeRoom() const;
         bool NextFixedCell(int& x, int& y) const;
         const Glyph* CacheDoubleResolutionGlyph(uint32_t codepoint, int x, int y, Glyph& glyph) const;
         bool ReserveGlyphCell(int w, int h, int& x, int& y) const;
+        bool FindGlyphCell(int w, int h, int& x, int& y) const;
         struct Shelf {
             int x = 0, y = 0, height = 0;
         };
@@ -154,11 +158,12 @@ namespace perlin::ui {
         mutable int dynNext = 0;
         int dynY0 = 0;
         mutable std::vector<uint8_t> atlas;
-        int atlasWidth = 0, atlasHeight = 0;
-        std::vector<Glyph> glyphs;
-        Glyph fallback;
+        int atlasWidth = 0;
+        mutable int atlasHeight = 0;
+        mutable std::vector<Glyph> glyphs;
+        mutable Glyph fallback;
         mutable uint32_t version = 1;
-        uint32_t atlasSerial = 0;
+        mutable uint32_t atlasSerial = 0;
         std::string origin;
         struct DirtyRect {
             uint32_t revision;
