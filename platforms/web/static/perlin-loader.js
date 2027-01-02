@@ -28,6 +28,33 @@
   var starting = false;
   var lastSaved = {};
 
+  // Movements as the mouse sends them. Without this the system accelerates them, and a mouse with a high
+  // polling rate can make the view jump. Some browsers and systems refuse it, then the usual lock has to do.
+  function lockRawMouse(canvas) {
+    var request = canvas.requestPointerLock;
+    if (!request) return;
+    var raw = true;
+    function usual() {
+      var lock = request.call(canvas);
+      if (lock && lock.catch) lock.catch(function () {});
+      return lock;
+    }
+    canvas.requestPointerLock = function () {
+      if (!raw) return usual();
+      var lock;
+      try { lock = request.call(canvas, { unadjustedMovement: true }); }
+      catch (e) { raw = false; return usual(); }
+      if (!lock || !lock.catch) return lock;
+      return lock.catch(function (error) {
+        // Refused for now, for example right after Escape: the next click asks again.
+        if (error && error.name !== 'NotSupportedError') return;
+        raw = false;
+        return usual();
+      });
+    };
+  }
+  lockRawMouse(el('canvas'));
+
   // The browser takes Escape for itself while the mouse is locked: it frees the mouse and tells the page
   // nothing about the key. Hand the key to the game when the mouse was freed without being asked to.
   (function () {

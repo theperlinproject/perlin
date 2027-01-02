@@ -917,28 +917,28 @@ float AppPlatform_SDL::KeyboardInsetFraction() const {
 }
 
 void AppPlatform_SDL::Run() {
-#ifdef SDL_PLATFORM_ANDROID
-    // Events wake SDL immediately. Bound idle touch and controller polling independently of rendering.
+    // Events wake SDL immediately. These bound idle touch and controller polling independently of rendering.
+#if defined(PERLIN_UWP)
+    constexpr int pollMs = 1, minimizedMs = 1; // keeps the CoreWindow dispatcher responsive
+#elif defined(SDL_PLATFORM_ANDROID)
     const int pollMs = perlin::platform::LowMemoryAndroid() ? 8 : 2;
+    constexpr int minimizedMs = 50;
+#elif defined(PERLIN_IOS)
+    constexpr int pollMs = 2, minimizedMs = 2;
+#else
+    constexpr int pollMs = 2, minimizedMs = 50;
 #endif
     while (isRunning) {
         PumpFrame();
+        // A gaming mouse moves up to 8000 times per second. Every movement turns the view at once, but the
+        // window, the cursor and the controllers need a look only once per millisecond.
+        const Uint64 nextPump = SDL_GetTicksNS() + SDL_NS_PER_MS;
         SDL_Event e;
-#ifdef PERLIN_UWP
-        // Keep the CoreWindow dispatcher responsive without tying input to
-        // the render thread or refresh rate. Do not spin while suspended.
-        if (isRunning && SDL_WaitEventTimeout(&e, 1))
+        while (isRunning && SDL_WaitEventTimeout(&e, WindowMinimized() ? minimizedMs : pollMs)) {
             HandleEvent(e);
-#elif defined(SDL_PLATFORM_ANDROID)
-        if (isRunning && SDL_WaitEventTimeout(&e, WindowMinimized() ? 50 : pollMs))
-            HandleEvent(e);
-#elif defined(PERLIN_IOS)
-        if (isRunning && SDL_WaitEventTimeout(&e, 2))
-            HandleEvent(e);
-#else
-        if (isRunning && SDL_WaitEventTimeout(&e, WindowMinimized() ? 50 : 2))
-            HandleEvent(e);
-#endif
+            if (e.type != SDL_EVENT_MOUSE_MOTION || SDL_GetTicksNS() >= nextPump)
+                break;
+        }
     }
 }
 

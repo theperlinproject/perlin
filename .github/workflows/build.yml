@@ -1336,6 +1336,7 @@ jobs:
           node tests/core/web_viewport_recovery_selftest.mjs
           node tests/core/web_contextmenu_selftest.mjs
           node tests/core/web_escape_selftest.mjs
+          node tests/core/web_raw_mouse_selftest.mjs
           node tests/core/web_nethernet_handshake_selftest.mjs
       - name: Validate general feature tools and static mod catalog
         run: |
