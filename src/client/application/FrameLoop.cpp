@@ -63,10 +63,11 @@ namespace perlin {
         const bool applied = singleplayerServer.SetPaused(paused) && paused;
         if (live)
             live->World().SetEmbeddedPaused(applied);
-        mods::SharedOverrideClock().SetPaused(applied, Clock::now());
+        mods::SharedOverrideClock().SetPaused(applied || replayStudio.Exporting(), Clock::now());
         audioEngine.HoldWorld(applied);
         return applied;
 #else
+        mods::SharedOverrideClock().SetPaused(replayStudio.Exporting(), Clock::now());
         return false;
 #endif
     }
@@ -154,6 +155,9 @@ namespace perlin {
         f.frameWorkers = workers.get();
         beginFrame(f);
         f.localPaused = syncEmbeddedPause();
+        if (replayStudio.Exporting())
+            mods::SharedOverrideClock().Step(
+                std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(f.dt)));
         if (f.localPaused)
             loop->pausedSeconds += f.dt;
         f.gameSeconds =

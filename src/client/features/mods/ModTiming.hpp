@@ -35,6 +35,13 @@ namespace perlin::mods {
             held = paused;
         }
 
+        // An exported video takes its time from its frames, however long each one takes to draw.
+        void Step(TimePoint::duration frame) {
+            std::lock_guard lock(mutex);
+            if (held)
+                heldAt += frame;
+        }
+
         TimePoint Now(TimePoint now) const {
             std::lock_guard lock(mutex);
             return (held ? heldAt : now) - lost;

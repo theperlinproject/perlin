@@ -45,3 +45,19 @@ TEST(ModTiming, OverridesOutliveAPause) {
     clock.SetPaused(false, start + 71s);
     EXPECT_EQ(clock.Now(start + 80s), start + 80s - 59900ms - 10s);
 }
+
+TEST(ModTiming, AnExportFollowsItsFrames) {
+    using namespace std::chrono_literals;
+    const auto start = std::chrono::steady_clock::time_point{} + 1h;
+    perlin::mods::OverrideClock clock;
+    clock.Step(1s);
+    EXPECT_EQ(clock.Now(start), start) << "only a held clock is stepped";
+
+    clock.SetPaused(true, start);
+    for (int i = 0; i < 3; ++i)
+        clock.Step(16ms);
+    EXPECT_EQ(clock.Now(start + 20s), start + 48ms);
+
+    clock.SetPaused(false, start + 20s);
+    EXPECT_EQ(clock.Now(start + 21s), start + 1048ms);
+}
