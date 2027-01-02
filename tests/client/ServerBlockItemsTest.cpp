@@ -6,8 +6,11 @@
 #include "client/systems/multiplayer/CustomBlocks.hpp"
 
 #include <gtest/gtest.h>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <fstream>
+#include <map>
 #include <thread>
 #include <tuple>
 
@@ -346,6 +349,102 @@ namespace perlin::test {
             EXPECT_FLOAT_EQ(top->uv[i][0], top->pos[i][0] < 0.3f ? 3.0f : 10.0f) << "the texture runs east";
             EXPECT_FLOAT_EQ(top->uv[i][1], top->pos[i][2] < 0.5f ? 2.0f : 12.0f) << "and south";
         }
+    }
+
+    TEST(ServerBlockItems, LargeSheetsKeepEveryPixelOfAFace) {
+        TempDataDir data;
+        const auto pack = data.Path() / "pack";
+        std::filesystem::create_directories(pack / "textures/block");
+        std::filesystem::create_directories(pack / "models/blocks");
+        std::ofstream(pack / "textures/terrain_texture.json")
+            << R"({"texture_data":{"sofa":{"textures":"textures/block/sofa"}}})";
+        // Laid out like the sofa of CubeCraft. The second one has faces wider than a tile, one of them
+        // at the end of the sheet.
+        std::ofstream(pack / "models/blocks/sofa.json") << R"({"minecraft:geometry":[
+            {"description":{"identifier":"geometry.sofa","texture_width":256,"texture_height":256},
+             "bones":[{"name":"root","cubes":[{"origin":[-8,2,-8],"size":[16,6,16],"uv":[0,64]},
+                                              {"origin":[-8,8,2],"size":[16,10,6],"uv":[0,86]}]}]},
+            {"description":{"identifier":"geometry.wide","texture_width":256,"texture_height":256},
+             "bones":[{"name":"root","cubes":[
+                 {"origin":[-16,0,-4],"size":[32,20,8],"uv":[3,5],"mirror":true},
+                 {"origin":[-16,0,-4],"size":[32,20,8],"uv":{
+                     "north":{"uv":[219,235],"uv_size":[37,21]},
+                     "up":{"uv":[10,100],"uv_size":[20,30],"uv_rotation":90}}}]}]}]})";
+        {
+            std::ofstream out(pack / "textures/block/sofa.tga", std::ios::binary);
+            const char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 32, 40};
+            out.write(header, sizeof(header));
+            for (int y = 0; y < 256; ++y)
+                for (int x = 0; x < 256; ++x)
+                    out.put('\x7f').put(static_cast<char>(y)).put(static_cast<char>(x)).put('\xff');
+        }
+        G().serverPacks.AddDirectory(pack.string());
+        const auto look = [](const std::string& model) {
+            return R"({"components":{"minecraft:geometry":")" + model +
+                   R"(","minecraft:material_instances":{"*":{"texture":"sofa"}}}})";
+        };
+        G().serverBlocks.Replace({{.name = "test:sofa", .json = look("geometry.sofa")},
+                                  {.name = "test:wide", .json = look("geometry.wide")}},
+                                 {});
+        BlockLibrary blocks;
+        MesherTestAccess::MakeReady(blocks);
+        ASSERT_TRUE(blocks.ApplyCustom(data.Path().string(), 0));
+        const int size = blocks.OwnTilePx();
+        // The place on the sheet that a face shows at a point between its corners.
+        const auto shown = [&](const ModelQuad& quad, float s, float t) {
+            float uv[2];
+            for (int a = 0; a < 2; ++a)
+                uv[a] = quad.uv[0][a] + (quad.uv[3][a] - quad.uv[0][a]) * s +
+                        (quad.uv[1][a] - quad.uv[0][a]) * t;
+            const int x = static_cast<int>(uv[0] * static_cast<float>(size) / 16.0f);
+            const int y = static_cast<int>(uv[1] * static_cast<float>(size) / 16.0f);
+            const auto* pixel =
+                &blocks.AtlasPixels().at((static_cast<size_t>(quad.tile) * size * size + y * size + x) * 4);
+            return std::pair<int, int>{pixel[0], pixel[1]};
+        };
+        const auto pixels = [&](const char* name, int dir) {
+            std::map<std::pair<int, int>, int> seen;
+            for (const auto& quad : blocks.Geometry().ItemQuads(name, 0)) {
+                if (quad.dir != dir)
+                    continue;
+                const int across = static_cast<int>(std::lround(
+                    std::hypot(quad.uv[3][0] - quad.uv[0][0], quad.uv[3][1] - quad.uv[0][1])));
+                const int along = static_cast<int>(std::lround(
+                    std::hypot(quad.uv[1][0] - quad.uv[0][0], quad.uv[1][1] - quad.uv[0][1])));
+                for (int s = 0; s < across; ++s)
+                    for (int t = 0; t < along; ++t)
+                        ++seen[shown(quad, (static_cast<float>(s) + 0.5f) / static_cast<float>(across),
+                                     (static_cast<float>(t) + 0.5f) / static_cast<float>(along))];
+            }
+            return seen;
+        };
+        using Areas = std::vector<std::array<int, 4>>;
+        const auto expected = [](const Areas& areas) {
+            std::map<std::pair<int, int>, int> all;
+            for (const auto& [x, y, w, h] : areas)
+                for (int v = y; v < y + h; ++v)
+                    for (int u = x; u < x + w; ++u)
+                        ++all[{u, v}];
+            return all;
+        };
+        EXPECT_EQ(pixels("test:sofa", 1), expected({{16, 64, 16, 16}, {6, 86, 16, 6}}));
+        EXPECT_EQ(pixels("test:sofa", 0), expected({{32, 64, 16, 16}, {22, 86, 16, 6}}));
+        EXPECT_EQ(pixels("test:sofa", 2), expected({{16, 80, 16, 6}, {6, 92, 16, 10}}));
+        EXPECT_EQ(pixels("test:sofa", 3), expected({{48, 80, 16, 6}, {28, 92, 16, 10}}));
+        EXPECT_EQ(pixels("test:wide", 2), expected({{11, 13, 32, 20}, {219, 235, 37, 21}}));
+        EXPECT_EQ(pixels("test:wide", 1), expected({{11, 5, 32, 8}, {10, 100, 20, 30}}));
+
+        // A face in several parts covers the same area and runs the same way as one in a single part.
+        float area = 0;
+        for (const auto& quad : blocks.Geometry().ItemQuads("test:wide", 0)) {
+            if (quad.dir != 2)
+                continue;
+            const auto at = [&](int i) {
+                return glm::vec3(quad.pos[i][0], quad.pos[i][1], quad.pos[i][2]);
+            };
+            area += glm::length(glm::cross(at(1) - at(0), at(3) - at(0)));
+        }
+        EXPECT_NEAR(area, 2 * 2.0f * 1.25f, 1e-4f);
     }
 
     TEST(ServerBlockItems, AnimatedGeometryCropsEachFrameBeforeSampling) {

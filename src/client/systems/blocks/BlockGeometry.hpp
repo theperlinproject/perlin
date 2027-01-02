@@ -128,6 +128,8 @@ namespace perlin {
         void AddModels(Models models);
         // The states of a block that changes are baked again.
         void ForgetBaked(Block& block);
+        // The corners of a face on the sheet, and its material. False when the cube has no such face.
+        static bool FaceUv(const Cube& cube, int face, float (&uv)[4], std::string& mat);
         // False when a geometry or a tile is still missing.
         bool CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const;
         static void ReadPolyMesh(json::View mesh, Bone& bone);

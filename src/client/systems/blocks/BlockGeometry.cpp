@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <iterator>
 #include "util/Log.hpp"
 
@@ -515,18 +516,96 @@ namespace perlin {
 
     namespace {
 
-        bool FaceCell(float u0, float v0, float u1, float v1, int& cx, int& cy) {
-            constexpr float kEps = 1e-3f;
-            const float lu = std::min(u0, u1), hu = std::max(u0, u1), lv = std::min(v0, v1),
-                        hv = std::max(v0, v1);
-            cx = static_cast<int>(std::floor(lu / 16.0f + kEps));
-            cy = static_cast<int>(std::floor(lv / 16.0f + kEps));
-            return cx >= 0 && cy >= 0 && hu <= cx * 16.0f + 16.0f + kEps && hv <= cy * 16.0f + 16.0f + kEps;
+        constexpr int kPart = 16;
+        constexpr float kEdge = 1e-3f;
+
+        // Where the parts of a sheet that a face shows start. A tile of the atlas holds one part.
+        // None when the face or its parts leave the sheet.
+        std::vector<int> SheetParts(float from, float to, float sheet) {
+            const float lo = std::min(from, to), hi = std::max(from, to);
+            const int size = static_cast<int>(sheet);
+            if (lo < -kEdge || hi > sheet + kEdge)
+                return {};
+            // Faces inside one cell of the sheet share its tile.
+            int first = static_cast<int>(std::floor(lo / kPart + kEdge)) * kPart, count = 1;
+            if (hi > static_cast<float>(first + kPart) + kEdge) {
+                first = static_cast<int>(std::floor(lo + kEdge));
+                count = static_cast<int>(std::ceil((hi - static_cast<float>(first) - kEdge) / kPart));
+            }
+            first = std::min(first, size - count * kPart);
+            if (first < 0)
+                return {};
+            std::vector<int> parts;
+            for (int i = 0; i < count; i++)
+                parts.push_back(first + i * kPart);
+            return parts;
         }
 
-        std::string CellKey(const std::string& mat, int cx, int cy) {
-            return mat + "|" + std::to_string(cx) + "," + std::to_string(cy);
+        std::string PartKey(const std::string& mat, float tw, float th, int x, int y) {
+            return std::format("{}|{}x{}|{},{}", mat, tw, th, x, y);
         }
+    }
+
+    bool BlockGeometry::FaceUv(const Cube& cube, int face, float (&uv)[4], std::string& mat) {
+        if (!cube.boxUv) {
+            const auto& fc = cube.faces[face];
+            if (!fc.has)
+                return false;
+            uv[0] = fc.uv[0];
+            uv[1] = fc.uv[1];
+            uv[2] = fc.uv[0] + fc.size[0];
+            uv[3] = fc.uv[1] + fc.size[1];
+            mat = fc.mat.empty() ? "*" : fc.mat;
+            return true;
+        }
+        const float w = std::floor(cube.size[0]), h = std::floor(cube.size[1]), d = std::floor(cube.size[2]);
+        const float u = cube.uvBox[0], v = cube.uvBox[1];
+        float fu, fv, fw, fh;
+        const int side = cube.mirror && face >= 4 ? 9 - face : face;
+        switch (side) {
+        case 1:
+            fu = u + d + w;
+            fv = v + d;
+            fw = -w;
+            fh = -d;
+            break;
+        case 0:
+            fu = u + d + 2 * w;
+            fv = v;
+            fw = -w;
+            fh = d;
+            break;
+        case 2:
+            fu = u + d;
+            fv = v + d;
+            fw = w;
+            fh = h;
+            break;
+        case 5:
+            fu = u;
+            fv = v + d;
+            fw = d;
+            fh = h;
+            break;
+        case 3:
+            fu = u + d + w + d;
+            fv = v + d;
+            fw = w;
+            fh = h;
+            break;
+        default:
+            fu = u + d + w;
+            fv = v + d;
+            fw = d;
+            fh = h;
+            break;
+        }
+        uv[0] = fu;
+        uv[1] = fv;
+        uv[2] = fu + fw;
+        uv[3] = fv + fh;
+        mat = "*";
+        return true;
     }
 
     bool BlockGeometry::CutSheets(Block& block, const std::string& root, const FetchFn& fetch) const {
@@ -554,32 +633,30 @@ namespace perlin {
             for (const Geometry* g : used)
                 for (const Bone& bone : g->bones)
                     for (const Cube& cube : bone.cubes) {
-                        if (cube.boxUv)
-                            continue;
-                        for (const auto& face : cube.faces) {
-                            if (!face.has)
+                        for (int f = 0; f < 6; f++) {
+                            float uv[4];
+                            std::string mat;
+                            if (!FaceUv(cube, f, uv, mat))
                                 continue;
-                            std::string mat = face.mat.empty() ? "*" : face.mat;
                             if (!c.tiles.contains(mat))
                                 mat = "*";
                             const auto path = c.paths.find(mat);
-                            int cx = 0, cy = 0;
-                            if (path == c.paths.end() ||
-                                !FaceCell(face.uv[0], face.uv[1], face.uv[0] + face.size[0],
-                                          face.uv[1] + face.size[1], cx, cy))
+                            if (path == c.paths.end())
                                 continue;
-                            const std::string key = CellKey(mat, cx, cy);
-                            if (c.cells.contains(key))
-                                continue;
-                            char crop[96];
-                            std::snprintf(crop, sizeof crop, "#%g,%g,%g,%g", cx * 16.0f / g->tw,
-                                          cy * 16.0f / g->th, (cx + 1) * 16.0f / g->tw,
-                                          (cy + 1) * 16.0f / g->th);
-                            if (const int tile =
-                                    fetch({path->second.path + crop, path->second.atlasTile}, root))
-                                c.cells[key] = tile;
-                            else
-                                complete = false;
+                            for (const int y : SheetParts(uv[1], uv[3], g->th))
+                                for (const int x : SheetParts(uv[0], uv[2], g->tw)) {
+                                    const std::string key = PartKey(mat, g->tw, g->th, x, y);
+                                    if (c.cells.contains(key))
+                                        continue;
+                                    char crop[96];
+                                    std::snprintf(crop, sizeof crop, "#%.9g,%.9g,%.9g,%.9g", x / g->tw,
+                                                  y / g->th, (x + kPart) / g->tw, (y + kPart) / g->th);
+                                    if (const int tile =
+                                            fetch({path->second.path + crop, path->second.atlasTile}, root))
+                                        c.cells[key] = tile;
+                                    else
+                                        complete = false;
+                                }
                         }
                     }
         };
@@ -637,105 +714,43 @@ namespace perlin {
                 const bool rotated = cube.rot[0] != 0 || cube.rot[1] != 0 || cube.rot[2] != 0;
                 const Mat3 cubeRot = rotated ? BedrockRotation(cube.rot) : Identity();
 
-                const float w = std::floor(cube.size[0]), h = std::floor(cube.size[1]),
-                            d = std::floor(cube.size[2]);
                 for (int f = 0; f < 6; f++) {
-                    float u0, v0, u1, v1;
+                    float uv[4];
                     std::string mat;
-                    if (cube.boxUv) {
-                        const float u = cube.uvBox[0], v = cube.uvBox[1];
-                        float fu, fv, fw, fh;
-                        const int side = cube.mirror && f >= 4 ? 9 - f : f;
-                        switch (side) {
-                        case 1:
-                            fu = u + d + w;
-                            fv = v + d;
-                            fw = -w;
-                            fh = -d;
-                            break;
-                        case 0:
-                            fu = u + d + 2 * w;
-                            fv = v;
-                            fw = -w;
-                            fh = d;
-                            break;
-                        case 2:
-                            fu = u + d;
-                            fv = v + d;
-                            fw = w;
-                            fh = h;
-                            break;
-                        case 5:
-                            fu = u;
-                            fv = v + d;
-                            fw = d;
-                            fh = h;
-                            break;
-                        case 3:
-                            fu = u + d + w + d;
-                            fv = v + d;
-                            fw = w;
-                            fh = h;
-                            break;
-                        default:
-                            fu = u + d + w;
-                            fv = v + d;
-                            fw = d;
-                            fh = h;
-                            break;
-                        }
-                        u0 = fu;
-                        v0 = fv;
-                        u1 = fu + fw;
-                        v1 = fv + fh;
-                        mat = "*";
-                    } else {
-                        if (!cube.faces[f].has)
-                            continue;
-                        const auto& fc = cube.faces[f];
-                        u0 = fc.uv[0];
-                        v0 = fc.uv[1];
-                        u1 = fc.uv[0] + fc.size[0];
-                        v1 = fc.uv[1] + fc.size[1];
-                        mat = fc.mat.empty() ? "*" : fc.mat;
-                    }
+                    if (!FaceUv(cube, f, uv, mat))
+                        continue;
                     auto tit = c.tiles.find(mat);
                     if (tit == c.tiles.end())
                         tit = c.tiles.find("*");
                     if (tit == c.tiles.end() || tit->second == 0)
                         continue;
-                    int cellX = 0, cellY = 0, cellTile = 0;
-                    if (!cube.boxUv && (g.tw > 16 || g.th > 16) && FaceCell(u0, v0, u1, v1, cellX, cellY))
-                        if (const auto cell = c.cells.find(CellKey(tit->first, cellX, cellY));
-                            cell != c.cells.end())
-                            cellTile = cell->second;
                     if (cube.mirror)
-                        std::swap(u0, u1);
-                    ModelQuad q{};
-                    q.tile = cellTile ? cellTile : tit->second;
-                    q.tex = 0xFFFF;
-                    q.tint = -1;
-                    q.cull = -1;
-                    q.light = 0;
+                        std::swap(uv[0], uv[2]);
+                    ModelQuad whole{};
+                    whole.tile = tit->second;
+                    whole.tex = 0xFFFF;
+                    whole.tint = -1;
+                    whole.cull = -1;
+                    whole.light = 0;
                     const auto light = c.lighting.find(tit->first);
                     if (light != c.lighting.end())
-                        q.aoExponent = light->second.aoExponent;
-                    q.shade = (light == c.lighting.end() || light->second.dimming) ? 1 : 0;
-                    float cu[4] = {u0, u0, u1, u1}, cv[4] = {v0, v1, v1, v0};
-
-                    if (const int turns = cube.boxUv ? 0 : cube.faces[f].rotation) {
+                        whole.aoExponent = light->second.aoExponent;
+                    whole.shade = (light == c.lighting.end() || light->second.dimming) ? 1 : 0;
+                    // How far along the texture each corner is.
+                    int along[4] = {0, 0, 1, 1}, down[4] = {0, 1, 1, 0};
+                    if (const int quarter = cube.boxUv ? 0 : cube.faces[f].rotation) {
                         static constexpr int kRing[4] = {0, 3, 2, 1};
-                        float ru[4], rv[4];
+                        int ru[4], rv[4];
                         for (int k = 0; k < 4; k++) {
-                            ru[k] = cu[kRing[k]];
-                            rv[k] = cv[kRing[k]];
+                            ru[k] = along[kRing[k]];
+                            rv[k] = down[kRing[k]];
                         }
                         for (int k = 0; k < 4; k++) {
-                            cu[kRing[k]] = ru[(k + 4 - turns) % 4];
-                            cv[kRing[k]] = rv[(k + 4 - turns) % 4];
+                            along[kRing[k]] = ru[(k + 4 - quarter) % 4];
+                            down[kRing[k]] = rv[(k + 4 - quarter) % 4];
                         }
                     }
-                    bool flush = true;
+                    float corners[2][2][3];
                     for (int i = 0; i < 4; i++) {
                         float p[3];
                         for (int a = 0; a < 3; a++)
@@ -745,29 +760,70 @@ namespace perlin {
                         for (const auto& [pivot, rotation] : turns)
                             Apply(rotation, pivot, p);
                         place(p);
-                        for (int a = 0; a < 3; a++)
-                            q.pos[i][a] = p[a];
-                        q.uv[i][0] = cellTile ? cu[i] - cellX * 16.0f : cu[i] * 16.0f / g.tw;
-                        q.uv[i][1] = cellTile ? cv[i] - cellY * 16.0f : cv[i] * 16.0f / g.th;
+                        std::copy_n(p, 3, corners[along[i]][down[i]]);
                     }
-                    const float e1[3] = {q.pos[1][0] - q.pos[0][0], q.pos[1][1] - q.pos[0][1],
-                                         q.pos[1][2] - q.pos[0][2]};
-                    const float e2[3] = {q.pos[2][0] - q.pos[0][0], q.pos[2][1] - q.pos[0][1],
-                                         q.pos[2][2] - q.pos[0][2]};
-                    const float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
-                                        e1[0] * e2[1] - e1[1] * e2[0]};
-                    if (std::fabs(n[0]) + std::fabs(n[1]) + std::fabs(n[2]) < 1e-9f)
+                    const auto add = [&](ModelQuad q, const float (&part)[4], float x, float y, float perU,
+                                         float perV) {
+                        const auto share = [](float at, float from, float to) {
+                            return at == from ? 0.0f : at == to ? 1.0f : (at - from) / (to - from);
+                        };
+                        for (int i = 0; i < 4; i++) {
+                            const float u = part[along[i] * 2], v = part[down[i] * 2 + 1];
+                            const float s = uv[0] == uv[2] ? static_cast<float>(along[i])
+                                                           : share(u, uv[0], uv[2]);
+                            const float t = uv[1] == uv[3] ? static_cast<float>(down[i])
+                                                           : share(v, uv[1], uv[3]);
+                            for (int a = 0; a < 3; a++)
+                                q.pos[i][a] = std::lerp(std::lerp(corners[0][0][a], corners[1][0][a], s),
+                                                        std::lerp(corners[0][1][a], corners[1][1][a], s), t);
+                            q.uv[i][0] = (u - x) * perU;
+                            q.uv[i][1] = (v - y) * perV;
+                        }
+                        float e1[3], e2[3];
+                        for (int a = 0; a < 3; a++) {
+                            e1[a] = q.pos[1][a] - q.pos[0][a];
+                            e2[a] = q.pos[2][a] - q.pos[0][a];
+                        }
+                        const float n[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2],
+                                            e1[0] * e2[1] - e1[1] * e2[0]};
+                        if (std::fabs(n[0]) + std::fabs(n[1]) + std::fabs(n[2]) < 1e-9f)
+                            return;
+                        q.dir = static_cast<uint8_t>(NearestDir(n));
+                        q.shadeDir = q.dir;
+                        const int axis = q.dir < 2 ? 1 : (q.dir < 4 ? 2 : 0);
+                        const float plane = (q.dir & 1) ? 1.0f : 0.0f;
+                        if (std::ranges::all_of(q.pos, [&](const auto& po) {
+                                return std::fabs(po[axis] - plane) <= 1e-4f;
+                            }))
+                            q.cull = static_cast<int8_t>(q.dir);
+                        out.push_back(q);
+                    };
+                    struct Part {
+                        int tile, start[2];
+                    };
+                    std::vector<Part> parts;
+                    bool cut = g.tw > 16 || g.th > 16;
+                    if (cut)
+                        for (const int y : SheetParts(uv[1], uv[3], g.th))
+                            for (const int x : SheetParts(uv[0], uv[2], g.tw)) {
+                                const auto cell = c.cells.find(PartKey(tit->first, g.tw, g.th, x, y));
+                                cut = cut && cell != c.cells.end();
+                                if (cut)
+                                    parts.push_back({cell->second, {x, y}});
+                            }
+                    if (!cut || parts.empty()) {
+                        add(whole, uv, 0, 0, 16.0f / g.tw, 16.0f / g.th);
                         continue;
-                    q.dir = static_cast<uint8_t>(NearestDir(n));
-                    q.shadeDir = q.dir;
-                    const int axis = q.dir < 2 ? 1 : (q.dir < 4 ? 2 : 0);
-                    const float plane = (q.dir & 1) ? 1.0f : 0.0f;
-                    for (auto& po : q.pos)
-                        if (std::fabs(po[axis] - plane) > 1e-4f)
-                            flush = false;
-                    if (flush)
-                        q.cull = static_cast<int8_t>(q.dir);
-                    out.push_back(q);
+                    }
+                    for (const auto& [tile, start] : parts) {
+                        ModelQuad q = whole;
+                        q.tile = tile;
+                        const float x = static_cast<float>(start[0]), y = static_cast<float>(start[1]);
+                        const float shown[4] = {
+                            std::clamp(uv[0], x, x + kPart), std::clamp(uv[1], y, y + kPart),
+                            std::clamp(uv[2], x, x + kPart), std::clamp(uv[3], y, y + kPart)};
+                        add(q, shown, x, y, 1, 1);
+                    }
                 }
             }
             if (bone.polys.empty())
