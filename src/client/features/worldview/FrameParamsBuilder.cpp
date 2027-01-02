@@ -434,7 +434,7 @@ namespace perlin::worldview {
                 continue;
             // The snapshot still has the server pose: the model drops 0.375 and turns -90
             // only later, in EntityPass. The mask axis below uses the server yaw.
-            const glm::dvec3 p = e.InterpolatedPosition(f.partial) - glm::dvec3(0.0, 0.375, 0.0);
+            const glm::dvec3 p = e.InterpolatedPosition(f.handPartial) - glm::dvec3(0.0, 0.375, 0.0);
             const glm::dvec3 d = p - cam;
             const double dist2 = glm::dot(d, d);
             if (dist2 < 64.0 * 64.0)
@@ -443,13 +443,16 @@ namespace perlin::worldview {
         std::sort(boats.begin(), boats.end(),
                   [](const NearBoat& a, const NearBoat& b) { return a.dist2 < b.dist2; });
         const size_t count = std::min<size_t>(boats.size(), 8);
+        // EntityPass draws boats with the player's physics partial tick. Use the same clock, or
+        // a moving boat slides out of the mask by part of a tick and water shows in the hull.
+        const float partial = static_cast<float>(player.PartialTick());
         for (size_t i = 0; i < count; i++) {
             const entity::Entity& e = *boats[i].e;
-            const glm::dvec3 p = e.InterpolatedPosition(f.partial) - glm::dvec3(0.0, 0.375, 0.0);
+            const glm::dvec3 p = e.InterpolatedPosition(partial) - glm::dvec3(0.0, 0.375, 0.0);
             params.boatHoles[i][0] = static_cast<float>(p.x);
             params.boatHoles[i][1] = static_cast<float>(p.y);
             params.boatHoles[i][2] = static_cast<float>(p.z);
-            const float yaw = e.prevYaw + math::WrapDegrees(e.yaw - e.prevYaw) * f.partial;
+            const float yaw = e.prevYaw + math::WrapDegrees(e.yaw - e.prevYaw) * partial;
             // Bedrock yaw 0 heads along +X, which is this mask's long axis.
             params.boatHoles[i][3] = glm::radians(yaw);
         }
