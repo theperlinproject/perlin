@@ -306,7 +306,8 @@ TEST(JavaMovement, OnlyJava1201IsPushedByItsPistons) {
     EXPECT_FALSE(javaMovement(Version::Release1201).afterMove.empty());
 }
 
-TEST(JavaMovement, WaterWaitsForTheWholeLegacySampleArea) {
+// The client of 1.8.9 counts every chunk as loaded when it looks for water.
+TEST(JavaMovement, WaterDoesNotWaitForTheChunkBeside) {
     struct Pool : Plain {
         bool loaded = false;
         bool CollisionChunkReady(int x, int) const override {
@@ -325,6 +326,6 @@ TEST(JavaMovement, WaterWaitsForTheWholeLegacySampleArea) {
         player.state.x = 15.5;
         player.actors.ctx().insert_or_assign(JavaTerrain{&pool});
         player.tick();
-        EXPECT_EQ(player.state.inWater, ready);
+        EXPECT_TRUE(player.state.inWater) << "chunk beside loaded: " << ready;
     }
 }
