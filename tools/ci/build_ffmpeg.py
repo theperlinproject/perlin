@@ -211,7 +211,9 @@ def configuration(a):
                 flags += ['--cpu=armv7-a', '--enable-neon']
             if a.sysroot:
                 flags += [f'--sysroot={a.sysroot}']
-            flags += ['--enable-mediacodec', '--enable-jni', '--enable-encoder=h264_mediacodec,hevc_mediacodec']
+            flags += ['--enable-mediacodec', '--enable-jni', '--enable-encoder=h264_mediacodec,hevc_mediacodec',
+                      # MediaCodec crops heights that are no multiple of 16, such as 1080, with these.
+                      '--enable-bsf=h264_metadata,hevc_metadata,extract_extradata']
         elif a.target == 'ios':
             flags += ['--target-os=darwin', '--enable-videotoolbox', '--enable-encoder=h264_videotoolbox,hevc_videotoolbox', '--enable-zlib']
             extra += ['-arch', 'arm64', '-isysroot', a.sysroot, f'-miphoneos-version-min={a.deployment}']

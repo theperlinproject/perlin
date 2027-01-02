@@ -101,6 +101,7 @@ class RecipeTests(unittest.TestCase):
             if arch != 'i686':
                 self.assertNotIn('--disable-x86asm', flags)
             self.assertIn('--enable-mediacodec', flags)
+            self.assertIn('--enable-bsf=h264_metadata,hevc_metadata,extract_extradata', flags)
 
     def test_android_arm_preserves_neon(self):
         for arch in ('arm64-v8a', 'armeabi-v7a'):
