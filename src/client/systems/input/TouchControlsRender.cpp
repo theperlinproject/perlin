@@ -255,43 +255,51 @@ namespace perlin {
             }
         };
 
-        void AppendAimRing(Mesh& ring, float centerX, float centerY, float shortAxis, float circleSize,
-                           float fill) {
-            const float radius = std::max(6.0f, 0.045f * shortAxis * circleSize);
-            const float thickness = std::max(2.0f, std::round(radius * 0.16f));
-            constexpr int segments = 48;
+        // The ring of the game around the finger, and the disc in it that grows while a block breaks.
+        constexpr int kRingSteps = 24;
+        constexpr float kRingInside = 0.95f;
+        constexpr float kRingAlpha = 0.8f, kRingAlphaAtNothing = 0.4f;
+        constexpr float kFadeInPerSecond = 1.2f, kFadeOutPerSecond = 2.4f;
+
+        // In pixels. The game stops at 140, which is its size on every phone of today.
+        float RingRadius(float pixelsPerInch) {
+            constexpr float finger = 12.0f / 25.4f / 3.0f, most = 40.0f, scale = 3.5f;
+            return std::min(pixelsPerInch * finger, most) * scale;
+        }
+
+        void AppendRing(Mesh& mesh, float x, float y, float radius, float disc, float alpha) {
             static const auto corners = [] {
-                constexpr float startAngle = -1.5707963f;
-                constexpr float fullTurn = 6.2831853f;
-                std::array<std::array<float, 2>, segments + 1> points;
-                for (int i = 0; i <= segments; i++) {
-                    const float angle = startAngle + fullTurn * static_cast<float>(i) / segments;
+                std::array<std::array<float, 2>, kRingSteps + 1> points;
+                for (int i = 0; i <= kRingSteps; i++) {
+                    const float angle = 6.2831853f * static_cast<float>(i) / kRingSteps;
                     points[i] = {std::cos(angle), std::sin(angle)};
                 }
                 return points;
             }();
-            ring.vertices.reserve(ring.vertices.size() + segments * 4);
-            ring.indices.reserve(ring.indices.size() + segments * 6);
-
-            const float trackWidth = std::max(1.0f, std::round(thickness * 0.4f));
-            for (int segment = 0; segment < segments; segment++) {
-                const float midpoint = (static_cast<float>(segment) + 0.5f) / segments;
-                const float stroke = midpoint <= fill ? thickness : trackWidth;
-                const auto [c0, s0] = corners[segment];
-                const auto [c1, s1] = corners[segment + 1];
-                const uint32_t base = static_cast<uint32_t>(ring.vertices.size());
-                const uint32_t white = Pack(1, 1, 1, 1);
-                ring.vertices.push_back({centerX + c0 * (radius - stroke), centerY + s0 * (radius - stroke),
-                                         0.0f, white, 0.25f, 0.5f});
-                ring.vertices.push_back(
-                    {centerX + c0 * radius, centerY + s0 * radius, 0.0f, white, 0.25f, 0.5f});
-                ring.vertices.push_back(
-                    {centerX + c1 * radius, centerY + s1 * radius, 0.0f, white, 0.25f, 0.5f});
-                ring.vertices.push_back({centerX + c1 * (radius - stroke), centerY + s1 * (radius - stroke),
-                                         0.0f, white, 0.25f, 0.5f});
-                for (uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u})
-                    ring.indices.push_back(base + i);
+            const uint32_t color = Pack(1, 1, 1, alpha);
+            const auto add = [&](const std::array<float, 2>& corner, float at) {
+                mesh.vertices.push_back({x + corner[0] * at, y + corner[1] * at, 0.0f, color, 0.25f, 0.5f});
+            };
+            const float inside = radius * kRingInside;
+            for (int i = 0; i < kRingSteps; i++) {
+                const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
+                add(corners[i], inside);
+                add(corners[i], radius);
+                add(corners[i + 1], radius);
+                add(corners[i + 1], inside);
+                for (uint32_t k : {0u, 1u, 2u, 0u, 2u, 3u})
+                    mesh.indices.push_back(base + k);
             }
+            if (disc <= 0)
+                return;
+            const float grown = inside * (0.5f + 0.5f * std::min(disc, 1.0f));
+            const uint32_t centre = static_cast<uint32_t>(mesh.vertices.size());
+            add({0, 0}, 0);
+            for (const auto& corner : corners)
+                add(corner, grown);
+            for (uint32_t i = 1; i <= kRingSteps; i++)
+                for (uint32_t k : {centre, centre + i, centre + i + 1})
+                    mesh.indices.push_back(k);
         }
 
         enum class TouchBlend { Premultiplied, Invert };
@@ -527,22 +535,27 @@ namespace perlin {
         const bool themed = discTexture;
         // The buttons hide with the HUD but still work. The one that brings it back stays.
         const bool buttonsHidden = state.hudHidden && !editing;
-        Mesh ring;
-        if (!editing && !buttonsHidden && state.interaction != kCrosshairInteraction && state.circle &&
-            aimFinger >= 0) {
-            for (const Finger& f : fingers) {
-                if (f.id != aimFinger || !f.aim)
-                    continue;
-                const float hold = std::max(0.05f, state.holdDelay);
-                const float progress =
-                    f.holding
-                        ? 1.0f
-                        : std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - f.downAt)
-                                             .count() /
-                                         hold,
-                                     0.0f, 1.0f);
-                const float fill = f.moved && !f.holding ? 0.0f : progress;
-                AppendAimRing(ring, f.lastX, f.lastY, u, state.circleSize, fill);
+        Mesh ringMesh;
+        {
+            const auto now = std::chrono::steady_clock::now();
+            const float passed =
+                std::clamp(std::chrono::duration<float>(now - ring.drawn).count(), 0.0f, 0.1f);
+            ring.drawn = now;
+            const Finger* finger = aimFinger >= 0 ? Find(aimFinger) : nullptr;
+            if (editing || buttonsHidden || !state.circle || state.interaction == kCrosshairInteraction) {
+                ring.shown = 0;
+            } else if (finger && finger->aim) {
+                ring.x = finger->lastX;
+                ring.y = finger->lastY;
+                ring.shown = std::min(ring.shown + passed * kFadeInPerSecond, 1.0f);
+            } else {
+                ring.shown = std::max(ring.shown - passed * kFadeOutPerSecond, 0.0f);
+            }
+            if (ring.shown > 0) {
+                const float alpha =
+                    state.breaking <= 0 && state.aimsAtNothing ? kRingAlphaAtNothing : kRingAlpha;
+                AppendRing(ringMesh, ring.x, ring.y, RingRadius(pixelsPerInch) * state.circleSize,
+                           state.breaking, alpha * ring.shown);
             }
         }
 
@@ -605,7 +618,7 @@ namespace perlin {
         if (cacheable && buttonsValid && buttonOwner == &renderer && visuals == renderedButtons) {
             lock.unlock();
             submitButtons();
-            SubmitMesh(renderer, ring, discTexture, TouchBlend::Invert);
+            SubmitMesh(renderer, ringMesh, discTexture, TouchBlend::Invert);
             return;
         }
 
@@ -974,6 +987,6 @@ namespace perlin {
         lock.unlock();
         if (pending)
             submitButtons();
-        SubmitMesh(renderer, ring, discTexture, TouchBlend::Invert);
+        SubmitMesh(renderer, ringMesh, discTexture, TouchBlend::Invert);
     }
 }

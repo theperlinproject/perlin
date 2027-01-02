@@ -211,20 +211,6 @@ TEST(TouchLook, TurnsEvenlyWhateverComesUnevenly) {
     }
 }
 
-TEST(TouchLook, TheStartOfASwipeIsNoJolt) {
-    using std::chrono::milliseconds;
-    const TouchLook::Clock::time_point start{std::chrono::seconds(100)};
-    TouchLook look;
-    look.catchUp({18, 0}, start);
-    float turned = 0;
-    for (int ms = 0; ms <= 80; ms += 8) {
-        const float step = look.take(start + milliseconds(ms)).x;
-        EXPECT_LT(step, 9) << "at " << ms << " ms";
-        turned += step;
-    }
-    EXPECT_NEAR(turned, 18, 0.01f);
-}
-
 TEST(TouchTimes, MovementsLeadToTheReportedPlace) {
     using namespace std::chrono_literals;
     platform::TouchTimes times;
@@ -362,11 +348,11 @@ TEST_F(TouchInputTest, MenuTapsAndCameraDrags) {
     controls.FingerMove(in, 4, 515, 300, 15, 0);
     float dx = 0, dy = 0;
     TakeLook(in, dx, dy);
-    EXPECT_EQ(dx, 0) << "tap jitter moves camera";
+    EXPECT_NEAR(dx, 15 * 0.55f, 0.01f) << "the camera waited for more movement";
     EXPECT_EQ(dy, 0);
     controls.FingerMove(in, 4, 520, 300, 5, 0);
     TakeLook(in, dx, dy);
-    EXPECT_EQ(dx, 11) << "camera drag dropped the motion before the tap threshold";
+    EXPECT_NEAR(dx, 5 * 0.55f, 0.01f);
     EXPECT_EQ(dy, 0);
     controls.FingerUp(in, 4, 520, 300);
     controls.FingerDown(in, 5, 500, 300);
@@ -438,6 +424,52 @@ TEST_F(TouchInputTest, TapsHoldsAndDragsInTheWorld) {
     t.FingerDown(in, 4, 500, 300);
     t.FingerUp(in, 4, 500, 300);
     EXPECT_EQ(in.TakeTouchTaps(), 0) << "crosshair mode taps world";
+}
+
+// A finger on the world follows the rules of the game.
+TEST_F(TouchInputTest, TheCameraTurnsFromTheFirstMovement) {
+    state.holdDelay = 0.05f;
+    touch.SetViewport(1000, 500);
+    touch.SetState(state);
+    input.SetCaptured(true);
+    touch.Update(input);
+    float dx = 0, dy = 0;
+    touch.FingerDown(input, 1, 600, 200);
+    touch.FingerMove(input, 1, 603, 200, 3, 0);
+    TakeLook(input, dx, dy);
+    EXPECT_GT(dx, 0) << "a small movement waited";
+    touch.FingerUp(input, 1, 603, 200);
+    EXPECT_EQ(input.TakeTouchTaps(), 1) << "a trembling finger is still a tap";
+
+    // Sideways 12.5 pixels of 1000 end the tap, upright it takes 25.
+    touch.FingerDown(input, 2, 600, 200);
+    touch.FingerMove(input, 2, 600, 220, 0, 20);
+    touch.FingerUp(input, 2, 600, 220);
+    EXPECT_EQ(input.TakeTouchTaps(), 1);
+    touch.FingerDown(input, 3, 600, 200);
+    touch.FingerMove(input, 3, 614, 200, 14, 0);
+    touch.FingerUp(input, 3, 614, 200);
+    EXPECT_EQ(input.TakeTouchTaps(), 0) << "a turn is no tap";
+
+    // There and back counts as well.
+    touch.FingerDown(input, 4, 600, 200);
+    touch.FingerMove(input, 4, 607, 200, 7, 0);
+    touch.FingerMove(input, 4, 600, 200, -7, 0);
+    touch.FingerUp(input, 4, 600, 200);
+    EXPECT_EQ(input.TakeTouchTaps(), 0);
+
+    touch.FingerDown(input, 5, 600, 200);
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    touch.Update(input);
+    ASSERT_TRUE(input.TouchHold());
+    TakeLook(input, dx, dy);
+    touch.FingerMove(input, 5, 700, 200, 100, 0);
+    TakeLook(input, dx, dy);
+    EXPECT_GT(dx, 0) << "the camera stands still while a block breaks";
+    EXPECT_TRUE(input.TouchHold()) << "turning let go of the block";
+    touch.FingerUp(input, 5, 700, 200);
+    EXPECT_FALSE(input.TouchHold());
+    EXPECT_EQ(input.TakeTouchTaps(), 0);
 }
 
 TEST_F(TouchInputTest, ButtonsFollowTheSafeArea) {

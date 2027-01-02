@@ -41,6 +41,8 @@ namespace perlin {
 
         void SetSafeInsets(float left, float top, float right, float bottom);
         void SetViewport(int width, int height);
+        // Of the screen, for what has the size of a finger.
+        void SetPixelsPerInch(float pixels);
         void SetState(const TouchState& state);
         void FingerDown(Input& input, int64_t id, float x, float y);
         void FingerMove(Input& input, int64_t id, float x, float y, float dx, float dy,
@@ -83,6 +85,7 @@ namespace perlin {
             float grabX = 0, grabY = 0;
             bool aim = false;
             bool holding = false;
+            float path = 0; // how far it turned the camera, see kTurnPath
             std::chrono::steady_clock::time_point downAt;
         };
 
@@ -139,6 +142,12 @@ namespace perlin {
         mutable std::mutex mutex;
         float insetLeft = 0, insetTop = 0, insetRight = 0, insetBottom = 0;
         int width = 0, height = 0;
+        float pixelsPerInch = 326;
+        // The ring around the finger. It fades in and out.
+        struct Ring {
+            float x = 0, y = 0, shown = 0;
+            std::chrono::steady_clock::time_point drawn{};
+        } ring;
         TouchState state;
         std::array<Layout, ButtonCount> layout{};
         std::array<bool, ButtonCount> down{};

@@ -288,6 +288,9 @@ namespace perlin {
         touchState.interaction = options.touchInteraction;
         touchState.circleSize = options.touchCircleSize;
         touchState.holdDelay = options.touchHoldDelay;
+        const auto breaking = localBreak();
+        touchState.breaking = breaking.active ? breaking.progress : 0;
+        touchState.aimsAtNothing = interaction.aimHit.kind == AimHit::Kind::None;
         touchState.dpadGap = options.touchDpadGap;
         touchState.debugButtons = options.touchDebugButtons;
         touchState.hudHidden = !options.showHud || !hudState.Shows(ui::HudElement::TouchControls);

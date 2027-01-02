@@ -340,7 +340,7 @@ namespace perlin {
         bool touchFloatingStick = false;
         int touchInteraction = 0;
         float touchCircleSize = 1.0f;
-        float touchHoldDelay = 0.3f;
+        float touchHoldDelay = 0.4f;
         float touchDpadGap = 0.12f;
         bool touchDebugButtons = true;
         bool touchLeftHanded = false;

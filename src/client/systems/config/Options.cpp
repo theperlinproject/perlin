@@ -65,7 +65,7 @@ namespace perlin {
     }
 
     namespace {
-        constexpr int kOptionsVersion = 9;
+        constexpr int kOptionsVersion = 10;
 
         // Version 7 moved four buttons to where the game has them. A player who moved one keeps them all.
         void TakeNewPadDefaults(KeyBindings& bindings) {
@@ -110,7 +110,7 @@ namespace perlin {
             bool touchFloatingStick = false;
             int touchInteraction = 0;
             float touchCircleSize = 1.0f;
-            float touchHoldDelay = 0.3f;
+            float touchHoldDelay = 0.4f;
             float touchDpadGap = 0.12f;
             bool touchDebugButtons = true;
             bool touchLeftHanded = false;
@@ -697,7 +697,10 @@ namespace perlin {
         o.touchCircleSize =
             std::isfinite(extra.touchCircleSize) ? std::clamp(extra.touchCircleSize, 0.3f, 3.0f) : 1.0f;
         o.touchHoldDelay =
-            std::isfinite(extra.touchHoldDelay) ? std::clamp(extra.touchHoldDelay, 0.1f, 1.0f) : 0.3f;
+            std::isfinite(extra.touchHoldDelay) ? std::clamp(extra.touchHoldDelay, 0.1f, 1.0f) : 0.4f;
+        // Version 10 took the time of the game. Older files hold the old default, not a choice.
+        if (stored.version < 10 && o.touchHoldDelay == 0.3f)
+            o.touchHoldDelay = 0.4f;
         o.touchDpadGap =
             std::isfinite(extra.touchDpadGap) ? std::clamp(extra.touchDpadGap, 0.0f, 0.5f) : 0.12f;
         o.touchDebugButtons = extra.touchDebugButtons;

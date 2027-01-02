@@ -32,11 +32,6 @@ namespace perlin {
             lastSample = end;
         }
 
-        // The start of a swipe comes in one piece once it is no tap any more. It must not come as a jolt.
-        void catchUp(Delta motion, Clock::time_point at) {
-            pending.push_back({Ms(at), Ms(at) + kCatchUp, motion});
-        }
-
         Delta take(Clock::time_point now) {
             const double shown = Tick(Ms(now)) - delay;
             Delta out;
@@ -65,7 +60,7 @@ namespace perlin {
 
     private:
         // All in milliseconds.
-        static constexpr double kLongestGap = 60, kLongestDelay = 28, kFirstSample = 8, kCatchUp = 30;
+        static constexpr double kLongestGap = 60, kLongestDelay = 28, kFirstSample = 8;
         static constexpr double kLearning = 1.0 / 16, kClockCorrection = 1.0 / 8;
 
         struct Sample {

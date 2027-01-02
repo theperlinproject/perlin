@@ -71,10 +71,6 @@ namespace perlin {
             std::lock_guard lock(lookMutex);
             touchLook.add({dx, dy}, at, std::chrono::steady_clock::now());
         }
-        void OnTouchLookStart(float dx, float dy, std::chrono::steady_clock::time_point at) {
-            std::lock_guard lock(lookMutex);
-            touchLook.catchUp({dx, dy}, at);
-        }
         void TakeLook(float& dx, float& dy,
                       std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) {
             std::lock_guard lock(lookMutex);

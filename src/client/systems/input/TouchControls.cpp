@@ -29,6 +29,11 @@ namespace perlin {
         constexpr float kDeadZone = 0.22f;
         constexpr float kDirectionThreshold = 0.38f;
         constexpr float kSprintZone = 0.85f;
+        // The rules of the game for a finger on the world. Until it turned the camera for this part of the width
+        // of the screen it can still tap or hold. Sideways counts twice as much as up and down, as in the turn.
+        constexpr float kTurnPath = 0.05f;
+        constexpr float kPathSideways = 4.0f, kPathUpright = 2.0f;
+        constexpr float kLongestTap = 0.25f; // seconds
         constexpr float kLookScale = 0.55f;
         constexpr float kTapSlop = 18.0f;
         constexpr float kScrollStep = 36.0f;
@@ -44,13 +49,9 @@ namespace perlin {
                               y / static_cast<float>(std::max(1, height)), kAimForever);
         }
 
-        void ApplyLookDelta(Input& input, const TouchState& state, float dx, float dy, Clock::time_point at,
-                            bool start = false) {
+        void ApplyLookDelta(Input& input, const TouchState& state, float dx, float dy, Clock::time_point at) {
             const float scale = kLookScale * state.sensitivity, y = state.invertY ? -dy : dy;
-            if (start)
-                input.OnTouchLookStart(dx * scale, y * scale, at);
-            else
-                input.OnTouchLook(dx * scale, y * scale, at);
+            input.OnTouchLook(dx * scale, y * scale, at);
         }
 
         void DropTap(Input& input) {
@@ -95,6 +96,11 @@ namespace perlin {
         width = w;
         height = h;
         BuildLayout();
+    }
+
+    void TouchControls::SetPixelsPerInch(float pixels) {
+        std::lock_guard lock(mutex);
+        pixelsPerInch = pixels;
     }
 
     void TouchControls::SetState(const TouchState& s) {
@@ -828,8 +834,12 @@ namespace perlin {
             return;
         const bool wasMoved = f->moved;
         const float fromStartX = x - f->startX, fromStartY = y - f->startY;
-        if (fromStartX * fromStartX + fromStartY * fromStartY > kTapSlop * kTapSlop)
+        if (f->aim) {
+            f->path += std::hypot(kPathSideways * dx, kPathUpright * dy);
+            f->moved = f->path >= kTurnPath * static_cast<float>(width);
+        } else if (fromStartX * fromStartX + fromStartY * fromStartY > kTapSlop * kTapSlop) {
             f->moved = true;
+        }
         f->lastX = x;
         f->lastY = y;
         switch (f->role) {
@@ -875,13 +885,9 @@ namespace perlin {
             SlideButton(input, *f, x, y);
             break;
         case Role::Look:
-            if (f->aim) {
+            // The camera turns from the first movement, also while the finger breaks a block.
+            if (f->aim)
                 SetFingerAim(input, x, y, width, height);
-                if (f->holding || !f->moved)
-                    break;
-                if (!wasMoved && CameraFinger() == f)
-                    ApplyLookDelta(input, state, fromStartX - dx, fromStartY - dy, at, true);
-            }
             if (CameraFinger() == f)
                 ApplyLookDelta(input, state, dx, dy, at);
             break;
@@ -937,7 +943,8 @@ namespace perlin {
             break;
         case Role::Look:
             if (f->aim && aimFinger == id)
-                EndAim(input, !f->moved);
+                EndAim(input, !f->moved && std::chrono::duration<float>(Clock::now() - f->downAt).count() <
+                                               std::min(kLongestTap, state.holdDelay));
             break;
         default:
             break;

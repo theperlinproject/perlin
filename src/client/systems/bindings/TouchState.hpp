@@ -42,7 +42,9 @@ namespace perlin {
         bool floatingStick = false;
         int interaction = 0;
         float circleSize = 1.0f;
-        float holdDelay = 0.3f;
+        float holdDelay = 0.4f;
+        float breaking = 0;         // progress of the block that the player breaks, 0 to 1
+        bool aimsAtNothing = false; // neither a block nor an entity within reach
         float dpadGap = 0.12f;
         bool debugButtons = true;
         bool hudHidden = false;

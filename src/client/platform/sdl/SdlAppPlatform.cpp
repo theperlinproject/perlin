@@ -635,6 +635,14 @@ void AppPlatform_SDL::SyncWindowMetrics(bool force) {
 #endif
         return;
     }
+#if defined(PERLIN_IOS)
+    constexpr float pointsPerInch = 163;
+#elif defined(PERLIN_MOBILE)
+    constexpr float pointsPerInch = 160;
+#else
+    constexpr float pointsPerInch = 96;
+#endif
+    touch.SetPixelsPerInch(pointsPerInch * next.contentScale);
 #ifdef PERLIN_MOBILE
     SDL_Rect safe{};
     if (SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0 && safe.x >= 0 && safe.y >= 0 &&
