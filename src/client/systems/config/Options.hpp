@@ -331,6 +331,8 @@ namespace perlin {
         static constexpr float kMinMouseSensitivity = 0.005f;
         // The pointer that a gamepad moves in menus. What it points at is lit either way.
         bool padHideCursor = false;
+        static constexpr float kMaxPadCursorSensitivity = 2.0f;
+        float padCursorSensitivity = 1.0f;
         static constexpr float kMinTouchSensitivity = 0.1f, kMaxTouchSensitivity = 10.0f;
         float touchSensitivity = 1.0f;
         float touchScale = 1.0f;

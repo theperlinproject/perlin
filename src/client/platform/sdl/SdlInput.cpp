@@ -342,13 +342,24 @@ void AppPlatform_SDL::StepPointer(perlin::Input& input, int code) {
     const float step = pitch > 0.0f ? pitch : PointerStep();
     const float dx = code == perlin::Pad::DpadLeft ? -step : code == perlin::Pad::DpadRight ? step : 0.0f;
     const float dy = code == perlin::Pad::DpadUp ? -step : code == perlin::Pad::DpadDown ? step : 0.0f;
-    if (virtualPointer) {
+    NudgePointer(dx, dy);
+}
+
+void AppPlatform_SDL::NudgePointer(float dx, float dy) {
+    if (virtualPointer || tvMode) {
         MovePointer(dx, dy);
         return;
     }
+    pointerRestX += dx / windowMetrics.X(1.0f);
+    pointerRestY += dy / windowMetrics.Y(1.0f);
+    const float wholeX = std::trunc(pointerRestX), wholeY = std::trunc(pointerRestY);
+    if (wholeX == 0.0f && wholeY == 0.0f)
+        return;
+    pointerRestX -= wholeX;
+    pointerRestY -= wholeY;
     float x = 0, y = 0;
     SDL_GetMouseState(&x, &y);
-    SDL_WarpMouseInWindow(window, x + dx / windowMetrics.X(1.0f), y + dy / windowMetrics.Y(1.0f));
+    SDL_WarpMouseInWindow(window, x + wholeX, y + wholeY);
 }
 
 void AppPlatform_SDL::SyncPadCursor(const perlin::Input& input) {
@@ -954,20 +965,19 @@ void AppPlatform_SDL::PumpGamepad() {
         ReleasePadButtons(in);
         in.SetPadMove(0, 0);
         in.SetPadLook(0, 0);
-        const float pointerAxisX = applyDeadzone(leftX), pointerAxisY = applyDeadzone(leftY);
-        if (pointerAxisX != 0.0f || pointerAxisY != 0.0f) {
-            if (virtualPointer || tvMode) {
-                const float speed = perlin::display::PointerSpeed(elapsedSeconds, FramebufferExtent().height);
-                MovePointer(pointerAxisX * std::fabs(pointerAxisX) * speed,
-                            pointerAxisY * std::fabs(pointerAxisY) * speed);
-            } else {
-                float x = 0, y = 0;
-                SDL_GetMouseState(&x, &y);
-                const float speed = perlin::display::PointerSpeed(elapsedSeconds, FramebufferExtent().height);
-                SDL_WarpMouseInWindow(
-                    window, x + pointerAxisX * std::fabs(pointerAxisX) * speed / windowMetrics.X(1.0f),
-                    y + pointerAxisY * std::fabs(pointerAxisY) * speed / windowMetrics.Y(1.0f));
+        const float stickX = applyDeadzone(leftX), stickY = applyDeadzone(leftY);
+        if (in.HidesPadCursor()) {
+            if (const auto step = padSteps.update(stickX, stickY, elapsedSeconds)) {
+                using Step = perlin::input::MenuStep;
+                StepPointer(in, *step == Step::Up     ? perlin::Pad::DpadUp
+                                : *step == Step::Down ? perlin::Pad::DpadDown
+                                : *step == Step::Left ? perlin::Pad::DpadLeft
+                                                      : perlin::Pad::DpadRight);
             }
+        } else {
+            const auto travel = padPointer.move(stickX, stickY, in.PadCursorSensitivity(), elapsedSeconds);
+            if (travel.x != 0.0f || travel.y != 0.0f)
+                NudgePointer(travel.x * in.GuiUnit(), travel.y * in.GuiUnit());
         }
         padScroll += -applyDeadzone(rightY) * elapsedSeconds * scrollStepsPerSecond;
         if (std::fabs(padScroll) >= 1.0f) {

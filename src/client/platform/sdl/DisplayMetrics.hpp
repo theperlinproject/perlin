@@ -40,14 +40,6 @@ namespace perlin::display {
                                          : value;
     }
 
-    constexpr float PointerSpeed(float seconds, int framebufferHeight) {
-        constexpr int referenceHeight = 720;
-        constexpr float referencePixelsPerSecond = 980.0f;
-        return referencePixelsPerSecond * seconds *
-               static_cast<float>(framebufferHeight > 0 ? framebufferHeight : referenceHeight) /
-               static_cast<float>(referenceHeight);
-    }
-
     struct Metrics {
         Extent logical;
         Extent pixels;

@@ -814,6 +814,7 @@ namespace perlin::screen {
             o.padInvertY = saved.padInvertY;
             o.padVibration = saved.padVibration;
             o.padHideCursor = saved.padHideCursor;
+            o.padCursorSensitivity = saved.padCursorSensitivity;
             break;
         case Page::Touch:
             o.touchSensitivity = saved.touchSensitivity;

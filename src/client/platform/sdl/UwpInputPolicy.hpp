@@ -10,7 +10,4 @@ namespace perlin::uwp {
     constexpr float PixelCoordinate(float value, int logical, int pixels) {
         return display::PixelCoordinate(value, logical, pixels);
     }
-    constexpr float PointerSpeed(float seconds, int framebufferHeight) {
-        return display::PointerSpeed(seconds, framebufferHeight);
-    }
 }

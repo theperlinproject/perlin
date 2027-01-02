@@ -22,8 +22,4 @@ TEST(UwpInputPolicy, PointerCapture) {
     EXPECT_EQ(PixelCoordinate(640, 1280, 3840), 1920) << "4K horizontal mapping";
     EXPECT_EQ(PixelCoordinate(360, 720, 1440), 720) << "1440p vertical mapping";
     EXPECT_EQ(PixelCoordinate(10, 0, 2160), 10) << "invalid logical size";
-    EXPECT_EQ(PointerSpeed(1, 2160), 3 * PointerSpeed(1, 720)) << "controller speed scales by display extent";
-    EXPECT_EQ(PointerSpeed(1, 720), 980.0f) << "reference controller speed";
-    EXPECT_EQ(PointerSpeed(0.5f, 0), 490.0f) << "invalid framebuffer height uses the reference height";
-    EXPECT_EQ(PointerSpeed(0.5f, -1), 490.0f);
 }

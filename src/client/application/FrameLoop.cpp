@@ -508,6 +508,9 @@ namespace perlin {
 
         input.SetPadDeadzone(options.padDeadzone);
         input.SetHidePadCursor(options.padHideCursor);
+        input.SetPadCursorSensitivity(options.padCursorSensitivity);
+        if (hud)
+            input.SetGuiUnit(hud->Unit());
         controlBridge.Poll(ControlContext());
         auto& mouseMods = mods::ModManager::Instance();
         inputManager.SetPluginGrab(mouseMods.GrabsMouse(), mouseMods.GrabsKeyboard());

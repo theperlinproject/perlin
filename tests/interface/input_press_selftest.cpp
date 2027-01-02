@@ -2,6 +2,7 @@
 #include "client/systems/config/Options.hpp"
 #include "client/systems/input/Input.hpp"
 #include "client/systems/input/InputManager.hpp"
+#include "client/systems/input/MenuStick.hpp"
 
 #include "util/EnvVar.hpp"
 #include "util/Paths.hpp"
@@ -694,5 +695,32 @@ namespace {
         input.StepPadTab(1);
         EXPECT_EQ(input.TakePadTabs(), 2);
         EXPECT_EQ(input.TakePadTabs(), 0);
+    }
+
+    TEST(MenuStick, ThePointerSpeedsUp) {
+        input::MenuPointer pointer;
+        EXPECT_FLOAT_EQ(pointer.move(1, 0, 1.0f, 0.1f).x, 5.2f) << "a fifth of the speed after 0.1 s";
+        for (int i = 0; i < 4; ++i)
+            pointer.move(1, 0, 1.0f, 0.1f);
+        EXPECT_FLOAT_EQ(pointer.move(1, 0, 1.0f, 0.1f).x, 26.0f);
+        EXPECT_FLOAT_EQ(pointer.move(0, -0.5f, 1.0f, 0.1f).y, -6.5f);
+        EXPECT_FLOAT_EQ(pointer.move(0, 0, 1.0f, 0.1f).x, 0.0f);
+        EXPECT_FLOAT_EQ(pointer.move(1, 0, 1.0f, 0.1f).x, 5.2f) << "and starts again after a rest";
+        EXPECT_FLOAT_EQ(pointer.move(1, 0, 0.0f, 0.1f).x, 0.0f);
+    }
+
+    TEST(MenuStick, WithoutAPointerItSteps) {
+        using Step = input::MenuStep;
+        input::MenuSteps steps;
+        EXPECT_FALSE(steps.update(0.2f, 0, 0.01f));
+        EXPECT_EQ(steps.update(0.4f, 0.1f, 0.01f), Step::Right);
+        EXPECT_FALSE(steps.update(0.4f, 0, 1.0f)) << "a light push does not repeat";
+        EXPECT_EQ(steps.update(0, -0.9f, 0.01f), Step::Up);
+        EXPECT_FALSE(steps.update(0, -0.9f, 0.2f));
+        EXPECT_EQ(steps.update(0, -0.9f, 0.06f), Step::Up);
+        EXPECT_FALSE(steps.update(0, -0.9f, 0.05f));
+        EXPECT_EQ(steps.update(0, -0.9f, 0.05f), Step::Up);
+        steps.update(0, 0, 0.01f);
+        EXPECT_EQ(steps.update(0, 0.9f, 0.01f), Step::Down);
     }
 }

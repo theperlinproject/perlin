@@ -7,6 +7,7 @@
 #include "client/platform/sdl/ExportWindow.hpp"
 #include "client/platform/sdl/SdlDevices.hpp"
 #include "client/systems/input/Input.hpp"
+#include "client/systems/input/MenuStick.hpp"
 #include "client/platform/sdl/CursorCapturePolicy.hpp"
 #include "client/platform/sdl/DisplayMetrics.hpp"
 #include "client/platform/sdl/AndroidSurfaceState.hpp"
@@ -94,10 +95,15 @@ private:
     void PressPadClick(perlin::Input& input, int code);
     void ReleasePadClick(perlin::Input& input);
     void StepPointer(perlin::Input& input, int code);
+    void NudgePointer(float dx, float dy);
     void SyncPadCursor(const perlin::Input& input);
     void ReleasePadButtons(perlin::Input& input);
     std::chrono::steady_clock::time_point padLast;
     float padScroll = 0.0f;
+    // The system keeps the pointer on whole pixels.
+    float pointerRestX = 0.0f, pointerRestY = 0.0f;
+    perlin::input::MenuPointer padPointer;
+    perlin::input::MenuSteps padSteps;
     void SetClipboard(const std::string& text) override;
     std::string GetClipboard() override;
     double DisplayRefreshHz() override;

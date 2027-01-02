@@ -183,6 +183,7 @@ namespace perlin::mods {
         real("zoom.scrollStep", options.zoom.scrollStep, 0.0f, 0.9f);
         real("zoom.level", options.zoom.level, options.zoom.minLevel, options.zoom.maxLevel);
         real("padDeadzone", options.padDeadzone, 0.0f, 0.6f);
+        real("padCursorSensitivity", options.padCursorSensitivity, 0.0f, Options::kMaxPadCursorSensitivity);
         real("touchScale", options.touchScale, 0.5f, 1.8f);
         real("touchOpacity", options.touchOpacity, 0.2f, 1.0f);
         real("touchCircleSize", options.touchCircleSize, 0.3f, 3.0f);

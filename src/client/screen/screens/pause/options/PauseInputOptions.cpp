@@ -100,6 +100,13 @@ namespace perlin::screen {
             m.Toggle("Invert Look Y", services.options.padInvertY);
             m.Toggle("Vibration", services.options.padVibration);
             m.Toggle("Hide Controller Cursor", services.options.padHideCursor);
+            m.Slider(
+                "Cursor Sensitivity", Percent(services.options.padCursorSensitivity),
+                services.options.padCursorSensitivity / Options::kMaxPadCursorSensitivity, [this](float f) {
+                    services.options.padCursorSensitivity =
+                        std::round(std::clamp(f, 0.0f, 1.0f) * Options::kMaxPadCursorSensitivity * 100.0f) /
+                        100.0f;
+                });
             bindsRow("Controller Binds...", 1);
         } else {
             m.TouchSensitivitySlider(services.options.touchSensitivity);

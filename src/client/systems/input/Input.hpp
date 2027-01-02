@@ -144,6 +144,19 @@ namespace perlin {
         bool HidesPadCursor() const {
             return hidePadCursor && ActiveDevice() == InputDevice::Gamepad;
         }
+        void SetPadCursorSensitivity(float v) {
+            padCursorSensitivity = v;
+        }
+        float PadCursorSensitivity() const {
+            return padCursorSensitivity;
+        }
+        // Framebuffer pixels per GUI unit.
+        void SetGuiUnit(float pixels) {
+            guiUnit = pixels;
+        }
+        float GuiUnit() const {
+            return guiUnit;
+        }
         void SetPadCapture(bool on) {
             padCapture = on;
         }
@@ -453,7 +466,7 @@ namespace perlin {
         std::atomic<float> padLookX{0}, padLookY{0};
         std::atomic<bool> padConnected{false};
         std::atomic<bool> padCapture{false};
-        std::atomic<float> padDeadzone{0.0f};
+        std::atomic<float> padDeadzone{0.0f}, padCursorSensitivity{1.0f}, guiUnit{1.0f};
         std::atomic<float> mouseX{0}, mouseY{0};
         // One mouse event moves both axes; the mutex keeps them in the same frame.
         std::mutex lookMutex;
