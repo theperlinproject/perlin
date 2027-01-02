@@ -29,6 +29,10 @@ if(PERLIN_ANDROID_ARM32)
     target_compile_definitions(wasm3_core PRIVATE d_m3GuardedMemory=0
         d_m3MaxLinearMemoryPages=4096 d_m3MaxNativeStack=524288)
 endif()
+if(PERLIN_IOS)
+    # A guarded memory reserves 8 GiB of addresses. An iOS process only has a few, and the GPU needs them.
+    target_compile_definitions(wasm3_core PRIVATE d_m3GuardedMemory=0)
+endif()
 if(_perlin_wasm_checked_dispatch)
     target_compile_definitions(wasm3_core PRIVATE M3_HAS_TAIL_CALL=0 d_m3CanTailCall=0 d_m3PreloadNextOp=0)
     # LLVM/NDK ARMv7 cannot lower all of wasm3's mandatory tail calls.
