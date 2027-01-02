@@ -236,6 +236,20 @@ TEST(ActorLerp, ItemsFollowTheirPath) {
     EXPECT_NEAR(Get(t, 3).prevPos.x, 0, 1e-9);
 }
 
+TEST(ActorLerp, ItemsKeepTheirHeightWhenTheyAreMoved) {
+    using Kind = EntityTracker::MoveKind;
+    EntityTracker t;
+    t.AddItem(3, 3, {0, 5, 0}, "minecraft:stone", 1, 0, 0, false);
+    t.SetMotion(3, {0, 0, 0});
+    t.Move(3, {0.5, 5.125, 0}, 0, 0, 0, true, Kind::Lerp);
+    t.TickInterpolation();
+    EXPECT_NEAR(Get(t, 3).pos.y, 5, 1e-9);
+    const double y = 6.125;
+    t.MoveDelta(3, nullptr, &y, nullptr, nullptr, nullptr, nullptr, true, false, 1, false);
+    t.TickInterpolation();
+    EXPECT_NEAR(Get(t, 3).pos.y, 6, 1e-9);
+}
+
 TEST(ActorLerp, SnapshotsMoveCollectedItems) {
     EntityTracker t;
     t.AddEntity(1, 1, "minecraft:zombie", {4, 0, 0}, 0, 0, 0, 0, 1, 0, 0, 0);

@@ -734,7 +734,10 @@ namespace perlin::entity {
         }
         SetPackLightAt(centre, in);
         itemRenderer->SetPackEntity(e.type.c_str());
+        if (!tnt)
+            itemRenderer->SetTerrainFaces(in.terrainFaces);
         itemRenderer->DrawWorldBlock(item, v.pos, scale, light, whiteFlash);
+        itemRenderer->SetTerrainFaces({});
         itemRenderer->SetPackEntity(nullptr);
         itemRenderer->SetPackLight(-1, -1);
         drawn++;

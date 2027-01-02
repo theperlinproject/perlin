@@ -306,7 +306,15 @@ namespace perlin {
         game.OnPartial<TextPacket>([&game](const TextPacket& t) {
             if (t.type == TextPacketType::Tip) {
                 game.ServerUi().titleText.SetTip(t.message, TitleTextState::Clock::now());
-            } else if (t.type == TextPacketType::Popup || t.type == TextPacketType::JukeboxPopup) {
+            } else if (t.type == TextPacketType::JukeboxPopup) {
+                // Packs take this text apart, so it is changed only when it names a translation.
+                game.ServerUi().titleText.SetJukebox(
+                    t.needsTranslation
+                        ? ui::FormatTextPacket(static_cast<int>(TextPacketType::Translation), true, {},
+                                               t.message, t.parameters)
+                        : t.message,
+                    TitleTextState::Clock::now());
+            } else if (t.type == TextPacketType::Popup) {
                 game.ServerUi().titleText.SetAction(t.message, TitleTextState::Clock::now());
             }
         });

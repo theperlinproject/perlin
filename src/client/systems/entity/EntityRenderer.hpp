@@ -33,6 +33,7 @@
 #include <utility>
 #include <vector>
 #include "util/BoundedVectorPool.hpp"
+#include "world/level/Dimension.hpp"
 
 namespace perlin {
     class BlockRegistry;
@@ -292,6 +293,8 @@ namespace perlin::entity {
             float lineWidthPx = 2.5f;
             bool bedrockOutline = false;
             bool bedrockStyle = false;
+            // Blocks in motion are as dark as the terrain of this dimension.
+            Dimension terrainFaces = Dimension::Overworld;
             bool upscaledOutline = false;
             glm::dvec3 outlineLo{0.0}, outlineHi{0.0};
             std::vector<std::pair<glm::dvec3, glm::dvec3>> outlineShape;

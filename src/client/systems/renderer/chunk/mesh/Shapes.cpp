@@ -794,6 +794,11 @@ namespace perlin::mesh_detail {
             tile = PickTile(app->varTop, app->top, static_cast<uint32_t>(y) & 3u);
             tex = &app->texTop;
         }
+        if (gi.vineTextures && app->bottom &&
+            IsVineTip(gi.vine, GeomFor(cache.Get(x, y + 1, z)).vine, GeomFor(cache.Get(x, y - 1, z)).vine)) {
+            tile = app->bottom;
+            tex = &app->texBottom;
+        }
         const bool nativePlant = gi.plant != PlantPlacement::None && UsesBedrockStyle(terrainLighting);
         if (gi.dblPlant) {
             if (nativePlant && !gi.upper && app->bottom) {
@@ -818,7 +823,7 @@ namespace perlin::mesh_detail {
         }
         float u0, v0uv, u1, v1uv;
         BlockLibrary::TileUV(tile, u0, v0uv, u1, v1uv);
-        if (!nativePlant && !gi.kelp && ((bhash >> 3) & 1)) {
+        if (!nativePlant && !gi.kelp && !gi.vineTextures && ((bhash >> 3) & 1)) {
             float t = u0;
             u0 = u1;
             u1 = t;

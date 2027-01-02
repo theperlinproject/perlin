@@ -56,6 +56,8 @@ namespace perlin::mesh_detail {
                             g.fireConn |= static_cast<uint8_t>(1u << c);
                 }
                 g.kelp = nm == "minecraft:kelp" || nm == "minecraft:kelp_plant";
+                g.vine = VineFamilyOf(nm);
+                g.vineTextures = g.vine != VineFamily::None && !nm.ends_with("_with_berries");
                 g.grassPlant = JavaGrassPlant(nm);
                 g.plant = BedrockPlant(nm);
                 g.grass = JavaGrassBlock(nm) || g.grassPlant;
@@ -369,7 +371,8 @@ namespace perlin::mesh_detail {
                 layeredGrass = app->shape == BlockAppearance::Shape::Cube && app->top && app->side &&
                                app->bottom && app->overlayTile && app->overlayFrac > 0;
             }
-            if (!geo && !layeredGrass && !geometry.kelp && library->Models().Loaded()) {
+            if (!geo && !layeredGrass && !geometry.kelp && !geometry.vineTextures &&
+                library->Models().Loaded()) {
                 const BlockRegistry& pal = BlockRegistry::Instance();
                 geo = library->Models().Find(pal.Hash(id));
                 if (!geo)
