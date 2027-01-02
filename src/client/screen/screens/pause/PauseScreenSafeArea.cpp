@@ -26,7 +26,7 @@ namespace perlin::screen {
         }
         if (safeAreaDrag >= 0)
             safe_area::Set(area, safeAreaDrag, page.ValueAt(x));
-        SubmitPackOverlay(f.hud, page.Draw(area), "safe area");
+        SubmitPackOverlay(f.hud, page.Draw(area, page.RowAt(x, y), safeAreaDrag), "safe area");
         overlay.MouseMove(x, y);
         f.hud.UpdateOverlay(f.fbW, f.fbH, services.options.guiScale);
         const bool clicked = !f.down && leftDown && f.clickReady && safeAreaReady;

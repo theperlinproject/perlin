@@ -1,6 +1,7 @@
 #include "SafeAreaPage.hpp"
 
 #include "client/systems/i18n/Lang.hpp"
+#include "client/ui/PanelParts.hpp"
 #include "client/ui/PanelText.hpp"
 #include "client/ui/SceneKit.hpp"
 
@@ -9,17 +10,15 @@
 
 namespace perlin::screen::safe_area {
     namespace {
-        constexpr int kSliderHeight = 20;
-        constexpr int kKnobCentre = 5, kKnobTravel = 10; // see ui::kit::Slider
-        constexpr float kMark = 19;
+        constexpr int kHeading = 28, kSentence = 24, kFooter = 32;
 
         std::string Shown(const SafeArea& area, int row) {
             const float values[RowCount] = {std::min(area.width, area.height), area.width, area.height,
                                             area.right, area.down};
             char text[16];
-            std::snprintf(text, sizeof text, "%.1f", static_cast<double>(values[row]) * 100);
+            std::snprintf(text, sizeof text, "%.1f%%", static_cast<double>(values[row]) * 100);
             const std::string shown = text;
-            return shown == "-0.0" ? "0.0" : shown;
+            return shown == "-0.0%" ? "0.0%" : shown;
         }
 
         std::string Name(int row) {
@@ -35,6 +34,22 @@ namespace perlin::screen::safe_area {
             default:
                 return i18n::TrOr("options.screenPositionY", "Vertical Screen Position");
             }
+        }
+    }
+
+    namespace {
+        // Two bars that meet in the corner (x, y) and point to the middle of the screen.
+        void Corner(ui::SceneBuilder& b, float x, float y, float right, float down) {
+            constexpr float size = 18, thick = 4;
+            const auto bar = [&](float w, float h, float inset, const char* color, const char* id) {
+                const float left = right > 0 ? x : x - w, top = down > 0 ? y : y - h;
+                ui::kit::Rect(b, left + inset, top + inset, w - 2 * inset, h - 2 * inset, color, "auto", {},
+                              id);
+            };
+            bar(size, thick, 0, "#08090b", Page::kCorner);
+            bar(thick, size, 0, "#08090b", "");
+            bar(size, thick, 1, "#ffffff", "");
+            bar(thick, size, 1, "#ffffff", "");
         }
     }
 
@@ -69,82 +84,89 @@ namespace perlin::screen::safe_area {
     }
 
     Page::Page(int guiW, int guiH) : guiW(guiW), guiH(guiH) {
-        const int rows = kTop + 4 + RowCount * kStep + kBottom;
-        constexpr int sentence = 24;
-        explains = rows + sentence + 8 <= guiH;
-        height = rows + (explains ? sentence : 0);
-        x = (guiW - kDialogW) / 2;
+        step = std::clamp((guiH - kHeading - kFooter) / RowCount, 20, 26);
+        const int rows = kHeading + RowCount * step + kFooter;
+        explains = rows + kSentence + 8 <= guiH;
+        width = std::min(264, guiW - 8);
+        height = rows + (explains ? kSentence : 0);
+        x = (guiW - width) / 2;
         y = std::max(0, (guiH - height) / 2);
     }
 
+    int Page::RowY(int row) const {
+        return y + kHeading + (explains ? kSentence : 0) + row * step;
+    }
+
     int Page::RowAt(float px, float py) const {
-        if (px < static_cast<float>(RowX()) || px >= static_cast<float>(RowX() + RowWidth()))
+        if (px < static_cast<float>(x) || px >= static_cast<float>(x + width))
             return -1;
         for (int row = 0; row < RowCount; ++row)
-            if (py >= static_cast<float>(RowY(row)) && py < static_cast<float>(RowY(row) + kSliderHeight))
+            if (py >= static_cast<float>(RowY(row)) && py < static_cast<float>(RowY(row) + step))
                 return row;
         return -1;
     }
 
     float Page::ValueAt(float px) const {
-        return std::clamp((px - static_cast<float>(RowX() + kKnobCentre)) /
-                              static_cast<float>(RowWidth() - kKnobTravel),
+        return std::clamp((px - static_cast<float>(RowX()) - kKnob * 0.5f) /
+                              static_cast<float>(RowWidth() - kKnob),
                           0.0f, 1.0f);
     }
 
-    ui::SceneDoc Page::Draw(const SafeArea& area) const {
+    float Page::KnobX(float value) const {
+        return static_cast<float>(RowX()) + kKnob * 0.5f + value * static_cast<float>(RowWidth() - kKnob);
+    }
+
+    ui::SceneDoc Page::Draw(const SafeArea& area, int hover, int held) const {
         namespace kit = ui::kit;
+        namespace parts = ui::panel_parts;
+        using ui::panel_text::Text;
         ui::SceneDoc doc;
         doc.scene.theme = ui::Theme::Options;
         ui::SceneBuilder b(doc.scene.nodes);
         const float w = static_cast<float>(guiW), h = static_cast<float>(guiH);
-        kit::Dim(b, w, h, 90);
+        kit::Dim(b, w, h, 122);
 
         const float left = (1 - area.width + area.right) * 0.5f * w;
-        const float right = w - (1 - area.width - area.right) * 0.5f * w - kMark;
+        const float right = w - (1 - area.width - area.right) * 0.5f * w;
         const float top = (1 - area.height + area.down) * 0.5f * h;
-        const float bottom = h - (1 - area.height - area.down) * 0.5f * h - kMark;
-        kit::Image(b, left, top, kMark, kMark, "textures/ui/photo_corner_tl", "3");
-        kit::Image(b, right, top, kMark, kMark, "textures/ui/photo_corner_tr", "3");
-        kit::Image(b, left, bottom, kMark, kMark, "textures/ui/photo_corner_bl", "3");
-        kit::Image(b, right, bottom, kMark, kMark, "textures/ui/photo_corner_br", "3");
+        const float bottom = h - (1 - area.height - area.down) * 0.5f * h;
+        Corner(b, left, top, 1, 1);
+        Corner(b, right, top, -1, 1);
+        Corner(b, left, bottom, 1, -1);
+        Corner(b, right, bottom, -1, -1);
 
+        // The frame, the heading and the controls of the settings.
         const float dx = static_cast<float>(x), dy = static_cast<float>(y);
-        // The middle of the frame is open. The darker ground keeps the text readable on a bright sky.
-        kit::Rect(b, dx + 8, dy + kTop, kDialogW - 16, static_cast<float>(height - kTop - kBottom),
-                  "#00000080", "3");
-        auto& frame = kit::Image(b, dx, dy, kDialogW, static_cast<float>(height),
-                                 "textures/ui/dialog_background_hollow_2", "4");
-        frame.nine = "8 23 8 42";
-
-        const auto text = [&](int ty, const std::string& value, const char* color, const char* family) {
-            auto& line = kit::Label(b, dx + 8, dy + static_cast<float>(ty), kDialogW - 16, "ctr",
-                                    kit::Plain(value, color), "6");
-            line.family = family;
-            line.h = 11;
-        };
-        text(9,
-             ui::panel_text::Fit(i18n::TrOr("options.safeZone.title", "Change Screen Safe Area"),
-                                 kDialogW - 20),
-             "#4c4c4c", "minecraft");
-        for (int row = 0; row < RowCount; ++row) {
-            char id[16];
-            std::snprintf(id, sizeof id, "safe_area_%d", row);
-            kit::Slider(b, id, static_cast<float>(RowX()), static_cast<float>(RowY(row)),
-                        static_cast<float>(RowWidth()),
-                        kit::Plain(ui::panel_text::Fit(Name(row) + ": " + Shown(area, row), RowWidth() - 8)),
-                        Value(area, row));
-        }
+        const float dw = static_cast<float>(width), dh = static_cast<float>(height);
+        kit::Rect(b, dx, dy, dw, dh, "#08090b");
+        kit::Rect(b, dx + 1, dy + 1, dw - 2, dh - 2, "#414349");
+        kit::Rect(b, dx + 2, dy + 2, dw - 4, dh - 4, "#181a20");
+        Text(b, RowX(), y + 12, RowWidth(), i18n::TrOr("options.safeZone.title", "Change Screen Safe Area"),
+             "#ffffff", true);
         if (explains) {
-            auto& note = kit::Label(
-                b, dx + kFrame, static_cast<float>(RowY(RowCount)) + 1, static_cast<float>(RowWidth()), "ctr",
-                kit::Plain(i18n::TrOr("options.safeZone.description",
-                                      "Move the sliders until the corners are on your screen")),
-                "6");
+            auto& note = kit::Label(b, static_cast<float>(RowX()), dy + kHeading - 2,
+                                    static_cast<float>(RowWidth()), "",
+                                    kit::Plain(i18n::TrOr("options.safeZone.description",
+                                                          "Move the sliders until you see every corner"),
+                                               "#b2b6bd"));
             note.family = "minecraft-shadow";
             note.h = 22;
         }
-        kit::Button(b, kConfirm, dx + 7, dy + static_cast<float>(height - 7 - 24), kDialogW - 14,
+        constexpr int value = 44;
+        for (int row = 0; row < RowCount; ++row) {
+            const int ry = RowY(row);
+            const bool lit = row == held || (held < 0 && row == hover);
+            if (lit)
+                kit::Rect(b, dx + 6, static_cast<float>(ry), dw - 12, static_cast<float>(step), "#2a2d33");
+            Text(b, RowX(), ry + 3, RowWidth() - value, Name(row));
+            Text(b, RowX() + RowWidth() - value, ry + 3, value, Shown(area, row), "#dfe1e6", false, true);
+            const float knob = KnobX(Value(area, row)) - kKnob * 0.5f;
+            const float line = static_cast<float>(ry + 13);
+            parts::Track(b, static_cast<float>(RowX()), line + 3, static_cast<float>(RowWidth()),
+                         knob - static_cast<float>(RowX()));
+            parts::Cap(b, knob, line, kKnob, lit, row == held);
+        }
+        kit::Button(b, kConfirm, static_cast<float>(RowX()), dy + dh - 26, static_cast<float>(RowWidth()),
                     kit::Plain(i18n::TrOr("gui.confirm", "Confirm")));
         return doc;
     }

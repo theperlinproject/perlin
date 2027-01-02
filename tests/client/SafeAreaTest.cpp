@@ -65,19 +65,19 @@ namespace perlin {
         for (const auto& [w, h] : {std::pair{640, 295}, {427, 240}, {320, 180}}) {
             const Page page(w, h);
             const auto doc = page.Draw(area);
-            const auto find = [&](std::string_view src) {
-                return std::ranges::find(doc.scene.nodes, src, &ui::SceneNode::src);
-            };
-            const auto corner = find("textures/ui/photo_corner_tl");
+            const auto corner = std::ranges::find(doc.scene.nodes, Page::kCorner, &ui::SceneNode::id);
             ASSERT_NE(corner, doc.scene.nodes.end());
             EXPECT_NEAR(corner->x, 0.05f * static_cast<float>(w), 1);
             const auto ok = std::ranges::find(doc.scene.nodes, Page::kConfirm, &ui::SceneNode::id);
             ASSERT_NE(ok, doc.scene.nodes.end());
             EXPECT_LE(ok->y + ok->h, static_cast<float>(h)) << w << "x" << h;
-            const auto slider = std::ranges::find(doc.scene.nodes, "safe_area_1", &ui::SceneNode::id);
-            ASSERT_NE(slider, doc.scene.nodes.end());
-            EXPECT_EQ(page.RowAt(slider->x + 5, slider->y + 5), rows::Width);
-            EXPECT_NEAR(page.ValueAt(slider->x + slider->knob + 4), 0.5f, 0.01f);
+            // A press on a knob leaves it where it is.
+            const float knob = page.KnobX(Value(area, rows::Width));
+            EXPECT_NEAR(page.ValueAt(knob), 0.5f, 1e-4f);
+            int found = 0;
+            for (int y = 0; y < h; ++y)
+                found += page.RowAt(knob, static_cast<float>(y)) == rows::Width;
+            EXPECT_GE(found, 20) << "a finger needs room";
         }
     }
 

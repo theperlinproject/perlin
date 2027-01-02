@@ -17,27 +17,30 @@ namespace perlin::screen::safe_area {
     struct Page {
         Page(int guiW, int guiH);
 
-        ui::SceneDoc Draw(const SafeArea& area) const;
+        // `hover` is the row under the pointer, `held` the one whose knob is being moved, -1 for none.
+        ui::SceneDoc Draw(const SafeArea& area, int hover = -1, int held = -1) const;
         // The slider under the pointer or -1, and what its knob would show there.
         int RowAt(float x, float y) const;
         float ValueAt(float x) const;
+        // Where the middle of the knob is.
+        float KnobX(float value) const;
 
         static constexpr const char* kConfirm = "safe_area_ok";
+        static constexpr const char* kCorner = "safe_area_corner";
 
     private:
-        static constexpr int kDialogW = 232, kFrame = 11, kTop = 23, kBottom = 42, kStep = 22;
+        static constexpr int kPad = 12, kKnob = 12;
         int guiW, guiH;
-        bool explains; // there is room for a sentence below the sliders
-        int x, y, height;
+        bool explains; // there is room for the sentence under the heading
+        int step;      // from one slider to the next
+        int x, y, width, height;
 
         int RowX() const {
-            return x + kFrame;
+            return x + kPad;
         }
-        int RowY(int row) const {
-            return y + kTop + 4 + row * kStep;
-        }
-        static constexpr int RowWidth() {
-            return kDialogW - 2 * kFrame;
+        int RowY(int row) const;
+        int RowWidth() const {
+            return width - 2 * kPad;
         }
     };
 }
