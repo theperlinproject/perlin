@@ -46,6 +46,7 @@ import java.io.OutputStream;
 public class PerlinActivity extends SDLActivity {
     private final GameSignals gameSignals = new GameSignals();
     private volatile float keyboardFraction = 0f;
+    private int keyboardHeight = 0;
 
     private final ExportScreen exportScreen = new ExportScreen(this);
     private final MediaGallery gallery = new MediaGallery(this);
@@ -75,7 +76,7 @@ public class PerlinActivity extends SDLActivity {
         return gameSignals.update(this, phase);
     }
 
-    // Fraction of the window bottom covered by the on-screen keyboard (0..1).
+    // The part of the picture that the on-screen keyboard covers (0..1). Read on the thread of the game.
     public float perlinKeyboardHeightFraction() {
         return keyboardFraction;
     }
@@ -148,18 +149,28 @@ public class PerlinActivity extends SDLActivity {
         screenRate.prefer();
     }
 
+    // Some phones shrink the picture above the keyboard as well. Only what the keyboard still covers counts, or the
+    // chat would be lifted twice.
+    private void measureKeyboard(View decor, ViewGroup content) {
+        View picture = content != null && content.getChildCount() > 0 ? content.getChildAt(0) : content;
+        if (picture == null || picture.getHeight() <= 0) {
+            keyboardFraction = 0f;
+            return;
+        }
+        int[] place = new int[2];
+        picture.getLocationInWindow(place);
+        int covered = place[1] + picture.getHeight() - (decor.getHeight() - keyboardHeight);
+        keyboardFraction = keyboardHeight > 0
+                ? Math.max(0f, Math.min(0.9f, (float) covered / picture.getHeight())) : 0f;
+    }
+
     private void installKeyboardResize() {
         final View decor = getWindow().getDecorView();
         final ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             decor.setOnApplyWindowInsetsListener((v, insets) -> {
-                int imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
-                int decorHeight = decor.getHeight();
-                int contentHeight = content != null ? content.getHeight() : decorHeight;
-                // Subtract any height already taken out of the content view so chat is not lifted twice.
-                int covered = Math.max(0, imeBottom - Math.max(0, decorHeight - contentHeight));
-                keyboardFraction =
-                        decorHeight > 0 ? Math.max(0f, Math.min(0.9f, (float) covered / decorHeight)) : 0f;
+                keyboardHeight = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                measureKeyboard(decor, content);
                 return v.onApplyWindowInsets(insets);
             });
         }
@@ -181,7 +192,9 @@ public class PerlinActivity extends SDLActivity {
                 int height = content.getHeight();
                 int available = visible.bottom - location[1];
                 boolean keyboard = available > 0 && height - available > height / 5;
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    measureKeyboard(decor, content);
+                } else {
                     int covered = keyboard ? Math.max(0, child.getHeight() - available) : 0;
                     keyboardFraction =
                             height > 0 ? Math.max(0f, Math.min(0.9f, (float) covered / height)) : 0f;
