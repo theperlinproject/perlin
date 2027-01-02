@@ -84,6 +84,10 @@ public:
     virtual perlin::platform::DeviceAccess* Devices() {
         return nullptr;
     }
+    // Fraction of the window height covered by a mobile on-screen keyboard (0..1).
+    virtual float KeyboardInsetFraction() const {
+        return 0.0f;
+    }
     virtual void Vibrate(int milliseconds) {
         (void)milliseconds;
     }

@@ -849,6 +849,9 @@ namespace perlin::ui {
 
         void Chat(const HudState& s, const LNode& n, SceneWriter& w) {
             TabList(s, n, w);
+            const float lift = s.chatOpen ? s.chatKeyboardLift : 0.0f;
+            if (lift != 0.0f)
+                w.Translate(0, -lift);
             const McFont& font = McFont::Instance();
             const float chatScale = s.chatScale;
             const float lineH = static_cast<float>(s.chatLineHeight);
@@ -987,6 +990,8 @@ namespace perlin::ui {
                 w.Text(2.0f + font.Width(s.chatInput) + font.Width(" "), 2, 160, 9, 2, {s.chatHint}, ts);
             }
             w.EndSection("chat_input");
+            if (lift != 0.0f)
+                w.Translate(0, lift);
         }
     }
 

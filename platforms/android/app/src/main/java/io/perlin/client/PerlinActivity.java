@@ -31,6 +31,7 @@ import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.view.WindowManager;
 
@@ -44,6 +45,7 @@ import java.io.OutputStream;
 
 public class PerlinActivity extends SDLActivity {
     private final GameSignals gameSignals = new GameSignals();
+    private volatile float keyboardFraction = 0f;
 
     private final ExportScreen exportScreen = new ExportScreen(this);
     private final MediaGallery gallery = new MediaGallery(this);
@@ -71,6 +73,11 @@ public class PerlinActivity extends SDLActivity {
     // JNI entry point called by the SDL client thread.
     public int[] perlinGameUpdate(int phase) {
         return gameSignals.update(this, phase);
+    }
+
+    // Fraction of the window bottom covered by the on-screen keyboard (0..1).
+    public float perlinKeyboardHeightFraction() {
+        return keyboardFraction;
     }
 
     @Override
@@ -144,6 +151,18 @@ public class PerlinActivity extends SDLActivity {
     private void installKeyboardResize() {
         final View decor = getWindow().getDecorView();
         final ViewGroup content = (ViewGroup) findViewById(android.R.id.content);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            decor.setOnApplyWindowInsetsListener((v, insets) -> {
+                int imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                int decorHeight = decor.getHeight();
+                int contentHeight = content != null ? content.getHeight() : decorHeight;
+                // Subtract any height already taken out of the content view so chat is not lifted twice.
+                int covered = Math.max(0, imeBottom - Math.max(0, decorHeight - contentHeight));
+                keyboardFraction =
+                        decorHeight > 0 ? Math.max(0f, Math.min(0.9f, (float) covered / decorHeight)) : 0f;
+                return v.onApplyWindowInsets(insets);
+            });
+        }
         decor.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
             private final int[] location = new int[2];
             private final Rect visible = new Rect();
@@ -162,6 +181,11 @@ public class PerlinActivity extends SDLActivity {
                 int height = content.getHeight();
                 int available = visible.bottom - location[1];
                 boolean keyboard = available > 0 && height - available > height / 5;
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    int covered = keyboard ? Math.max(0, child.getHeight() - available) : 0;
+                    keyboardFraction =
+                            height > 0 ? Math.max(0f, Math.min(0.9f, (float) covered / height)) : 0f;
+                }
                 int want = keyboard ? available : ViewGroup.LayoutParams.MATCH_PARENT;
                 if (lp.height != want) {
                     lp.height = want;

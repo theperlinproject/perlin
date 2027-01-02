@@ -182,8 +182,9 @@ namespace perlin {
         hud.Overlay().MouseMove(gui.ToGui(pointer.x), gui.ToGui(pointer.y));
         hud.UpdateOverlay(fbW, fbH, options.guiScale);
         const bool down = input.IsMouseDown(0);
-        const bool scrollConsumed = chat.DragHistory(static_cast<float>(gui.h), gui.ToGui(pointer.x),
-                                                     gui.ToGui(pointer.y), pressed, down);
+        const bool scrollConsumed =
+            chat.DragHistory(static_cast<float>(gui.h) - hudState.chatKeyboardLift, gui.ToGui(pointer.x),
+                             gui.ToGui(pointer.y), pressed, down);
         if (rightPressed && !pressed && !scrollConsumed)
             if (const std::string link = hud.Overlay().HoverLink(); link.starts_with("link:mod:"))
                 modHost.ClickModChat(link.substr(9), true, live);

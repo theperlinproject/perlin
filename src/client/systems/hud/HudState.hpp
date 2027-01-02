@@ -277,6 +277,7 @@ namespace perlin::ui {
         std::string tabHeader, tabFooter;
         std::vector<TabEntry> tabEntries;
         bool chatOpen = false;
+        float chatKeyboardLift = 0.0f;
         bool chatScrolled = false;
         int chatTotalLines = 0, chatScroll = 0;
         float chatScrollPart = 0; // part of a line that a smooth scroll is past chatScroll

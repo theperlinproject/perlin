@@ -80,6 +80,9 @@ namespace perlin {
         InputDevice Device() const {
             return input.ActiveDevice();
         }
+        float KeyboardInset() const {
+            return input.KeyboardInset();
+        }
         InputInteraction Interaction() const {
             return Device() == InputDevice::Touch && input.TouchInteract() ? InputInteraction::Touch
                                                                            : InputInteraction::Crosshair;

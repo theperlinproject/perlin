@@ -1028,6 +1028,7 @@ namespace perlin::ui {
             }
         }
         if (s.chatOpen) {
+            mixf(s.chatKeyboardLift);
             mixs(s.chatTooltip);
             if (!s.chatTooltip.empty()) {
                 mix(s.chatTooltipX);

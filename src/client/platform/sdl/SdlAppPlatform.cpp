@@ -1,6 +1,7 @@
 #include "client/ui/StartupScreen.hpp"
 #include "util/AndroidPerformance.hpp"
 #include "util/BuildTitle.hpp"
+#include "util/Platform.hpp"
 #include <algorithm>
 #include "client/platform/sdl/SdlAppPlatform.hpp"
 #include "client/platform/WindowSize.hpp"
@@ -860,6 +861,9 @@ void AppPlatform_SDL::PumpFrame() {
             softKeyboard = wantSoft;
             keyboardShown = keyboardRequested && SDL_ScreenKeyboardShown(window);
         }
+        const bool mobileTouchKeyboard =
+            perlin::platform::kMobile && touchMode && in.ActiveDevice() == perlin::InputDevice::Touch;
+        in.SetKeyboardInset(mobileTouchKeyboard && softKeyboard ? KeyboardInsetFraction() : 0.0f);
 #else
         if (touchMode) {
             const bool keyboard = in.Keyboard();
@@ -874,12 +878,41 @@ void AppPlatform_SDL::PumpFrame() {
                 SDL_StartTextInput(window);
             }
         }
+        in.SetKeyboardInset(0.0f);
 #endif
         in.SetScreenKeyboardShown(keyboardShown);
     }
 
 #ifdef PERLIN_UWP
     SyncUwpCursor();
+#endif
+}
+
+float AppPlatform_SDL::KeyboardInsetFraction() const {
+#if defined(__ANDROID__)
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if (!env)
+        return 0.0f;
+    if (env->PushLocalFrame(8) < 0) {
+        env->ExceptionClear();
+        return 0.0f;
+    }
+    float fraction = 0.0f;
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (activity && !env->ExceptionCheck()) {
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID method = cls ? env->GetMethodID(cls, "perlinKeyboardHeightFraction", "()F") : nullptr;
+        if (method && !env->ExceptionCheck())
+            fraction = env->CallFloatMethod(activity, method);
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        fraction = 0.0f;
+    }
+    env->PopLocalFrame(nullptr);
+    return std::clamp(fraction, 0.0f, 0.9f);
+#else
+    return 0.0f;
 #endif
 }
 

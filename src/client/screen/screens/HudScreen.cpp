@@ -29,6 +29,7 @@
 #include "client/systems/player/LocalPlayer.hpp"
 #include "util/Env.hpp"
 #include "util/Log.hpp"
+#include "util/Platform.hpp"
 
 namespace perlin::screen {
     using detail::Clock;
@@ -202,6 +203,19 @@ namespace perlin::screen {
             chat.SetChatPresentation(hud->ChatVisibilityExpressions(), hud->ChatRows(chat.IsOpen()));
         else
             chat.SetChatPresentation({});
+        const bool mobileTouchChat =
+            perlin::platform::kMobile && inputManager.Device() == InputDevice::Touch;
+        const float keyboardInset = (chat.IsOpen() && mobileTouchChat)
+                                        ? std::clamp(inputManager.KeyboardInset(), 0.0f, 0.9f)
+                                        : 0.0f;
+        s.chatKeyboardLift =
+            (lastGuiH > 0.0f && keyboardInset > 0.0f) ? std::round(lastGuiH * keyboardInset) : 0.0f;
+        if (s.chatKeyboardLift > 0.0f) {
+            const float roomH = std::max(0.0f, lastGuiH - 60.0f - s.chatKeyboardLift);
+            const int fitLines =
+                std::max(1, static_cast<int>(roomH / std::max(1.0f, layout.lineHeight * layout.scale)));
+            layout.focusedLines = std::min(layout.focusedLines, fitLines);
+        }
         chat.SetLayout(layout);
         s.chatAtTop = !options.chat.bottom && !chat.IsOpen();
         chat.Fill(s, hudAnim.ticks, detail::MsNow(), preview);

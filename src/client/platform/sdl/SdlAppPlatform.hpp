@@ -82,6 +82,7 @@ private:
     perlin::platform::DeviceAccess* Devices() override {
         return &devices;
     }
+    float KeyboardInsetFraction() const override;
     perlin::platform::SdlDevices devices;
     void SetTouchMode(bool on);
     void MouseTakesOver();

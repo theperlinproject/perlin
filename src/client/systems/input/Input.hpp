@@ -249,6 +249,12 @@ namespace perlin {
         bool ScreenKeyboardShown() const {
             return screenKeyboardShown;
         }
+        void SetKeyboardInset(float fraction) {
+            keyboardInset.store(fraction, std::memory_order_relaxed);
+        }
+        float KeyboardInset() const {
+            return keyboardInset.load(std::memory_order_relaxed);
+        }
         void ReleaseAll();
 
         // A plugin took this press: it reads as released until the next one.
@@ -436,6 +442,7 @@ namespace perlin {
         std::atomic<bool> centerRequested{false};
         std::atomic<bool> textMode{false};
         std::atomic<bool> keyboard{false}, screenKeyboardShown{false}, textAtBottom{false};
+        std::atomic<float> keyboardInset{0.0f};
         std::atomic<float> touchAimX{0.5f}, touchAimY{0.5f};
         std::atomic<int64_t> touchAimUntil{0};
         std::atomic<bool> touchHold{false};
