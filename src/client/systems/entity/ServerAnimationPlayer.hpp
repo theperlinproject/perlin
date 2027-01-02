@@ -23,6 +23,8 @@ namespace perlin::entity {
         // Returns whether a clip took part in the pose.
         bool play(const ServerAnimations& requests, const Names& names, attachable::PlaybackFrame frame,
                   attachable::Pose& pose);
+        // The actor is on screen and no clip plays.
+        void rest();
 
     private:
         // Every clip the server sent for it is a state of the controller.
@@ -38,6 +40,7 @@ namespace perlin::entity {
         void update(const ServerAnimations& requests, const Names& names);
 
         std::shared_ptr<const ServerAnimation> seen;
+        bool watching = false;
         std::vector<Running> controllers;
     };
 }

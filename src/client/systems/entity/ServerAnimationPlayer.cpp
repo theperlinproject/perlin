@@ -3,6 +3,7 @@
 #include "util/Strings.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace perlin::entity {
@@ -13,6 +14,14 @@ namespace perlin::entity {
         const std::string& StateOf(const std::string& animation) {
             static const std::string rest = "default";
             return animation.empty() ? rest : animation;
+        }
+
+        // A clip that ran out before the actor came on screen is over for it too.
+        bool Over(const ServerAnimation& request, const Animation* clip) {
+            if (!clip || clip->loop != Animation::Loop::No || clip->animTimeUpdate || clip->startDelay ||
+                !(request.nextState.empty() || request.nextState == StateOf({})))
+                return false;
+            return std::chrono::duration<double>(SimClock::Now() - request.at).count() > clip->length;
         }
     }
 
@@ -58,14 +67,20 @@ namespace perlin::entity {
         }
         for (size_t i = 0; i < controllers.size(); ++i) {
             auto& running = controllers[i];
-            running.entering = latest[i] && std::exchange(running.latest, latest[i]) != latest[i];
+            running.entering = latest[i] && std::exchange(running.latest, latest[i]) != latest[i] &&
+                               (watching || !Over(*latest[i], names.clip(latest[i]->animation)));
         }
+    }
+
+    void ServerAnimationPlayer::rest() {
+        *this = {};
+        watching = true;
     }
 
     bool ServerAnimationPlayer::play(const ServerAnimations& requests, const Names& names,
                                      attachable::PlaybackFrame frame, attachable::Pose& pose) {
         if (requests.empty()) {
-            *this = {};
+            rest();
             return false;
         }
         const auto sent = [&](const std::string& name) {
@@ -80,6 +95,7 @@ namespace perlin::entity {
         };
         if (std::exchange(seen, requests.back()) != requests.back())
             update(requests, names);
+        watching = true;
         bool posed = false;
         for (auto& running : controllers) {
             if (std::exchange(running.entering, false)) {

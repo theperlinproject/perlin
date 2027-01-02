@@ -423,7 +423,7 @@ namespace perlin::entity {
             if (look == PlayerLook::Bedrock && v.fp)
                 return false;
             if (e.serverAnimations.empty() && !hasSkinAnimations && !added) {
-                v.serverAnimations = {};
+                v.serverAnimations.rest();
                 return false;
             }
         }
@@ -515,7 +515,7 @@ namespace perlin::entity {
         if (poseBody)
             poseBody();
         if (e.serverAnimations.empty()) {
-            v.serverAnimations = {};
+            v.serverAnimations.rest();
             return animateNativePlayer;
         }
         const bool serverPosed =
