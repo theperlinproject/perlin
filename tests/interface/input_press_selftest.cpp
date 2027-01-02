@@ -303,8 +303,10 @@ namespace {
         EXPECT_EQ(sticks.padDeadzone, 0.0f) << "the old default is not a choice";
         sticks.padDeadzone = 0.15f;
         sticks.SetMouseSlider(0.0f);
+        sticks.padCursorSensitivity = 0.5f;
         sticks.Save();
         EXPECT_EQ(Options::Load().padDeadzone, 0.15f);
+        EXPECT_EQ(Options::Load().padCursorSensitivity, 0.5f);
         EXPECT_EQ(Options::Load().MouseSlider(1920), 0.0f);
         EXPECT_TRUE(file::Write(mainFile, R"({"version":8,"padDeadzone":0.3})"));
         EXPECT_EQ(Options::Load().padDeadzone, 0.3f);

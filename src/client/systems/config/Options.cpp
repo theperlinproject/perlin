@@ -120,6 +120,7 @@ namespace perlin {
             std::map<std::string, TouchPlace> touchLayout{};
             float mouseLook = 0.0f;
             float mouseLookFor = 0.0f;
+            float padCursorSensitivity = 1.0f;
         };
         struct Stored {
             int maxFps = Options::kDefaultFpsCap;
@@ -198,7 +199,6 @@ namespace perlin {
             bool padInvertY = false;
             bool padVibration = true;
             bool padHideCursor = false;
-            float padCursorSensitivity = 1.0f;
             int mobileTune = 0;
             bool fullscreen = false;
             bool centerCursor = false;
@@ -685,7 +685,7 @@ namespace perlin {
         o.padInvertY = stored.padInvertY;
         o.padVibration = stored.padVibration;
         o.padHideCursor = stored.padHideCursor;
-        o.padCursorSensitivity = std::clamp(stored.padCursorSensitivity, 0.0f, kMaxPadCursorSensitivity);
+        o.padCursorSensitivity = std::clamp(extra.padCursorSensitivity, 0.0f, kMaxPadCursorSensitivity);
         o.touchSensitivity = std::clamp(extra.touchSensitivity, kMinTouchSensitivity, kMaxTouchSensitivity);
         o.touchScale = std::clamp(extra.touchScale, 0.5f, 1.8f);
         o.touchOpacity = std::clamp(extra.touchOpacity, 0.2f, 1.0f);
@@ -861,8 +861,8 @@ namespace perlin {
         stored.padInvertY = padInvertY;
         stored.padVibration = padVibration;
         stored.padHideCursor = padHideCursor;
-        stored.padCursorSensitivity = padCursorSensitivity;
         StoredExtra extra;
+        extra.padCursorSensitivity = padCursorSensitivity;
         extra.fog = fog;
         extra.mouseLook = mouseLook;
         extra.mouseLookFor = mouseLookFor;
