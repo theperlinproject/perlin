@@ -15,16 +15,21 @@
 #include "server/player/component/RaisedShield.hpp"
 #include "server/player/component/Sleeping.hpp"
 #include "server/player/component/Swimming.hpp"
+#include "world/movement/StatusEffect.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
+#include <string_view>
+#include <utility>
 
 namespace perlin::server {
     void Session::SendAttributes() {
         proto::UpdateAttributesPacket p;
         p.runtimeEntityId = runtimeId;
-        p.tick = server.clock.tick;
+        // The player compares this with the speed of the same tick on their own clock.
+        p.tick = inputTick;
         const auto add = [&](const char* attribute, float min, float max, float current, float fallback) {
             proto::PlayerAttributesEntry a;
             a.name = attribute;
@@ -45,6 +50,23 @@ namespace perlin::server {
         const float speed = gameplay::MovementSpeed(Sprinting(), EffectLevel(player::effect::Speed),
                                                     EffectLevel(player::effect::Slowness));
         add("minecraft:movement", 0.0f, 3.4028235e38f, speed, 0.1f);
+        // The parts of the speed, so that the player can take the sprint out of it at the tick it ends.
+        auto& parts = p.attributes.back().modifiers;
+        const auto part = [&](std::string_view id, std::string_view name, float amount) {
+            proto::PlayerAttributesEntryModifiersEntry m{};
+            m.id = std::string(id);
+            m.name = std::string(name);
+            m.amount = amount;
+            m.operation = 2; // multiplies
+            m.operand = 2;   // the value itself, not its limits
+            m.serializable = false;
+            parts.push_back(std::move(m));
+        };
+        if (Sprinting())
+            part("d208fc00-42aa-4aad-9276-d5446530de43", "Sprinting speed boost", 0.3f);
+        for (const auto& effect : physics::bds::kEffectSpeedModifiers)
+            if (const int level = EffectLevel(effect.effectId); level > 0)
+                part(effect.id, effect.name, effect.amountPerLevel * static_cast<float>(level));
         Send(p);
     }
 

@@ -1251,9 +1251,11 @@ int main(int argc, char** argv) {
                 movement.position = {0.5f, -58.38f, 0.5f};
                 movement.moveVector = {0.0f, 1.0f};
                 movement.inputData = {proto::InputData::StartSprinting, proto::InputData::Sprinting};
+                movement.tick = 900000;
                 carol.inbox.clear();
                 carol.Send(movement);
                 carol.Settle();
+                movement.tick = 0;
                 CHECK(session->Sprinting());
                 session->SetFood(18, 5.0f);
                 carol.Settle();
@@ -1262,6 +1264,9 @@ int main(int argc, char** argv) {
                     for (const auto& attribute : packet.attributes)
                         if (attribute.name == "minecraft:movement") {
                             CHECK(std::abs(attribute.current - 0.13f) < 1e-5f);
+                            CHECK(packet.tick == 900000);
+                            CHECK(attribute.modifiers.size() == 1 &&
+                                  attribute.modifiers[0].name == "Sprinting speed boost");
                             speedFound = true;
                         }
                 CHECK(speedFound);
