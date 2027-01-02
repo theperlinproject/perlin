@@ -88,8 +88,10 @@ namespace {
 }
 
 int main(int argc, char** argv) {
+    // The console thread waits for a line until the very end. With the C streams it would hold the lock
+    // of the input meanwhile, and a stopped server could not exit before someone pressed Enter.
+    std::ios::sync_with_stdio(false);
 #ifdef _WIN32
-
     SetConsoleOutputCP(CP_UTF8);
 #endif
     std::string dir = ".";
