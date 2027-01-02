@@ -588,7 +588,12 @@ void csMain(uint3 id : SV_DispatchThreadID)
                 emit(candidate, false);
             return;
         }
-        if (i >= counts[base].load())
+#ifdef PERLIN_CULL_CPU
+        uint survivors = counts[base].add(0u); // slangc has no atomic load for C++
+#else
+        uint survivors = counts[base].load();
+#endif
+        if (i >= survivors)
             return;
         i = visibility[push.pad1 + i];
         SectionRecord candidate = unpackSection(records[i]);

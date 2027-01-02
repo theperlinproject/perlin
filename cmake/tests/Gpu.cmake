@@ -13,7 +13,7 @@ if(PERLIN_SLANGC AND PERLIN_HAVE_STDFLOAT)
     set(_cull_cpu "${CMAKE_CURRENT_BINARY_DIR}/generated/terrain_cull_cpu.cpp")
     add_custom_command(OUTPUT "${_cull_cpu}"
         COMMAND "${PERLIN_SLANGC}" "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/slang/programs/terrain_cull.slang"
-                -target cpp -entry csMain -stage compute -o "${_cull_cpu}"
+                -DPERLIN_CULL_CPU -target cpp -entry csMain -stage compute -o "${_cull_cpu}"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/slang/programs/terrain_cull.slang"
         COMMENT "Compiling terrain_cull.slang for the cpu" VERBATIM)
     set_source_files_properties("${_cull_cpu}" PROPERTIES HEADER_FILE_ONLY ON)
