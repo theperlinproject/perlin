@@ -211,7 +211,8 @@ namespace perlin::http {
         }
 
         const Roots& SharedRoots() {
-            static const Roots roots = ReadRoots();
+            // Never destroyed: a request may still run while the process ends.
+            static const Roots& roots = *new Roots(ReadRoots());
             return roots;
         }
     }
