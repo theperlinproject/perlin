@@ -1719,8 +1719,7 @@ namespace perlin::test {
         interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
         click(8);
         EXPECT_EQ(session.Carried().inventory.hotbar[0].count, 63) << "a crystal on obsidian is spent";
-        EXPECT_EQ(uses, (std::vector{ClickBlock, ClickAir}))
-            << "the item is also used in the air after the click";
+        EXPECT_EQ(uses, std::vector{ClickBlock}) << "an accepted click uses nothing in the air";
         uses.clear();
         interaction::InteractionTestAccess::ReadyUseRepeat(r.interactionPlayer);
         click(10);

@@ -320,14 +320,19 @@ namespace {
         builder.player.get<UseTarget>().buildDue = true;
         builder.holdFor(3);
         EXPECT_EQ(builder.clicks, 4) << "a due block is placed in every frame";
-        EXPECT_EQ(builder.airUses, 1) << "the press also uses the block in the air, held clicks do not";
+        EXPECT_EQ(builder.airUses, 0) << "a placed block is not used in the air as well";
+
+        builder.frame(false);
+        builder.player.get<UseTarget>() = {};
+        builder.frame(true, true);
+        EXPECT_EQ(builder.airUses, 1) << "a block that found no place is used in the air";
 
         Hands crystals;
         crystals.player.remove<StartsOnPress>();
         crystals.stays = false;
         crystals.player.get<UseTarget>() = {.use = blockuse::Use::Spawn, .buildDue = false};
         crystals.frame(true, true);
-        EXPECT_EQ(crystals.airUses, 1) << "servers hear of a crystal by the use that follows the click";
+        EXPECT_EQ(crystals.airUses, 0) << "nor is a crystal that went onto the block";
         crystals.holdFor(8);
         EXPECT_EQ(crystals.clicks, 1);
         crystals.player.get<UseTarget>().buildDue = true;
