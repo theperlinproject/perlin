@@ -373,9 +373,9 @@ namespace perlin::gpu {
         const bool spatial = nearFirst && entries.size() >= 1024;
         const bool native = api == conduit::api::d3d12 || api == conduit::api::vulkan;
         const bool limitPages = native && !graphPipeline && BucketFrustumEnabled();
-        const bool refine = limitPages && !LimitedIndirectBudget(gpu->Caps().adapter) &&
+        const bool refinePages = limitPages && !LimitedIndirectBudget(gpu->Caps().adapter) &&
                             !meshes->UnderMemoryPressure();
-        const bool limitCommands = limitPages && (api == conduit::api::d3d12 || refine);
+        const bool limitCommands = limitPages && (api == conduit::api::d3d12 || refinePages);
         if (recordChanges || !BucketFrustumEnabled()) {
             if (spatial)
                 nearPlan.BuildSpatial(records, nearGrid, in.camera, bucketCount, layers, solid);
@@ -398,8 +398,8 @@ namespace perlin::gpu {
         }
         // Streaming frames cannot reuse the per-column plan. The incremental
         // grid also covers cutouts and views below the near/far split threshold.
-        if (limitPages && (spatial || (recordChanges && (nearFirst || (refine && entries.size() >= 64)))))
-            nearPlan.LimitByCells(nearGrid, in.frustum.planes, bucketCount, refine);
+        if (limitPages && (spatial || (recordChanges && (nearFirst || (refinePages && entries.size() >= 64)))))
+            nearPlan.LimitByCells(nearGrid, in.frustum.planes, bucketCount, refinePages);
         static const bool allowOrder = !PERLIN_ENV("PERLIN_NO_TERRAIN_ORDER");
         const bool ordered =
             allowOrder && !graphPipeline && highWater >= kOrderedRecords &&
@@ -434,13 +434,13 @@ namespace perlin::gpu {
         compactLate = reuseCoarse && hasWorklist && lateDispatch && highWater >= 8192 &&
                       highWater <= 64u * 65535u;
         static const bool refineEdges = !PERLIN_ENV("PERLIN_NO_HIZ_EDGE_REFINEMENT");
-        const bool refine = occluding && policy.fuse_depth && highWater >= policy.tile_records && refineEdges;
+        const bool refineDepth = occluding && policy.fuse_depth && highWater >= policy.tile_records && refineEdges;
         p.options = (in.faceCull ? kOptFaces : 0u) | (in.caveCulling ? kOptCave : 0u) |
                     (occluding ? kOptHiz : 0u) | (localIndices ? kOptLocalIndices : 0u) |
                     (nearFirst ? kOptNearFirst : 0u) | (reuseCoarse ? kOptReuseCoarse : 0u) |
                     (occluding && hizPaired ? kOptPackedCorners : 0u) | (tilesValid ? 64u : 0u) |
-                    (refine ? 512u : 0u) | (ordered ? kOptOrdered : 0u) |
-                    (occluding && (api == conduit::api::d3d12 || refine) ? kOptFineDepth : 0u);
+                    (refineDepth ? 512u : 0u) | (ordered ? kOptOrdered : 0u) |
+                    (occluding && (api == conduit::api::d3d12 || refineDepth) ? kOptFineDepth : 0u);
         std::memcpy(p.hizOffsets, hizOffsets.data(), sizeof(p.hizOffsets));
         static_assert(sizeof(p) == sizeof(currentCull.params));
         std::memcpy(currentCull.params.data(), &p, sizeof(p));
