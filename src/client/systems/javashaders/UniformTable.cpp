@@ -215,7 +215,7 @@ namespace perlin::jshader {
         });
         Add("eyePosition", 3, [=](C c, float* o) {
             for (int i = 0; i < 3; i++)
-                o[i] = static_cast<float>(F(c).cameraPosition[i]);
+                o[i] = static_cast<float>(F(c).cameraPosition[i] - F(c).relativeEyePosition[i]);
         });
         Add("sunPosition", 3, [=](C c, float* o) {
             std::memcpy(o, F(c).sunPosition, 12);

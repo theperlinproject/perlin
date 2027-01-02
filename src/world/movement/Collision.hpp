@@ -198,11 +198,18 @@ namespace perlin::physics::bds {
     inline bool TryAutoStep(const CollisionBox& start, CollisionVector requested, float height,
                             std::span<const CollisionBox> shapes, CollisionVector recoveryLimits,
                             CollisionMove& normal) {
-        std::vector<CollisionBox> stepShapes;
-        stepShapes.reserve(shapes.size());
-        for (const auto& shape : shapes)
-            if (shape[1] < start[4])
-                stepShapes.push_back(shape);
+        // Most sweeps already exclude overhead boxes.
+        std::vector<CollisionBox> filtered;
+        auto stepShapes = shapes;
+        if (std::ranges::any_of(shapes, [&](const auto& shape) {
+                return shape[1] >= start[4];
+            })) {
+            filtered.reserve(shapes.size());
+            for (const auto& shape : shapes)
+                if (shape[1] < start[4])
+                    filtered.push_back(shape);
+            stepShapes = filtered;
+        }
         const std::array<CollisionVector, 3> moves{
             {{0, height, 0}, {requested[0], 0, 0}, {0, 0, requested[2]}}};
         const auto up = ResolveMoves(start, moves, stepShapes, recoveryLimits);
@@ -219,7 +226,11 @@ namespace perlin::physics::bds {
                              detail::Round(normal.displacement[0] * normal.displacement[0]);
         const float after = detail::Round(displacement[0] * displacement[0]) +
                             detail::Round(displacement[2] * displacement[2]);
-        if (!(before < after))
+        // A recovery push can make a blocked step longer by sliding the
+        // player sideways. Count only progress in the requested direction.
+        const float gain = (displacement[0] - normal.displacement[0]) * requested[0] +
+                           (displacement[2] - normal.displacement[2]) * requested[2];
+        if (!(before < after && gain > 0))
             return false;
         normal.box = down.box;
         normal.displacement = displacement;

@@ -5,6 +5,7 @@ if(MSVC)
     set(PERLIN_CLIENT_TEST_RESOURCES ${PERLIN_EMBED_SOURCE})
 endif()
 perlin_test_program(perlin_client_tests SOURCES
+    tests/client/game_signals_selftest.cpp
     tests/client/ArmSwingTest.cpp
     tests/client/ArmorPacketsTest.cpp
     tests/client/ArmorTrimTest.cpp

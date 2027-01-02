@@ -16,7 +16,8 @@ namespace perlin::movement::vehicle {
 
         template <class Tick> void stampLast(entt::registry& vehicles, uint64_t tick) {
             for (const auto [vehicle, history] : vehicles.view<TickHistory<Tick>>().each()) {
-                history.ticks.back().tick = tick;
+                if (!history.ticks.empty())
+                    history.ticks.back().tick = tick;
             }
         }
 
@@ -70,6 +71,10 @@ namespace perlin::movement::vehicle {
     void teleport(entt::registry& vehicles, const glm::vec3& position, float pitch, float yaw,
                   bool onGround) {
         for (const auto vehicle : vehicles.view<VehicleId>()) {
+            if (auto* boat = vehicles.try_get<TickHistory<BoatTick>>(vehicle))
+                boat->ticks.clear();
+            if (auto* horse = vehicles.try_get<TickHistory<HorseTick>>(vehicle))
+                horse->ticks.clear();
             const glm::vec3 velocity(poseOf(vehicles, vehicle).velocity);
             place(vehicles, vehicle,
                   {.pos = {position.x, position.y, position.z},

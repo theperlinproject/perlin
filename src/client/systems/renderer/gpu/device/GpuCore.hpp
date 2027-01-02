@@ -90,7 +90,21 @@ namespace perlin::gpu {
         int16_t biasConstant = 0;
         int16_t biasSlope = 0;
 
-        std::array<uint64_t, 4> Pack() const;
+        std::array<uint64_t, 4> Pack() const {
+            const auto u = [](auto v) {
+                return static_cast<uint64_t>(static_cast<uint32_t>(v));
+            };
+            std::array<uint64_t, 4> out{};
+            out[0] = u(program) | (u(layout) << 16) | (u(cull) << 24) | (u(front) << 28) |
+                     (u(depthTest) << 32) | (u(depthWrite) << 33) | (u(blend) << 34) |
+                     (u(alphaToCoverage) << 35) | (u(depthOp) << 36) | (u(mask) << 40) | (u(color) << 48);
+            out[1] = u(srcColor) | (u(dstColor) << 8) | (u(srcAlpha) << 16) | (u(dstAlpha) << 24) |
+                     (u(depth) << 32) | (static_cast<uint64_t>(static_cast<uint16_t>(biasConstant)) << 48);
+            out[2] = static_cast<uint64_t>(static_cast<uint16_t>(biasSlope)) | (u(alphaOp) << 16) |
+                     (u(colorCount) << 24) | (u(color1) << 32);
+            out[3] = u(color2);
+            return out;
+        }
         bool operator==(const PipelineKey& o) const {
             return Pack() == o.Pack();
         }

@@ -218,9 +218,13 @@ namespace {
         p = Params(0.05f, 0.5, 64, 0.3);
         tracker.Update(p, cfg, scene, s);
         auto second = tracker.UpdateShadows(p, cfg, s, in);
-        EXPECT_TRUE(second.reuse) << "odd frame reuses kept shadow";
-        EXPECT_EQ(std::memcmp(second.drawView, first.drawView, sizeof(first.drawView)), 0)
-            << "reuse keeps draw view";
+        EXPECT_FALSE(second.reuse) << "moving camera invalidates the full map";
+        in.cacheMatchesMeshes = true;
+        EXPECT_FALSE(tracker.UpdateShadows(p, cfg, s, in).reuse) << "animated casters still draw";
+        cfg.shadowEntities = cfg.shadowPlayer = cfg.shadowBlockEntities = false;
+        EXPECT_TRUE(tracker.UpdateShadows(p, cfg, s, in).reuse);
+        in.cacheMatchesMeshes = false;
+        EXPECT_FALSE(tracker.UpdateShadows(p, cfg, s, in).reuse);
         in.frameStamp = 2;
         auto third = tracker.UpdateShadows(p, cfg, s, in);
         EXPECT_FALSE(third.reuse) << "interval boundary renders";
@@ -250,5 +254,17 @@ namespace {
         auto nodepth = tracker.UpdateShadows(p, cfg, s, partial);
         EXPECT_FALSE(nodepth.partial) << "missing depth disables reuse";
         EXPECT_FALSE(nodepth.reuse);
+    }
+}
+
+TEST(FrameTracker, OrbitDoesNotMoveTheLightSource) {
+    FrameTracker tracker;
+    FrameState state;
+    for (float offset : {-4.0f, 4.0f, 0.0f}) {
+        auto frame = Params(0, 8 + offset, 64 + offset, 32);
+        frame.relativeEyePosition[0] = frame.relativeEyePosition[1] = offset;
+        tracker.Update(frame, PipelineConfig{}, FrameTracker::Scene{}, state);
+        EXPECT_FLOAT_EQ(state.eyeAltitude, 64);
+        EXPECT_DOUBLE_EQ(state.cameraPosition[0] - state.relativeEyePosition[0], 8);
     }
 }

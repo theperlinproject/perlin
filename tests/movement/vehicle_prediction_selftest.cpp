@@ -73,7 +73,9 @@ namespace {
         EXPECT_EQ(ride.history.ticks.front().tick, 3) << "ticks before the answer are forgotten";
         EXPECT_FALSE(ride.answer({.tick = 1})) << "an answer to a forgotten tick is ignored";
         EXPECT_FALSE(ride.answer({.tick = 50})) << "an answer to an unknown tick leaves the vehicle alone";
+        ASSERT_FALSE(ride.history.ticks.empty());
         EXPECT_EQ(ride.history.ticks.front().tick, 3) << "and keeps what is known";
+        EXPECT_EQ(ride.history.ticks.back().tick, 10);
 
         for (int i = 0; i < 5; ++i) {
             ride.tick();
@@ -99,9 +101,30 @@ namespace {
         EXPECT_EQ(ride.pose().position, glm::dvec3(12, 70, -3));
         EXPECT_EQ(ride.pose().yaw, 90);
         EXPECT_EQ(ride.pose().velocity, velocity);
-        EXPECT_FALSE(ride.answer(ride.confirm(1)));
+        EXPECT_TRUE(ride.history.ticks.empty());
+        stamp(ride.vehicles, 1);
+        EXPECT_TRUE(ride.history.ticks.empty()) << "a late stamp cannot revive the old trip";
+        auto stale = ride.confirm(1);
+        stale.pos[0] += 3;
+        EXPECT_FALSE(ride.answer(stale));
         EXPECT_EQ(ride.pose().position, glm::dvec3(12, 70, -3))
             << "an answer to the tick before the teleport does not undo it";
+    }
+
+    TEST(VehiclePrediction, MissingReplyPreservesEarlierInputsForReplay) {
+        BoatRide ride;
+        ride.vehicles.get<Position>(ride.vehicle).y = 64;
+        ride.tick();
+        ride.tick();
+        stamp(ride.vehicles, 0);
+        ride.tick();
+        EXPECT_FALSE(ride.answer({.tick = 2}));
+        EXPECT_FALSE(ride.answer({.tick = 4}));
+        auto corrected = ride.confirm(1);
+        corrected.pos[0] += 3;
+        const auto expected = ride.pose().position.x + 3;
+        ASSERT_TRUE(ride.answer(corrected));
+        EXPECT_NEAR(ride.pose().position.x, expected, 1e-3);
     }
 
     TEST(VehiclePrediction, HistoryHasALimit) {

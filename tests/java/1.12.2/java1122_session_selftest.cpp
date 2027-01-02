@@ -425,3 +425,19 @@ TEST(JavaSession1122, AttackCooldown) {
     cooldown.ticks = 0;
     EXPECT_LE(cooldown.Strength(.5f), .9f) << "attack reset";
 }
+
+TEST(Java1122Directions, AllFacesAndHorizontalVariants) {
+    const char* names[] = {"down", "up", "north", "south", "west", "east"};
+    const int rods[] = {0, 1, 3, 2, 5, 4};
+    for (int face = 0; face < 6; ++face) {
+        EXPECT_EQ(v::BlockProperties(198 * 16 + face),
+                  (Properties{{"facing_direction", std::to_string(rods[face])}}));
+        EXPECT_EQ(v::BlockProperties(218 * 16 + 8 + face),
+                  (Properties{{"facing_direction", names[face]}, {"powered_bit", "1"}}));
+    }
+    const int sides[] = {3, 4, 2, 5};
+    for (int id = 235; id <= 250; ++id)
+        for (int dir = 0; dir < 4; ++dir)
+            EXPECT_EQ(v::BlockProperties(id * 16 + dir),
+                      (Properties{{"facing_direction", std::to_string(sides[dir])}}));
+}

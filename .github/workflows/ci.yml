@@ -54,6 +54,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Check regression suite registration
+        run: python tools/check_test_registration.py
+
       - name: Test partial release collection
         run: python tests/core/release_assets_selftest.py
 

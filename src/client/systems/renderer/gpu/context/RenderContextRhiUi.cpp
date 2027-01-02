@@ -811,7 +811,7 @@ namespace perlin {
         if (draw.particleBasis && !basis) {
             for (size_t i = 0; i < quads.size(); ++i) {
                 ParticleInstance expanded = quads[i].geometry;
-                quads[i].geometry.ExpandCorners(expanded.positions);
+                quads[i].geometry.ExpandCorners(expanded.positions, draw.particleBillboards);
                 std::memcpy(instances.data + i * sizeof(expanded), &expanded, sizeof(expanded));
             }
         } else if (!conduit::stream_instances(stream, quads, &ParticleQuadInstance::geometry)) {
@@ -824,8 +824,8 @@ namespace perlin {
             for (int c = 0; c < 4; ++c)
                 rows[r * 4 + c] = matrix[c][r];
         uni.Set("u_particleModel", rows, 16);
-        uni.Vec4("u_particleParams", draw.alphaCutoff, basis ? 1.0f : 0.0f, draw.glintStrength,
-                 static_cast<float>(draw.emissive));
+        uni.Vec4("u_particleParams", draw.alphaCutoff, basis ? (draw.particleBillboards ? 2.0f : 1.0f) : 0.0f,
+                 draw.glintStrength, static_cast<float>(draw.emissive));
         uni.Set("u_particleOverlay", draw.overlay, 4);
         uni.Set("u_particleGlint", draw.glintMatrix, 4);
         BindTexture("s_uiTex", texture->handle, texture->sampler);

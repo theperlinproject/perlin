@@ -1,21 +1,21 @@
 #include "client/systems/resources/BetaTextures.hpp"
-#include <cassert>
+#include <gtest/gtest.h>
 
-int main() {
+TEST(BetaTextures, AtlasAndAnimation) {
     using namespace perlin;
     Texture terrain, items, result;
     for (const auto& sheet : betaart::sheets) {
         Texture decoded;
-        assert(LoadTextureMemory(sheet.bytes.data(), sheet.bytes.size(), decoded));
-        assert(decoded.pixels.size() == size_t(decoded.width * decoded.height * 4));
+        ASSERT_TRUE(LoadTextureMemory(sheet.bytes.data(), sheet.bytes.size(), decoded));
+        ASSERT_TRUE(decoded.pixels.size() == size_t(decoded.width * decoded.height * 4));
     }
     const auto check = [&](const char* path, const Texture& atlas, int tile) {
-        assert(betaart::Load(path, terrain, items, result));
-        assert(result.width == 16 && result.height == 16);
+        ASSERT_TRUE(betaart::Load(path, terrain, items, result));
+        ASSERT_TRUE(result.width == 16 && result.height == 16);
         for (int y = 0; y < 16; ++y) {
             const int start = ((tile / 16 * 16 + y) * 256 + tile % 16 * 16) * 4;
-            assert(std::equal(atlas.pixels.begin() + start, atlas.pixels.begin() + start + 64,
-                              result.pixels.begin() + y * 64));
+            ASSERT_TRUE(std::equal(atlas.pixels.begin() + start, atlas.pixels.begin() + start + 64,
+                                   result.pixels.begin() + y * 64));
         }
     };
     check("textures/blocks/grass_top.png", terrain, 0);
@@ -27,9 +27,9 @@ int main() {
     check("textures/blocks/wool_colored_black.png", terrain, 113);
     check("textures/blocks/wool_colored_silver.png", terrain, 225);
     check("textures/blocks/wheat_stage_7.png", terrain, 95);
-    assert(!betaart::Load("textures/blocks/unknown.png", terrain, items, result));
-    assert(betaart::Load("textures/environment/moon_phases.png", terrain, items, result));
-    assert(result.width == result.height * 2);
-    assert(std::equal(result.pixels.begin(), result.pixels.begin() + result.pixels.size() / 2,
-                      result.pixels.begin() + result.pixels.size() / 2));
+    ASSERT_TRUE(!betaart::Load("textures/blocks/unknown.png", terrain, items, result));
+    ASSERT_TRUE(betaart::Load("textures/environment/moon_phases.png", terrain, items, result));
+    ASSERT_TRUE(result.width == result.height * 2);
+    ASSERT_TRUE(std::equal(result.pixels.begin(), result.pixels.begin() + result.pixels.size() / 2,
+                           result.pixels.begin() + result.pixels.size() / 2));
 }

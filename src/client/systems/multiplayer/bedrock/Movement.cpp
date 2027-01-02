@@ -30,16 +30,12 @@ namespace perlin {
             if (id <= 65)
                 add(id);
 
-        std::vector<movement::BlockActionData> actions;
-        if (input.hasBlockAction)
-            actions.push_back(input.blockAction);
         for (uint32_t id : motion.pendingInputFlags)
             add(id);
         if (motion.pendingTeleportAck)
             add(InputFlag::HandledTeleport);
         const size_t pendingActionCount = motion.pendingBlockActions.size();
-        actions.insert(actions.end(), motion.pendingBlockActions.begin(), motion.pendingBlockActions.end());
-        const bool hasAction = !actions.empty();
+        const bool hasAction = pendingActionCount != 0 || input.hasBlockAction;
         if (hasAction)
             add(InputFlag::PerformBlockActions);
 
@@ -78,14 +74,18 @@ namespace perlin {
         packet.delta = {input.delta[0], input.delta[1], input.delta[2]};
         if (hasAction) {
             std::vector<proto::PlayerAuthInputPacketBlockActionEntry> entries;
-            entries.reserve(actions.size());
-            for (const movement::BlockActionData& action : actions) {
+            entries.reserve(pendingActionCount + input.hasBlockAction);
+            const auto append = [&](const movement::BlockActionData& action) {
                 proto::PlayerAuthInputPacketBlockActionEntry entry;
                 entry.action = static_cast<proto::Action>(action.action);
                 entry.position = {action.x, action.y, action.z};
                 entry.face = action.face;
                 entries.push_back(entry);
-            }
+            };
+            for (const auto& action : motion.pendingBlockActions)
+                append(action);
+            if (input.hasBlockAction)
+                append(input.blockAction);
             packet.blockAction = std::move(entries);
         }
         if (input.predictedVehicle) {
@@ -212,7 +212,7 @@ namespace perlin {
             actionPacket.resultPosition = {0, 0, 0};
             actionPacket.face = face;
             const bool ok = game.Send(actionPacket);
-            if (action == 2)
+            if (ok && action == 2)
                 return SendBreakTransaction(bx, by, bz, face);
             return ok;
         }

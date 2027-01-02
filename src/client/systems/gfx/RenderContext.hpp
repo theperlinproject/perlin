@@ -147,6 +147,7 @@ namespace perlin {
         // Fades a whole draw of the interface.
         float opacity = 1.0f;
         bool particleBasis = false;
+        bool particleBillboards = false;
         const UiEffect* effect = nullptr; // read while the draw is submitted
     };
 
@@ -161,6 +162,8 @@ namespace perlin {
         float cameraPosition[3];
         // What the floats above lose of the real position.
         float cameraRest[3]{};
+        // Add to camera-relative geometry to get a position relative to the player.
+        float relativeEyePosition[3]{};
         double CameraAxis(int axis) const {
             return static_cast<double>(cameraPosition[axis]) + cameraRest[axis];
         }

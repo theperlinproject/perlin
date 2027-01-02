@@ -1,4 +1,5 @@
 #pragma once
+#include "network/java/BlockDirection.hpp"
 #include <array>
 #include <algorithm>
 #include <cstdint>
@@ -387,15 +388,16 @@ namespace perlin::java {
         case 146:
         case 158:
             number("facing_direction", m & 7);
+            if (id == 23 || id == 158)
+                number("triggered_bit", (m >> 3) & 1);
             if ((m & 7) >= 2 && (m & 7) <= 5) {
-                static constexpr const char* d[] = {"north", "south", "west", "east"};
-                text("cardinal_direction", d[(m & 7) - 2]);
+                text("cardinal_direction", block_direction::faces[m & 7]);
             }
             break;
         case 29:
         case 33:
         case 34: // Bedrock numbers the sideways faces of a piston the other way round.
-            number("facing_direction", (m & 7) < 2 ? m & 7 : (m & 7) ^ 1);
+            number("facing_direction", block_direction::ReversedSide(m & 7));
             break;
         case 144:
             number("facing_direction", m & 7);
@@ -435,8 +437,7 @@ namespace perlin::java {
         case 185:
         case 186:
         case 187: {
-            static constexpr const char* d[] = {"south", "west", "north", "east"};
-            text("cardinal_direction", d[m & 3]);
+            text("cardinal_direction", block_direction::Cardinal(m));
             if (id != 86 && id != 91) {
                 number("open_bit", (m >> 2) & 1);
                 number("in_wall_bit", 0);
@@ -451,8 +452,10 @@ namespace perlin::java {
             text("cardinal_direction", d[m & 3]);
             if (id == 93 || id == 94)
                 number("repeater_delay", (m >> 2) & 3);
-            else
-                number("output_lit_bit", id == 150);
+            else {
+                number("output_lit_bit", id == 150 || (m & 8));
+                number("output_subtract_bit", (m >> 2) & 1);
+            }
             break;
         }
         case 90:
@@ -469,8 +472,7 @@ namespace perlin::java {
             number("age", std::min(m, 3));
             break;
         case 120: {
-            static constexpr const char* d[] = {"south", "west", "north", "east"};
-            text("cardinal_direction", d[m & 3]);
+            text("cardinal_direction", block_direction::Cardinal(m));
             number("end_portal_eye_bit", (m >> 2) & 1);
             break;
         }
@@ -478,14 +480,22 @@ namespace perlin::java {
             number("direction", m & 3);
             number("age", std::min(m >> 2, 2));
             break;
+        case 131:
+            number("direction", m & 3);
+            number("attached_bit", (m >> 2) & 1);
+            number("powered_bit", (m >> 3) & 1);
+            break;
+        case 154:
+            number("facing_direction", (m & 7) == 1 || (m & 7) > 5 ? 0 : m & 7);
+            number("toggle_bit", (m >> 3) & 1);
+            break;
         case 132:
             number("attached_bit", (m >> 2) & 1);
             number("powered_bit", m & 1);
             number("disarmed_bit", (m >> 3) & 1);
             break;
         case 145: {
-            static constexpr const char* d[] = {"south", "west", "north", "east"};
-            text("cardinal_direction", d[m & 3]);
+            text("cardinal_direction", block_direction::Cardinal(m));
             break;
         }
         case 151:
@@ -684,9 +694,7 @@ namespace perlin::java {
             auto low = (m & 8) ? at(0, -1, 0) : state, up = (m & 8) ? state : at(0, 1, 0);
             const int l = BlockId(low) == id && !(Meta(low) & 8) ? Meta(low) : 0;
             const int u = BlockId(up) == id && (Meta(up) & 8) ? Meta(up) : 8;
-            static constexpr const char* d[] = {"south", "west", "north",
-                                                "east"}; // modelgen's inverse door-facing mapping
-            set("cardinal_direction", d[l & 3]);
+            set("cardinal_direction", block_direction::Cardinal(l));
             bit("open_bit", l & 4);
             bit("door_hinge_bit", u & 1);
         } else if (Fence(id) || Pane(id) || id == 139) {

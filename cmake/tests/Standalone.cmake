@@ -4,7 +4,15 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(PERLIN_CONDUIT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../conduit-main" CACHE PATH "Local Conduit checkout")
-# These tests only need declarations. Keep the libraries out of the test build.
+# Only build the two CPU-only Conduit sources used for adapter and profile tests.
+if(NOT EXISTS "${PERLIN_CONDUIT_DIR}/src/render_profile.cpp")
+    FetchContent_Declare(perlin_core_conduit
+        GIT_REPOSITORY https://github.com/theperlinproject/conduit.git
+        GIT_TAG 3bb9cc884a7e15a4e99f017dc6e87f8f8b42eb8a
+        SOURCE_SUBDIR headers_only)
+    FetchContent_MakeAvailable(perlin_core_conduit)
+    set(PERLIN_CONDUIT_DIR "${perlin_core_conduit_SOURCE_DIR}")
+endif()
 FetchContent_Declare(glm GIT_REPOSITORY https://github.com/g-truc/glm.git
     GIT_TAG 1.0.1 GIT_SHALLOW TRUE SOURCE_SUBDIR headers_only)
 FetchContent_Declare(perlin_molang GIT_REPOSITORY https://github.com/theperlinproject/molang.git
@@ -28,6 +36,11 @@ endif()
 file(GLOB_RECURSE PERLIN_MOVEMENT_SYSTEM_SOURCES CONFIGURE_DEPENDS
     src/client/systems/actor/system/*.cpp src/client/systems/player/system/*.cpp)
 add_library(perlin_standalone STATIC ${PERLIN_MOVEMENT_SYSTEM_SOURCES}
+    "${PERLIN_CONDUIT_DIR}/src/core.cpp"
+    "${PERLIN_CONDUIT_DIR}/src/render_profile.cpp"
+    src/client/systems/actor/Emote.cpp
+    src/client/systems/javashaders/FrameTracker.cpp
+    src/client/systems/javashaders/Biomes.cpp
     src/client/systems/bindings/Keys.cpp
     src/client/systems/bindings/KeyMapping.cpp
     src/client/systems/diagnostics/Benchmark.cpp
@@ -70,7 +83,7 @@ set(interface notification screen_manager)
 set(mods mod_timing packet_capture)
 set(movement bamboo_shape bedsim_trace block_breaking crawling flight gliding item_use java_movement physics
     player_correction_offset player_tick sneaking sprinting swimming vehicle_prediction version_rules)
-set(renderer atlas_grid cull_work_policy fps_v4 mesh_job_lease occlusion_stability pack_frame_work pack_hand
+set(renderer spectator_visibility streaming_memory beta_corner fog_transition frame_tracker atlas_grid cull_work_policy fps_v4 mesh_job_lease occlusion_stability pack_frame_work pack_hand
     pack_mip_validity pack_shadow_policy pack_stability pack_target_policy pack_terrain_color pack_visibility
     render_workers renderer_round11 renderer_round8 renderer_round9 streaming_pacer)
 set(world world_icon)
@@ -80,7 +93,9 @@ foreach(area IN ITEMS bedrock core entity gpu interface mods movement renderer w
     endforeach()
 endforeach()
 perlin_test_executable(perlin_standalone_tests STRICT_MATH SOURCES ${PERLIN_STANDALONE_TESTS}
+    tests/client/game_signals_selftest.cpp tests/renderer/BetaLightingTest.cpp
     tests/movement/physics/TestWorld.cpp tests/movement/physics/FluidAndFlight.cpp tests/movement/physics/WorldMovement.cpp)
+target_compile_definitions(perlin_standalone_tests PRIVATE PERLIN_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 perlin_discover_tests(perlin_standalone_tests)
 
 find_package(OpenSSL QUIET)

@@ -76,14 +76,40 @@ namespace perlin {
             return c.key && c.expires - NowSeconds() > 300;
         }
 
+        bool Pending(const CachedLogin& entry) {
+            return entry.pending.valid() &&
+                   entry.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+        }
+
+        // Only inspect or drop completed futures under gLoginMutex. The worker
+        // may still need this mutex to publish its result.
+        void CollectLoginsLocked() {
+            for (auto it = gLogins.begin(); it != gLogins.end();) {
+                auto& entry = it->second;
+                if (Pending(entry)) {
+                    ++it;
+                    continue;
+                }
+                entry.pending = {};
+                if (!Fresh(entry))
+                    it = gLogins.erase(it);
+                else
+                    ++it;
+            }
+        }
+
         void StoreLogin(const std::string& loginKey, const es384::Key& key, const xbox::Credentials& creds) {
             if (loginKey.empty() || !key)
                 return;
+            const int64_t expiry = TokenExpiry(creds.multiplayerToken);
+            if (expiry <= NowSeconds() + 300)
+                return;
             std::lock_guard lock(gLoginMutex);
+            CollectLoginsLocked();
             CachedLogin& c = gLogins[loginKey];
             c.key = key;
             c.creds = creds;
-            c.expires = TokenExpiry(creds.multiplayerToken);
+            c.expires = expiry;
         }
     }
 
@@ -403,13 +429,17 @@ namespace perlin {
             int64_t cachedMinutes = 0;
 
             std::shared_future<bool> pendingLogin;
+            // A reconnect can arrive while the previous join is still signing in.
+            // Retire that writer before replacing the credentials or identity.
+            game.Connection().authTask = {};
+            game.Connection().swapKey.reset();
             game.Connection().onlineCreds = {};
             if ((game.Connection().account || embedded) && !game.Connection().accountKey.empty()) {
                 std::lock_guard lock(gLoginMutex);
+                CollectLoginsLocked();
                 if (const auto it = gLogins.find(game.Connection().accountKey); it != gLogins.end()) {
                     const CachedLogin& c = it->second;
-                    if (!embedded && c.pending.valid() &&
-                        c.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                    if (!embedded && Pending(c))
                         pendingLogin = c.pending;
                     else if (Fresh(c)) {
                         cachedKey = c.key;
@@ -430,51 +460,36 @@ namespace perlin {
                 game.Connection().authTask = std::async(std::launch::deferred, [] {
                     return std::make_pair(true, std::string());
                 });
-            } else if (pendingLogin.valid()) {
-                const std::string publicKey = game.identity->PublicKeyB64();
-                ClientIdentity* identityPtr = game.identity.get();
+            } else if (game.Connection().account && !embedded) {
+                const auto account = game.Connection().account;
+                const auto loginKey = game.Connection().accountKey;
+                const auto key = game.identity->Key();
+                const auto publicKey = game.identity->PublicKeyB64();
                 game.Connection().authTask =
-                    std::async(std::launch::async, [this, pendingLogin, publicKey, identityPtr] {
+                    std::async(std::launch::async, [this, pendingLogin, account, loginKey, key, publicKey] {
                         auto& connection = game.Connection();
-
-                        // The speculative sign-in belongs to the account cache.
-                        // A cancelled join need not wait through its retry delays.
-                        while (pendingLogin.wait_for(std::chrono::milliseconds(25)) ==
-                               std::future_status::timeout) {
-                            if (connection.Cancelled())
-                                return std::make_pair(false, std::string("cancelled"));
-                        }
-                        if (connection.Cancelled())
-                            return std::make_pair(false, std::string("cancelled"));
-                        {
+                        if (pendingLogin.valid()) {
+                            while (pendingLogin.wait_for(std::chrono::milliseconds(25)) ==
+                                   std::future_status::timeout) {
+                                if (connection.Cancelled())
+                                    return std::make_pair(false, std::string("cancelled"));
+                            }
                             std::lock_guard lock(gLoginMutex);
-                            if (const CachedLogin& c = gLogins[connection.accountKey]; Fresh(c)) {
-                                connection.onlineCreds = c.creds;
-                                connection.swapKey = c.key;
+                            const auto it = gLogins.find(loginKey);
+                            if (it != gLogins.end() && Fresh(it->second)) {
+                                connection.onlineCreds = it->second.creds;
+                                connection.swapKey = it->second.key;
                                 return std::make_pair(true, std::string());
                             }
                         }
-                        std::string authError;
-                        const bool ok = game.Connection().account->LoginMinecraft(
-                            publicKey, kBedrockVersion, connection.onlineCreds, authError);
+                        if (connection.Cancelled())
+                            return std::make_pair(false, std::string("cancelled"));
+                        std::string error;
+                        const bool ok = account->LoginMinecraft(publicKey, kBedrockVersion,
+                                                                connection.onlineCreds, error);
                         if (ok)
-                            StoreLogin(connection.accountKey, identityPtr->Key(), connection.onlineCreds);
-                        return std::make_pair(ok, authError);
-                    });
-            } else if (game.Connection().account && !embedded) {
-                constexpr const char* kServiceGameVersion = kBedrockVersion;
-                ClientIdentity* identityPtr = game.identity.get();
-                const std::string publicKey = game.identity->PublicKeyB64();
-                game.Connection().authTask =
-                    std::async(std::launch::async, [this, publicKey, kServiceGameVersion, identityPtr] {
-                        auto& connection = game.Connection();
-
-                        std::string authError;
-                        const bool ok = game.Connection().account->LoginMinecraft(
-                            publicKey, kServiceGameVersion, connection.onlineCreds, authError);
-                        if (ok)
-                            StoreLogin(connection.accountKey, identityPtr->Key(), connection.onlineCreds);
-                        return std::make_pair(ok, authError);
+                            StoreLogin(loginKey, key, connection.onlineCreds);
+                        return std::make_pair(ok, error);
                     });
             } else if (game.identity
                            ->BuildMultiplayerToken(game.Connection().playerName, game.Connection().playerUuid)
@@ -666,9 +681,9 @@ namespace perlin {
         if (!account || loginKey.empty())
             return;
         std::lock_guard lock(gLoginMutex);
+        CollectLoginsLocked();
         CachedLogin& c = gLogins[loginKey];
-        if (Fresh(c) ||
-            (c.pending.valid() && c.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready))
+        if (Fresh(c) || Pending(c))
             return;
         c.pending =
             std::async(std::launch::async, [account, loginKey] {

@@ -7,6 +7,7 @@
 #include "client/systems/renderer/DynamicLights.hpp"
 #include "client/systems/renderer/Environment.hpp"
 #include "client/systems/renderer/FogDefs.hpp"
+#include "client/systems/renderer/Fog.hpp"
 #include "world/level/BiomeWeather.hpp"
 
 #include <glm/glm.hpp>
@@ -48,6 +49,9 @@ namespace perlin {
         bool underwater = false, eyeInLava = false, eyeInPowderSnow = false;
         FogType fogType = FogType::Air;
         FogMedium biomeFog;
+        EffectFog sight;
+        std::optional<int> nightVisionTicks;
+        bool fireResistance = false;
         std::string eyeBiome = "minecraft:plains";
         std::optional<BiomeWeather> eyeClimate;
         int eyePrecipitation = -1;

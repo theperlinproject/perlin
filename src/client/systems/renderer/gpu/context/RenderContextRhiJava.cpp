@@ -331,9 +331,12 @@ namespace perlin {
         }
 
         uni.Set("u_jcameraPosition", params.cameraPosition, 3);
-        const float eyeY[1] = {params.cameraPosition[1]};
-        uni.Set("u_jeyeAltitude", eyeY, 1);
-        uni.Set("u_jeyePosition", params.cameraPosition, 3);
+        float playerEye[3];
+        for (int i = 0; i < 3; ++i)
+            playerEye[i] = static_cast<float>(params.CameraAxis(i) - params.relativeEyePosition[i]);
+        uni.Set("u_jeyeAltitude", playerEye + 1, 1);
+        uni.Set("u_jeyePosition", playerEye, 3);
+        uni.Set("u_jrelativeEyePosition", params.relativeEyePosition, 3);
         const auto& previous = cam.havePrev ? cam.prevEye : cam.eye;
         const glm::vec3 prevEye(previous);
         uni.Set("u_jpreviousCameraPosition", glm::value_ptr(prevEye), 3);

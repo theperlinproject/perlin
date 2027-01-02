@@ -35,7 +35,6 @@
 #include "client/systems/text/McFont.hpp"
 #include "client/systems/text/TextTokens.hpp"
 
-#include <chrono>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/constants.hpp>
 

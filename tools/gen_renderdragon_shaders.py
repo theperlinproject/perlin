@@ -254,8 +254,14 @@ void main()
         // Uniform across the draw. Keep the two binary32 operations separate.
         precise float product = i_data3.x * i_data3.y;
         precise float sizeFactor = product + i_data3.z;
-        precise vec3 rightAxis = i_data1 * sizeFactor;
-        precise vec3 upAxis = i_data2 * sizeFactor;
+        vec3 rightUnit = i_data1;
+        vec3 upUnit = i_data2;
+        if (u_particleParams.y > 1.5 && i_data3.y > 0.5) {
+            rightUnit = normalize(vec3(-i_data1.z, 0.0, i_data1.x));
+            upUnit = normalize(cross(rightUnit, i_data1));
+        }
+        precise vec3 rightAxis = rightUnit * sizeFactor;
+        precise vec3 upAxis = upUnit * sizeFactor;
         precise vec3 side = a_position.x > 0.5 && a_position.x < 2.5 ? i_data0 + rightAxis : i_data0 - rightAxis;
         corner = a_position.x < 1.5 ? side - upAxis : side + upAxis;
     } else {

@@ -1,4 +1,10 @@
 perlin_test_program(perlin_renderer_tests SOURCES
+    tests/renderer/particle_billboard_selftest.cpp
+    tests/renderer/BetaLightingTest.cpp
+    tests/renderer/beta_textures_selftest.cpp
+    tests/renderer/beta_corner_selftest.cpp
+    tests/renderer/streaming_memory_selftest.cpp
+    tests/renderer/spectator_visibility_selftest.cpp
     tests/renderer/render_capture_policy_selftest.cpp
     tests/renderer/render_prepare_selftest.cpp
     tests/renderer/render_workers_selftest.cpp
@@ -40,6 +46,7 @@ perlin_test_program(perlin_renderer_tests SOURCES
     tests/renderer/metal_presentation_selftest.cpp
     tests/renderer/framegen_pacer_selftest.cpp
     tests/renderer/frame_tracker_selftest.cpp
+    tests/renderer/fog_transition_selftest.cpp
     tests/renderer/post_effects_selftest.cpp
     tests/renderer/general_performance_selftest.cpp
     tests/renderer/gpu_work_selftest.cpp

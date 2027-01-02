@@ -436,7 +436,7 @@ namespace perlin::server::auth {
         return true;
     }
 
-    void SetTokenKeys(const std::string& issuer, json::View jwks) {
+    bool SetTokenKeys(const std::string& issuer, json::View jwks) {
         std::map<std::string, std::shared_ptr<TokenKey>> keys;
         for (json::View k : jwks["keys"].items()) {
             auto key = std::make_shared<TokenKey>();
@@ -449,11 +449,15 @@ namespace perlin::server::auth {
             if (key->key)
                 keys[k["kid"].str()] = std::move(key);
         }
+        // Publish the issuer and keys together. A failed refresh must leave the
+        // previous pair intact and schedule a retry even if old keys still work.
+        if (keys.empty() || issuer.empty())
+            return false;
         TokenStore& store = Tokens();
         std::lock_guard lock(store.mutex);
         store.issuer = issuer;
-        if (!keys.empty())
-            store.keys = std::move(keys);
+        store.keys.swap(keys);
+        return true;
     }
 
     bool TokenKeysReady() {
@@ -484,8 +488,7 @@ namespace perlin::server::auth {
             const auto keys = Fetch(json::Root(config)["jwks_uri"].str());
             if (!keys)
                 return false;
-            SetTokenKeys(config->root()["issuer"].str(issuer), keys->root());
-            return TokenKeysReady();
+            return SetTokenKeys(config->root()["issuer"].str(issuer), keys->root());
         }
     }
 

@@ -231,7 +231,7 @@ namespace perlin::entity {
                 const uint32_t first = static_cast<uint32_t>(vertices.size());
                 float expanded[4][3];
                 if (draw.particleBasis)
-                    g.ExpandCorners(expanded);
+                    g.ExpandCorners(expanded, draw.particleBillboards);
                 const auto* positions = draw.particleBasis ? expanded : g.positions;
                 for (unsigned i = 0; i < 4; ++i) {
                     const auto& position = positions[i];
@@ -264,28 +264,29 @@ namespace perlin::entity {
             }
             Batch& b = *lastBatch;
             const glm::vec3 c = glm::vec3(q.centre - base);
-            glm::vec3 r = right * q.half;
-            glm::vec3 u = up * q.half;
+            glm::vec3 r = right;
+            glm::vec3 u = up;
+            bool faceCamera = false;
             if (q.lookAtCamera) {
                 const auto ray = glm::vec3(q.centre - in.camera);
-                const auto horizontal = glm::vec3(-ray.z, 0, ray.x);
-                if (glm::dot(horizontal, horizontal) > 1e-10f) {
-                    r = glm::normalize(horizontal) * q.half;
-                    u = glm::normalize(glm::cross(r, ray)) * q.half;
-                }
+                // At the pole the camera basis supplies a stable fallback.
+                faceCamera = ray.x * ray.x + ray.z * ray.z > 1e-10f;
+                if (faceCamera)
+                    r = ray;
             } else if (q.shriekFace) {
                 constexpr float tilt = -1.0472f;
-                r = glm::vec3(q.shriekFace * q.half, 0, 0);
-                u = glm::vec3(0, std::cos(tilt), std::sin(tilt)) * q.half;
+                r = glm::vec3(q.shriekFace, 0, 0);
+                u = glm::vec3(0, std::cos(tilt), std::sin(tilt));
             } else if (q.roll != 0) {
                 const float sine = std::sin(q.roll);
                 const float cosine = std::cos(q.roll);
-                r = (right * cosine + up * sine) * q.half;
-                u = (up * cosine - right * sine) * q.half;
+                r = (right * cosine + up * sine);
+                u = (up * cosine - right * sine);
             }
-            const glm::vec3 p0 = c - r - u, p1 = c + r - u, p2 = c + r + u, p3 = c - r + u;
+            // Expand the basis in the particle vertex shader. Pack and legacy
+            // backends expand the identical instance through ExpandCorners.
             b.quads.push_back(
-                {{{{p0.x, p0.y, p0.z}, {p1.x, p1.y, p1.z}, {p2.x, p2.y, p2.z}, {p3.x, p3.y, p3.z}},
+                {{{{c.x, c.y, c.z}, {r.x, r.y, r.z}, {u.x, u.y, u.z}, {0, faceCamera ? 1.0f : 0.0f, q.half}},
                   q.abgr,
                   {q.u0, q.v0, q.u1, q.v1}},
                  q.blockLight,
@@ -438,6 +439,8 @@ namespace perlin::entity {
                 continue;
             UiDraw draw;
             draw.texture = texture;
+            draw.particleBasis = true;
+            draw.particleBillboards = true;
             std::copy_n(&model[0][0], 16, draw.model);
             draw.premultiplied = false;
             StyleFromMaterial(draw, tile < 0 ? "particles_blend" : "particles_alpha");

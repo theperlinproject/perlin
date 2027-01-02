@@ -15,6 +15,7 @@
 #include "client/systems/player/LocalPlayer.hpp"
 #include "client/systems/renderer/Environment.hpp"
 #include "client/systems/renderer/FogDefs.hpp"
+#include "client/systems/renderer/FogTransition.hpp"
 #include "client/systems/renderer/FrameContext.hpp"
 #include "client/systems/renderer/FrameLoop.hpp"
 #include "client/systems/renderer/LevelRenderer.hpp"
@@ -64,7 +65,7 @@ namespace perlin::worldview {
 
     private:
         FogState ComputeFrameFog(FrameContext& f, const Stage& stage);
-        EffectFog SightEffects(const FrameContext& f, const Stage& stage) const;
+        void SampleEffects(FrameContext& f, const Stage& stage) const;
         void CollectDynamicLights(FrameContext& f, const Stage& stage, const RenderMotion& motion);
         void FillSettingsParams(FrameContext& f, const Stage& stage, const ScreenState& screen);
         void FillPackAndLightParams(FrameContext& f);
@@ -93,11 +94,7 @@ namespace perlin::worldview {
         ShaderPackCache& shaderPackCache;
         replay::ReplayController& replayCtl;
 
-        FogState previousFog{};
-        uint64_t fogWorld = 0;
-        Dimension fogDimension = Dimension::Overworld;
-        bool fogHistory = false, previousWater = false;
-        float fogTransition = 0.0f;
+        FogTransition fogBlend;
         std::string fogRoot;
         std::chrono::steady_clock::time_point fogCheck = std::chrono::steady_clock::time_point{};
         glm::dvec3 lastCamera{0.0f};

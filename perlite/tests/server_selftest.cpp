@@ -587,6 +587,9 @@ static void TestAuth() {
         CHECK(jwks.has_value());
         auth::SetTokenKeys("https://issuer.example/", perlin::json::Root(jwks));
         CHECK(auth::TokenKeysReady());
+        const auto emptyKeys = perlin::json::Document::Parse(R"({"keys":[]})");
+        CHECK(!auth::SetTokenKeys("https://other.example", perlin::json::Root(emptyKeys)));
+        CHECK(auth::TokenKeysReady());
         const int64_t now = testauth::Now();
         const auto token = [&](const std::string& kid, const testauth::Key& signer) {
             const std::string h = testauth::B64Url("{\"alg\":\"ES384\",\"kid\":\"" + kid + "\"}");

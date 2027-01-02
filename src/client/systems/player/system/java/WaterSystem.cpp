@@ -18,9 +18,17 @@ namespace perlin::movement {
             const physics::Box wet{body.x0 + .001, body.y0 + vertical + .001, body.z0 + .001,
                                    body.x1 - .001, body.y1 - vertical - .001, body.z1 - .001};
             const int top = Floor(wet.y1 + 1);
-            for (int x = Floor(wet.x0); x < Floor(wet.x1 + 1); ++x) {
+            const int x0 = Floor(wet.x0), x1 = Floor(wet.x1 + 1);
+            const int z0 = Floor(wet.z0), z1 = Floor(wet.z1 + 1);
+            // Legacy World.handleMaterialAcceleration checks the inclusive
+            // chunk range before sampling the half-open volume.
+            for (int cx = x0 >> 4; cx <= (x1 >> 4); ++cx)
+                for (int cz = z0 >> 4; cz <= (z1 >> 4); ++cz)
+                    if (!blocks.CollisionChunkReady(cx, cz))
+                        return water;
+            for (int x = x0; x < x1; ++x) {
                 for (int y = Floor(wet.y0); y < top; ++y) {
-                    for (int z = Floor(wet.z0); z < Floor(wet.z1 + 1); ++z) {
+                    for (int z = z0; z < z1; ++z) {
                         const auto cell = blocks.Query(x, y, z);
                         if (cell.fluid != 1) {
                             continue;

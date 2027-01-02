@@ -1,3 +1,4 @@
+#include "network/java/BlockDirection.hpp"
 #include "client/systems/multiplayer/java/GameSession.hpp"
 #include "client/systems/mods/ActorWatch.hpp"
 #include "client/systems/multiplayer/java/shared/JavaSessionInternal.hpp"
@@ -112,9 +113,33 @@ namespace perlin {
             static constexpr int kFacing[] = {2, 3, 4, 5}; // Bedrock facing_direction
             static constexpr const char* kAxis[] = {"x", "y", "z"};
             name = std::string(BedrockName(java));
+            // These states use the same six-facing order with a trailing boolean.
+            if (count == 12 && off < count) {
+                struct FacingState {
+                    std::string_view block;
+                    const char* flag;
+                    bool namedFace;
+                };
+                static constexpr FacingState states[] = {
+                    {"minecraft:observer", "powered_bit", true},
+                    {"minecraft:barrel", "open_bit", false},
+                    {"minecraft:dispenser", "triggered_bit", false},
+                    {"minecraft:dropper", "triggered_bit", false},
+                };
+                for (const auto& state : states) {
+                    if (java != state.block)
+                        continue;
+                    const int face = kFacing6[off / 2];
+                    props = {{"facing_direction", state.namedFace ? perlin::java::block_direction::faces[face]
+                                                                  : std::to_string(face)},
+                             {state.flag, off % 2 == 0 ? "1" : "0"}};
+                    return true;
+                }
+            }
             if (java == "minecraft:end_rod" && count == 6 && off < 6) {
                 const int face = kFacing6[off];
-                props = {{"facing_direction", std::to_string(face < 2 ? face : (face ^ 1))}};
+                props = {
+                    {"facing_direction", std::to_string(perlin::java::block_direction::ReversedSide(face))}};
                 return true;
             }
             // extended, facing (6) and facing (6), short, type
@@ -124,7 +149,8 @@ namespace perlin {
                 const int face = kFacing6[pistonHead ? off / 4 : off % 6];
                 if (pistonHead && off % 2 == 1)
                     name = "minecraft:sticky_piston_arm_collision";
-                props = {{"facing_direction", std::to_string(face < 2 ? face : (face ^ 1))}};
+                props = {
+                    {"facing_direction", std::to_string(perlin::java::block_direction::ReversedSide(face))}};
                 return true;
             }
             const bool pillarName = EndsWith(java, "_log") || EndsWith(java, "_wood") ||
@@ -198,11 +224,6 @@ namespace perlin {
                 return true;
             }
             static constexpr const char* kDirection[] = {"north", "east", "south", "west", "up", "down"};
-            if (java == "minecraft:barrel" && count == 12) { // facing (6), open
-                props = {{"facing_direction", std::to_string(kFacing6[off / 2])},
-                         {"open_bit", off % 2 == 0 ? "1" : "0"}};
-                return true;
-            }
             if ((java == "minecraft:lantern" || java == "minecraft:soul_lantern") &&
                 count == 4) { // hanging, wl
                 props = {{"hanging", off / 2 == 0 ? "1" : "0"}};
@@ -240,12 +261,6 @@ namespace perlin {
                            : java == "minecraft:smoker" ? "minecraft:lit_smoker"
                                                         : "minecraft:lit_blast_furnace";
                 props = {{"cardinal_direction", kHorizontal[off / 2]}};
-                return true;
-            }
-            if ((java == "minecraft:dispenser" || java == "minecraft:dropper") &&
-                count == 12) { // facing, triggered
-                props = {{"facing_direction", std::to_string(kFacing6[off / 2])},
-                         {"triggered_bit", bit(off % 2 == 0)}};
                 return true;
             }
             if ((java == "minecraft:chest" || java == "minecraft:trapped_chest") &&

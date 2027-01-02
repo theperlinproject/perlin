@@ -57,7 +57,6 @@
 #include <iterator>
 #include <string_view>
 #include <utility>
-#include "util/Log.hpp"
 
 namespace perlin {
     using namespace player_movement;
@@ -202,8 +201,9 @@ namespace perlin {
         actors.get<movement::SneakInput>(self).update(
             sneakToggle && !commanded ? sneakLatch : input.IsDown(Action::Sneak));
         actors.get<movement::SprintInput>(self).update(
-            !session.World().betaWorld && (sprintToggle && !commanded ? sprintLatch || input.InjectedDown(Action::Sprint)
-                                                        : input.IsDown(Action::Sprint)));
+            !session.World().betaWorld &&
+            (sprintToggle && !commanded ? sprintLatch || input.InjectedDown(Action::Sprint)
+                                        : input.IsDown(Action::Sprint)));
         movement::setFlag<movement::TouchInput>(actors, self, input.Device() == InputDevice::Touch);
         actors.emplace_or_replace<movement::Look>(self, camera.yaw, camera.pitch);
         if (!session.World().betaWorld && itemSlow && input.IsDown(Action::Use) &&
@@ -504,8 +504,9 @@ namespace perlin {
                 "flags={} actions={} attributes={} effects={} impulses={} teleports={} movement_effects={} "
                 "failed_frames={}",
                 sysinfo::ProcessMemory() >> 20, motion.LastAuthTick(), motion.movePacketsSent,
-                history.ticks.size(), motion.CorrectionCount(), correctionReplays, motion.serverMotions.size(),
-                motion.vehicleCorrections.size(), motion.pendingInputFlags.size(), motion.pendingBlockActions.size(),
+                history.ticks.size(), motion.CorrectionCount(), correctionReplays,
+                motion.serverMotions.size(), motion.vehicleCorrections.size(),
+                motion.pendingInputFlags.size(), motion.pendingBlockActions.size(),
                 upcoming.attributes.size(), upcoming.effects.size(), upcoming.motion.size(),
                 upcoming.teleports.size(), upcoming.movementEffects.size(), upcoming.failedFrames);
         }

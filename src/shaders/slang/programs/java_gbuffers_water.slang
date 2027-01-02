@@ -89,6 +89,7 @@
     float4x4 u_jTextureMatrix1; \
 
 #include "vv_resources.slang"
+#include "java_dynamic_light.slang"
 #undef PERLIN_JAVA_UNIFORMS
 
 SAMPLER2D(s_sceneDepth, 10, 11);
@@ -3224,16 +3225,7 @@ VsOut vsMain(VsIn input)
     vs_stage::a_color0 = input.a_color0;
     vs_stage::a_texcoord0 = input.a_texcoord0;
     vs_stage::a_texcoord1 = input.a_texcoord1;
-    float3 perlinLightRelative = input.a_position - u_camera.xyz;
-    float perlinLight = input.a_texcoord1.x * 255.0 / 16.0;
-    for (int i = 0; i < clamp(int(u_dynParams.y), 0, 8); ++i)
-    {
-        float3 delta = perlinLightRelative - u_dynLights[i].xyz;
-        float3 steps = abs(floor(delta + float3(0.5001, 0.5001, 0.5001)));
-        float falloff = u_dynParams.x == 1.0 ? steps.x + steps.y + steps.z : length(delta);
-        perlinLight = max(perlinLight, u_dynLights[i].w - falloff * u_dynColors[i].w);
-    }
-    if (u_dynParams.y > 0.0) vs_stage::a_texcoord1.x = clamp(perlinLight * 16.0 / 255.0, 0.0, 240.0 / 255.0);
+    vs_stage::a_texcoord1.x = javaBlockLight(input.a_position, input.a_texcoord1.x);
     vs_stage::a_mcEntity = float4(input.a_ePacked, 0.0, 0.0, 0.0);
     vs_stage::a_mcMidTexCoord = float4(input.a_mPacked, 0.0, 0.0);
     { float ti = floor(input.a_tPacked); float ix = floor(ti * 0.5); float hd = (ti - ix * 2.0) * 2.0 - 1.0;

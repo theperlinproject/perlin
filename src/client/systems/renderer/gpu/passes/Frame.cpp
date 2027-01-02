@@ -39,7 +39,6 @@
 #include <conduit/scene_batch.hpp>
 #include <algorithm>
 #include <bit>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>

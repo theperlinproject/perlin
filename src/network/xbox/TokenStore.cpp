@@ -139,7 +139,12 @@ namespace perlin::auth {
     std::shared_ptr<TokenStore> TokenStore::Open(const std::string& path) {
         const std::string key = CanonicalPath(path);
         std::lock_guard<std::mutex> lock(g_registryMutex);
-        auto& slot = Registry()[key];
+        auto& registry = Registry();
+        // A weak pointer keeps its allocation alive until the entry is erased.
+        std::erase_if(registry, [](const auto& entry) {
+            return entry.second.expired();
+        });
+        auto& slot = registry[key];
         if (auto existing = slot.lock())
             return existing;
         Options options;

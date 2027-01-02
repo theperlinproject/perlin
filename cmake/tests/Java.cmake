@@ -1,4 +1,5 @@
 perlin_test_program(perlin_java_tests STRICT_MATH SOURCES
+    tests/java/beta_protocol_selftest.cpp
     tests/java/1.8.9/java189_world_transition_selftest.cpp
     tests/java/1.8.9/java189_wire_selftest.cpp
     tests/java/1.12.2/java1122_wire_selftest.cpp

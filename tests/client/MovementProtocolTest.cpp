@@ -527,17 +527,35 @@ namespace perlin::test {
             movement.QueueInputFlag(InputFlag::MissedSwing);
         ASSERT_EQ(movement.pendingInputFlags.size(), 1u);
         MovementProtocolTestAccess::ReplayTransport(rig.session, false);
-        rig.afterAttempt = [&] { movement.QueueInputFlag(InputFlag::MissedSwing); };
+        rig.afterAttempt = [&] {
+            movement.QueueInputFlag(InputFlag::MissedSwing);
+        };
         EXPECT_FALSE(rig.session.Actions().SendMove(rig.move));
         EXPECT_EQ(movement.pendingInputFlags.size(), 1u);
         MovementProtocolTestAccess::ReplayTransport(rig.session, true);
-        rig.afterAttempt = [&] { movement.QueueInputFlag(InputFlag::MissedSwing); };
+        rig.afterAttempt = [&] {
+            movement.QueueInputFlag(InputFlag::MissedSwing);
+        };
         ASSERT_TRUE(rig.session.Actions().SendMove(rig.move));
         ASSERT_TRUE(rig.session.Actions().SendMove(rig.move));
         ASSERT_EQ(rig.attempts.size(), 3u);
         EXPECT_TRUE(Has(rig.attempts[1], proto::InputData::MissedSwing));
         EXPECT_TRUE(Has(rig.attempts[2], proto::InputData::MissedSwing));
         EXPECT_TRUE(movement.pendingInputFlags.empty());
+    }
+
+    TEST(MovementProtocol, QueuedBreakPrecedesCurrentInput) {
+        Rig rig;
+        rig.BlockAction(proto::Action::StartBreak, 1);
+        rig.move.hasBlockAction = true;
+        rig.move.blockAction = {static_cast<uint32_t>(proto::Action::AbortBreak), 2, 64, 0, 1};
+        ASSERT_TRUE(rig.session.Actions().SendMove(rig.move));
+        ASSERT_EQ(rig.attempts.size(), 1u);
+        const auto& actions = rig.attempts.front().blockAction;
+        ASSERT_TRUE(actions);
+        ASSERT_EQ(actions->size(), 2u);
+        EXPECT_EQ(actions->front().action, proto::Action::StartBreak);
+        EXPECT_EQ(actions->back().action, proto::Action::AbortBreak);
     }
 
     TEST(MovementProtocol, StateQueuedDuringASend) {

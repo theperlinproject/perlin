@@ -8,6 +8,8 @@ namespace perlin::java::v1122 {
         "light_gray", "cyan",   "purple",  "blue",       "brown",  "green", "red",  "black"};
     inline std::string BlockName(uint16_t state) {
         const unsigned id = state >> 4, meta = state & 15;
+        if (id == 243)
+            return "minecraft:silver_glazed_terracotta";
         if (id <= 197)
             return LegacyBlock(state);
         constexpr std::array<std::string_view, 21> blocks{"end_rod",
@@ -51,10 +53,22 @@ namespace perlin::java::v1122 {
         };
         if (id == 202 || id == 216)
             add("pillar_axis", (meta & 12) == 4 ? "x" : (meta & 12) == 8 ? "z" : "y");
-        if (id == 198 || id == 210 || id == 211 || id == 218 || (id >= 219 && id <= 234))
-            add("facing_direction", std::to_string(meta & 7));
-        if (id == 218)
+        const int face = (meta & 7) < 6 ? meta & 7 : 0;
+        if (id == 198)
+            add("facing_direction", std::to_string(block_direction::ReversedSide(face)));
+        if (id == 137 || id == 210 || id == 211) {
+            add("facing_direction", std::to_string(face));
+            add("conditional_bit", (meta & 8) ? "1" : "0");
+        }
+        if (id >= 219 && id <= 234)
+            add("facing_direction", std::to_string(face));
+        if (id == 218) {
+            add("facing_direction", block_direction::faces[face]);
             add("powered_bit", (meta & 8) ? "1" : "0");
+        }
+        if (id >= 235 && id <= 250) {
+            add("facing_direction", std::to_string(block_direction::horizontal[meta & 3]));
+        }
         if (id == 203) {
             constexpr int bedrockDirection[] = {0, 1, 2, 3};
             add("weirdo_direction", std::to_string(bedrockDirection[meta & 3]));

@@ -190,7 +190,8 @@ namespace perlin::jshader {
         s.biome = id;
         s.biomeCategory = biome.category;
         const bool overrideClimate = params.biomePrecipitation >= 0;
-        s.biomePrecipitation = overrideClimate ? params.biomePrecipitation : BiomePrecipitationAt(id, params.cameraPosition[1]);
+        s.biomePrecipitation =
+            overrideClimate ? params.biomePrecipitation : BiomePrecipitationAt(id, params.cameraPosition[1]);
         s.biomeTemperature = overrideClimate ? params.biomeTemperature : biome.temperature;
         s.biomeRainfall = overrideClimate ? params.biomeDownfall : biome.downfall;
         s.inSwamp = biome.category == 14;
@@ -201,11 +202,13 @@ namespace perlin::jshader {
         s.frameTimeCounter = params.timeSeconds;
         s.frameTime = std::clamp(params.timeSeconds - lastTime, 0.0f, 0.25f);
         lastTime = params.timeSeconds;
-        const auto clip = PackProjectionRange(params.cameraNear, params.cameraFar, s.projection[10], s.projection[14]);
+        const auto clip =
+            PackProjectionRange(params.cameraNear, params.cameraFar, s.projection[10], s.projection[14]);
         s.nearPlane = clip.nearPlane;
         s.farPlane = clip.farPlane;
         s.isEyeInWater = params.cameraMedium == 1 ? 1 : (params.cameraMedium == 2 ? 2 : 0);
-        s.eyeAltitude = params.cameraPosition[1];
+        std::copy_n(params.relativeEyePosition, 3, s.relativeEyePosition);
+        s.eyeAltitude = static_cast<float>(params.CameraAxis(1) - params.relativeEyePosition[1]);
         s.heldBlockLightValue = static_cast<int>(params.heldLight);
         s.atlasSize[0] = scene.atlasWidth;
         s.atlasSize[1] = scene.atlasHeight;
@@ -269,10 +272,13 @@ namespace perlin::jshader {
         if (config.shadowEnabled && shadowKept && in.depthReady) {
             const double moved = glm::length(camera - keptCamera);
             const float turned = std::fabs(s.shadowAngle - keptAngle);
-            if (in.interval > 1)
-                out.reuse = in.frameStamp % in.interval != 0 && moved < 4.0 && turned < 0.01f;
+            // An unchanged terrain mesh says nothing about animated casters.
+            const bool staticOnly =
+                !config.shadowEntities && !config.shadowPlayer && !config.shadowBlockEntities;
+            if (staticOnly && in.interval > 1 && in.cacheMatchesMeshes)
+                out.reuse = in.frameStamp % in.interval != 0 && moved == 0.0 && turned == 0.0f;
             if (!out.reuse && in.cacheUsable)
-                out.partial = moved < 1.5 && turned < 0.0002f && in.cacheAge < 300 && in.cacheMatchesMeshes;
+                out.partial = moved < 1.5 && turned == 0.0f && in.cacheAge < 300 && in.cacheMatchesMeshes;
         }
         if (out.reuse || out.partial) {
             FromMat(glm::translate(keptRotation, keptOffset + glm::vec3(camera - keptCamera)), out.view);

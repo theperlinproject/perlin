@@ -91,13 +91,13 @@ namespace perlin::worldview {
                 // invalidation here discarded the newly prepared textures and item index.
             }
         }
+        SampleEffects(f, stage);
         f.biomeFog = {};
         f.fogType = f.eyeInLava ? FogType::Lava : f.underwater ? FogType::Water : FogType::Air;
         if (options.BedrockRendering()) {
             if (f.eyeInLava && live && live->Camera().PlayerEffectsEnabled()) {
-                for (const auto& effect : live->Player().EffectsAt(live->Movement().LastAuthTick()))
-                    if (effect.id == 12)
-                        f.fogType = FogType::LavaResistance;
+                if (f.fireResistance)
+                    f.fogType = FogType::LavaResistance;
             } else if (f.eyeInPowderSnow) {
                 f.fogType = FogType::PowderSnow;
             } else if (f.fogType == FogType::Air && rain > 0 && dimension == Dimension::Overworld &&
@@ -214,25 +214,40 @@ namespace perlin::worldview {
         modHost.NoteCullView(frustum, eye, stage.levelRenderer.EffectiveDistance());
     }
 
-    EffectFog FrameParamsBuilder::SightEffects(const FrameContext& f, const Stage& stage) const {
-        constexpr int kBlindness = 15;
-        EffectFog effects;
+    // Fog, sky and lightmap must see the same tick, including when an effect expires.
+    void FrameParamsBuilder::SampleEffects(FrameContext& f, const Stage& stage) const {
+        f.sight = {};
+        f.fireResistance = false;
+        f.nightVisionTicks.reset();
         if (!f.live || !f.live->Camera().PlayerEffectsEnabled())
-            return effects;
+            return;
         const auto tick = f.live->Movement().LastAuthTick();
-        for (const auto& effect : f.live->Player().EffectsAt(tick))
-            if (effect.id == kBlindness)
-                effects.blindnessTicks = effect.ticks;
-        effects.darkness = stage.loop.darkness.At(f.partial);
-        effects.darknessPulse = DarknessPulse(effects.darkness, static_cast<double>(tick) + f.partial);
-        return effects;
+        for (const auto& effect : f.live->Player().EffectsAt(tick)) {
+            switch (effect.id) {
+            case 12:
+                f.fireResistance = true;
+                break;
+            case 15:
+                f.sight.blindnessTicks = effect.ticks;
+                break;
+            case 16: // Night vision
+            case 26: // Conduit power
+                if (!f.nightVisionTicks || effect.ticks == -1 ||
+                    (*f.nightVisionTicks != -1 && effect.ticks > *f.nightVisionTicks))
+                    f.nightVisionTicks = effect.ticks;
+                break;
+            }
+        }
+        f.sight.darkness = stage.loop.darkness.At(f.partial);
+        f.sight.darknessPulse = DarknessPulse(f.sight.darkness, static_cast<double>(tick) + f.partial);
     }
 
     FogState FrameParamsBuilder::ComputeFrameFog(FrameContext& f, const Stage& stage) {
         auto& live = f.live;
         auto& underwater = f.underwater;
         auto& eyeInLava = f.eyeInLava;
-        auto& eyeBiome = f.eyeBiome;
+        const auto& eyeBiome = f.eyeBiome;
+        const auto shortName = std::string_view(eyeBiome).substr(eyeBiome.starts_with("minecraft:") ? 10 : 0);
         auto& rain = f.rain;
         auto& thunder = f.thunder;
         auto& env = f.env;
@@ -268,7 +283,6 @@ namespace perlin::worldview {
                 {"lukewarm_ocean", 0x041633}, {"mangrove_swamp", 0x4d7a60}, {"pale_garden", 0x556980},
                 {"sulfur_caves", 0x17543c},   {"swamp", 0x232317},          {"warm_ocean", 0x041f33}};
             uint32_t rgb = 0x050533;
-            std::string shortName = eyeBiome.starts_with("minecraft:") ? eyeBiome.substr(10) : eyeBiome;
             for (const WaterFog& w : kWaterFog)
                 if (shortName == w.biome)
                     rgb = w.rgb;
@@ -295,15 +309,14 @@ namespace perlin::worldview {
                     fog.color = glm::vec4(*m.color, fog.color.w);
             } else if (live && static_cast<Dimension>(std::clamp(live->World().DimensionId(), 0, 2)) ==
                                    Dimension::Nether) {
-                const std::string bn = eyeBiome.starts_with("minecraft:") ? eyeBiome.substr(10) : eyeBiome;
                 glm::vec3 tint(0.2f, 0.05f, 0.05f);
-                if (bn == "crimson_forest")
+                if (shortName == "crimson_forest")
                     tint = glm::vec3(0.35f, 0.05f, 0.07f);
-                else if (bn == "warped_forest")
+                else if (shortName == "warped_forest")
                     tint = glm::vec3(0.05f, 0.25f, 0.22f);
-                else if (bn == "basalt_deltas")
+                else if (shortName == "basalt_deltas")
                     tint = glm::vec3(0.18f, 0.16f, 0.18f);
-                else if (bn == "soul_sand_valley")
+                else if (shortName == "soul_sand_valley")
                     tint = glm::vec3(0.15f, 0.12f, 0.14f);
                 fog.color = glm::vec4(tint, fog.color.w);
             }
@@ -323,36 +336,18 @@ namespace perlin::worldview {
                 fog.renderDistanceStart = fog.renderDistanceEnd * 0.25f;
             }
         }
-        const bool trackFog = live && options.fog && !eyeInLava &&
-                              f.fogType != FogType::PowderSnow && !f.worldCapture && !replayCtl.Playing();
+        const bool trackFog = live && options.fog && !eyeInLava && f.fogType != FogType::PowderSnow &&
+                              !f.worldCapture && !replayCtl.Playing();
         const uint64_t world = live ? live->World().Serial() : 0;
-        if (!trackFog || !fogHistory || world != fogWorld || f.dimension != fogDimension)
-            fogTransition = 0.0f;
-        else if (previousWater != underwater)
-            fogTransition = 0.14f;
-        if (fogTransition > 0.0f) {
-            // Start reversals at the last displayed density and colour.
-            const float t = std::clamp(f.dt / fogTransition, 0.0f, 1.0f);
-            fog.color = glm::mix(previousFog.color, fog.color, t);
-            fog.environmentalStart = std::lerp(previousFog.environmentalStart, fog.environmentalStart, t);
-            fog.environmentalEnd = std::lerp(previousFog.environmentalEnd, fog.environmentalEnd, t);
-            fog.skyEnd = std::lerp(previousFog.skyEnd, fog.skyEnd, t);
-            fog.cloudEnd = std::lerp(previousFog.cloudEnd, fog.cloudEnd, t);
-            fogTransition = std::max(0.0f, fogTransition - f.dt);
-        }
-        fogHistory = trackFog;
-        previousFog = fog;
-        fogWorld = world;
-        fogDimension = f.dimension;
-        previousWater = underwater;
+        fog = fogBlend.Update(fog, trackFog, world, f.dimension, eyeBiome, underwater, f.dt);
+
         if (!options.fog && !eyeInLava && f.fogType != FogType::PowderSnow) {
             // Disable world and distance fog before gameplay effects and explicit scene overrides.
             fog.environmentalStart = fog.renderDistanceStart = 100000.0f;
             fog.environmentalEnd = fog.renderDistanceEnd = fog.skyEnd = fog.cloudEnd = 100001.0f;
         }
         if (!eyeInLava && f.fogType != FogType::PowderSnow)
-            ApplyEffectFog(fog, SightEffects(f, stage),
-                           static_cast<float>(fogInput.renderDistanceChunks * 16));
+            ApplyEffectFog(fog, f.sight, static_cast<float>(fogInput.renderDistanceChunks * 16));
         const auto medium = [&] {
             using enum FogType;
             return f.fogType == Water                                 ? 1
@@ -385,12 +380,21 @@ namespace perlin::worldview {
     }
 
     void FrameParamsBuilder::CollectDynamicLights(FrameContext& f, const Stage& stage,
-                                                   const RenderMotion& motion) {
+                                                  const RenderMotion& motion) {
         auto& live = f.live;
         auto& dyn = f.dyn;
         auto& dynMode = f.dynMode;
         auto& previewLevel = stage.loop.previewLevel;
         auto& frameEntities = stage.loop.frameEntities;
+        const auto& feet = motion.feet;
+        // Use the same pose as LocalPlayerView, independent of the orbit camera.
+        glm::dvec3 origin(camera.x, camera.y, camera.z);
+        if (f.playerViewBeforeOverride)
+            origin = f.playerViewBeforeOverride->position;
+        else if (f.cameraDetached && live)
+            origin = {feet[0], feet[1] + player.EyeOffset(), feet[2]};
+        const auto offset = glm::vec3(camera.ExactEye() - origin);
+        std::copy_n(glm::value_ptr(offset), 3, f.params.relativeEyePosition);
         dyn.clear();
         dynMode = options.dynamicLights == "fancy" ? 2 : options.dynamicLights == "fast" ? 1 : 0;
         if (dynMode && (live || previewLevel)) {
@@ -403,9 +407,6 @@ namespace perlin::worldview {
                 const int own = std::max(dynlight::ItemLevel(player.Equipped().held().name),
                                          dynlight::ItemLevel(player.Equipped().offhand.name));
                 if (own > 0) {
-                    const auto& feet = motion.feet;
-                    const glm::dvec3 origin = live ? glm::dvec3(feet[0], feet[1] + 1.25, feet[2])
-                                                   : glm::dvec3(camera.x, camera.y - 0.25, camera.z);
                     dyn.push_back({origin, static_cast<float>(own)});
                 }
             }
@@ -549,10 +550,11 @@ namespace perlin::worldview {
         params.dynColored = std::ranges::any_of(dyn, [](const auto& light) {
             return light.color != glm::vec3(1.0f);
         });
+        const auto lightEye = camera.ExactEye();
         for (size_t i = 0; i < dyn.size(); i++) {
-            params.dynLights[i][0] = static_cast<float>(dyn[i].pos.x - f.eye.x);
-            params.dynLights[i][1] = static_cast<float>(dyn[i].pos.y - f.eye.y);
-            params.dynLights[i][2] = static_cast<float>(dyn[i].pos.z - f.eye.z);
+            params.dynLights[i][0] = static_cast<float>(dyn[i].pos.x - lightEye.x);
+            params.dynLights[i][1] = static_cast<float>(dyn[i].pos.y - lightEye.y);
+            params.dynLights[i][2] = static_cast<float>(dyn[i].pos.z - lightEye.z);
             params.dynLights[i][3] = dyn[i].level;
             std::copy_n(glm::value_ptr(dyn[i].color), 3, params.dynColors[i]);
             params.dynColors[i][3] = dyn[i].Slope();
@@ -660,7 +662,7 @@ namespace perlin::worldview {
         auto& env = f.env;
         auto& eye = f.eye;
         auto& params = f.params;
-        const EffectFog effects = SightEffects(f, stage);
+        const auto& effects = f.sight;
         params.blindness = effects.Blindness();
         params.darkness = effects.darkness;
         params.darknessPulse = effects.darknessPulse;
@@ -837,24 +839,14 @@ namespace perlin::worldview {
 
         const bool bedrock = options.BedrockLighting();
         float nightVision = 0.0f;
-        if (f.live && f.live->Camera().PlayerEffectsEnabled()) {
-            bool active = false;
-            int ticks = 0;
-            for (const auto& fx : f.live->Player().EffectsAt(f.live->Movement().LastAuthTick())) {
-                if (fx.id == 16 || fx.id == 26) {
-                    if (!active || fx.ticks == -1 || (ticks != -1 && fx.ticks > ticks))
-                        ticks = fx.ticks;
-                    active = true;
-                }
-            }
-            if (active) {
-                if (bedrock)
-                    nightVision = BedrockNightVision(ticks);
-                else if (ticks == -1 || ticks > 200)
-                    nightVision = 1.0f;
-                else
-                    nightVision = std::sin(static_cast<float>(ticks - 1) * 3.1415927f * 0.2f) * 0.3f + 0.7f;
-            }
+        if (f.nightVisionTicks) {
+            const int ticks = *f.nightVisionTicks;
+            if (bedrock)
+                nightVision = BedrockNightVision(ticks);
+            else if (ticks == -1 || ticks > 200)
+                nightVision = 1.0f;
+            else
+                nightVision = std::sin(static_cast<float>(ticks - 1) * 3.1415927f * 0.2f) * 0.3f + 0.7f;
         }
         if (options.BetaLighting()) {
             BuildBetaLightmap(env.skyLightFactor, f.dimension == Dimension::Nether, nightVision,
@@ -871,8 +863,7 @@ namespace perlin::worldview {
             inputs.thunder = f.thunder;
             inputs.brightness = options.gamma;
             inputs.nightVision = nightVision;
-            if (f.live && f.live->Camera().PlayerEffectsEnabled())
-                inputs.darkness = stage.loop.darkness.At(f.partial);
+            inputs.darkness = f.sight.darkness;
             inputs.partialTick = f.partial;
             inputs.lightningFlash =
                 std::ranges::any_of(stage.loop.frameEntities, [](const entity::Entity& e) {

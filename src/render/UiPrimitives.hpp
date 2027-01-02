@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cmath>
 
 namespace perlin {
     struct UiVertex {
@@ -16,7 +17,24 @@ namespace perlin {
 
         // Match the instanced shader when packs, shadows or small batches
         // require expanded vertices. Keep the intermediate rounded to float.
-        void ExpandCorners(float (&out)[4][3]) const {
+        void ExpandCorners(float (&out)[4][3], bool billboards = false) const {
+            if (billboards && positions[3][1] > 0.5f) {
+                // In billboard batches row 1 carries a nonvertical view ray.
+                // Mirror the vertex shader for packs and legacy renderers.
+                const auto& ray = positions[1];
+                const float x = ray[0], y = ray[1], z = ray[2];
+                const float horizontal = std::sqrt(x * x + z * z);
+                const float length = std::sqrt(horizontal * horizontal + y * y);
+                ParticleInstance oriented = *this;
+                oriented.positions[1][0] = -z / horizontal;
+                oriented.positions[1][1] = 0;
+                oriented.positions[1][2] = x / horizontal;
+                oriented.positions[2][0] = -x * y / (horizontal * length);
+                oriented.positions[2][1] = horizontal / length;
+                oriented.positions[2][2] = -z * y / (horizontal * length);
+                oriented.ExpandCorners(out);
+                return;
+            }
             const volatile float product = positions[3][0] * positions[3][1];
             const float size = product + positions[3][2];
             for (unsigned j = 0; j < 3; ++j) {

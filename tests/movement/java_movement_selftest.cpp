@@ -305,3 +305,26 @@ TEST(JavaMovement, OnlyJava1201IsPushedByItsPistons) {
         << "only 1.20.1 is pushed by its own pistons";
     EXPECT_FALSE(javaMovement(Version::Release1201).afterMove.empty());
 }
+
+TEST(JavaMovement, WaterWaitsForTheWholeLegacySampleArea) {
+    struct Pool : Plain {
+        bool loaded = false;
+        bool CollisionChunkReady(int x, int) const override {
+            return x == 0 || loaded;
+        }
+        physics::BlockShape Query(int x, int y, int z) const override {
+            auto cell = Plain::Query(x, y, z);
+            if (y == kGround)
+                cell.fluid = 1;
+            return cell;
+        }
+    } pool;
+    for (bool ready : {false, true}) {
+        pool.loaded = ready;
+        Player player(Version::Release189);
+        player.state.x = 15.5;
+        player.actors.ctx().insert_or_assign(JavaTerrain{&pool});
+        player.tick();
+        EXPECT_EQ(player.state.inWater, ready);
+    }
+}

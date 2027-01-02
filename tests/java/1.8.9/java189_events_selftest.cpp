@@ -306,3 +306,15 @@ TEST(JavaEvents, LidsAndSignsFollowTheChunk) {
     store.Remove(-32, 65, 2);
     EXPECT_EQ(lidAt(-32), 0) << "block removal clears lid";
 }
+
+TEST(JavaEvents, LegacyBlockOrientationAndPower) {
+    for (int meta = 0; meta < 16; ++meta) {
+        EXPECT_EQ(LegacyProperties(131 * 16 + meta), (Properties{{"direction", std::to_string(meta & 3)},
+                                                                 {"attached_bit", meta & 4 ? "1" : "0"},
+                                                                 {"powered_bit", meta & 8 ? "1" : "0"}}));
+        if ((meta & 7) != 1 && (meta & 7) < 6)
+            EXPECT_EQ(LegacyProperties(154 * 16 + meta),
+                      (Properties{{"facing_direction", std::to_string(meta & 7)},
+                                  {"toggle_bit", meta & 8 ? "1" : "0"}}));
+    }
+}
