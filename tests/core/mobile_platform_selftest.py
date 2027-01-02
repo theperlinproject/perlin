@@ -66,7 +66,13 @@ fields = pause.split("bool PauseScreen::WantsKeyboard()", 1)[1].split("void Paus
 for field in ("typingRow >= 0", "panel.focused", "browser.focused", "wardrobe.panel.Typing()", "gallery.focus"):
     assert field in fields, field
 inventory = (root / "src/client/screen/screens/inventory/InventoryScreen.cpp").read_text()
-assert "wantsKeyboard = searching || windowTyping" in inventory
+assert "wantsKeyboard = (searching && (!platform::kMobile || page->typing)) || windowTyping" in \
+    " ".join(inventory.split())
+# A box waits for a tap, and the first start asks for the safe area.
+assert "(box && title.typing)" in screens
+title = (root / "src/client/screen/screens/title/TitleController.cpp").read_text()
+assert "title.typing = !platform::kMobile || title::IsTextBox(element)" in title
+assert title.index("AsksForSafeArea())") < title.index("ports.TakeReportNews())")
 gpu = (root / "src/client/systems/renderer/gpu/context/RenderContextRhi.cpp").read_text()
 fallback = gpu.split("else if (order.empty())", 1)[1].split("#elif defined(__EMSCRIPTEN__)", 1)[0]
 ios_fallback, android_fallback = fallback.split("#elif defined(__ANDROID__)")

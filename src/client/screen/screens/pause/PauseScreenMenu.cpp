@@ -17,6 +17,8 @@ namespace perlin::screen {
                 return pause_view::kMenu;
             if (std::string_view(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")) == "report")
                 return pause_view::kReport;
+            if (std::string_view(PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")) == "safe-area")
+                return pause_view::kSafeArea;
             if (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 'w')
                 return pause_view::kWorld;
             if (PERLIN_ENV("PERLIN_PREVIEW_OPTIONS")[0] == 'm')
